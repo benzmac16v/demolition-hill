@@ -35,6 +35,12 @@ const StringName& surface_meta_key() {
     return key;
 }
 
+// Bodies with this meta never let a car on them select reverse (trailer deck).
+const StringName& no_reverse_meta_key() {
+    static const StringName key("dh_no_reverse");
+    return key;
+}
+
 // Surface id for a contact: a "dh_surface" meta on the CollisionShape3D node
 // wins over one on the body, so one body can mix materials (trailer deck vs
 // ramp). Defaults to 0 (loose dirt).
@@ -342,7 +348,11 @@ void DHVehicle::physics_tick(double delta) {
         if (Object::cast_to<RigidBody3D>(collider) != nullptr) {
             const Vector3 ground_velocity = body_point_velocity(hit.rid, point);  // trailer, other cars
             v_rel -= ground_velocity;
-            on_moving_ground = on_moving_ground || ground_velocity.length() > kMovingGroundSpeed;
+            // Braking on a moving body (or one that asks for it, like the
+            // trailer deck even when the rig is stopped) holds the car
+            // instead of selecting reverse.
+            on_moving_ground = on_moving_ground || ground_velocity.length() > kMovingGroundSpeed ||
+                               collider->has_meta(no_reverse_meta_key());
         }
         relative_speed_sum += v_rel.dot(body_forward);
         ++contact_count;

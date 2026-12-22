@@ -149,3 +149,21 @@ func test_bot_only_round_finishes_with_a_winner() -> void:
 	var rules: DHHillRules = round_node.rules
 	assert_true(rules.is_finished(), "round did not finish in 4 minutes")
 	assert_true(rules.get_winner() > 0, "a bot should win, got winner %d" % rules.get_winner())
+
+
+func test_braking_on_a_parked_trailer_holds_instead_of_reversing() -> void:
+	# Arrange: a car on the deck of a stopped rig, holding the brake.
+	_flat_ground()
+	var rig := _rig()
+	var car := _sedan_on_deck(rig, 2.6)
+
+	# Act: long enough for the brake to select reverse on solid ground.
+	for i in 4 * TICKS_PER_SECOND:
+		_hold_truck(rig)
+		car.set_driver_input(0.0, 1.0, 0.0, false)
+		await tree.physics_frame
+
+	# Assert
+	var local: Vector3 = rig.trailer.global_transform.affine_inverse() * car.global_position
+	assert_true(car.get_gear() >= 0, "brake selected reverse on the trailer (gear %d)" % car.get_gear())
+	assert_true(absf(local.z - 2.6) < 0.3, "car crept %.2f m along the deck" % (local.z - 2.6))
