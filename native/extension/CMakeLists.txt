@@ -3,6 +3,7 @@
 add_library(demohill SHARED
     src/register_types.cpp
     src/lap_progress_node.cpp
+    src/oval_ground.cpp
     src/vehicle_body.cpp
     src/hill_rules_node.cpp
     src/snapshot_codec_node.cpp

@@ -12,6 +12,7 @@ namespace {
 
 constexpr double kRadPerSecToRpm = 60.0 / (2.0 * 3.14159265358979323846);
 constexpr double kAirDensity = 1.225;
+constexpr double kCrawlResponse = 26.0;  // m^2/s^2; relaxation is at its real length above ~5 m/s
 
 }  // namespace
 
@@ -23,7 +24,7 @@ VehicleSim::VehicleSim(const VehicleParams& params)
 double VehicleSim::blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load,
                                         double dt, double dynamic_fy) {
     double& deflection = lateral_deflection_[i];
-    const double limit = load.mu * load.normal_load;
+    const double limit = load.ground.mu * load.normal_load;
     // Travel over the ground, not slip: a rolling tyre keeps laying fresh rubber
     // down, so deflection can only build when the wheel is nearly stationary.
     const double contact_speed = std::hypot(contact.ground_vx, contact.ground_vy);
@@ -43,11 +44,27 @@ double VehicleSim::blend_static_lateral(std::size_t i, const WheelContact& conta
     return dynamic_fy + (static_fy - dynamic_fy) * weight;
 }
 
+double VehicleSim::relax_side_slip(std::size_t i, const WheelContact& contact, double dt) {
+    double& lagged = lagged_vy_[i];
+    if (!contact.in_contact || params_.relaxation_length <= 0.0) {
+        lagged = contact.in_contact ? contact.ground_vy : 0.0;
+        return lagged;
+    }
+    // The carcass winds up over distance travelled in any direction. Below
+    // walking pace that lag would leave the car rocking on its tires, so the
+    // response quickens again as it slows.
+    const double speed = std::hypot(contact.ground_vx, contact.ground_vy);
+    const double travel = std::max(speed, kCrawlResponse / std::max(speed, 1.0)) * dt;
+    lagged += (contact.ground_vy - lagged) * (1.0 - std::exp(-travel / params_.relaxation_length));
+    return lagged;
+}
+
 void VehicleSim::reset() {
     gearbox_ = Gearbox(params_.gearbox);
     steering_ = Steering(params_.steering);
     omega_.fill(0.0);
     lateral_deflection_.fill(0.0);
+    lagged_vy_.fill(0.0);
     wheels_ = {};
     telemetry_ = {};
 }
@@ -120,16 +137,17 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     for (int i = 0; i < kWheelCount; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         const WheelContact& c = contacts[idx];
-        const SurfaceGrip grip = surface_grip(c.surface);
         WheelLoad& w = loads[idx];
         w.radius = params_.wheel_radius;
         w.inertia = params_.wheel_inertia;
         w.normal_load = load[idx];
-        w.mu = grip.mu * params_.grip_scale * std::clamp(modifiers_.grip[idx], 0.0, 1.0);
-        w.slip_scale = grip.slip_scale;
-        w.rolling_resistance = c.in_contact ? grip.rolling_resistance : 0.0;
+        w.ground = c.ground;
+        w.ground.mu *= params_.grip_scale * std::clamp(modifiers_.grip[idx], 0.0, 1.0);
+        if (!c.in_contact) {
+            w.ground.rolling_resistance = 0.0;
+        }
         w.ground_vx = c.ground_vx;
-        w.ground_vy = c.ground_vy;
+        w.ground_vy = relax_side_slip(idx, c, dt);
         const bool front = i < kRearLeft;
         w.brake_torque = pedals.brake * (front ? params_.max_brake_torque_front : params_.max_brake_torque_rear);
         if (!front && input.handbrake) {
@@ -169,7 +187,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         out.fy = blend_static_lateral(i, contacts[i], loads[i], dt, out.fy);
         out.omega = omega_[i];
         out.slip_ratio = results[i].slip_ratio;
-        out.slip_angle = results[i].slip_angle;
+        out.slip_angle = slip_angle(contacts[i].ground_vx, contacts[i].ground_vy);
         out.steer_angle = i == kFrontLeft ? angles.left : (i == kFrontRight ? angles.right : 0.0);
     }
 

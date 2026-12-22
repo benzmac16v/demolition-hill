@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "vehicle_body.hpp"
 
+#include "oval_ground.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -41,20 +43,38 @@ const StringName& no_reverse_meta_key() {
     return key;
 }
 
-// Surface id for a contact: a "dh_surface" meta on the CollisionShape3D node
-// wins over one on the body, so one body can mix materials (trailer deck vs
-// ramp). Defaults to 0 (loose dirt).
-int surface_of(Object* collider, int shape) {
+// A DHOvalGround on the body: grip that varies from place to place.
+const StringName& ground_map_meta_key() {
+    static const StringName key("dh_ground_map");
+    return key;
+}
+
+vehicle::GroundSample uniform_ground(int surface) {
+    return {surface, vehicle::surface_grip(surface)};
+}
+
+// What a contact stands on. A "dh_surface" meta on the CollisionShape3D node
+// wins over the body, so one body can mix materials (trailer deck vs ramp);
+// then a ground map; then the body's own "dh_surface". Defaults to 0 (loose
+// dirt).
+vehicle::GroundSample ground_under(Object* collider, int shape, const Vector3& point) {
     if (collider == nullptr) {
-        return 0;
+        return uniform_ground(0);
     }
     if (CollisionObject3D* body = Object::cast_to<CollisionObject3D>(collider)) {
         Object* owner = body->shape_owner_get_owner(body->shape_find_owner(shape));
         if (owner != nullptr && owner->has_meta(surface_meta_key())) {
-            return static_cast<int>(owner->get_meta(surface_meta_key()));
+            return uniform_ground(static_cast<int>(owner->get_meta(surface_meta_key())));
+        }
+        if (body->has_meta(ground_map_meta_key())) {
+            const Ref<DHOvalGround> map = body->get_meta(ground_map_meta_key());
+            if (map.is_valid()) {
+                const Vector3 local = body->get_global_transform().affine_inverse().xform(point);
+                return map->ground().sample(local.x, local.z);
+            }
         }
     }
-    return static_cast<int>(collider->get_meta(surface_meta_key(), 0));
+    return uniform_ground(static_cast<int>(collider->get_meta(surface_meta_key(), 0)));
 }
 
 // Velocity of a point on any physics body (static bodies report zero).
@@ -96,6 +116,11 @@ void DHVehicle::on_ready() {
         set_physics_process(false);
         return;
     }
+    // Godot damps every body by 10% of its speed a second unless told not to.
+    // On a car that's a phantom 0.1 g brake at racing speed; air and rolling
+    // drag are already in the sim.
+    set_linear_damp_mode(RigidBody3D::DAMP_MODE_REPLACE);
+    set_angular_damp_mode(RigidBody3D::DAMP_MODE_REPLACE);
     TypedArray<RID> exclude;
     exclude.push_back(get_rid());
     wheel_query_->set_exclude(exclude);
@@ -332,7 +357,8 @@ void DHVehicle::physics_tick(double delta) {
         ws.contact_point = point;
         ws.compression = hit.compression;
         ws.collider_id = hit.collider_id;
-        ws.surface = surface_of(collider, hit.shape);
+        const vehicle::GroundSample under = ground_under(collider, hit.shape, point);
+        ws.surface = under.surface;
 
         const double steer = sim_.wheels()[idx].steer_angle;
         const Vector3 steered = body_forward.rotated(up, static_cast<real_t>(-steer));
@@ -362,7 +388,7 @@ void DHVehicle::physics_tick(double delta) {
         c.compression_velocity = -static_cast<double>(v_rel.dot(up));
         c.ground_vx = v_rel.dot(fwd);
         c.ground_vy = v_rel.dot(wheel_side[idx]);
-        c.surface = ws.surface;
+        c.ground = under.grip;
     }
 
     ground_relative_speed_ = contact_count > 0 ? relative_speed_sum / contact_count : forward_speed_;

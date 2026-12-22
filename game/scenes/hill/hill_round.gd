@@ -33,7 +33,10 @@ const MAX_CARS := 16
 const LEAVE_CONFIRM_SECONDS := 2.5
 
 @export var bot_count := 3
-@export var truck_start_distance := 75.0
+## The truck starts just behind the grid, as if it had already done most of a
+## lap: everyone has to go round and catch it.
+@export var truck_start_distance := 22.0
+const TRUCK_HEAD_START_LAPS := 0.9
 @export var round_seed := 0  # 0 = random
 
 var mode := Mode.OFFLINE
@@ -88,14 +91,18 @@ func _ready() -> void:
 		truck_driver = _attach(rig.truck, TRUCK_DRIVER, "TruckDriver")
 		truck_driver.setup(_track, rng.randi(), personality, rig)
 
-	# Starting grid behind the ramp, up to four abreast. The grid order is
+	# Starting grid ahead of the truck, up to four abreast. The grid order is
 	# shuffled by the round seed so nobody always starts at the front.
 	var slots := range(car_specs.size())
 	_shuffle(slots, rng)
-	var tail := truck_start_distance - 24.0  # just behind the ramp
+	var head_start := TRUCK_HEAD_START_LAPS
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--head-start="):  # test hook: 0.1 = just up the road
+			head_start = clampf(float(arg.get_slice("=", 1)), 0.05, 0.95)
+	var front_row := (_track.lap_fraction(rig.front_bumper()) - head_start) * _track.lap_length()
 	for i in car_specs.size():
 		var spec: Dictionary = car_specs[i]
-		_attach_driver(_spawn_car(_grid_transform(tail, slots[i]), spec), spec, i)
+		_attach_driver(_spawn_car(_grid_transform(front_row, slots[i]), spec), spec, i)
 
 	if mode == Mode.CLIENT:
 		rig.truck.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
@@ -105,7 +112,7 @@ func _ready() -> void:
 	else:
 		truck_driver.riders = cars
 
-	# Everyone starts on the lead lap, behind the truck.
+	# Everyone starts on the lead lap, most of a lap behind the truck.
 	var truck_fraction := _track.lap_fraction(rig.front_bumper())
 	_truck_lap.reset(truck_fraction)
 	for car in cars:
@@ -320,15 +327,14 @@ func personality_name() -> String:
 const GRID_COLUMNS := 4
 const GRID_LATERAL_SPACING := 3.2
 const GRID_ROW_SPACING := 8.0
-const GRID_GAP := 14.0  # metres between the ramp tail and the front row
 
 
-func _grid_transform(ramp_tail: float, slot: int) -> Transform3D:
+func _grid_transform(front_row: float, slot: int) -> Transform3D:
 	var row := slot / GRID_COLUMNS
 	var column := slot % GRID_COLUMNS
 	var columns := mini(GRID_COLUMNS, car_specs.size() - row * GRID_COLUMNS)
 	var lateral := (column - (columns - 1) * 0.5) * GRID_LATERAL_SPACING
-	return _track.transform_at(ramp_tail - GRID_GAP - row * GRID_ROW_SPACING, lateral)
+	return _track.transform_at(front_row - row * GRID_ROW_SPACING, lateral)
 
 
 ## Fisher-Yates with the round's generator, so host and replays agree.
@@ -388,6 +394,8 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 		chaser.stuck.connect(respawn_car.bind(car))
 		chaser.aggression = _bot_rng.randf_range(0.2, 1.0)
 		chaser.charge_side = 1.0 if _bot_rng.randf() < 0.5 else -1.0
+		# A spread of lines, mostly in and around the packed groove.
+		chaser.favourite_lane = _bot_rng.randf_range(-5.0, 3.0)
 
 
 func _attach(car: Node, script: Script, node_name: String) -> Node:

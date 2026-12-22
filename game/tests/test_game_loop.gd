@@ -68,6 +68,20 @@ func test_starting_grid_spaces_cars_apart() -> void:
 	assert_true(closest > 2.8, "cars spawned %.2f m apart" % closest)
 
 
+func test_truck_starts_behind_the_grid_most_of_a_lap_ahead() -> void:
+	# Arrange / Act
+	var round_node := _offline_round(5, 15)
+	await physics_frames(2)
+	var track: OvalTrack = round_node.get_node("Track")
+	var truck_at := track.track_coords(round_node.rig.front_bumper()).x
+
+	# Assert: every car is up the road from the truck, but not yet lapped.
+	for i in round_node.cars.size():
+		var ahead := track.track_coords(round_node.cars[i].global_position).x - truck_at
+		assert_true(ahead > 8.0 and ahead < 45.0, "car %d starts %.1f m ahead of the truck" % [i, ahead])
+		assert_true(not round_node.is_lapped(i), "car %d starts a lap down" % i)
+
+
 func test_grid_order_depends_on_seed() -> void:
 	# Arrange
 	var orders := {}

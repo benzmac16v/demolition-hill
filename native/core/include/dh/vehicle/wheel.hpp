@@ -10,9 +10,7 @@ struct WheelLoad {
     double radius = 0.36;          // m
     double inertia = 1.6;          // kg*m^2 (wheel + tire + share of axle)
     double normal_load = 0.0;      // N, 0 when airborne
-    double mu = 1.0;
-    double slip_scale = 1.0;
-    double rolling_resistance = 0.0;
+    SurfaceGrip ground = surface_grip(static_cast<int>(Surface::PackedDirt));
     double ground_vx = 0.0;        // m/s, contact patch speed along rolling direction
     double ground_vy = 0.0;        // m/s, along the wheel's lateral axis
     double brake_torque = 0.0;     // N*m, >= 0, opposes rotation (includes handbrake)

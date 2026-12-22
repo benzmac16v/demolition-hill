@@ -10,6 +10,7 @@ bounce = 0.05
 script = ExtResource("1_trailer")
 damage_enabled = false
 mass = 2200.0
+grip_scale = 1.2
 physics_material_override = SubResource("deck_material")
 center_of_mass_mode = 1
 center_of_mass = Vector3(0, -0.1, 0.6)

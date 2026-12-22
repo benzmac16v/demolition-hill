@@ -20,7 +20,7 @@ WheelResult evaluate_wheel(const TireParams& tire, const WheelLoad& load, double
     r.omega = omega;
     r.slip_ratio = slip_ratio(omega, load.radius, load.ground_vx);
     r.slip_angle = slip_angle(load.ground_vx, load.ground_vy);
-    r.forces = tire_forces(tire, load.normal_load, load.mu, load.slip_scale, r.slip_ratio, r.slip_angle);
+    r.forces = tire_forces(tire, load.normal_load, load.ground, r.slip_ratio, r.slip_angle);
     return r;
 }
 
@@ -39,7 +39,7 @@ void step_wheel_group(const TireParams& tire, const WheelLoad* wheels, int count
         const double f1 = evaluate_wheel(tire, w, omega + kProbe).forces.fx;
         tire_torque += f0 * w.radius;
         stiffness += std::max(0.0, (f1 - f0) / kProbe * w.radius);
-        friction += w.brake_torque + w.rolling_resistance * w.normal_load * w.radius;
+        friction += w.brake_torque + w.ground.rolling_resistance * w.normal_load * w.radius;
     }
 
     const double implicit = 1.0 + dt * stiffness / inertia;

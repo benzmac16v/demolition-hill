@@ -3,9 +3,13 @@
 # TruckBehavior for its inconsistent speed and line.
 extends Node
 
-@export var base_speed := 11.0  # m/s, about 25 mph
+@export var base_speed := 9.5  # m/s, about 21 mph
 @export var steer_gain := 1.8
 @export var lookahead := 9.0
+## Cornering and slowing the driver plans for (g, m/s^2): well inside what the
+## clay gives, with a trailer pushing from behind.
+@export var corner_grip := 0.4
+@export var gentle_braking := 2.0
 ## Recovery: if the rig jackknifes past this angle for this long, or the truck
 ## is stuck for `stuck_seconds`, the driver "straightens out" (rig reset).
 @export var jackknife_angle := 80.0
@@ -50,7 +54,8 @@ func _physics_process(delta: float) -> void:
 	var steer := DrivingUtil.steer_toward(_truck, target, steer_gain)
 
 	var speed := _truck.get_forward_speed()
-	var error := behavior.target_speed - speed
+	var corner := track.corner_speed_limit(here, behavior.lateral_offset, corner_grip, gentle_braking)
+	var error := minf(behavior.target_speed, corner) - speed
 	_speed_integral = clampf(_speed_integral + error * delta * 0.1, -0.3, 0.5)
 	var throttle := 0.0
 	var brake := 0.0
@@ -63,8 +68,11 @@ func _physics_process(delta: float) -> void:
 	# Slip ratio explodes near a standstill (it divides by road speed), so
 	# judge wheelspin by slip speed instead: tyre surface vs ground, in m/s.
 	var ratio := maxf(_truck.get_wheel_slip(2).x, _truck.get_wheel_slip(3).x)
-	var spinning := ratio > 0.25 and ratio * maxf(absf(speed), 0.5) > 2.0
-	_traction_limit = clampf(_traction_limit + (-2.5 if spinning else 0.8) * get_physics_process_delta_time(), 0.55, 1.0)
+	# Clay pulls hardest at about 18% slip, and past that the back end has no
+	# side grip left to hold a corner.
+	var spinning := ratio > 0.15 and ratio * maxf(absf(speed), 0.5) > 1.2
+	var least := 0.45 if absf(speed) < 4.0 else 0.1
+	_traction_limit = clampf(_traction_limit + (-2.5 if spinning else 0.6) * get_physics_process_delta_time(), least, 1.0)
 	throttle = minf(throttle, _traction_limit)
 	_truck.set_driver_input(throttle, brake, steer, false)
 

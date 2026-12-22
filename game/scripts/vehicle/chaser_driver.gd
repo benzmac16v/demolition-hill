@@ -5,9 +5,14 @@
 # charges the ramp harder and with sloppier line-up, slamming into whoever
 # is riding at the back. A lapped bot can't score, so it passes the truck to
 # get back on the lead lap and comes round again to board.
+# It watches the traffic (see Traffic): cars take a lane each on the way
+# round and queue for the ramp. They only drive into each other on purpose
+# (a rider close to winning, or patience running out behind a dawdler), or
+# when they lose it.
 extends Node
 
-@export var max_closing_speed := 8.0  # m/s faster than the truck when far behind
+@export var max_closing_speed := 8.0  # m/s faster than the truck when closing on it
+@export var chase_speed := 14.0       # m/s faster than the truck when a long way behind
 @export var boarding_margin := 2.5    # m/s faster than the truck when closing in
 @export var ramp_attack_margin := 5.0 # m/s faster than the truck when driving up the ramp
 @export var merge_distance := 12.0    # m behind the ramp tail where the bot lines up
@@ -42,6 +47,8 @@ var lapped := false
 ## Which flank this bot rams a rider from (+1 right, -1 left); set by the
 ## round from its seeded bot RNG so rounds replay from their seed.
 var charge_side := 1.0
+## The line round the track this bot likes, metres from the centreline.
+var favourite_lane := 0.0
 ## Current decision, for debugging and tests.
 var state := ""
 var _stuck_for := 0.0
@@ -55,6 +62,16 @@ var _turn_side := 0.0
 ## Lap distance at the last real progress, and how long since.
 var _progress_at := 0.0
 var _no_progress_for := 0.0
+var _traffic: Traffic
+var _throttle_limit := 1.0
+var _brake_limit := 1.0
+## Seconds spent queuing behind someone, and left of shoving through.
+var _queued_for := 0.0
+var _barging_left := 0.0
+var _queue_ahead_z := 0.0
+## Seconds leaning on the trailer's side, and left before ramming again.
+var _leaning_for := 0.0
+var _ram_rest := 0.0
 
 @onready var _car: DHVehicle = get_parent()
 
@@ -79,6 +96,12 @@ func _physics_process(delta: float) -> void:
 	var tr := trailer.global_transform
 	var local := tr.affine_inverse() * _car.global_position
 	var truck_speed := truck.get_forward_speed()
+	if _traffic == null and track != null:
+		_traffic = Traffic.new(_car, track, trailer)
+	if _traffic != null:
+		_traffic.ignored = [threat_car] if _charging() and threat_car != null else []
+		_traffic.update(delta)
+	_barging_left = maxf(_barging_left - delta, 0.0)
 	if not trailer.carries(_car) and _unstick(delta):
 		return
 
@@ -113,6 +136,7 @@ func _physics_process(delta: float) -> void:
 	var desired: float
 	var alongside := not behind and local.z > -trailer.deck_length * 0.5 - 6.0 \
 		and absf(local.x) < trailer.deck_width * 0.5 + 3.0
+	var queuing := behind and _must_queue(local, delta)
 	if alongside:
 		# Beside the trailer: ease off and drop back on our own side so we
 		# don't shove it sideways, then line up behind it.
@@ -120,7 +144,7 @@ func _physics_process(delta: float) -> void:
 		var side := 1.0 if local.x >= 0.0 else -1.0
 		target = tr * Vector3(side * 4.5, 0.0, local.z - 10.0)
 		desired = truck_speed - 3.0
-	elif behind and gap < merge_distance and absf(local.x) < 3.0 and _boarding_ok(local, tr, _charging()):
+	elif not queuing and behind and gap < merge_distance and absf(local.x) < 3.0 and _boarding_ok(local, tr, _charging()):
 		# Merge onto the trailer's centreline a few metres ahead and drive up
 		# (harder when charging a rider who's about to win).
 		state = "charge" if _charging() else "attack"
@@ -129,12 +153,19 @@ func _physics_process(delta: float) -> void:
 		var offset := (0.6 * charge_side) if _charging() else 0.0
 		target = tr * Vector3(offset, 0.0, local.z - 6.0)
 		desired = truck_speed + ramp_attack_margin + (4.0 * aggression if _charging() else 0.0)
-	elif behind and gap < merge_distance:
+	elif not queuing and behind and gap < merge_distance:
 		# Close behind but not lined up (or rig turning): hold station a few
 		# metres back on the centreline; drops back off the ramp if misaligned.
 		state = "hold"
 		target = tr * Vector3(0.0, 0.0, minf(local.z, ramp_tail_z + 6.0) - 6.0)
 		desired = truck_speed + clampf((gap - 6.0) * 0.5, -3.0, 2.0)
+	elif queuing:
+		# Someone's ahead of us for the ramp: tuck in behind, a little to one
+		# side, and take our turn (or their place if they make a mess of it).
+		state = "queue"
+		var place := maxf(_queue_ahead_z + 8.5, ramp_tail_z + 3.0)
+		target = tr * Vector3(1.6 * charge_side, 0.0, minf(local.z, place + 8.0) - 8.0)
+		desired = truck_speed + clampf((local.z - place) * 0.4, -3.0, 4.0)
 	else:
 		# Close in on the ramp tail; faster the further behind.
 		state = "close"
@@ -144,11 +175,42 @@ func _physics_process(delta: float) -> void:
 		desired = truck_speed + clampf(distance * 0.4, boarding_margin, max_close)
 	if track != null and state == "close":
 		var here := track.lap_fraction(_car.global_position) * track.lap_length()
-		desired = minf(desired, track.corner_speed_limit(here))
+		desired = minf(desired, _corner_limit(here, 0.0))
+	_drive_to(target, desired)
+
+
+## Steers for `target` at `desired` m/s, minding the traffic and the grip.
+func _drive_to(target: Vector3, desired: float) -> void:
 	var steer := DrivingUtil.steer_toward(_car, target, steer_gain)
+	if _traffic != null and _barging_left <= 0.0:
+		desired = _traffic.limit_speed(desired)
+		steer = _traffic.guard_steer(steer)
 	var pedals := DrivingUtil.speed_control(_car.get_forward_speed(), desired)
-	pedals[0] = minf(pedals[0], DrivingUtil.heading_throttle_cap(_car, target))
-	_car.set_driver_input(pedals[0], pedals[1], steer, false)
+	var throttle := minf(pedals[0], DrivingUtil.heading_throttle_cap(_car, target))
+	# Feather both pedals like a driver who can feel the tyres let go.
+	var delta := get_physics_process_delta_time()
+	_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
+	_brake_limit = DrivingUtil.ease_brake(_car, _brake_limit, delta)
+	_car.set_driver_input(minf(throttle, _throttle_limit), minf(pedals[1], _brake_limit), steer, false)
+
+
+## Whether to wait for the car ahead of us at the ramp. Patience is finite:
+## hot-headed bots soon push past, which is a nudge up the back for whoever
+## is dithering there.
+func _must_queue(local: Vector3, delta: float) -> bool:
+	if _traffic == null or _charging() or _barging_left > 0.0:
+		return false
+	var ahead := _traffic.ahead_in_queue(local)
+	if ahead == null:
+		_queued_for = maxf(_queued_for - delta, 0.0)
+		return false
+	_queue_ahead_z = trailer.to_local(ahead.global_position).z
+	_queued_for += delta
+	if _queued_for > lerpf(14.0, 5.0, aggression):
+		_queued_for = 0.0
+		_barging_left = 3.0
+		return false
+	return true
 
 
 ## Side attack on a rider about to win: come up beside the trailer level with
@@ -161,9 +223,17 @@ func _flank_attack(local: Vector3, tr: Transform3D, truck_speed: float) -> bool:
 		return false  # still well behind: the normal approach brings us up
 	var side := signf(local.x) if absf(local.x) > 0.5 else charge_side
 	var level := absf(local.z - rider.z) < 1.8
+	# One good hit, then back off for another run: leaning on the trailer
+	# doesn't reach the rider, it only folds up the rig.
+	var delta := get_physics_process_delta_time()
+	_ram_rest = maxf(_ram_rest - delta, 0.0)
+	_leaning_for = _leaning_for + delta if absf(local.x) < half_width + 1.4 else 0.0
+	if _leaning_for > 0.4:
+		_leaning_for = 0.0
+		_ram_rest = 4.0
 	var target: Vector3
 	var desired: float
-	if level and absf(local.x) < half_width + 3.5:
+	if level and _ram_rest <= 0.0 and absf(local.x) < half_width + 3.5:
 		state = "ram"
 		target = threat_car.global_position
 		desired = truck_speed + 2.0
@@ -171,9 +241,7 @@ func _flank_attack(local: Vector3, tr: Transform3D, truck_speed: float) -> bool:
 		state = "flank"
 		target = tr * Vector3(side * (half_width + 2.8), 0.0, rider.z + 1.0)
 		desired = truck_speed + clampf((local.z - rider.z) * 0.5, -3.0, 4.0)
-	var steer := DrivingUtil.steer_toward(_car, target, steer_gain)
-	var pedals := DrivingUtil.speed_control(_car.get_forward_speed(), desired)
-	_car.set_driver_input(pedals[0], pedals[1], steer, false)
+	_drive_to(target, desired)
 	return true
 
 
@@ -231,6 +299,8 @@ func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
 	var lap := track.lap_length()
 	var here := track.lap_fraction(_car.global_position) * lap
 	var behind := fposmod(track.lap_fraction(ramp_tail) * lap - here, lap)
+	if behind > lap - trailer.deck_length - trailer.ramp_length:
+		return false  # past the ramp's tail: on it, or beside the trailer
 	var truck_front := track.lap_fraction(truck.global_position) * lap + 3.0
 	var ahead_of_truck := fposmod(here - truck_front, lap)
 	var desired: float
@@ -241,18 +311,40 @@ func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
 		var my_lateral := (_car.global_position - track.point_at(here)).dot(track.transform_at(here).basis.x)
 		lateral = 6.0 if my_lateral >= 0.0 else -6.0
 		desired = truck_speed + max_closing_speed
+		state = "track-ahead"
 	elif behind > track_follow_distance:
-		desired = truck_speed + clampf(behind * 0.15, boarding_margin, max_closing_speed)
+		desired = truck_speed + clampf(behind * 0.15, boarding_margin, chase_speed)
+		state = "track"
+		# Spread out over the track while there's a way to go; come in toward
+		# the middle to line up as the ramp gets close.
+		lateral = favourite_lane * clampf((behind - track_follow_distance) / 40.0, 0.0, 1.0)
 	else:
 		return false
-	state = "track-ahead" if lateral != 0.0 else "track"
-	desired = minf(desired, track.corner_speed_limit(here, lateral))
-	var target := track.point_at(here + 12.0, lateral)
-	var steer := DrivingUtil.steer_toward(_car, target, steer_gain)
-	var pedals := DrivingUtil.speed_control(_car.get_forward_speed(), desired)
-	pedals[0] = minf(pedals[0], DrivingUtil.heading_throttle_cap(_car, target))
-	_car.set_driver_input(pedals[0], pedals[1], steer, false)
+	lateral = _traffic.pick_lane(lateral, _rig_lateral() if ahead_of_truck < 30.0 else NAN)
+	desired = minf(desired, _corner_limit(here, lateral))
+	var target := _lane_point(here, lateral)
+	_drive_to(target, desired)
 	return true
+
+
+## Speed that leaves some grip in hand through the turns: less of it out on
+## the loose dirt than in the packed groove.
+func _corner_limit(here: float, lane: float) -> float:
+	var lateral := track.track_coords(track.to_local(_car.global_position)).y
+	var grip := lerpf(0.5, 0.38, smoothstep(1.0, 4.5, maxf(lateral, lane)))
+	return track.corner_speed_limit(here, lane, grip, 4.0)
+
+
+## Where to aim to run along `lane`: a second or so ahead, and past the lane
+## when we've drifted off it, since the tyres slip wide in the turns.
+func _lane_point(here: float, lane: float) -> Vector3:
+	var off := track.track_coords(track.to_local(_car.global_position)).y - lane
+	return track.point_at(here + maxf(12.0, _car.get_forward_speed()), lane - clampf(off * 0.6, -2.5, 2.5))
+
+
+## Metres from the centreline to the trailer.
+func _rig_lateral() -> float:
+	return track.track_coords(track.to_local(trailer.global_position)).y
 
 
 ## Degrees from our nose round to the racing direction (positive: turn right).
@@ -294,12 +386,10 @@ func _unlap() -> void:
 		var my_lateral := (_car.global_position - track.point_at(here)).dot(track.transform_at(here).basis.x)
 		lateral = 6.0 if my_lateral >= 0.0 else -6.0
 	state = "unlap"
-	var desired := minf(truck.get_forward_speed() + max_closing_speed, track.corner_speed_limit(here, lateral))
-	var target := track.point_at(here + 12.0, lateral)
-	var steer := DrivingUtil.steer_toward(_car, target, steer_gain)
-	var pedals := DrivingUtil.speed_control(_car.get_forward_speed(), desired)
-	pedals[0] = minf(pedals[0], DrivingUtil.heading_throttle_cap(_car, target))
-	_car.set_driver_input(pedals[0], pedals[1], steer, false)
+	lateral = _traffic.pick_lane(lateral, _rig_lateral() if lateral != 0.0 else NAN)
+	var desired := minf(truck.get_forward_speed() + max_closing_speed, _corner_limit(here, lateral))
+	var target := _lane_point(here, lateral)
+	_drive_to(target, desired)
 
 
 ## Another car is on the deck within a few metres ahead of us.
@@ -337,7 +427,10 @@ func _ride(local: Vector3) -> void:
 	# ahead on the centreline; only bites while creeping forward).
 	var aim := trailer.global_transform * Vector3(0.0, 0.0, local.z - 5.0)
 	var steer := DrivingUtil.steer_toward(_car, aim, 1.5)
-	if local.z > front_spot and _car.get_ground_relative_speed() < 1.0:
+	# Rolling wheels don't grip sideways, so sit tight on the brakes through
+	# the corners and shuffle forward on the straights.
+	var turning := absf(trailer.angular_velocity.y) > 0.12
+	if local.z > front_spot and not turning and _car.get_ground_relative_speed() < 1.0:
 		_car.set_driver_input(0.25, 0.0, steer, false)
 	else:
 		_car.set_driver_input(0.0, 1.0, steer, false)

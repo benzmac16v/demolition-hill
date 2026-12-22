@@ -16,66 +16,95 @@ TEST_SUITE("tire") {
     const TireParams tire;
     constexpr double kLoad = 4600.0;
 
+    SurfaceGrip ground(double mu, double slip_scale) {
+        return {mu, 0.8, slip_scale, 0.0, 0.0};
+    }
+
+    SurfaceGrip named(Surface s) {
+        return surface_grip(static_cast<int>(s));
+    }
+
+    // Share of peak grip left with the wheel spinning far past the peak.
+    double kept_when_spinning(Surface s) {
+        const double load_share = kLoad * named(s).mu;
+        return tire_forces(tire, kLoad, named(s), 3.0, 0.0).fx / load_share;
+    }
+
     TEST_CASE("zero slip produces no force") {
-        const TireForces f = tire_forces(tire, kLoad, 1.0, 1.0, 0.0, 0.0);
+        const TireForces f = tire_forces(tire, kLoad, ground(1.0, 1.0), 0.0, 0.0);
 
         CHECK(f.fx == 0.0);
         CHECK(f.fy == 0.0);
     }
 
     TEST_CASE("positive slip ratio pushes the car forward") {
-        const TireForces f = tire_forces(tire, kLoad, 1.0, 1.0, 0.05, 0.0);
+        const TireForces f = tire_forces(tire, kLoad, ground(1.0, 1.0), 0.05, 0.0);
 
         CHECK(f.fx > 0.0);
     }
 
     TEST_CASE("lateral force opposes the slip angle") {
-        const TireForces left = tire_forces(tire, kLoad, 1.0, 1.0, 0.0, 0.05);
-        const TireForces right = tire_forces(tire, kLoad, 1.0, 1.0, 0.0, -0.05);
+        const TireForces left = tire_forces(tire, kLoad, ground(1.0, 1.0), 0.0, 0.05);
+        const TireForces right = tire_forces(tire, kLoad, ground(1.0, 1.0), 0.0, -0.05);
 
         CHECK(left.fy < 0.0);
         CHECK(right.fy > 0.0);
     }
 
     TEST_CASE("force peaks at the peak slip ratio at mu times load") {
-        const double peak = tire_forces(tire, kLoad, 1.0, 1.0, tire.peak_slip_ratio, 0.0).fx;
-        const double beyond = tire_forces(tire, kLoad, 1.0, 1.0, tire.peak_slip_ratio * 4.0, 0.0).fx;
+        const double peak = tire_forces(tire, kLoad, ground(1.0, 1.0), tire.peak_slip_ratio, 0.0).fx;
+        const double beyond = tire_forces(tire, kLoad, ground(1.0, 1.0), tire.peak_slip_ratio * 4.0, 0.0).fx;
 
         CHECK(peak == doctest::Approx(kLoad).epsilon(0.001));
         CHECK(beyond < peak);
-        CHECK(beyond >= tire.sliding_grip * kLoad * 0.999);
+        CHECK(beyond >= 0.8 * kLoad * 0.999);
     }
 
     TEST_CASE("combined slip never exceeds the friction circle") {
-        const TireForces f = tire_forces(tire, kLoad, 0.8, 1.0, 0.3, 0.3);
+        const TireForces f = tire_forces(tire, kLoad, ground(0.8, 1.0), 0.3, 0.3);
 
         CHECK(std::hypot(f.fx, f.fy) <= 0.8 * kLoad + 1e-6);
     }
 
     TEST_CASE("hard braking reduces available lateral grip") {
-        const double cornering_only = std::fabs(tire_forces(tire, kLoad, 1.0, 1.0, 0.0, 0.1).fy);
-        const double while_braking = std::fabs(tire_forces(tire, kLoad, 1.0, 1.0, -0.5, 0.1).fy);
+        const double cornering_only = std::fabs(tire_forces(tire, kLoad, ground(1.0, 1.0), 0.0, 0.1).fy);
+        const double while_braking = std::fabs(tire_forces(tire, kLoad, ground(1.0, 1.0), -0.5, 0.1).fy);
 
         CHECK(while_braking < cornering_only * 0.5);
     }
 
     TEST_CASE("no load or no friction gives no force") {
-        CHECK(tire_forces(tire, 0.0, 1.0, 1.0, 0.1, 0.1).fx == 0.0);
-        CHECK(tire_forces(tire, kLoad, 0.0, 1.0, 0.1, 0.1).fy == 0.0);
+        CHECK(tire_forces(tire, 0.0, ground(1.0, 1.0), 0.1, 0.1).fx == 0.0);
+        CHECK(tire_forces(tire, kLoad, ground(0.0, 1.0), 0.1, 0.1).fy == 0.0);
     }
 
     TEST_CASE("extra load gives less than proportional grip") {
-        const double nominal = tire_forces(tire, kLoad, 1.0, 1.0, tire.peak_slip_ratio, 0.0).fx;
-        const double doubled = tire_forces(tire, 2.0 * kLoad, 1.0, 1.0, tire.peak_slip_ratio, 0.0).fx;
+        const double nominal = tire_forces(tire, kLoad, ground(1.0, 1.0), tire.peak_slip_ratio, 0.0).fx;
+        const double doubled = tire_forces(tire, 2.0 * kLoad, ground(1.0, 1.0), tire.peak_slip_ratio, 0.0).fx;
 
         CHECK(doubled > nominal);
         CHECK(doubled < 2.0 * nominal);
     }
 
     TEST_CASE("loose surface slip scale moves the grip peak to larger slip") {
-        const double at_tarmac_peak = tire_forces(tire, kLoad, 1.0, 1.6, tire.peak_slip_ratio, 0.0).fx;
+        const double at_tarmac_peak = tire_forces(tire, kLoad, ground(1.0, 1.6), tire.peak_slip_ratio, 0.0).fx;
 
         CHECK(at_tarmac_peak < kLoad * 0.99);
+    }
+
+    TEST_CASE("loose dirt keeps pulling when the wheel spins, pavement lets go") {
+        CHECK(kept_when_spinning(Surface::LooseDirt) > 0.93);
+        CHECK(kept_when_spinning(Surface::Concrete) < 0.90);
+    }
+
+    TEST_CASE("sliding sideways through loose dirt plows up more than friction alone") {
+        const SurfaceGrip loose = named(Surface::LooseDirt);
+
+        const double broadside = std::fabs(tire_forces(tire, kLoad, loose, 0.0, 1.5).fy);
+        const double small_angle = std::fabs(tire_forces(tire, kLoad, loose, 0.0, 0.05).fy);
+
+        CHECK(broadside > loose.mu * kLoad);
+        CHECK(small_angle < 0.5 * loose.mu * kLoad);
     }
 }
 
@@ -276,8 +305,80 @@ TEST_SUITE("surface") {
         CHECK(surface_grip(static_cast<int>(Surface::LooseDirt)).mu > surface_grip(static_cast<int>(Surface::Mud)).mu);
     }
 
+    TEST_CASE("blend moves every grip value from one surface to the other") {
+        const SurfaceGrip a = surface_grip(static_cast<int>(Surface::PackedDirt));
+        const SurfaceGrip b = surface_grip(static_cast<int>(Surface::Mud));
+
+        const SurfaceGrip half = blend_grip(a, b, 0.5);
+
+        CHECK(half.mu == doctest::Approx(0.5 * (a.mu + b.mu)));
+        CHECK(half.rolling_resistance == doctest::Approx(0.5 * (a.rolling_resistance + b.rolling_resistance)));
+        CHECK(blend_grip(a, b, 7.0).mu == doctest::Approx(b.mu));
+    }
+
     TEST_CASE("unknown surface falls back to loose dirt") {
         CHECK(surface_grip(999).mu == doctest::Approx(surface_grip(0).mu));
         CHECK(surface_grip(-1).mu == doctest::Approx(surface_grip(0).mu));
+    }
+}
+
+TEST_SUITE("oval ground") {
+    int surface_at(const OvalGround& oval, double x, double z) {
+        return oval.sample(x, z).surface;
+    }
+
+    TEST_CASE("packed groove runs between loose dirt, with grass inside and gravel outside") {
+        const OvalGround oval;
+        const double groove = oval.turn_radius + oval.groove_center;
+
+        CHECK(surface_at(oval, groove, 0.0) == static_cast<int>(Surface::PackedDirt));
+        CHECK(surface_at(oval, -groove, 10.0) == static_cast<int>(Surface::PackedDirt));
+        CHECK(surface_at(oval, 0.0, 50.0 + groove) == static_cast<int>(Surface::PackedDirt));
+        CHECK(surface_at(oval, 32.0 + 8.5, 0.0) == static_cast<int>(Surface::LooseDirt));
+        CHECK(surface_at(oval, 0.0, 0.0) == static_cast<int>(Surface::Grass));
+        CHECK(surface_at(oval, 60.0, 0.0) == static_cast<int>(Surface::LooseDirt));
+    }
+
+    TEST_CASE("grip fades out of the groove without a step") {
+        const OvalGround oval;
+        double previous = oval.sample(30.0, 0.0).grip.mu;
+
+        for (double x = 30.0; x <= 40.9; x += 0.05) {
+            const double mu = oval.sample(x, 0.0).grip.mu;
+            CHECK(std::fabs(mu - previous) < 0.01);
+            previous = mu;
+        }
+
+        CHECK(previous < oval.sample(30.0, 0.0).grip.mu - 0.05);
+    }
+
+    TEST_CASE("lap distance matches at the joins and the start line") {
+        const OvalGround oval;
+        const double turn = 3.14159265358979 * oval.turn_radius;
+        double along = 0.0;
+        double lateral = 0.0;
+
+        oval.track_coords(0.0, -50.0 - 32.0, along, lateral);
+        CHECK(along == doctest::Approx(100.0 + 0.5 * turn));
+        CHECK(lateral == doctest::Approx(0.0));
+        oval.track_coords(-34.0, 50.0, along, lateral);
+        CHECK(along == doctest::Approx(200.0 + turn));
+        CHECK(lateral == doctest::Approx(2.0));
+    }
+
+    TEST_CASE("a damp patch is slicker and only where it's painted") {
+        OvalGround oval;
+        oval.damp_columns = 2;
+        oval.damp_rows = 8;
+        oval.damp.assign(16, 0.0f);
+        oval.damp[2] = oval.damp[3] = 1.0f;  // second eighth of the lap: middle of it is z = -25.4
+        const double groove = oval.turn_radius + oval.groove_center;
+
+        const GroundSample wet = oval.sample(groove, 50.0 - 1.5 * 401.06 / 8.0);
+        const GroundSample dry = oval.sample(-groove, 0.0);
+
+        CHECK(wet.surface == static_cast<int>(Surface::Mud));
+        CHECK(wet.grip.mu < dry.grip.mu - 0.1);
+        CHECK(dry.surface == static_cast<int>(Surface::PackedDirt));
     }
 }

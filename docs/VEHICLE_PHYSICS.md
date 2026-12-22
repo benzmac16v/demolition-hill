@@ -53,9 +53,37 @@ How cars work in Demo Hill, and which settings to change when tuning.
   stable at any speed. Explicit integration explodes below about 10 m/s.
   Brakes act as Coulomb friction, so they hold a wheel at exactly zero
   instead of chattering.
-- **Surfaces:** come from collider metadata `dh_surface` (see
-  `surface.hpp`). Each surface has μ, a slip-peak scale (loose surfaces peak
-  later) and rolling resistance.
+- **Tire lag:** side force builds over about half a metre of travel
+  (`relaxation_length`) instead of instantly, which softens turn-in.
+- **No engine damping:** Godot slows every body by 10% of its speed a second
+  by default. `DHVehicle` turns that off; it was a hidden 0.1 g brake.
+
+### Surfaces
+
+Set by collider metadata `dh_surface` (see `surface.hpp`), or by a
+`DHOvalGround` in `dh_ground_map` when grip varies from place to place.
+
+| Surface | Peak μ | Kept when sliding | Peak slip | Plowing | Rolling |
+| --- | --- | --- | --- | --- | --- |
+| Concrete | 0.85 | 86% | ×1.0 | – | 0.013 |
+| Packed clay | 0.72 | 92% | ×1.5 | 0.04 | 0.022 |
+| Wood | 0.65 | 85% | ×1.1 | – | 0.015 |
+| Loose dirt, gravel | 0.60 | 95% | ×2.0 | 0.12 | 0.045 |
+| Steel deck (greasy) | 0.50 | 80% | ×1.0 | – | 0.012 |
+| Grass | 0.50 | 82% | ×1.6 | 0.06 | 0.050 |
+| Mud | 0.45 | 88% | ×2.4 | 0.15 | 0.090 |
+
+The dry pavement, earth and gravel rows follow a
+[published table](https://hpwizard.com/tire-friction-coefficient.html) of peak
+and sliding friction. The other rows, and the slip, plowing and rolling
+columns, are estimates. *Plowing* is extra side force from shoving loose
+ground aside, so a car sliding broadside through the cushion slows down more
+than friction alone would manage.
+
+On the oval, `TrackGround` builds the map from the same numbers and noise as
+`track_dirt.gdshader`: a packed groove, loose dirt toward both walls and
+slick damp patches (part-way to mud), with grass inside and gravel outside.
+**If you change the look in the shader, change `track_ground.gd` too.**
 
 ## Tuning knobs (Inspector on any `DHVehicle`)
 
@@ -63,7 +91,7 @@ How cars work in Demo Hill, and which settings to change when tuning.
 | --- | --- | --- |
 | Tires | `grip_scale` | Overall grip on every surface. Turn it up first if the car feels like it's on ice. |
 | Tires | `peak_slip_angle_deg` | Larger = lazier, more progressive turn-in. |
-| Tires | `sliding_grip` | Lower = snappier breakaway and harder to catch slides. |
+| Tires | `sliding_grip` | Multiplies what each surface keeps when sliding. Lower = snappier breakaway and harder to catch slides. |
 | Drivetrain | `engine_torque_scale` | Straight-line punch. |
 | Drivetrain | `locked_differential` | Welded diff (derby classic): more push mid-corner, both rear tires always drive. |
 | Drivetrain | `handbrake_torque` | How hard the handbrake rotates the car. |

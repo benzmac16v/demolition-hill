@@ -14,6 +14,8 @@ func _round() -> Node:
 	var round_node: Node = HILL_ROUND.instantiate()
 	round_node.bot_count = 0
 	spawn(round_node)
+	# The truck starts behind the grid: get the idle player out of its way.
+	round_node.player.global_position = Vector3(0.0, 0.8, 0.0)
 	await physics_frames(4 * TICKS_PER_SECOND)
 	return round_node
 

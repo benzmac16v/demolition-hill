@@ -16,8 +16,7 @@ constexpr double kDt = 1.0 / 240.0;
 WheelLoad loaded_wheel(double ground_vx) {
     WheelLoad w;
     w.normal_load = 4600.0;
-    w.mu = 0.72;
-    w.slip_scale = 1.6;
+    w.ground = {0.72, 0.8, 1.6, 0.0, 0.0};
     w.ground_vx = ground_vx;
     return w;
 }
@@ -228,9 +227,27 @@ TEST_SUITE("vehicle sim") {
         // Act: creep long enough to saturate the bristle spring.
         for (int i = 0; i < 600; ++i) sim.step(1.0 / 120.0, {}, 0.0, contacts);
 
-        // Assert: packed dirt mu is ~1, so |fy| stays within ~1.1x the load.
+        // Assert
         const auto& w = sim.wheels()[kRearLeft];
-        CHECK(std::fabs(w.fy) <= 1.1 * w.suspension_force);
+        CHECK(std::fabs(w.fy) <= contacts[0].ground.mu * w.suspension_force * 1.01);
+    }
+
+    TEST_CASE("side force builds over the distance rolled, not at once") {
+        // Arrange: rolling straight at 15 m/s, then the patch starts sliding sideways.
+        VehicleSim sim;
+        auto contacts = resting(0.1, 15.0);
+        for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, {}, 15.0, contacts);
+        for (auto& c : contacts) c.ground_vy = 1.0;
+
+        // Act
+        sim.step(1.0 / 120.0, {}, 15.0, contacts);
+        const double first = std::fabs(sim.wheels()[kFrontLeft].fy);
+        for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, {}, 15.0, contacts);
+        const double settled = std::fabs(sim.wheels()[kFrontLeft].fy);
+
+        // Assert: one tick is 12.5 cm of travel, a quarter of the relaxation length.
+        CHECK(first > 0.05 * settled);
+        CHECK(first < 0.5 * settled);
     }
 
     TEST_CASE("static lateral friction is inactive when rolling at speed") {

@@ -58,7 +58,10 @@ func reset_to(truck_xform: Transform3D, riders: Array = []) -> void:
 		body.reset_physics_interpolation()
 	for pair in carried:
 		var car: DHVehicle = pair[0]
-		var xform: Transform3D = trailer_xform * pair[1]
+		var pose: Transform3D = pair[1]
+		# Hanging off the side it would snag the ground and hold the rig back.
+		pose.origin.x = clampf(pose.origin.x, -0.5, 0.5)
+		var xform: Transform3D = trailer_xform * pose
 		PhysicsServer3D.body_set_state(car.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, xform.translated(Vector3.UP * 0.05))
 		PhysicsServer3D.body_set_state(car.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
 		PhysicsServer3D.body_set_state(car.get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)

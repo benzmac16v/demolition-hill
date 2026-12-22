@@ -23,10 +23,10 @@ trap 'rm -rf "$WORK"' EXIT
 
 net_args=(--net-lag="$LAG" --net-loss="$LOSS")
 "$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots=0 \
-    --autostart=2 --seed=11 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
+    --autostart=2 --seed=11 --head-start=0.1 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
 host_pid=$!
 sleep 3
-"$GODOT" --headless --path "$ROOT/game" -- --join="${HOST_ADDRESS:-127.0.0.1}:$PORT" --autopilot=chase \
+"$GODOT" --headless --path "$ROOT/game" -- --join="${HOST_ADDRESS:-127.0.0.1}:$PORT" --autopilot=chase --head-start=0.1 \
     --report-after=90 "${net_args[@]}" > "$WORK/client.log" 2>&1 || true
 wait "$host_pid" || true
 

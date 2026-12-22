@@ -16,18 +16,22 @@ static var _cache := {}
 ## Seamless value noise shared by every shader for large-scale variation.
 static func macro_noise() -> Texture2D:
 	if not _cache.has("noise"):
+		var image := macro_noise_image().duplicate() as Image
+		image.generate_mipmaps()
+		_cache["noise"] = ImageTexture.create_from_image(image)
+	return _cache["noise"]
+
+
+## The same noise on the CPU, so the physics can find the damp patches the
+## track shader draws.
+static func macro_noise_image() -> Image:
+	if not _cache.has("noise_image"):
 		var noise := FastNoiseLite.new()
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		noise.frequency = 0.008
 		noise.fractal_octaves = 4
-		var tex := NoiseTexture2D.new()
-		tex.width = 512
-		tex.height = 512
-		tex.seamless = true
-		tex.generate_mipmaps = true
-		tex.noise = noise
-		_cache["noise"] = tex
-	return _cache["noise"]
+		_cache["noise_image"] = noise.get_seamless_image(512, 512)
+	return _cache["noise_image"]
 
 
 static func _layer(material: ShaderMaterial, prefix: String, set_name: String) -> void:

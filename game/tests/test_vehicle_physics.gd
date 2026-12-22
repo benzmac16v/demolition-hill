@@ -78,6 +78,21 @@ func test_brakes_stop_the_car_from_speed() -> void:
 	assert_true(distance < 40.0, "stopping distance %.1f m too long" % distance)
 
 
+func test_coasting_car_loses_only_what_drag_and_rolling_take() -> void:
+	# Regression: the engine's default damping braked every car by 10% of its
+	# speed a second.
+	var car := _car_at()
+	await physics_frames(TICKS_PER_SECOND)
+	car.linear_velocity = Vector3(0.0, 0.0, -14.0)
+	await _drive(car, 0.5, 0.0, 0.0, 0.0)
+	var before := car.linear_velocity.length()
+
+	await _drive(car, 2.0, 0.0, 0.0, 0.0)
+
+	var lost := (before - car.linear_velocity.length()) / 2.0
+	assert_true(lost > 0.1 and lost < 0.9, "coasting loses %.2f m/s^2" % lost)
+
+
 func test_steering_right_turns_the_car_right() -> void:
 	var car := _car_at()
 	await physics_frames(TICKS_PER_SECOND)

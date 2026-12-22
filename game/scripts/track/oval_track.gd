@@ -99,7 +99,7 @@ func distance_to_turn(distance: float) -> float:
 
 ## Fastest sensible speed at `distance`: the turn's grip limit, plus whatever
 ## can still be braked away before the next turn.
-func corner_speed_limit(distance: float, lateral := 0.0, grip := 0.75, braking := 6.0) -> float:
+func corner_speed_limit(distance: float, lateral := 0.0, grip := 0.6, braking := 5.0) -> float:
 	var turn_speed := sqrt(grip * 9.81 * maxf(turn_radius + lateral, 5.0))
 	return sqrt(turn_speed * turn_speed + 2.0 * braking * distance_to_turn(distance))
 
@@ -148,6 +148,7 @@ func _build_ground() -> void:
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	body.set_meta("dh_surface", SURFACE_PACKED_DIRT)
+	body.set_meta("dh_ground_map", TrackGround.build(self))
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(600.0, 2.0, 600.0)
 	var collider := CollisionShape3D.new()

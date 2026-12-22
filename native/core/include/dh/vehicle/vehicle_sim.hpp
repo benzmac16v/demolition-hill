@@ -43,6 +43,9 @@ struct VehicleParams {
     // on a slope or ride a cornering trailer. Fades out by static_fade_speed.
     double static_stiffness = 120000.0;  // N/m per wheel
     double static_damping = 8000.0;      // N*s/m per wheel
+    // Metres a tire rolls before its side force catches up with a new slip
+    // angle: the carcass has to wind up first. Gives turn-in its slight lag.
+    double relaxation_length = 0.5;
     double static_fade_speed = 1.5;      // m/s contact speed where it is fully off
     bool powered = true;                     // false: no engine (trailer axles)
 };
@@ -54,7 +57,7 @@ struct WheelContact {
     double compression_velocity = 0.0;  // m/s, + compressing
     double ground_vx = 0.0;             // m/s along the steered rolling direction
     double ground_vy = 0.0;             // m/s along the wheel's lateral axis
-    int surface = 0;                    // dh::vehicle::Surface
+    SurfaceGrip ground = surface_grip(static_cast<int>(Surface::PackedDirt));
 };
 
 struct WheelOutput {
@@ -108,12 +111,15 @@ private:
     double blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load, double dt,
                                 double dynamic_fy);
 
+    double relax_side_slip(std::size_t i, const WheelContact& contact, double dt);
+
     VehicleParams params_;
     HandlingModifiers modifiers_;
     Gearbox gearbox_;
     Steering steering_;
     std::array<double, kWheelCount> omega_{};
     std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
+    std::array<double, kWheelCount> lagged_vy_{};            // m/s, side slip the carcass has caught up with
     std::array<WheelOutput, kWheelCount> wheels_{};
     VehicleTelemetry telemetry_;
 };
