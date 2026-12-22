@@ -1,0 +1,20 @@
+# Assumptions & Open Questions
+
+While the owner is away, development continues on assumptions instead of
+blocking on questions. Each entry says what was assumed, so it can be
+confirmed or reversed. **Priority:** P1 = affects how the game plays or what
+gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
+
+| # | Pri | Area | Assumption | Status |
+| --- | --- | --- | --- | --- |
+| 1 | P1 | Rules | A car counts as **on the trailer** when at least 2 of its wheels touch the trailer *and* its centre is over the deck (not the ramp). A car balanced on the edge or half up the ramp doesn't score. | In code (`Trailer.carries`) |
+| 2 | P1 | Rules | If the rig jackknifes (> 80° for 1 s) or the truck is stuck for 6 s, the "driver straightens out": the rig is reset on the track where it was, and **riders are carried with it**, keeping their hold progress. | In code |
+| 3 | P1 | Process | I merge each milestone to `main` once local tests and the container CI reproduction pass, and push feature branches to Forgejo as I go. | Standing |
+| 4 | P1 | Damage (M3) | Damage is per-zone health (front, rear, left, right, engine) driven by impact impulse; the engine zone at 0 kills the car. Cosmetic deformation only, no soft-body. Dead cars stay on track as obstacles. | Planned |
+| 5 | P2 | Trailer | Deck is 12 m x 3.0 m (widened from 2.6 m so a car can actually stay on through turns); ramp is a 3.4 m wedge dropping 0.75 m. | In code |
+| 6 | P2 | Bots | Bots stuck for 4 s (flipped, wedged) respawn behind the rig. The player respawns with the reset button. | In code |
+| 7 | P2 | Bots | Bots only attack the ramp on a fairly straight run and lined up with the trailer; bots that end up ahead of the rig pull 6 m to the side and slow so the truck can pass. | In code |
+| 8 | P2 | Physics | Static tire friction (bristle model) added to the core so cars can park on slopes or ride a cornering trailer. Applies to every car. | In code |
+| 9 | P2 | Truck | The AI truck eases off the throttle when its rear tires spin (a driver feeling wheelspin), on top of the personality behavior. | In code |
+| 10 | P3 | Truck | With two cars aboard, the truck can bog down to ~5 m/s. Left as-is (heavy junk pickup); revisit when balancing. | Known issue |
+| 11 | P3 | Physics | Physics isn't deterministic across runs for the same seed. Fine for now; needed for M4 networking (server-authoritative design means clients needn't replay exactly). | Known issue |

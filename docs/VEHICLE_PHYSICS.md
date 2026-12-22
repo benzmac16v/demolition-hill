@@ -13,11 +13,13 @@ How cars work in Demo Hill, and which settings to change when tuning.
 
 ## Each physics tick (120 Hz)
 
-1. **Wheel rays:** a ray goes from each suspension mount straight down along
-   the car's up axis, with length `rest_length + wheel_radius`.
+1. **Wheel shape casts:** a cylinder the size of the tire is swept from each
+   suspension mount down the car's up axis, so tires ride up lips, curbs and
+   the trailer ramp toe instead of snagging. Near-vertical contacts
+   (`normal·up < 0.35`) are ignored; walls are the body's job.
 2. **Contact velocity:** measured *relative to the ground body*. If a wheel is
    on another car or the trailer, that body's point velocity is subtracted.
-   This is what will let a car ride the moving trailer (M2).
+   This is what lets a car ride the moving trailer.
 3. **The sim:**
    - suspension force (spring + bump/rebound damping + bump stop);
    - anti-roll transfer;
@@ -35,8 +37,18 @@ How cars work in Demo Hill, and which settings to change when tuning.
   `sliding_grip`. This gives a friction circle, so braking in a corner costs
   you lateral grip.
 - **Low-speed handling:** below 1 m/s, slip is measured against 1 m/s. That
-  turns tire forces into damping, so parked cars don't creep and you avoid
-  divide-by-zero.
+  turns tire forces into damping and avoids divide-by-zero.
+- **Static lateral friction (bristle model):** damping alone lets a parked car
+  creep sideways under a steady load (a slope, or a trailer going round a
+  turn). When a wheel is nearly stationary over its ground (< 1.5 m/s travel,
+  fully on below 0.3 m/s) its contact patch deflects like a stiff spring
+  (`static_stiffness`, `static_damping`), capped at the friction limit. A
+  rolling tire lays down fresh rubber, so it fades out with travel speed and
+  never changes cornering at speed.
+- **Shift governor:** the automatic shifts on *road speed* (ground-relative
+  forward speed through the gearing), not engine rpm. The converter holds the
+  engine near stall under load, so rpm alone never downshifted while climbing
+  onto the trailer, and wheel rpm made wheelspin hunt between gears.
 - **Wheel spin:** uses a *linearized implicit* step for tire torque, so it's
   stable at any speed. Explicit integration explodes below about 10 m/s.
   Brakes act as Coulomb friction, so they hold a wheel at exactly zero
@@ -68,7 +80,12 @@ How cars work in Demo Hill, and which settings to change when tuning.
 
 ## Known gaps (next)
 
-- **Wheel shape cast:** rays miss curbs and lips that a real tire would ride
-  up. Switching to a shape cast is planned with the trailer ramp in M2.
+- **Determinism:** the same round seed doesn't replay identically (Jolt
+  threading / frame timing). Needed before networking (M4); tests avoid
+  relying on exact replays.
+- **Heavy towing:** with two cars aboard the truck can bog down to ~5 m/s.
+  Plausible for a junk pickup, but worth a look during M5 balancing.
 - **Damage:** it doesn't affect handling yet (M3).
-- **AI:** `bot_driver.gd` is a benchmark placeholder, not real AI.
+- **AI:** `bot_driver.gd` is the benchmark wanderer; `chaser_driver.gd` is the
+  real bot (follows the racing line, lines up on straights, attacks the ramp,
+  rides, gives way when ahead of the rig).

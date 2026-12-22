@@ -189,8 +189,8 @@ before building more.
 | # | Milestone | Exit criteria (gate) |
 | --- | --- | --- |
 | M0 | Foundations ✅ | Repo, CI, pinned Godot, GDExtension build on Linux/Windows, benchmark scene skeleton. |
-| M1 | **Driving feel** | One car on the dirt oval and the vehicle model tuned. Playtesters say "this is fun to drive and slam into walls." *Kill/pivot gate.* |
-| M2 | Truck & trailer | AI truck with inconsistent driver behavior (§2.1) and a hitched trailer. Up to two cars can board, ride and be knocked off. Single player with simple bots. |
+| M1 | **Driving feel** ✅ (keyboard) | One car on the dirt oval and the vehicle model tuned. Playtesters say "this is fun to drive and slam into walls." *Kill/pivot gate.* |
+| M2 | Truck & trailer ✅ | AI truck with inconsistent driver behavior (§2.1) and a hitched trailer. Up to two cars can board, ride and be knocked off. Single player with simple bots. |
 | M3 | Damage | Zone damage, visual deformation, detachable parts, cars killed by damage. |
 | M4 | Networking | 8 players over the internet, stable at 100 ms / 2% loss. Riding on the trailer feels acceptable for clients. |
 | M5 | Game loop | Lobby, join by code/IP, rules (lapped/unlapped, 1st/2nd place, dead cars, no-winner round), spectator cam, rematch. |
@@ -214,10 +214,16 @@ replays, Steam Workshop-free mod support (drop-in car packs).
 ## 8. Immediate Next Steps
 1. ~~Decisions: license, rules, truck AI, name~~ (done in v0.2/v0.3).
 2. ~~M0: repo, Godot project, GDExtension skeleton, CI~~ (done).
-3. M1 (in progress, branch `feat/m1-vehicle-physics`): vehicle model,
+3. M1 (merged to main): vehicle model,
    `DHVehicle` node, greybox oval, chase camera, HUD, benchmark with 16 real
    cars. Details in [VEHICLE_PHYSICS.md](VEHICLE_PHYSICS.md). Remaining:
    **hands-on playtest tuning (gamepad)**, Steam Deck measurement (we need a
    Deck), and the M1 fun gate.
 4. ~~Fix the benchmark's physics-time metric~~: it now reports vehicle-sim
    time per tick separately from the whole physics frame.
+5. ~~M2 truck & trailer~~ (branch `feat/m2-truck-trailer`): AI pickup with
+   personalities and recovery, hitched trailer with steel deck and wedge
+   ramp, chaser bots, scoring by `DHHillRules`, round overlay. A bot-only
+   round finishes with a winner in the test suite.
+6. M3 damage: next. Open decisions are tracked in
+   [ASSUMPTIONS.md](ASSUMPTIONS.md).
