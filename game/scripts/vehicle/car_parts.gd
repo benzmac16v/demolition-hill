@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Collects a car's small parts into three merged meshes, so detail costs
+# three draw calls per car however much there is: chrome (bumpers, bezels,
+# handles), dark trim (grilles, black bumpers, mirrors, liners) and lamps
+# (lenses that glow by vertex alpha). Parts don't crush; only the body and
+# cabin do.
+class_name CarParts
+extends RefCounted
+
+const LAMP_SHADER := preload("res://shaders/car_lamp.gdshader")
+
+static var _chrome_material: StandardMaterial3D
+static var _dark_material: StandardMaterial3D
+static var _lamp_material: ShaderMaterial
+
+var chrome := SurfaceTool.new()
+var dark := SurfaceTool.new()
+var lamps := SurfaceTool.new()
+var _counts := {}
+
+
+func _init() -> void:
+	for st in [chrome, dark, lamps]:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_counts[st] = 0
+
+
+## Adds a primitive mesh's first surface, transformed, in one colour.
+func add_mesh(st: SurfaceTool, mesh: Mesh, xform: Transform3D, color: Color) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var normal_basis := xform.basis.inverse().transposed()
+	for idx in indices:
+		st.set_color(color)
+		st.set_normal((normal_basis * normals[idx]).normalized())
+		st.add_vertex(xform * vertices[idx])
+	_counts[st] += indices.size()
+
+
+func box(st: SurfaceTool, size: Vector3, position: Vector3, color: Color, basis := Basis.IDENTITY) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	add_mesh(st, mesh, Transform3D(basis, position), color)
+
+
+## A cylinder whose axis runs along Z (lenses, exhausts).
+func cylinder_z(st: SurfaceTool, radius: float, length: float, position: Vector3, color: Color, segments := 18) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = length
+	mesh.radial_segments = segments
+	mesh.rings = 1
+	add_mesh(st, mesh, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), position), color)
+
+
+## A ring facing along Z (headlight bezels).
+func ring_z(st: SurfaceTool, inner: float, outer: float, position: Vector3, color: Color) -> void:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner
+	mesh.outer_radius = outer
+	mesh.rings = 18
+	mesh.ring_segments = 6
+	add_mesh(st, mesh, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), position), color)
+
+
+## Wrap-around bumper: a rounded bar across the face at `face_z` that
+## curves back along both sides. `inward` is +1 for the front bumper (the
+## car lies toward +Z) and -1 for the rear.
+func bumper(st: SurfaceTool, half_width: float, face_z: float, inward: float, y: float, height: float, depth: float, wrap: float, color: Color) -> void:
+	var corner := 0.22
+	var zc := face_z + inward * corner
+	var path: Array = []  # [centre, outward normal]
+	for i in 4:
+		path.append([Vector3(-half_width, y, zc + inward * wrap * (1.0 - i / 3.0)), Vector3.LEFT])
+	for i in range(1, 8):
+		var a := i / 8.0 * PI * 0.5
+		var n := Vector3(-cos(a), 0.0, -inward * sin(a))
+		path.append([Vector3(-half_width + corner, y, zc) + n * corner, n])
+	for i in 7:
+		var x := lerpf(-half_width + corner, half_width - corner, i / 6.0)
+		path.append([Vector3(x, y, face_z), Vector3(0.0, 0.0, -inward)])
+	for i in range(1, 8):
+		var a := i / 8.0 * PI * 0.5
+		var n := Vector3(sin(a), 0.0, -inward * cos(a))
+		path.append([Vector3(half_width - corner, y, zc) + n * corner, n])
+	for i in 4:
+		path.append([Vector3(half_width, y, zc + inward * wrap * (i / 3.0)), Vector3.RIGHT])
+	# Superellipse section in the (outward, up) plane with exact normals.
+	var section: Array = []  # [offset out, offset up, normal out, normal up]
+	var steps := 16
+	var exponent := 6.0
+	var a_half := depth * 0.5
+	var b_half := height * 0.5
+	for k in steps:
+		var t := TAU * k / steps
+		var c := cos(t)
+		var s := sin(t)
+		var ox := a_half * signf(c) * pow(absf(c), 2.0 / exponent)
+		var oy := b_half * signf(s) * pow(absf(s), 2.0 / exponent)
+		var gx := signf(ox) * pow(absf(ox / a_half), exponent - 1.0) / a_half
+		var gy := signf(oy) * pow(absf(oy / b_half), exponent - 1.0) / b_half
+		var g := Vector2(gx, gy).normalized()
+		section.append([ox, oy, g.x, g.y])
+	for k in path.size() - 1:
+		for j in steps:
+			var corners := [[k, j], [k + 1, j], [k, (j + 1) % steps], [k + 1, j], [k + 1, (j + 1) % steps], [k, (j + 1) % steps]]
+			var points: Array[Vector3] = []
+			var normals: Array[Vector3] = []
+			for c in corners:
+				var at: Array = path[c[0]]
+				var sec: Array = section[c[1]]
+				var out: Vector3 = at[1]
+				points.append(at[0] + out * sec[0] + Vector3.UP * sec[1])
+				normals.append((out * sec[2] + Vector3.UP * sec[3]).normalized())
+			for tri in 2:
+				_tri(st, points.slice(tri * 3, tri * 3 + 3), normals.slice(tri * 3, tri * 3 + 3), color)
+
+
+## Adds the merged parts as MeshInstance3D children of `parent`.
+func commit(parent: Node3D) -> void:
+	_ensure_materials()
+	var sets := [[chrome, "Chrome", _chrome_material], [dark, "Trim", _dark_material], [lamps, "Lamps", _lamp_material]]
+	for entry in sets:
+		var st: SurfaceTool = entry[0]
+		if _counts[st] == 0:
+			continue
+		var instance := MeshInstance3D.new()
+		instance.name = entry[1]
+		instance.mesh = st.commit()
+		instance.material_override = entry[2]
+		# Lenses, grilles and wheel wells are too small or too far inside to
+		# cast a shadow worth its cost; bumpers keep theirs.
+		if st != chrome:
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(instance)
+
+
+func _tri(st: SurfaceTool, points: Array, normals: Array, color: Color) -> void:
+	var outward: Vector3 = normals[0] + normals[1] + normals[2]
+	var order := [0, 1, 2]
+	# Clockwise from outside: the right-hand normal points inward.
+	var ab: Vector3 = points[1] - points[0]
+	var ac: Vector3 = points[2] - points[0]
+	if ab.cross(ac).dot(outward) > 0.0:
+		order = [0, 2, 1]
+	for i in order:
+		st.set_color(color)
+		st.set_normal(normals[i])
+		st.add_vertex(points[i])
+	_counts[st] += 3
+
+
+static func _ensure_materials() -> void:
+	if _chrome_material != null:
+		return
+	_chrome_material = StandardMaterial3D.new()
+	_chrome_material.vertex_color_use_as_albedo = true
+	_chrome_material.metallic = 1.0
+	_chrome_material.roughness = 0.18
+	_dark_material = StandardMaterial3D.new()
+	_dark_material.vertex_color_use_as_albedo = true
+	_dark_material.roughness = 0.6
+	_lamp_material = ShaderMaterial.new()
+	_lamp_material.shader = LAMP_SHADER

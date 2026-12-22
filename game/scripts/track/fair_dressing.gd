@@ -568,24 +568,25 @@ func _build_parking() -> void:
 ## clean: white (takes the instance colour) on paint, near-black openings
 ## and tyres.
 static func _parked_car_mesh(style: int) -> ArrayMesh:
-	var params: Dictionary = CarBodyBuilder.STYLES[style]
+	var p := CarBodyBuilder.profile(style)
+	# Seen from across the track: a coarser loft of the same shape.
+	p.ring = 24
+	p.spacing = 0.3
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ride := 0.35 + CarBodyBuilder.LOWER_EXTENSION + 0.2
-	var body := CarBodyBuilder._body_mesh(params, RandomNumberGenerator.new())
+	var ride := 0.7
+	var body := CarBodyBuilder.body_mesh(p, null)
 	_append_mesh(st, body, Transform3D(Basis.IDENTITY, Vector3(0.0, ride, 0.0)), false)
-	var c: Array = params.cabin
-	var cabin := CarBodyBuilder._cabin_mesh(c[0], c[2], c[3], c[4], c[5])
-	var cabin_y: float = ride + CarBodyBuilder.BODY_SIZE.y * 0.5 + c[2] * 0.5 - 0.02
-	_append_mesh(st, cabin, Transform3D(Basis.IDENTITY, Vector3(0.0, cabin_y, c[1])), false)
+	var cabin := CarShape.cabin(p.cabin)
+	_append_mesh(st, cabin, Transform3D(Basis.IDENTITY, CarBodyBuilder.cabin_position(p) + Vector3(0.0, ride, 0.0)), false)
 	var tyre := CylinderMesh.new()
 	tyre.top_radius = 0.33
 	tyre.bottom_radius = 0.33
 	tyre.height = 0.24
 	tyre.radial_segments = 12
 	tyre.rings = 1
-	for z in [-1.65, 1.6]:
-		for x in [-0.86, 0.86]:
+	for z in [-1.5, 1.5]:
+		for x in [-0.84, 0.84]:
 			_append_mesh(st, tyre, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(x, 0.33, z)), true)
 	return st.commit()
 

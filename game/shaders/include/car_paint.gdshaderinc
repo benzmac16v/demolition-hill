@@ -19,6 +19,14 @@ instance uniform vec4 arches = vec4(0.0);
 // Cabin only: length, height, windshield rake, rear rake (x > 0 enables
 // window openings computed here, with pillars, instead of vertex alpha).
 instance uniform vec4 cabin_dims = vec4(0.0);
+// Cabin only: half width at the base and how much narrower the roof is.
+instance uniform vec2 cabin_shape = vec2(0.88, 0.16);
+// Body only, car-local z of the panel seams: front door front edge, B seam,
+// last door's rear edge, hood rear edge (99 = none).
+instance uniform vec4 seams = vec4(99.0);
+// Body only: trunk lid front edge z (99 = none), side trim height, trim
+// kind (0 none, 1 chrome, 2 rubber), hood half width.
+instance uniform vec4 seams2 = vec4(99.0, -9.0, 0.0, 0.0);
 
 varying vec3 local_pos;
 varying vec3 local_normal;
@@ -32,6 +40,13 @@ float body_noise(vec3 p, float scale) {
 	vec3 n = abs(local_normal);
 	vec2 uv = n.x > n.y && n.x > n.z ? p.zy : (n.y > n.z ? p.xz : p.xy);
 	return noise2(uv * scale + seed);
+}
+
+// A thin dark panel gap at distance d from its line, fading out once it is
+// thinner than a pixel so it doesn't shimmer at range.
+float gap(float d) {
+	float fw = max(fwidth(d), 1e-5);
+	return (1.0 - smoothstep(0.0025, 0.0025 + fw, abs(d))) * clamp(0.003 / fw, 0.0, 1.0);
 }
 
 void vertex() {
@@ -60,7 +75,7 @@ void fragment() {
 		float side_face = step(0.5, abs(local_normal.x));
 		// A, B and C pillars on the sides; a frame round the screens.
 		float pillars = 1.0 - step(0.07, along) * (1.0 - step(0.93, along)) * (1.0 - step(0.47, along) * (1.0 - step(0.53, along)));
-		float half_w = 0.88 * (1.0 - 0.16 * top);
+		float half_w = cabin_shape.x * (1.0 - cabin_shape.y * top);
 		float frame = step(half_w - 0.1, abs(local_pos.x));
 		window = in_band * mix(1.0 - frame, 1.0 - pillars, side_face);
 		code = mix(1.0, 0.0, window);
@@ -107,6 +122,34 @@ void fragment() {
 	vec3 albedo = mix(base, vec3(0.5, 0.5, 0.52), scrape);
 	albedo = mix(albedo, rust_col, rust);
 
+	// Panel gaps: doors on the sides, hood and trunk lids on top.
+	float seam = 0.0;
+	float trim = 0.0;
+	if (seams.w < 90.0) {
+		vec3 an_n = abs(local_normal);
+		float side = step(0.6, an_n.x);
+		float topface = step(0.6, local_normal.y);
+		float door_zone = side * step(-0.46, local_pos.y) * step(local_pos.y, 0.3);
+		seam += door_zone * (gap(local_pos.z - seams.x) + gap(local_pos.z - seams.y) + gap(local_pos.z - seams.z));
+		seam += side * step(seams.x, local_pos.z) * step(local_pos.z, seams.z) * gap(local_pos.y + 0.44);
+		float hood_zone = topface * step(local_pos.z, seams.w);
+		seam += topface * step(abs(local_pos.x), seams2.w) * gap(local_pos.z - seams.w);
+		seam += hood_zone * gap(abs(local_pos.x) - seams2.w);
+		if (seams2.x < 90.0) {
+			seam += topface * step(abs(local_pos.x), seams2.w) * gap(local_pos.z - seams2.x);
+			seam += topface * step(seams2.x, local_pos.z) * gap(abs(local_pos.x) - seams2.w);
+		}
+		seam = clamp(seam, 0.0, 1.0);
+		// Side moulding along the doors and wings.
+		if (seams2.z > 0.5) {
+			float band = side * (1.0 - smoothstep(0.016, 0.022, abs(local_pos.y - seams2.y)));
+			trim = band * step(abs(local_pos.z), 2.45);
+		}
+	}
+	float chrome_trim = trim * step(seams2.z, 1.5);
+	albedo = mix(albedo, mix(vec3(0.025), vec3(0.75), chrome_trim), trim);
+	albedo *= 1.0 - 0.85 * seam;
+
 	// Mud: thick along the bottom and behind the wheels, specks higher up.
 	float mud_line = -0.62 + dirt_amount * 0.45 + (n2 - 0.5) * 0.35;
 	float mud = smoothstep(mud_line + 0.08, mud_line - 0.08, local_pos.y);
@@ -122,14 +165,15 @@ void fragment() {
 	roughness = mix(roughness, 0.75, primer);
 	roughness = mix(roughness, 0.35, scrape);
 	roughness = mix(roughness, rust_rough, rust);
+	roughness = mix(roughness, mix(0.6, 0.2, chrome_trim), trim);
 	roughness = mix(roughness, 0.95, max(mud, window));
 
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
-	METALLIC = scrape * 0.9;
+	METALLIC = max(scrape * 0.9, chrome_trim * (1.0 - mud));
 	SPECULAR = 0.5;
 #ifndef LITE
-	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * 0.6;
+	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * (1.0 - trim) * 0.6;
 	CLEARCOAT_ROUGHNESS = 0.25 + n1 * 0.3;
 	NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), rust_nrm, rust * 0.9);
 	NORMAL_MAP_DEPTH = 1.0;
