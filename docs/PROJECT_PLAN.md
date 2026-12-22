@@ -250,6 +250,9 @@ replays, Steam Workshop-free mod support (drop-in car packs).
    synthesized engine, skid and crash audio. Player paint, style and number
    are chosen in the menu and replicated. The fair runs at 145 fps
    (display-capped) at 1440p with 16 cars.
-10. M7 public alpha: next (release builds, Steam Deck preset and
-    measurement, packaging). Open decisions are tracked in
+10. M7 public alpha (in progress): graphics presets with an automatic Deck
+    profile, a tag-triggered release workflow and `scripts/export-release.sh`
+    producing Linux and Windows zips. Remaining: measuring on a real Deck,
+    testing on Windows, and publishing to itch.io/Flathub (needs your
+    accounts). Open decisions are tracked in
     [ASSUMPTIONS.md](ASSUMPTIONS.md).

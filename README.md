@@ -7,9 +7,37 @@ A free, open source, online multiplayer party game based on the county-fair
 towing a trailer. Drive onto the trailer and stay on it for one full lap to
 win. Everyone else is trying to knock you off.
 
-**Status:** pre-alpha (M0 foundations). See [the project plan](docs/PROJECT_PLAN.md).
+**Status:** alpha. Every milestone through M6 is done; see
+[the project plan](docs/PROJECT_PLAN.md) and the open
+[assumptions](docs/ASSUMPTIONS.md).
 
 **Platforms:** Linux and Windows, with Steam Deck as a first-class target.
+
+## Playing
+
+- **Play offline** against bots, or **Host game** and have friends **Join**
+  with your IP address. Games on your local network show up in the list
+  automatically. For internet play, forward UDP port 27015 or tick the
+  UPnP box when hosting. Up to 16 players; bots fill the empty slots.
+- Pick your paint, body style and number in the menu. **Settings** has
+  quality presets (a Steam Deck preset is chosen automatically on a Deck),
+  render scale, fullscreen, vsync and volume.
+- **The rules:** a car counts as on the trailer when at least two wheels are
+  on it and its middle is over the deck. Stay on for one full lap of the
+  truck to win. A second car still aboard when the winner finishes takes
+  2nd. A lapped car can't score until it gets back on the lead lap. Wrecked
+  cars are out (you can then spectate). There's no time limit.
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Throttle / brake (reverse when stopped) | W / S | RT / LT |
+| Steer | A / D | Left stick |
+| Handbrake | Space | A |
+| Reset car | R | Y |
+| Camera | C | Back |
+| Next round (host) | Enter | X |
+| Leave to menu | Esc | Start |
+| Spectate: switch car | A / D | Left stick |
 
 ## Building
 
@@ -38,6 +66,21 @@ Windows DLLs cross-compile from Linux with MinGW-w64:
 
 Release builds (`linux-release`) link libstdc++ statically so they run on
 SteamOS and older distros. On Fedora this needs `libstdc++-static`.
+
+### Release builds
+
+```bash
+scripts/export-release.sh "$(scripts/install-godot.sh)" 0.1.0-alpha   # → dist/*.zip
+```
+
+This builds the release libraries, fetches the export templates (verified)
+and exports zipped Linux and Windows builds.
+
+### Network test
+
+```bash
+scripts/net-smoke-test.sh godot 50 2   # host + client on localhost, 50 ms lag, 2% loss
+```
 
 ### Benchmark
 
