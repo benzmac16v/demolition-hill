@@ -30,5 +30,6 @@ Everything else is generated at runtime by GPL-3.0 code in this repository:
 | Track, walls, infield geometry; tyre-wear map | `game/scripts/track/oval_track.gd`, `game/scripts/track/track_wear.gd` |
 | Surface, car paint and tyre shaders | `game/shaders/` |
 | Dust, sparks, smoke puffs, chain-link fence pattern | `game/scripts/vehicle/car_effects.gd`, `game/scripts/track/fair_dressing.gd` |
-| Engine, skid and crash sounds | `game/scripts/audio/sound_bank.gd` |
+| Engine sounds (synthesized live) | `native/core/src/audio/engine_synth.cpp` |
+| Skid and crash sounds | `game/scripts/audio/sound_bank.gd` |
 | Font | Godot's built-in default font (MIT, part of the engine) |
