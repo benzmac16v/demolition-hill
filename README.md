@@ -40,6 +40,9 @@ win. Everyone else is trying to knock you off.
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
 | Spectate: switch car | A / D | Left stick |
 
+**Updating:** the menu says when a new version is out; press **Update and
+restart**. Everyone in a game needs the same version.
+
 ## Building
 
 Requirements: CMake ≥ 3.25, Ninja, a C++17 compiler, Git LFS, and Godot 4.8.
@@ -68,14 +71,16 @@ Windows DLLs cross-compile from Linux with MinGW-w64:
 Release builds (`linux-release`) link libstdc++ statically so they run on
 SteamOS and older distros. On Fedora this needs `libstdc++-static`.
 
-### Release builds
+### Releasing a new version
 
 ```bash
-scripts/export-release.sh "$(scripts/install-godot.sh)" 0.1.0-alpha   # → dist/*.zip
+scripts/release.sh 0.2.1 "What changed, in a line or two"
 ```
 
-This builds the release libraries, fetches the export templates (verified)
-and exports zipped Linux and Windows builds.
+This sets the version, builds Linux and Windows downloads in a container and
+publishes them on the GitHub releases page. Players then see an **Update and
+restart** button in the menu. `BUILD_ONLY=1` stops before publishing, leaving
+the zips in `dist/`.
 
 ### Network test
 

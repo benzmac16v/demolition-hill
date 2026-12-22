@@ -210,6 +210,7 @@ func _build_ui() -> void:
 	subtitle.text = "King of the hill demolition derby"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(subtitle)
+	_build_update_row(column)
 
 	_main = VBoxContainer.new()
 	_main.add_theme_constant_override("separation", 8)
@@ -302,6 +303,36 @@ func _build_ui() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	column.add_child(_status)
 	offline.grab_focus.call_deferred()
+
+
+## The version, and a button to get the next one when there is one.
+func _build_update_row(column: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	column.add_child(row)
+	var label := Label.new()
+	label.text = "Version %s" % Net.version()
+	label.modulate.a = 0.7
+	row.add_child(label)
+	if not Updater.can_update() or Net.is_online():
+		return
+	var updater := Updater.new()
+	add_child(updater)
+	var button := _button(row, "Update and restart", updater.download_and_install)
+	button.visible = false
+	updater.update_found.connect(func(found):
+		label.text = "Version %s is out (you have %s)" % [found, Net.version()]
+		label.modulate = Color(1.0, 0.8, 0.35)
+		button.visible = true)
+	updater.up_to_date.connect(func(): label.text = "Version %s (newest)" % Net.version())
+	updater.progress.connect(func(fraction):
+		button.disabled = true
+		label.text = "Downloading: %d%%" % roundi(fraction * 100.0) if fraction < 1.0 else "Installing...")
+	updater.failed.connect(func(reason):
+		button.disabled = false
+		label.text = "Version %s: %s" % [Net.version(), reason])
+	updater.check()
 
 
 func _build_settings_panel() -> void:

@@ -34,7 +34,7 @@ for target in linux windows; do
         "$GODOT" --headless --path game --export-release "Windows" "$out/demo-hill.exe"
     fi
     cp LICENSE ASSETS.md "$out/"
-    cp README.md "$out/README.md"
+    cp docs/PLAYER_README.md "$out/README.md"
     (cd "$DIST" && rm -f "$(basename "$out").zip" && zip -qr "$(basename "$out").zip" "$(basename "$out")")
     echo "built $out.zip"
 done
