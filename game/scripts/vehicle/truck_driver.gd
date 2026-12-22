@@ -60,8 +60,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		throttle = clampf(0.2 + error * 0.3 + _speed_integral, 0.0, 1.0)
 	# Ease off when the rear tyres break loose, like a driver feeling wheelspin.
-	var spin := maxf(_truck.get_wheel_slip(2).x, _truck.get_wheel_slip(3).x)
-	_traction_limit = clampf(_traction_limit + (0.6 if spin < 0.25 else -2.5) * get_physics_process_delta_time(), 0.35, 1.0)
+	# Slip ratio explodes near a standstill (it divides by road speed), so
+	# judge wheelspin by slip speed instead: tyre surface vs ground, in m/s.
+	var ratio := maxf(_truck.get_wheel_slip(2).x, _truck.get_wheel_slip(3).x)
+	var spinning := ratio > 0.25 and ratio * maxf(absf(speed), 0.5) > 2.0
+	_traction_limit = clampf(_traction_limit + (-2.5 if spinning else 0.8) * get_physics_process_delta_time(), 0.55, 1.0)
 	throttle = minf(throttle, _traction_limit)
 	_truck.set_driver_input(throttle, brake, steer, false)
 
