@@ -71,6 +71,16 @@ func apply() -> void:
 	var bus := AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_volume_db(bus, linear_to_db(clampf(master_volume, 0.0, 1.0)))
 	AudioServer.set_bus_mute(bus, master_volume <= 0.001)
+	# Sixteen engines and a pile-up next to the camera add up: limit rather
+	# than clip.
+	var limited := false
+	for i in AudioServer.get_bus_effect_count(bus):
+		limited = limited or AudioServer.get_bus_effect(bus, i) is AudioEffectHardLimiter
+	if not limited:
+		var limiter := AudioEffectHardLimiter.new()
+		limiter.ceiling_db = -1.0
+		limiter.release = 0.12
+		AudioServer.add_bus_effect(bus, limiter)
 
 
 ## Per-scene effects: called by a scene once its environment is final.
