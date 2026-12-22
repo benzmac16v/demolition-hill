@@ -4,7 +4,9 @@
 #include <array>
 #include <cstdint>
 
-#include <godot_cpp/classes/physics_ray_query_parameters3d.hpp>
+#include <godot_cpp/classes/cylinder_shape3d.hpp>
+#include <godot_cpp/classes/physics_direct_space_state3d.hpp>
+#include <godot_cpp/classes/physics_shape_query_parameters3d.hpp>
 #include <godot_cpp/classes/rigid_body3d.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/vector2.hpp>
@@ -15,7 +17,8 @@
 namespace dh {
 
 // A drivable car: a Jolt rigid body plus the dh::vehicle simulation.
-// Each physics tick it casts one ray per wheel, measures the contact patch
+// Each physics tick it shape-casts a wheel-sized cylinder down from each
+// suspension mount (so tires ride up lips and ramp edges), measures the contact patch
 // velocity relative to whatever the wheel touches (so cars can ride moving
 // bodies like the trailer), runs the vehicle sim and applies the forces,
 // with equal and opposite forces on dynamic ground bodies.
@@ -36,6 +39,8 @@ public:
 
     // Telemetry.
     double get_forward_speed() const { return forward_speed_; }
+    // Speed along the nose relative to whatever the wheels stand on.
+    double get_ground_relative_speed() const { return ground_relative_speed_; }
     double get_engine_rpm() const { return sim_.telemetry().engine_rpm; }
     int get_gear() const { return sim_.telemetry().gear; }
     bool is_wheel_in_contact(int wheel) const;
@@ -43,6 +48,8 @@ public:
     godot::Vector2 get_wheel_slip(int wheel) const;  // (slip ratio, slip angle rad)
     int get_wheel_surface(int wheel) const;
     godot::Vector3 get_wheel_contact_point(int wheel) const;
+    // Instance id of the body under a wheel (0 when airborne).
+    int64_t get_wheel_collider_id(int wheel) const;
     // Local transform for a visual wheel: suspension travel, steer and spin.
     godot::Transform3D get_wheel_transform(int wheel) const;
 
@@ -76,6 +83,8 @@ public:
     DH_PARAM(max_steer_deg)
     DH_PARAM(drag_area)
 #undef DH_PARAM
+    void set_powered(bool powered);
+    bool get_powered() const { return params_.powered; }
     void set_locked_differential(bool locked);
     bool get_locked_differential() const;
     void set_wheel_collision_mask(uint32_t mask);
@@ -91,7 +100,22 @@ private:
         int surface = 0;
         double spin_angle = 0.0;
         godot::Vector3 contact_point;
+        int64_t collider_id = 0;
     };
+
+    struct WheelHit {
+        bool hit = false;
+        godot::Vector3 point;
+        godot::Vector3 normal;
+        godot::Object* collider = nullptr;
+        godot::RID rid;
+        int shape = 0;
+        int64_t collider_id = 0;
+        double compression = 0.0;
+    };
+
+    WheelHit probe_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
+                         const godot::Vector3& up, int wheel);
 
     void on_ready();
     void physics_tick(double delta);
@@ -106,8 +130,10 @@ private:
     double axle_offset_ = 0.0;
     uint32_t wheel_collision_mask_ = 0xFFFFFFFFu;
     double forward_speed_ = 0.0;
+    double ground_relative_speed_ = 0.0;
     std::array<WheelState, vehicle::kWheelCount> wheels_{};
-    godot::Ref<godot::PhysicsRayQueryParameters3D> ray_;
+    godot::Ref<godot::CylinderShape3D> wheel_shape_;
+    godot::Ref<godot::PhysicsShapeQueryParameters3D> wheel_query_;
 
     static int64_t sim_time_usec_;
 };

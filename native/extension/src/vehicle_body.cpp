@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <godot_cpp/classes/collision_object3d.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/physics_direct_body_state3d.hpp>
 #include <godot_cpp/classes/physics_direct_space_state3d.hpp>
@@ -12,6 +13,8 @@
 #include <godot_cpp/classes/world3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
+#include <godot_cpp/core/object.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
@@ -20,12 +23,32 @@ using namespace godot;
 namespace dh {
 namespace {
 
-constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kDegToRad = kPi / 180.0;
+constexpr real_t kWheelWidth = 0.24f;          // m, width of the wheel probe cylinder
+constexpr real_t kMinGroundNormalDot = 0.35f;  // steeper contacts (walls) aren't ground
+constexpr real_t kMovingGroundSpeed = 0.5f;    // m/s; ground body counts as moving above this
 // Constructed on first use: godot-cpp isn't initialized while static
 // globals are being constructed at library load.
 const StringName& surface_meta_key() {
     static const StringName key("dh_surface");
     return key;
+}
+
+// Surface id for a contact: a "dh_surface" meta on the CollisionShape3D node
+// wins over one on the body, so one body can mix materials (trailer deck vs
+// ramp). Defaults to 0 (loose dirt).
+int surface_of(Object* collider, int shape) {
+    if (collider == nullptr) {
+        return 0;
+    }
+    if (CollisionObject3D* body = Object::cast_to<CollisionObject3D>(collider)) {
+        Object* owner = body->shape_owner_get_owner(body->shape_find_owner(shape));
+        if (owner != nullptr && owner->has_meta(surface_meta_key())) {
+            return static_cast<int>(owner->get_meta(surface_meta_key()));
+        }
+    }
+    return static_cast<int>(collider->get_meta(surface_meta_key(), 0));
 }
 
 // Velocity of a point on any physics body (static bodies report zero).
@@ -42,7 +65,11 @@ Vector3 body_point_velocity(const RID& body, const Vector3& world_point) {
 int64_t DHVehicle::sim_time_usec_ = 0;
 
 DHVehicle::DHVehicle() : sim_(params_) {
-    ray_.instantiate();
+    wheel_shape_.instantiate();
+    wheel_shape_->set_radius(static_cast<real_t>(params_.wheel_radius));
+    wheel_shape_->set_height(kWheelWidth);
+    wheel_query_.instantiate();
+    wheel_query_->set_shape(wheel_shape_);
 }
 
 void DHVehicle::_notification(int what) {
@@ -65,8 +92,8 @@ void DHVehicle::on_ready() {
     }
     TypedArray<RID> exclude;
     exclude.push_back(get_rid());
-    ray_->set_exclude(exclude);
-    ray_->set_collision_mask(wheel_collision_mask_);
+    wheel_query_->set_exclude(exclude);
+    wheel_query_->set_collision_mask(wheel_collision_mask_);
     set_physics_process(true);
 }
 
@@ -83,6 +110,44 @@ Vector3 DHVehicle::mount_local(int wheel) const {
                    static_cast<real_t>((front ? -half_base : half_base) + axle_offset_));
 }
 
+DHVehicle::WheelHit DHVehicle::probe_wheel(PhysicsDirectSpaceState3D* space, const Transform3D& xf,
+                                           const Vector3& up, int wheel) {
+    WheelHit hit;
+    const double rest = params_.suspension.rest_length;
+    // Cylinder axis (local Y) turned onto the axle (car X). The cast starts
+    // with the wheel fully compressed (centre at the mount) and sweeps down.
+    const Transform3D start(xf.basis * Basis(Vector3(0, 0, 1), static_cast<real_t>(kPi * 0.5)),
+                            xf.xform(mount_local(wheel)));
+    const Vector3 motion = -up * static_cast<real_t>(rest);
+    wheel_query_->set_transform(start);
+    wheel_query_->set_motion(motion);
+    const PackedFloat32Array fractions = space->cast_motion(wheel_query_);
+    if (fractions.size() < 2 || fractions[1] >= 1.0f) {
+        return hit;  // nothing within suspension travel
+    }
+    Transform3D touching = start;
+    touching.origin += motion * fractions[1];
+    wheel_query_->set_transform(touching);
+    wheel_query_->set_motion(Vector3());
+    const Dictionary info = space->get_rest_info(wheel_query_);
+    if (info.is_empty()) {
+        return hit;
+    }
+    const Vector3 normal = info["normal"];
+    if (normal.dot(up) < kMinGroundNormalDot) {
+        return hit;  // scraping a wall, not standing on something
+    }
+    hit.hit = true;
+    hit.point = info["point"];
+    hit.normal = normal;
+    hit.rid = info["rid"];
+    hit.shape = info["shape"];
+    hit.collider_id = info["collider_id"];
+    hit.collider = ObjectDB::get_instance(static_cast<uint64_t>(hit.collider_id));
+    hit.compression = rest * (1.0 - static_cast<double>(fractions[0]));
+    return hit;
+}
+
 void DHVehicle::physics_tick(double delta) {
     const int64_t start = static_cast<int64_t>(Time::get_singleton()->get_ticks_usec());
 
@@ -96,7 +161,9 @@ void DHVehicle::physics_tick(double delta) {
     const Vector3 body_forward = -xf.basis.get_column(2).normalized();
     const Vector3 velocity = self->get_linear_velocity();
     forward_speed_ = velocity.dot(body_forward);
-    const double ray_length = params_.suspension.rest_length + params_.wheel_radius;
+    double relative_speed_sum = 0.0;
+    int contact_count = 0;
+    bool on_moving_ground = false;
 
     // Gather contacts. Steer angles come from the previous tick's sim output.
     std::array<vehicle::WheelContact, vehicle::kWheelCount> contacts{};
@@ -106,24 +173,22 @@ void DHVehicle::physics_tick(double delta) {
     for (int i = 0; i < vehicle::kWheelCount; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         WheelState& ws = wheels_[idx];
-        const Vector3 mount = xf.xform(mount_local(i));
-        ray_->set_from(mount);
-        ray_->set_to(mount - up * static_cast<real_t>(ray_length));
-        const Dictionary hit = space->intersect_ray(ray_);
-        ws.in_contact = !hit.is_empty();
+        const WheelHit hit = probe_wheel(space, xf, up, i);
+        ws.in_contact = hit.hit;
         if (!ws.in_contact) {
             ws.compression = 0.0;
+            ws.collider_id = 0;
             continue;
         }
-        const Vector3 point = hit["position"];
-        const Vector3 normal = hit["normal"];
-        Object* collider = hit["collider"];
-        const RID collider_rid = hit["rid"];
+        const Vector3 point = hit.point;
+        const Vector3 normal = hit.normal;
+        Object* collider = hit.collider;
         ground[idx] = collider;
 
         ws.contact_point = point;
-        ws.compression = std::max(0.0, ray_length - static_cast<double>(mount.distance_to(point)));
-        ws.surface = collider != nullptr ? static_cast<int>(collider->get_meta(surface_meta_key(), 0)) : 0;
+        ws.compression = hit.compression;
+        ws.collider_id = hit.collider_id;
+        ws.surface = surface_of(collider, hit.shape);
 
         const double steer = sim_.wheels()[idx].steer_angle;
         const Vector3 steered = body_forward.rotated(up, static_cast<real_t>(-steer));
@@ -137,8 +202,12 @@ void DHVehicle::physics_tick(double delta) {
 
         Vector3 v_rel = self->get_velocity_at_local_position(point - xf.origin);
         if (Object::cast_to<RigidBody3D>(collider) != nullptr) {
-            v_rel -= body_point_velocity(collider_rid, point);  // moving ground: trailer, other cars
+            const Vector3 ground_velocity = body_point_velocity(hit.rid, point);  // trailer, other cars
+            v_rel -= ground_velocity;
+            on_moving_ground = on_moving_ground || ground_velocity.length() > kMovingGroundSpeed;
         }
+        relative_speed_sum += v_rel.dot(body_forward);
+        ++contact_count;
         vehicle::WheelContact& c = contacts[idx];
         c.in_contact = true;
         c.compression = ws.compression;
@@ -148,7 +217,8 @@ void DHVehicle::physics_tick(double delta) {
         c.surface = ws.surface;
     }
 
-    sim_.step(delta, input_, forward_speed_, contacts);
+    ground_relative_speed_ = contact_count > 0 ? relative_speed_sum / contact_count : forward_speed_;
+    sim_.step(delta, input_, ground_relative_speed_, contacts, on_moving_ground);
 
     for (int i = 0; i < vehicle::kWheelCount; ++i) {
         const auto idx = static_cast<std::size_t>(i);
@@ -181,6 +251,11 @@ void DHVehicle::set_driver_input(double throttle, double brake, double steer, bo
     input_.brake = brake;
     input_.steer = steer;
     input_.handbrake = handbrake;
+    // A settled body sleeps; pedal input must wake it or the car ignores its
+    // driver (brake counts too: held at a standstill it engages reverse).
+    if ((throttle > 0.01 || brake > 0.01) && is_sleeping()) {
+        set_sleeping(false);
+    }
 }
 
 void DHVehicle::reset_dynamics() {
@@ -214,6 +289,11 @@ Vector3 DHVehicle::get_wheel_contact_point(int wheel) const {
     return wheels_[static_cast<std::size_t>(wheel)].contact_point;
 }
 
+int64_t DHVehicle::get_wheel_collider_id(int wheel) const {
+    ERR_FAIL_COND_V(!valid_wheel(wheel), 0);
+    return wheels_[static_cast<std::size_t>(wheel)].collider_id;
+}
+
 Transform3D DHVehicle::get_wheel_transform(int wheel) const {
     ERR_FAIL_COND_V(!valid_wheel(wheel), Transform3D());
     const auto idx = static_cast<std::size_t>(wheel);
@@ -234,6 +314,14 @@ int64_t DHVehicle::consume_sim_time_usec() {
 
 void DHVehicle::rebuild_sim() {
     sim_ = vehicle::VehicleSim(params_);
+    if (wheel_shape_.is_valid()) {
+        wheel_shape_->set_radius(static_cast<real_t>(params_.wheel_radius));
+    }
+}
+
+void DHVehicle::set_powered(bool powered) {
+    params_.powered = powered;
+    rebuild_sim();
 }
 
 void DHVehicle::set_locked_differential(bool locked) {
@@ -247,7 +335,7 @@ bool DHVehicle::get_locked_differential() const {
 
 void DHVehicle::set_wheel_collision_mask(uint32_t mask) {
     wheel_collision_mask_ = mask;
-    ray_->set_collision_mask(mask);
+    wheel_query_->set_collision_mask(mask);
 }
 
 // Simple tunables: each maps onto a VehicleParams field (with optional unit
@@ -296,6 +384,8 @@ void DHVehicle::_bind_methods() {
                          &DHVehicle::set_driver_input);
     ClassDB::bind_method(D_METHOD("reset_dynamics"), &DHVehicle::reset_dynamics);
     ClassDB::bind_method(D_METHOD("get_forward_speed"), &DHVehicle::get_forward_speed);
+    ClassDB::bind_method(D_METHOD("get_ground_relative_speed"), &DHVehicle::get_ground_relative_speed);
+    ClassDB::bind_method(D_METHOD("get_wheel_collider_id", "wheel"), &DHVehicle::get_wheel_collider_id);
     ClassDB::bind_method(D_METHOD("get_engine_rpm"), &DHVehicle::get_engine_rpm);
     ClassDB::bind_method(D_METHOD("get_gear"), &DHVehicle::get_gear);
     ClassDB::bind_method(D_METHOD("is_wheel_in_contact", "wheel"), &DHVehicle::is_wheel_in_contact);
@@ -338,6 +428,9 @@ void DHVehicle::_bind_methods() {
     DH_BIND(max_steer_deg)
     DH_BIND(drag_area)
 #undef DH_BIND
+    ClassDB::bind_method(D_METHOD("set_powered", "powered"), &DHVehicle::set_powered);
+    ClassDB::bind_method(D_METHOD("get_powered"), &DHVehicle::get_powered);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "powered"), "set_powered", "get_powered");
     ClassDB::bind_method(D_METHOD("set_locked_differential", "locked"), &DHVehicle::set_locked_differential);
     ClassDB::bind_method(D_METHOD("get_locked_differential"), &DHVehicle::get_locked_differential);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "locked_differential"), "set_locked_differential",
