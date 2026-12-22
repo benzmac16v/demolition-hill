@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://w8glwls2yg21"
-path="res://.godot/imported/normal.jpg-eb6b6fd4193269741984846b85a55ff0.ctex"
+path.s3tc="res://.godot/imported/normal.jpg-eb6b6fd4193269741984846b85a55ff0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/diamondplate008c/normal.jpg"
-dest_files=["res://.godot/imported/normal.jpg-eb6b6fd4193269741984846b85a55ff0.ctex"]
+dest_files=["res://.godot/imported/normal.jpg-eb6b6fd4193269741984846b85a55ff0.s3tc.ctex"]
 
 [params]
 
