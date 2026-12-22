@@ -16,7 +16,13 @@ add_executable(dh_core_tests
     test_hill_rules.cpp
     test_damage_model.cpp
     test_snapshot_codec.cpp
+    test_engine_synth.cpp
 )
 target_link_libraries(dh_core_tests PRIVATE dh_core doctest::doctest)
 target_compile_options(dh_core_tests PRIVATE ${DH_WARNINGS})
 add_test(NAME dh_core_tests COMMAND dh_core_tests)
+
+# Development tool: renders a scripted drive to a WAV (see engine_render.cpp).
+add_executable(dh_engine_render engine_render.cpp)
+target_link_libraries(dh_engine_render PRIVATE dh_core)
+target_compile_options(dh_engine_render PRIVATE ${DH_WARNINGS})

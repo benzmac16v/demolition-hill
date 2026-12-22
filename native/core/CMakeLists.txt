@@ -13,6 +13,7 @@ add_library(dh_core STATIC
     src/rules/hill_rules.cpp
     src/damage/damage_model.cpp
     src/net/snapshot_codec.cpp
+    src/audio/engine_synth.cpp
 )
 target_include_directories(dh_core PUBLIC include)
 target_compile_options(dh_core PRIVATE ${DH_WARNINGS})
