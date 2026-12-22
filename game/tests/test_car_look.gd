@@ -121,13 +121,13 @@ func test_generated_body_fits_the_collider_footprint() -> void:
 	assert_true(aabb.size.x > 1.9 and aabb.size.x < 2.1, "body width %f" % aabb.size.x)
 
 
-func test_car_details_merge_into_four_meshes() -> void:
+func test_car_details_merge_into_five_meshes() -> void:
 	# Arrange / Act
 	var car := _styled_car(CarBodyBuilder.Style.SEDAN)
 	var meshes := car.get_node("Details").find_children("*", "MeshInstance3D", false, false)
 
 	# Assert
-	assert_true(meshes.size() == 4, "expected Chrome, Trim, Lamps and PaintTrim, got %d meshes" % meshes.size())
+	assert_true(meshes.size() == 5, "expected Chrome, Trim, Lamps, PaintTrim and Cab, got %d meshes" % meshes.size())
 	car.free()
 
 

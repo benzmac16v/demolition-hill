@@ -30,12 +30,15 @@ func test_cab_stays_under_the_roof_in_every_style() -> void:
 		# Arrange
 		var p := CarBodyBuilder.profile(style)
 		var parts := CarParts.new()
+		var details := Node3D.new()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 1
 
 		# Act
-		CarBodyBuilder._add_cab(parts, p, false, rng)
-		var bounds := parts.dark.commit().get_aabb()
+		CarBodyBuilder._add_cage(parts, p, Vector4.ZERO, rng)
+		var cab := CabInterior.install(details, null, p, Vector4.ZERO, false, rng)
+		var bounds := parts.dark.commit().get_aabb().merge(cab.mesh.get_aabb())
+		details.free()
 
 		# Assert
 		var roof: float = CarBodyBuilder.cabin_position(p).y + p.cabin.height * 0.5 + 0.035

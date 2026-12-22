@@ -52,7 +52,7 @@ func _ready() -> void:
 	if details != null:
 		for node in details.find_children("*", "MeshInstance3D", true, false):
 			var instance := node as MeshInstance3D
-			if instance.mesh is ArrayMesh:
+			if instance.mesh is ArrayMesh and not instance is CabInterior:  # the cage does its job
 				_meshes.append(_make_crushable(instance, instance.name == "Lamps"))
 	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 24, 2.2)
 	_smoke_material = _smoke.process_material

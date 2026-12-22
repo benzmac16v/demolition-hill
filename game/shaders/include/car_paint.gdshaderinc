@@ -223,7 +223,8 @@ void fragment() {
 		code = mix(1.0, 0.0, window);
 #ifdef PANEL
 		// No glass on a derby car: see straight into the cab and out again.
-		if (window > 0.5) {
+		// Nor a floor of its own: that belongs to the interior.
+		if (window > 0.5 || (local_normal.y < -0.6 && local_pos.y < -cabin_dims.y * 0.45)) {
 			discard;
 		}
 #endif
