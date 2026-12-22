@@ -11,6 +11,7 @@ extends SubViewport
 const SIZE := Vector2i(256, 4096)
 const GROUP := "dh_cars"
 const FIRST_HARD_SURFACE := 4  # below this tyres mark the ground
+const SURFACE_ASPHALT := 7
 const WHEELS := 4
 ## A tyre is ~0.22 m wide; the map is ~0.07 m a pixel across.
 const TYRE_PIXELS := 3.0
@@ -90,7 +91,8 @@ func _process(delta: float) -> void:
 
 func _mark_wheel(vehicle: DHVehicle, wheel: int) -> void:
 	var key := vehicle.get_instance_id() * 8 + wheel
-	if not vehicle.is_wheel_in_contact(wheel) or vehicle.get_wheel_surface(wheel) >= FIRST_HARD_SURFACE:
+	var surface := vehicle.get_wheel_surface(wheel)
+	if not vehicle.is_wheel_in_contact(wheel) or (surface >= FIRST_HARD_SURFACE and surface != SURFACE_ASPHALT):
 		_last.erase(key)
 		return
 	var here := map_position(vehicle.get_wheel_contact_point(wheel))
@@ -106,4 +108,9 @@ func _mark_wheel(vehicle: DHVehicle, wheel: int) -> void:
 	_last[key] = here
 	var slip := vehicle.get_wheel_slip(wheel)
 	var sliding := clampf(absf(slip.x) * 0.6 + absf(slip.y) * 1.5, 0.0, 1.0)
+	if surface == SURFACE_ASPHALT:
+		# Rolling tyres leave next to nothing on tarmac; sliding ones, black lines.
+		sliding = smoothstep(0.22, 0.8, sliding)
+		add_mark(previous, here, 0.003 + sliding * 0.05, sliding * 0.45)
+		return
 	add_mark(previous, here, 0.012 + sliding * 0.08, sliding * 0.25)

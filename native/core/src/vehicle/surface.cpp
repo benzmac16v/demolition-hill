@@ -31,6 +31,7 @@ SurfaceGrip surface_grip(int surface) {
         case Surface::Concrete: return {0.85, 0.86, 1.0, 0.0, 0.013};
         case Surface::Steel: return {0.50, 0.80, 1.0, 0.0, 0.012};
         case Surface::Wood: return {0.65, 0.85, 1.1, 0.0, 0.015};
+        case Surface::Asphalt: return {0.85, 0.88, 1.0, 0.0, 0.012};
         case Surface::Count: break;
     }
     return surface_grip(static_cast<int>(Surface::LooseDirt));
@@ -89,6 +90,9 @@ GroundSample OvalGround::sample(double x, double z) const {
     }
     if (lateral > half_width) {
         return pure(Surface::LooseDirt);
+    }
+    if (paved) {
+        return pure(Surface::Asphalt);
     }
     const double off = (std::fabs(lateral - groove_center) - groove_half_width) / std::max(groove_fade, 1e-6);
     const double t = std::clamp(off, 0.0, 1.0);

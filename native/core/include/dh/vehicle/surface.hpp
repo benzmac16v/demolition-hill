@@ -15,6 +15,7 @@ enum class Surface : int {
     Concrete = 4,
     Steel = 5,  // trailer deck
     Wood = 6,   // trailer ramp
+    Asphalt = 7,
     Count
 };
 
@@ -53,6 +54,7 @@ struct OvalGround {
     double groove_center = -2.16;
     double groove_half_width = 3.2;  // fully packed within this of the centre...
     double groove_fade = 2.9;        // ...and fully loose this much further out
+    bool paved = false;  // asphalt from wall to wall: no groove, cushion or damp
     // How damp the clay is, 0..1: rows along the lap, columns from the inner
     // wall to the outer. Empty = dry everywhere.
     std::vector<float> damp;

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Procedural greybox dirt oval: two straights joined by semicircular turns,
-# concrete walls inside and out, and a racing line (Path3D) for lap progress
+# in clay or asphalt, concrete walls inside and out, and a racing line (Path3D) for lap progress
 # and, later, the truck's route. Rebuilt on load, never saved into the scene.
 @tool
 class_name OvalTrack
@@ -9,6 +9,15 @@ extends Node3D
 const SURFACE_PACKED_DIRT := 1  # the groomed racing surface
 const SURFACE_CONCRETE := 4
 const WALL_SEGMENT_LENGTH := 3.0
+
+enum Paving { DIRT, PAVED }
+const PAVING_NAMES := ["Dirt", "Paved"]
+const PAVED_GRIP := 1.18
+
+@export var paving := Paving.DIRT:
+	set(v):
+		paving = v
+		_queue_rebuild()
 
 @export var straight_length := 100.0:
 	set(v):
@@ -100,6 +109,10 @@ func distance_to_turn(distance: float) -> float:
 ## Fastest sensible speed at `distance`: the turn's grip limit, plus whatever
 ## can still be braked away before the next turn.
 func corner_speed_limit(distance: float, lateral := 0.0, grip := 0.6, braking := 5.0) -> float:
+	if paving == Paving.PAVED:
+		# Callers plan for clay; asphalt gives about a fifth more.
+		grip *= PAVED_GRIP
+		braking *= PAVED_GRIP
 	var turn_speed := sqrt(grip * 9.81 * maxf(turn_radius + lateral, 5.0))
 	return sqrt(turn_speed * turn_speed + 2.0 * braking * distance_to_turn(distance))
 
@@ -189,7 +202,7 @@ func _build_track_surface() -> void:
 	var visual := MeshInstance3D.new()
 	visual.name = "TrackSurface"
 	visual.mesh = st.commit()
-	var material := SurfaceMaterials.track(wear.texture())
+	var material := SurfaceMaterials.asphalt(wear.texture()) if paving == Paving.PAVED else SurfaceMaterials.track(wear.texture())
 	material.set_shader_parameter("lap_length", lap_length())
 	material.set_shader_parameter("track_width", track_width)
 	visual.material_override = material

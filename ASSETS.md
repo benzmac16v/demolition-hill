@@ -15,6 +15,7 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/gravel043/` | ambientCG | [Gravel043](https://ambientcg.com/a/Gravel043) | CC0 1.0 |
 | `game/assets/textures/diamondplate008c/` | ambientCG | [DiamondPlate008C](https://ambientcg.com/a/DiamondPlate008C) | CC0 1.0 |
 | `game/assets/textures/planks023a/` | ambientCG | [Planks023A](https://ambientcg.com/a/Planks023A) | CC0 1.0 |
+| `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
 
 Each texture set was repacked from the source's colour, OpenGL normal,
 ambient occlusion, roughness and displacement maps into `albedo.jpg`,

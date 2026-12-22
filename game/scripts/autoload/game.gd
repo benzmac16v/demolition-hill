@@ -15,6 +15,8 @@ const BOT_NAMES := ["Rusty", "Dent", "Bondo", "Hoss", "Junior", "Scrap", "Tex", 
 var round_config := {}
 ## Bots added to network rounds (host setting).
 var bot_count := 3
+## The track's surface for the next round (OvalTrack.Paving; the host's choice).
+var paving := 0
 ## Session points by score key ("p<peer>" for players, "bot<n>" for bots);
 ## the host is authoritative and sends them with every round start.
 var scores := {}
@@ -35,7 +37,7 @@ func start_offline(bots: int) -> void:
 	Net.leave()
 	var me := NET_SESSION._entry("You", Net.local_look)
 	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": scores.duplicate(),
-		"cars": _cars_for({1: me}, bots)}
+		"paving": paving, "cars": _cars_for({1: me}, bots)}
 	get_tree().change_scene_to_file(ROUND_SCENE)
 
 
@@ -43,7 +45,7 @@ func start_offline(bots: int) -> void:
 func start_network_round() -> void:
 	if not Net.is_host():
 		return
-	Net.start_round({"seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for(Net.roster, bot_count)})
+	Net.start_round({"paving": paving, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for(Net.roster, bot_count)})
 
 
 func restart_round() -> void:
@@ -118,7 +120,8 @@ func _on_round_start_requested(config: Dictionary) -> void:
 	var round_mode := HILL_ROUND.Mode.HOST if Net.is_host() else HILL_ROUND.Mode.CLIENT
 	if not cars.any(func(c): return c.kind == "human" and c.peer == Net.local_id()):
 		return  # joined after the round was set up: wait for the next one
-	round_config = {"mode": round_mode, "seed": int(config.get("seed", 1)), "cars": cars, "scores": _validated_scores(config.get("scores"))}
+	round_config = {"mode": round_mode, "seed": int(config.get("seed", 1)), "cars": cars,
+		"paving": HILL_ROUND.clean_paving(config.get("paving")), "scores": _validated_scores(config.get("scores"))}
 	get_tree().change_scene_to_file(ROUND_SCENE)
 
 

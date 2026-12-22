@@ -5,7 +5,7 @@ extends CanvasLayer
 
 const MPS_TO_MPH := 2.23694
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
-const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood"]
+const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood", "asphalt"]
 
 @export var car: DHVehicle
 @export var track: OvalTrack

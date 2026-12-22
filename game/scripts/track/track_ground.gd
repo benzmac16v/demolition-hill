@@ -18,6 +18,9 @@ static func build(track: OvalTrack) -> DHOvalGround:
 	var width := track.track_width
 	var ground := DHOvalGround.new()
 	ground.set_shape(track.straight_length, track.turn_radius, width)
+	if track.paving == OvalTrack.Paving.PAVED:
+		ground.set_paved(true)
+		return ground
 	ground.set_groove(
 		(GROOVE_CENTER - 0.5) * width,
 		GROOVE_PACKED * GROOVE_WIDTH * width,

@@ -4,7 +4,7 @@
 # wait in the lobby until the host starts the round.
 #
 # Headless/test flags (after `--`): --host, --join=ADDRESS, --port=N,
-# --name=NAME, --bots=N, --seed=N, --autostart=PLAYERS (host starts once that many are
+# --name=NAME, --bots=N, --seed=N, --track=dirt|paved, --autostart=PLAYERS (host starts once that many are
 # in), --offline. --net-lag/--net-loss are read by Net.
 extends Control
 
@@ -18,6 +18,7 @@ var _paint_button: ColorPickerButton
 var _style_option: OptionButton
 var _number_spin: SpinBox
 var _bots_spin: SpinBox
+var _track_option: OptionButton
 var _port_spin: SpinBox
 var _address_edit: LineEdit
 var _upnp_check: CheckBox
@@ -230,6 +231,12 @@ func _build_ui() -> void:
 	car_row.add_child(_number_spin)
 	_labeled(_main, "Car", car_row)
 	_bots_spin = _labeled(_main, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
+	_track_option = OptionButton.new()
+	for paving_name in OvalTrack.PAVING_NAMES:
+		_track_option.add_item(paving_name)
+	_track_option.select(Game.paving)
+	_track_option.item_selected.connect(func(index): Game.paving = index)
+	_labeled(_main, "Track", _track_option)
 	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.DEFAULT_PORT))
 	_address_edit = _labeled(_main, "Host address", LineEdit.new())
 	_address_edit.placeholder_text = "the address on the host's screen"
@@ -448,6 +455,11 @@ func _handle_command_line() -> void:
 			_bots_spin.value = clampi(int(arg.get_slice("=", 1)), 0, Game.MAX_BOTS)
 		elif arg.begins_with("--seed="):
 			Game.seed_override = absi(int(arg.get_slice("=", 1)))
+		elif arg.begins_with("--track="):
+			var index := OvalTrack.PAVING_NAMES.map(func(n): return n.to_lower()).find(arg.get_slice("=", 1).to_lower())
+			if index >= 0:
+				Game.paving = index
+				_track_option.select(index)
 		elif arg.begins_with("--autostart="):
 			_autostart_players = clampi(int(arg.get_slice("=", 1)), 1, Net.MAX_PLAYERS)
 	for arg in args:

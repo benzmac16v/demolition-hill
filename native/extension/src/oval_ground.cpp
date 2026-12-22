@@ -46,6 +46,7 @@ void DHOvalGround::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_shape", "straight_length", "turn_radius", "track_width"),
                          &DHOvalGround::set_shape);
     ClassDB::bind_method(D_METHOD("set_groove", "center", "half_width", "fade"), &DHOvalGround::set_groove);
+    ClassDB::bind_method(D_METHOD("set_paved", "paved"), &DHOvalGround::set_paved);
     ClassDB::bind_method(D_METHOD("set_damp_map", "values", "columns"), &DHOvalGround::set_damp_map);
     ClassDB::bind_method(D_METHOD("get_surface", "position"), &DHOvalGround::get_surface);
     ClassDB::bind_method(D_METHOD("get_friction", "position"), &DHOvalGround::get_friction);

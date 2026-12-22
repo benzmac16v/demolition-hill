@@ -6,6 +6,7 @@ extends RefCounted
 
 const TEXTURES := "res://assets/textures/"
 const TRACK_SHADER := preload("res://shaders/track_dirt.gdshader")
+const ASPHALT_SHADER := preload("res://shaders/track_asphalt.gdshader")
 const GROUND_SHADER := preload("res://shaders/terrain_ground.gdshader")
 const WALL_SHADER := preload("res://shaders/wall_concrete.gdshader")
 const SIGN_SHADER := preload("res://shaders/wall_sign.gdshader")
@@ -46,6 +47,17 @@ static func track(wear_map: Texture2D = null) -> ShaderMaterial:
 	material.shader = TRACK_SHADER
 	_layer(material, "groove_", "ground103")
 	_layer(material, "loose_", "ground112")
+	material.set_shader_parameter("macro_noise", macro_noise())
+	if wear_map != null:
+		material.set_shader_parameter("wear_map", wear_map)
+	return material
+
+
+## Paved oval, with its own wear map like the clay one.
+static func asphalt(wear_map: Texture2D = null) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = ASPHALT_SHADER
+	_layer(material, "a_", "asphalt031")
 	material.set_shader_parameter("macro_noise", macro_noise())
 	if wear_map != null:
 		material.set_shader_parameter("wear_map", wear_map)

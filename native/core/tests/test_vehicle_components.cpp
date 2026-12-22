@@ -339,6 +339,17 @@ TEST_SUITE("oval ground") {
         CHECK(surface_at(oval, 60.0, 0.0) == static_cast<int>(Surface::LooseDirt));
     }
 
+    TEST_CASE("paved track is asphalt from wall to wall and grippier than clay") {
+        OvalGround oval;
+        const double clay = oval.sample(30.0, 0.0).grip.mu;
+        oval.paved = true;
+
+        CHECK(surface_at(oval, 24.0, 0.0) == static_cast<int>(Surface::Asphalt));
+        CHECK(surface_at(oval, 40.0, 0.0) == static_cast<int>(Surface::Asphalt));
+        CHECK(surface_at(oval, 0.0, 0.0) == static_cast<int>(Surface::Grass));
+        CHECK(oval.sample(30.0, 0.0).grip.mu > clay + 0.1);
+    }
+
     TEST_CASE("grip fades out of the groove without a step") {
         const OvalGround oval;
         double previous = oval.sample(30.0, 0.0).grip.mu;

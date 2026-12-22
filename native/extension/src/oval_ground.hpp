@@ -19,6 +19,7 @@ public:
     void set_shape(double straight_length, double turn_radius, double track_width);
     // `center`, `half_width` and `fade` in metres (see dh::vehicle::OvalGround).
     void set_groove(double center, double half_width, double fade);
+    void set_paved(bool paved) { ground_.paved = paved; }
     // Dampness 0..1, `columns` values from inner to outer wall per row.
     void set_damp_map(const godot::PackedFloat32Array& values, int columns);
 

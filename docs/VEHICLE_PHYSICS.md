@@ -65,6 +65,7 @@ Set by collider metadata `dh_surface` (see `surface.hpp`), or by a
 
 | Surface | Peak μ | Kept when sliding | Peak slip | Plowing | Rolling |
 | --- | --- | --- | --- | --- | --- |
+| Asphalt (paved track) | 0.85 | 88% | ×1.0 | – | 0.012 |
 | Concrete | 0.85 | 86% | ×1.0 | – | 0.013 |
 | Packed clay | 0.72 | 92% | ×1.5 | 0.04 | 0.022 |
 | Wood | 0.65 | 85% | ×1.1 | – | 0.015 |
@@ -83,6 +84,8 @@ than friction alone would manage.
 On the oval, `TrackGround` builds the map from the same numbers and noise as
 `track_dirt.gdshader`: a packed groove, loose dirt toward both walls and
 slick damp patches (part-way to mud), with grass inside and gravel outside.
+The paved track (`OvalTrack.paving`) is asphalt from wall to wall, which makes
+it the cleaner place to test handling and bots: run with `--track=paved`.
 **If you change the look in the shader, change `track_ground.gd` too.**
 
 ## Tuning knobs (Inspector on any `DHVehicle`)

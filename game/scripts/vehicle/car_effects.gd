@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Particle effects for one car: clay dust kicked up behind the wheels (more
-# when sliding or spinning), and sparks where metal hits metal. The
+# when sliding or spinning), tyre smoke on asphalt, and sparks where metal hits metal. The
 # particles are lit, so dust glows under the tower lamps and fades into the
 # dark between them.
 class_name CarEffects
@@ -8,7 +8,9 @@ extends Node3D
 
 const SURFACE_PACKED_DIRT := 1
 const SURFACE_LOOSE_DIRT := 0
+const SURFACE_ASPHALT := 7
 const DUST_COLOR := Color(0.52, 0.42, 0.33, 0.5)
+const SMOKE_COLOR := Color(0.78, 0.78, 0.8, 0.32)
 
 static var _puff_texture: Texture2D
 static var _dust_mesh: QuadMesh
@@ -20,6 +22,7 @@ static var density := 1.0
 var _car: DHVehicle
 var _dust: GPUParticles3D
 var _sparks: GPUParticles3D
+var _smoking := false
 
 
 ## Soft, lumpy round puff used by dust and smoke.
@@ -81,6 +84,7 @@ func _process(delta: float) -> void:
 	_update_timer = UPDATE_INTERVAL
 	# Dust: speed on dirt, plus a lot more when the tyres slide.
 	var on_dirt := 0
+	var on_asphalt := 0
 	var slide := 0.0
 	for wheel in 4:
 		if _car.is_wheel_in_contact(wheel):
@@ -89,11 +93,21 @@ func _process(delta: float) -> void:
 				on_dirt += 1
 				var slip := _car.get_wheel_slip(wheel)
 				slide = maxf(slide, absf(slip.x) * 0.8 + absf(slip.y) * 2.0)
+			elif surface == SURFACE_ASPHALT:
+				on_asphalt += 1
+				var slip := _car.get_wheel_slip(wheel)
+				slide = maxf(slide, absf(slip.x) * 0.8 + absf(slip.y) * 1.5)
 	var speed := _car.linear_velocity.length()
 	var amount := 0.0
 	if on_dirt > 0:
 		amount = clampf(speed / 22.0, 0.0, 0.7) + clampf(slide, 0.0, 1.0) * 0.6
 		amount *= on_dirt / 4.0
+	elif on_asphalt > 0 and speed > 1.0:
+		# Rubber only smokes when it's really sliding.
+		amount = clampf((slide - 0.35) * 1.4, 0.0, 1.0)
+	if amount > 0.05 and _smoking != (on_dirt == 0):
+		_smoking = on_dirt == 0
+		(_dust.process_material as ParticleProcessMaterial).color_ramp = _fade(SMOKE_COLOR if _smoking else DUST_COLOR)
 	# Only touch the emitter on real changes: setting emitting re-arms it
 	# every time, which starves the emission.
 	amount = snappedf(clampf(amount, 0.0, 1.0), 0.1)
@@ -102,6 +116,16 @@ func _process(delta: float) -> void:
 	var want := amount > 0.05
 	if _dust.emitting != want:
 		_dust.emitting = want
+
+
+static func _fade(color: Color) -> GradientTexture1D:
+	var fade := Gradient.new()
+	fade.set_color(0, color)
+	fade.set_color(1, Color(color, 0.0))
+	fade.add_point(0.15, color)
+	var texture := GradientTexture1D.new()
+	texture.gradient = fade
+	return texture
 
 
 func _make_dust() -> GPUParticles3D:
@@ -132,13 +156,7 @@ func _make_dust() -> GPUParticles3D:
 	var grow_texture := CurveTexture.new()
 	grow_texture.curve = grow
 	process.scale_curve = grow_texture
-	var fade := Gradient.new()
-	fade.set_color(0, DUST_COLOR)
-	fade.set_color(1, Color(DUST_COLOR, 0.0))
-	fade.add_point(0.15, DUST_COLOR)
-	var fade_texture := GradientTexture1D.new()
-	fade_texture.gradient = fade
-	process.color_ramp = fade_texture
+	process.color_ramp = _fade(DUST_COLOR)
 	process.angle_min = -180.0
 	process.angle_max = 180.0
 	particles.process_material = process

@@ -27,11 +27,12 @@ var _rng := RandomNumberGenerator.new()
 func build(track: OvalTrack) -> void:
 	_track = track
 	_rng.seed = 41
-	var half := track.track_width * 0.5
-	var dirt := (track.get_node("TrackSurface") as MeshInstance3D).material_override
-	_add_mesh("OuterBerm", _berm(half, -1.0, 0.26, 1.5), dirt)
-	_add_mesh("InnerBerm", _berm(-half, 1.0, 0.17, 1.0), dirt)
-	_build_clods()
+	if track.paving == OvalTrack.Paving.DIRT:
+		var half := track.track_width * 0.5
+		var dirt := (track.get_node("TrackSurface") as MeshInstance3D).material_override
+		_add_mesh("OuterBerm", _berm(half, -1.0, 0.26, 1.5), dirt)
+		_add_mesh("InnerBerm", _berm(-half, 1.0, 0.17, 1.0), dirt)
+		_build_clods()
 	_build_signs()
 	_build_gantry()
 	_build_bales()

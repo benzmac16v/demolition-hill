@@ -17,6 +17,7 @@ extends Node3D
 ## Surface ids below this are soft ground; from here up, concrete and the
 ## trailer's steel and wood (dh::vehicle::Surface).
 const FIRST_HARD_SURFACE := 4
+const SURFACE_ASPHALT := 7
 ## Impulses (N s) where a hit starts to sound like a knock, a crash and a wreck.
 const KNOCK := 1200.0
 const CRASH := 3500.0
@@ -226,11 +227,16 @@ func _update_tyres(delta: float) -> void:
 	var speed := _vehicle.linear_velocity.length()
 	var dirt := 0.0
 	var hard := 0.0
+	var asphalt := 0.0
 	var skid := 0.0
 	var spin := 0.0
 	if _vehicle.freeze:
 		# A network copy: no wheel data, but sideways motion is a slide.
-		dirt = 1.0
+		if _vehicle.get_wheel_surface(0) == SURFACE_ASPHALT:
+			asphalt = 1.0
+			hard = 1.0
+		else:
+			dirt = 1.0
 		skid = absf(_vehicle.global_basis.x.dot(_vehicle.linear_velocity)) / 6.0
 	else:
 		for wheel in 4:
@@ -240,19 +246,21 @@ func _update_tyres(delta: float) -> void:
 				dirt += 0.25
 			else:
 				hard += 0.25
+				if _vehicle.get_wheel_surface(wheel) == SURFACE_ASPHALT:
+					asphalt += 0.25
 			var slip := _vehicle.get_wheel_slip(wheel)
 			spin = maxf(spin, absf(slip.x))
 			# Slip angle is meaningless at a crawl.
 			skid = maxf(skid, absf(slip.y) * 2.2 * clampf(speed / 5.0, 0.0, 1.0))
 	var slide := clampf(maxf(skid, spin * 0.8) - 0.15, 0.0, 1.0)
 	var rolling := clampf(speed / 20.0, 0.0, 1.0)
-	_drive(_roll, dirt * rolling, -8.0, delta)
+	_drive(_roll, (dirt + asphalt * 0.45) * rolling, -8.0, delta)
 	_roll.pitch_scale = 0.75 + 0.5 * rolling
 	_drive(_slide, dirt * slide, -5.0, delta)
 	_slide.pitch_scale = 0.8 + 0.4 * rolling
 	_drive(_gravel, dirt * clampf(spin * 0.8 + slide * rolling - 0.2, 0.0, 1.0), -7.0, delta)
 	_drive(_squeal, hard * slide, -8.0, delta)
-	_drive(_deck, hard * clampf(speed / 8.0, 0.0, 1.0), -3.0, delta)
+	_drive(_deck, (hard - asphalt) * clampf(speed / 8.0, 0.0, 1.0), -3.0, delta)
 
 
 ## Eases a loop towards `level` (0..1 amplitude) and stops it when silent, so

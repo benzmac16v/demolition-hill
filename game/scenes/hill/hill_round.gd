@@ -73,6 +73,17 @@ var _car_laps: Array[DHLapProgress] = []
 @onready var _overlay: CanvasLayer = $Overlay
 
 
+func _enter_tree() -> void:
+	# Before the track (a child) builds itself in its _ready.
+	($Track as OvalTrack).paving = clean_paving(Game.round_config.get("paving", ($Track as OvalTrack).paving))
+
+
+## A valid OvalTrack.Paving from an untrusted value.
+static func clean_paving(raw) -> OvalTrack.Paving:
+	return (raw as OvalTrack.Paving) if typeof(raw) == TYPE_INT and raw >= 0 and raw < OvalTrack.Paving.size() \
+		else OvalTrack.Paving.DIRT
+
+
 func _ready() -> void:
 	# Children (FairDressing) have set up the night environment by now.
 	Settings.apply_to_environment(($WorldEnvironment as WorldEnvironment).environment)

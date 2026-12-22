@@ -325,6 +325,9 @@ void DHVehicle::physics_tick(double delta) {
             const WheelHit hit = probe_wheel(space, xf, up, i);
             ws.in_contact = hit.hit;
             ws.compression = hit.hit ? hit.compression : 0.0;
+            if (hit.hit) {
+                ws.surface = ground_under(hit.collider, hit.shape, hit.point).surface;  // for sound and dust
+            }
             ws.spin_angle = std::fmod(ws.spin_angle - forward_speed_ / params_.wheel_radius * delta,
                                       2.0 * 3.14159265358979323846);
         }
