@@ -25,21 +25,29 @@ static func crash(index: int) -> AudioStreamWAV:
 	return _crashes[posmod(index, _crashes.size())]
 
 
-## Filtered noise with a slow wobble, for sliding tyres.
+## Tyres scrubbing across dirt: a low roar of rolling gravel with sparse
+## grit crackling on top (a squeal belongs on tarmac).
 static func _make_skid() -> AudioStreamWAV:
 	var count := MIX_RATE  # one second
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var samples := PackedFloat32Array()
 	samples.resize(count)
-	var low := 0.0
-	var band := 0.0
+	var roar := 0.0
+	var roar2 := 0.0
+	var grit := 0.0
+	var grit_ring := 0.0
 	for i in count:
 		var white := rng.randf_range(-1.0, 1.0)
-		low = lerpf(low, white, 0.35)
-		band = lerpf(band, low, 0.5)
-		var wobble := 0.75 + 0.25 * sin(TAU * 6.0 * float(i) / count)
-		samples[i] = (low - band) * 2.2 * wobble
+		roar = lerpf(roar, white, 0.12)
+		roar2 = lerpf(roar2, roar, 0.2)
+		# Sparse impulses: stones flicking off the tread.
+		if rng.randf() < 0.012:
+			grit = rng.randf_range(-1.0, 1.0)
+		grit *= 0.82
+		grit_ring = lerpf(grit_ring, grit, 0.45)
+		var wobble := 0.8 + 0.2 * sin(TAU * 3.0 * float(i) / count)
+		samples[i] = (roar2 * 3.0 + (grit - grit_ring) * 0.9) * wobble
 	# Cross-fade the ends so the loop seam is silent.
 	var fade := 600
 	for i in fade:
