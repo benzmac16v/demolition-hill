@@ -390,6 +390,44 @@ func _build_tyre_stacks() -> void:
 
 # --- Grandstand and crowd -------------------------------------------------------
 
+## Fills most of the seats, with a few people on their feet.
+func _seat_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first: float, stand_length: float, tiers: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	# Night-out clothes: denim, black, greys, whites, reds, olive, tan.
+	var clothes := [Color(0.05, 0.09, 0.2), Color(0.02, 0.02, 0.025), Color(0.12, 0.12, 0.13), Color(0.5, 0.49, 0.45),
+		Color(0.3, 0.03, 0.025), Color(0.08, 0.1, 0.04), Color(0.25, 0.18, 0.1), Color(0.06, 0.14, 0.25), Color(0.35, 0.28, 0.05)]
+	var per_row := int(stand_length / 0.62)
+	var places := {Spectators.Pose.SITTING: [], Spectators.Pose.SITTING_CAP: [], Spectators.Pose.STANDING: []}
+	for tier in tiers:
+		for s in per_row:
+			if rng.randf() > 0.82:
+				continue
+			var roll := rng.randf()
+			var pose := Spectators.Pose.STANDING if roll < 0.1 else (Spectators.Pose.SITTING_CAP if roll < 0.4 else Spectators.Pose.SITTING)
+			var offset := -stand_length * 0.5 + (s + rng.randf_range(0.35, 0.65)) * stand_length / per_row
+			var hips := _seat_height(tier) + (0.88 if pose == Spectators.Pose.STANDING else 0.46)
+			var at := mid + out * (first + tier * 1.2 + rng.randf_range(0.2, 0.3)) + along * offset + Vector3.UP * hips
+			# Facing the track, heads turned up or down it.
+			var turned := Basis.looking_at(-out, Vector3.UP) * Basis(Vector3.UP, rng.randf_range(-0.45, 0.45))
+			var size := rng.randf_range(0.9, 1.08)
+			var top: Color = clothes[rng.randi_range(0, clothes.size() - 1)] * rng.randf_range(0.8, 1.2)
+			places[pose].append([Transform3D(turned.scaled(Vector3.ONE * size), at), Color(top, rng.randf())])
+	for pose in places:
+		var people := MultiMesh.new()
+		people.transform_format = MultiMesh.TRANSFORM_3D
+		people.use_custom_data = true
+		people.mesh = Spectators.figure(pose)
+		people.instance_count = places[pose].size()
+		for i in places[pose].size():
+			people.set_instance_transform(i, places[pose][i][0])
+			people.set_instance_custom_data(i, places[pose][i][1])
+		_add_multimesh("Crowd%d" % pose, people, Spectators.material(), root)
+
+
+const STAND_LIGHTS := 5
+
+
 ## Points along the stand (one per third) for the crowd to be heard from.
 static func grandstand_seats(track: OvalTrack) -> Array[Vector3]:
 	var middle := track.straight_length * 1.5 + PI * track.turn_radius
@@ -441,45 +479,24 @@ func _build_grandstand() -> void:
 		var at := -stand_length * 0.5 + c * stand_length / (columns - 1)
 		var column := _box(root, Vector3(0.18, roof_height, 0.18), Vector3.ZERO, Color(0.3, 0.3, 0.32))
 		column.global_position = mid + out * (first + tiers * 1.2 + 0.3) + along * at + Vector3.UP * roof_height * 0.5
-	# Crowd: seated people (body and head), some seats empty, some standing.
-	var body := CapsuleMesh.new()
-	body.radius = 0.2
-	body.height = 0.78
-	body.radial_segments = 8
-	body.rings = 2
-	var head := SphereMesh.new()
-	head.radius = 0.105
-	head.height = 0.23
-	head.radial_segments = 8
-	head.rings = 4
-	var per_row := int(stand_length / 0.62)
-	var bodies := _multimesh(body, per_row * tiers, true)
-	var heads := _multimesh(head, per_row * tiers, true)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 99
-	# Night-out clothes: denim, black, greys, whites, plaid reds, olive, tan.
-	var clothes := [Color(0.12, 0.17, 0.3), Color(0.05, 0.05, 0.06), Color(0.3, 0.3, 0.32), Color(0.75, 0.74, 0.7),
-		Color(0.45, 0.08, 0.07), Color(0.22, 0.25, 0.14), Color(0.5, 0.42, 0.3), Color(0.2, 0.3, 0.45), Color(0.55, 0.5, 0.15)]
-	var skin := [Color(0.85, 0.66, 0.53), Color(0.72, 0.52, 0.38), Color(0.48, 0.32, 0.22), Color(0.3, 0.2, 0.14), Color(0.9, 0.75, 0.62)]
-	var index := 0
-	for tier in tiers:
-		for s in per_row:
-			var along_offset := -stand_length * 0.5 + (s + rng.randf_range(0.3, 0.7)) * stand_length / per_row
-			var standing := rng.randf() < 0.08
-			var seat_y := _seat_height(tier) + (0.75 if standing else 0.45)
-			var p := mid + out * (first + tier * 1.2 + rng.randf_range(0.1, 0.3)) + along * along_offset + Vector3.UP * seat_y
-			var present := rng.randf() < 0.82
-			var scale := rng.randf_range(0.9, 1.1) if present else 0.0001
-			var lean := Basis(along, rng.randf_range(-0.12, 0.12))
-			bodies.set_instance_transform(index, Transform3D(lean.scaled(Vector3(1.0, 1.2 if standing else 1.0, 1.0) * scale), p))
-			bodies.set_instance_color(index, clothes[rng.randi_range(0, clothes.size() - 1)] * rng.randf_range(0.8, 1.15))
-			heads.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), p + lean * Vector3.UP * (0.52 * (1.2 if standing else 1.0)) * scale))
-			heads.set_instance_color(index, skin[rng.randi_range(0, skin.size() - 1)])
-			index += 1
-	var crowd_material := _material(Color.WHITE, 0.85)
-	crowd_material.vertex_color_use_as_albedo = true
-	_add_multimesh("Crowd", bodies, crowd_material, root)
-	_add_multimesh("Heads", heads, crowd_material, root)
+	# Work lights under the roof's front edge, turned on the seats.
+	var lights := STAND_LIGHTS if _light_budget() >= 16 else 2
+	for i in lights:
+		var spot := along * ((i + 0.5) / lights - 0.5) * stand_length
+		var tube := _box(root, Vector3(0.14, 0.08, 2.4), Vector3.ZERO, Color.WHITE)
+		tube.material_override = _bulb_material
+		tube.global_position = mid + out * (first - 0.4) + spot + Vector3.UP * (roof_height - 0.12)
+		tube.global_basis = facing
+		var light := SpotLight3D.new()
+		light.light_color = Color(1.0, 0.86, 0.68)
+		light.light_energy = 5.0
+		light.spot_range = 16.0
+		light.spot_angle = 68.0
+		light.spot_attenuation = 0.8
+		light.light_specular = 0.3
+		root.add_child(light)
+		light.look_at_from_position(tube.global_position, mid + out * (first + 4.5) + spot + Vector3.UP * 1.2)
+	_seat_crowd(root, mid, out, along, first, stand_length, tiers)
 
 
 func _seat_height(tier: int) -> float:
@@ -487,6 +504,9 @@ func _seat_height(tier: int) -> float:
 
 
 # --- Food booths ----------------------------------------------------------------
+
+const AWNING_STRIPES := 9
+
 
 func _build_booths() -> void:
 	# Around the outside of the near turn (segment 4).
@@ -501,9 +521,17 @@ func _build_booths() -> void:
 		booth.transform = xform
 		add_child(booth)
 		booth.rotate_object_local(Vector3.UP, -PI * 0.5)
-		_box(booth, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.3, 0), Color(0.75, 0.72, 0.65))
-		var awning := _box(booth, Vector3(4.4, 0.12, 1.6), Vector3(0, 2.5, -2.0), signs[i])
-		awning.rotation = Vector3(deg_to_rad(15.0), 0, 0)
+		var walls := _box(booth, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.3, 0), Color.WHITE)
+		walls.material_override = SurfaceMaterials.pbr("planks023a", 0.0, 0.5, Color(0.8, 0.76, 0.7))
+		# Lit serving hatch over a counter, under a striped awning.
+		var hatch := _box(booth, Vector3(3.2, 1.0, 0.04), Vector3(0, 1.65, -1.5), Color.WHITE)
+		hatch.material_override = _glow_material(Color(1.0, 0.72, 0.4), 0.9)
+		_box(booth, Vector3(3.5, 0.07, 0.5), Vector3(0, 1.1, -1.7), Color(0.4, 0.3, 0.2))
+		for stripe in AWNING_STRIPES:
+			var width := 4.4 / AWNING_STRIPES
+			var cloth := _box(booth, Vector3(width, 0.06, 1.6), Vector3((stripe + 0.5) * width - 2.2, 2.5, -2.0),
+				signs[i].darkened(0.25) if stripe % 2 == 0 else Color(0.8, 0.78, 0.72))
+			cloth.rotation = Vector3(deg_to_rad(15.0), 0, 0)
 		var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
 		sign.material_override = _glow_material(signs[i], 3.0)
 		if _light_budget() < 16:

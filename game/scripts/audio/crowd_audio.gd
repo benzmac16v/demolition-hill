@@ -2,7 +2,7 @@
 # The grandstand: a murmur that swells as the race heats up, and reactions
 # to big hits, cars boarding or being knocked off the trailer, wrecks and
 # the win. It only reads the round's public state, so it works the same for
-# a host, a client and an offline game.
+# a host, a client and an offline game. The people you see cheer with it.
 class_name CrowdAudio
 extends Node3D
 
@@ -52,6 +52,7 @@ func _process(delta: float) -> void:
 	_since_reaction += delta
 	_watch_race()
 	excitement = move_toward(excitement, _tension(), delta / CALM_SECONDS)
+	Spectators.set_excitement(excitement)
 	for i in _murmur.size():
 		_murmur[i].volume_db = lerpf(2.0, -3.0, excitement)
 		_excited[i].volume_db = linear_to_db(maxf(excitement, 0.001)) + 5.0
