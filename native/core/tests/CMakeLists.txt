@@ -13,6 +13,7 @@ add_executable(dh_core_tests
     test_lap_progress.cpp
     test_vehicle_components.cpp
     test_vehicle_dynamics.cpp
+    test_hill_rules.cpp
 )
 target_link_libraries(dh_core_tests PRIVATE dh_core doctest::doctest)
 target_compile_options(dh_core_tests PRIVATE ${DH_WARNINGS})

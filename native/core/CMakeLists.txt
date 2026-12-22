@@ -10,6 +10,7 @@ add_library(dh_core STATIC
     src/vehicle/steering.cpp
     src/vehicle/wheel.cpp
     src/vehicle/vehicle_sim.cpp
+    src/rules/hill_rules.cpp
 )
 target_include_directories(dh_core PUBLIC include)
 target_compile_options(dh_core PRIVATE ${DH_WARNINGS})
