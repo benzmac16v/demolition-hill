@@ -64,6 +64,11 @@ func _ready() -> void:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"
 		add_child(_damage_visuals)
+		var loose := LooseParts.new()
+		loose.name = "LooseParts"
+		add_child(loose)
+	# Wheels roll over fallen bumpers instead of climbing them.
+	wheel_collision_mask &= ~LooseParts.DEBRIS_LAYER
 	_apply_paint()
 
 

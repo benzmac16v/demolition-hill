@@ -141,10 +141,11 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 		if cabin != null:
 			_shape_cabin(cabin, p)
 		var parts := CarParts.new()
-		_add_parts(parts, p, rng, arch)
+		var pieces := _add_parts(parts, p, rng, arch)
 		if p.get("scoop", false):
 			parts.box(parts.dark, Vector3(0.7, 0.1, 1.0), Vector3(0.0, CarShape._curve(p.top, -1.6) + 0.04, -1.6), Color(0.05, 0.05, 0.05))
 		parts.commit(details)
+		_commit_pieces(details, pieces)
 		_add_numbers(details, number, p)
 	if body != null:
 		body.set_instance_shader_parameter("rust_amount", rng.randf_range(0.1, 0.7))
@@ -186,13 +187,14 @@ static func build_pickup(car: Node3D, seed_value: int) -> void:
 	_add_bed_panel(details, Vector3(wall_x * 2.0 + 0.07, 0.45, 0.07), Vector3(0.0, top + 0.22, half_length - 0.12))
 	_add_bed_panel(details, Vector3(wall_x * 2.0 + 0.07, 0.3, 0.06), Vector3(0.0, top + 0.15, bed_from + 0.03))
 	var parts := CarParts.new()
-	_add_parts(parts, p, rng, arch, true)
+	var pieces := _add_parts(parts, p, rng, arch, true)
 	var c: Dictionary = p.cabin
 	var roof_y: float = cabin_position(p).y + c.height * 0.5 + 0.03
 	for x in [-0.45, -0.15, 0.15, 0.45]:
 		# Amber roof marker lights: it's a working truck.
 		parts.box(parts.lamps, Vector3(0.1, 0.045, 0.06), Vector3(x, roof_y, c.z - c.length * 0.5 + c.front_rake + 0.05), Color(1.0, 0.55, 0.1, 0.7))
 	parts.commit(details)
+	_commit_pieces(details, pieces)
 
 
 ## Cabin mesh and the shader's window layout for a profile.
@@ -219,7 +221,9 @@ static func _set_seams(body: MeshInstance3D, p: Dictionary) -> void:
 
 
 ## Bumpers, grille, lamps, mirrors, handles, exhaust and wheel-well liners.
-static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerator, arch: Vector4, truck := false) -> void:
+## Returns the pieces that can work loose (see _piece and LooseParts).
+static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerator, arch: Vector4, truck := false) -> Dictionary:
+	var pieces := {}
 	var half_length: float = p.length * 0.5
 	var half_width: float = p.half_width
 	var radius: float = p.plan_radius
@@ -232,12 +236,19 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var face := half_width - radius
 	# Half the junkers still wear their chrome; the rest are painted black.
 	var chrome := truck or rng.randf() < 0.5
-	var bumper_st := parts.chrome if chrome else parts.dark
 	var shade := rng.randf_range(0.04, 0.1)
 	var bumper_color := CHROME if chrome else Color(shade, shade, shade * 1.05)
 	var bumper_height := 0.19 if truck else 0.16
-	parts.bumper(bumper_st, half_width - 0.02, nose - 0.04, 1.0, front_bottom - 0.03, bumper_height, 0.12, 0.25, bumper_color)
-	parts.bumper(bumper_st, half_width - 0.02, tail + 0.04, -1.0, rear_bottom - 0.03, bumper_height, 0.12, 0.25, bumper_color)
+	# Bumpers hang off one end and then drop; which end is up to LooseParts.
+	var bumper_span := half_width - 0.12
+	var front_y := front_bottom - 0.03
+	var front := _piece(pieces, "FrontBumper", Car.Zone.FRONT, Vector3(bumper_span, front_y, nose + 0.06), Vector3(-2.0 * bumper_span, 0.0, 0.0), Vector3.BACK, 50.0, 12.0, 1.0)
+	var front_parts: CarParts = front.parts
+	front_parts.bumper(front_parts.chrome if chrome else front_parts.dark, half_width - 0.02, nose - 0.04, 1.0, front_y, bumper_height, 0.12, 0.25, bumper_color)
+	var rear_y := rear_bottom - 0.03
+	var rear := _piece(pieces, "RearBumper", Car.Zone.REAR, Vector3(bumper_span, rear_y, tail - 0.06), Vector3(-2.0 * bumper_span, 0.0, 0.0), Vector3.BACK, 50.0, 12.0, 1.0)
+	var rear_parts: CarParts = rear.parts
+	rear_parts.bumper(rear_parts.chrome if chrome else rear_parts.dark, half_width - 0.02, tail + 0.04, -1.0, rear_y, bumper_height, 0.12, 0.25, bumper_color)
 	# Front: headlamps either side of the grille.
 	var lamp_y := (front_top + front_bottom) * 0.5 + 0.03
 	var lights: String = p.lights
@@ -256,7 +267,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 				parts.box(parts.lamps, Vector3(0.28, 0.12, 0.025), at + Vector3(0.0, 0.0, -0.015), lens)
 				parts.box(parts.chrome, Vector3(0.31, 0.15, 0.015), at + Vector3(0.0, 0.0, -0.006), CHROME)
 		# Amber turn lamps in the front bumper ends.
-		parts.box(parts.lamps, Vector3(0.12, 0.05, 0.02), Vector3(side * (face - 0.1), front_bottom - 0.03, nose - 0.105), Color(1.0, 0.5, 0.08, 0.15))
+		front_parts.box(front_parts.lamps, Vector3(0.12, 0.05, 0.02), Vector3(side * (face - 0.1), front_bottom - 0.03, nose - 0.105), Color(1.0, 0.5, 0.08, 0.15))
 	_grille(parts, p.grille, grille_half, lamp_y, minf(0.2, (front_top - front_bottom) * 0.55), nose)
 	# Rear: tail lamps, reversing lamps, a blank plate.
 	var tail_y := (rear_top + rear_bottom) * 0.5 + 0.03
@@ -272,8 +283,13 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var cowl: float = c.z - c.length * 0.5
 	var mirror_y := CarShape._curve(p.top, cowl) + 0.1
 	for side in ([-1.0, 1.0] if truck else [-1.0]):
-		parts.box(parts.chrome, Vector3(0.1, 0.025, 0.025), Vector3(side * (half_width + 0.03), mirror_y, cowl + 0.25), CHROME)
-		parts.box(parts.dark, Vector3(0.05, 0.1, 0.14), Vector3(side * (half_width + 0.09), mirror_y + 0.02, cowl + 0.25), Color(0.04, 0.04, 0.04))
+		# Mirrors swing down on their cable, then snap off.
+		var zone := Car.Zone.LEFT if side < 0.0 else Car.Zone.RIGHT
+		var mirror := _piece(pieces, "MirrorL" if side < 0.0 else "MirrorR", zone, Vector3(side * (half_width - 0.01), mirror_y, cowl + 0.25), Vector3(side * 0.12, 0.0, 0.0), Vector3.BACK, 70.0, 35.0, 1.75)
+		var mirror_parts: CarParts = mirror.parts
+		# One material per loose piece where it can be: each is a draw call.
+		mirror_parts.box(mirror_parts.dark, Vector3(0.1, 0.025, 0.025), Vector3(side * (half_width + 0.03), mirror_y, cowl + 0.25), Color(0.32, 0.32, 0.33))
+		mirror_parts.box(mirror_parts.dark, Vector3(0.05, 0.1, 0.14), Vector3(side * (half_width + 0.09), mirror_y + 0.02, cowl + 0.25), Color(0.04, 0.04, 0.04))
 	var doors: Array = p.doors
 	var handle_z: Array = [cowl + doors[2] * c.length - 0.15]
 	if doors[1] >= 0.0:
@@ -282,13 +298,48 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 		var y := CarShape._curve(p.top, z) - 0.13
 		for side in [-1.0, 1.0]:
 			parts.box(parts.chrome, Vector3(0.025, 0.028, 0.14), Vector3(side * (half_width * 0.993 + 0.008), y, z), CHROME)
-	# Exhaust out the back.
-	parts.cylinder_z(parts.dark, 0.035, 0.3, Vector3(0.55, rear_bottom - 0.08, tail - 0.08), Color(0.22, 0.16, 0.12), 10)
+	# Exhaust out the back: the tailpipe sags and drags, then falls off.
+	var pipe_y := rear_bottom - 0.08
+	var exhaust := _piece(pieces, "Exhaust", Car.Zone.REAR, Vector3(0.55, pipe_y, tail - 0.23), Vector3(0.0, 0.0, 0.3), Vector3.RIGHT, 62.0, 25.0, 1.0)
+	var exhaust_parts: CarParts = exhaust.parts
+	exhaust_parts.cylinder_z(exhaust_parts.dark, 0.035, 0.3, Vector3(0.55, pipe_y, tail - 0.08), Color(0.22, 0.16, 0.12), 10)
 	# Dark wheel wells behind the arch cut-outs.
 	if arch.w > 0.0:
 		for z in [arch.x, arch.y]:
 			for side in [-1.0, 1.0]:
 				_liner(parts, side, arch.z, z, arch.w, half_width)
+	return pieces
+
+
+## A part that can work loose. `hinge` is where it stays attached when it
+## first lets go and `reach` the offset from there to its free end (car
+## space); it swings about `axis`. It dangles once its damage zone drops
+## below `dangle_at` health and falls off below `drop_at`, swinging at most
+## `max_angle` radians (less if the free end reaches the ground).
+static func _piece(pieces: Dictionary, name: String, zone: int, hinge: Vector3, reach: Vector3, axis: Vector3, dangle_at: float, drop_at: float, max_angle: float) -> Dictionary:
+	var piece := {
+		"parts": CarParts.new(),
+		"meta": {
+			"zone": zone, "hinge": hinge, "reach": reach, "axis": axis,
+			"dangle_at": dangle_at, "drop_at": drop_at, "max_angle": max_angle,
+		},
+	}
+	pieces[name] = piece
+	return piece
+
+
+## Each loose piece becomes a Node3D under Details holding its own merged
+## meshes, tagged with its hinge for LooseParts.
+static func _commit_pieces(details: Node3D, pieces: Dictionary) -> void:
+	for name in pieces:
+		var piece: Dictionary = pieces[name]
+		var node := Node3D.new()
+		node.name = name
+		details.add_child(node)
+		(piece.parts as CarParts).commit(node)
+		var meta: Dictionary = piece.meta
+		for key in meta:
+			node.set_meta("loose_" + key, meta[key])
 
 
 static func _round_lamp(parts: CarParts, at: Vector3, radius: float, lens: Color) -> void:

@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Bolted-on pieces (bumpers, mirrors, the tailpipe) working loose: as a
+# piece's damage zone wears down it lets go at one end and swings from the
+# other, then breaks off and lands on the track as debris.
+#
+# Each stage follows the zone's health, which the host replicates, so every
+# player sees the same pieces hanging and gone. The swinging and the debris
+# are local and cosmetic: debris never pushes a car around and wheels roll
+# straight through it.
+class_name LooseParts
+extends Node
+
+## Physics layer debris lives on, kept out of the wheel raycasts.
+const DEBRIS_LAYER := 1 << 15
+## Pieces lying on the track at once, across all cars; the oldest goes.
+const DEBRIS_LIMIT := 32
+
+enum State { ATTACHED, DANGLING, GONE }
+
+## Swing damping, 1/s.
+const DAMPING := 2.2
+## Sideways kick (rad/s) when a piece first lets go.
+const RELEASE_KICK := 3.0
+## Free ends drag this close to the ground (metres) at most.
+const GROUND_CLEARANCE := 0.03
+
+static var _debris: Array[Node3D] = []
+
+var _car: DHVehicle
+var _pieces: Array[Dictionary] = []
+var _last_velocity := Vector3.ZERO
+var _effects: Node
+
+
+func _ready() -> void:
+	_car = get_parent() as DHVehicle
+	_effects = _car.get_node_or_null(^"Effects")
+	var details := _car.get_node_or_null(^"Details")
+	if details == null:
+		return
+	for child in details.get_children():
+		if child is Node3D and child.has_meta("loose_hinge"):
+			_pieces.append(_make_piece(child as Node3D))
+	_car.impacted.connect(_on_impacted)
+	_last_velocity = _car.linear_velocity
+
+
+## The pieces this car has, by name (for tests and tools).
+func piece_state(piece_name: String) -> int:
+	for piece in _pieces:
+		if (piece.node as Node).name == piece_name:
+			return piece.state
+	return -1
+
+
+func _make_piece(node: Node3D) -> Dictionary:
+	var hinge: Vector3 = node.get_meta("loose_hinge")
+	var reach: Vector3 = node.get_meta("loose_reach")
+	# Which end of a bumper hangs on is down to the car, not the builder.
+	var key := "%s/%s" % [_car.name, node.name]
+	if absf(reach.x) > 0.5 and hash(key) % 2 == 1:
+		hinge.x = -hinge.x
+		reach.x = -reach.x
+	var axis: Vector3 = (node.get_meta("loose_axis") as Vector3).normalized()
+	# Positive angles swing the free end down.
+	if axis.cross(reach).y > 0.0:
+		axis = -axis
+	# Each car's pieces give at slightly different points.
+	var jitter := float(hash(key + "#") % 1000) / 1000.0 - 0.5
+	var dangle_at: float = node.get_meta("loose_dangle_at")
+	var drop_at: float = node.get_meta("loose_drop_at")
+	return {
+		"node": node,
+		"zone": int(node.get_meta("loose_zone")),
+		"hinge": hinge,
+		"reach": reach,
+		"axis": axis,
+		"dangle_at": dangle_at + jitter * 16.0,
+		"drop_at": maxf(2.0, drop_at + jitter * 12.0),
+		"max_angle": float(node.get_meta("loose_max_angle")),
+		"state": State.ATTACHED,
+		"angle": 0.0,
+		"speed": 0.0,
+		"debris": null,
+		"spark_in": 0.0,
+	}
+
+
+func _physics_process(delta: float) -> void:
+	if _pieces.is_empty() or delta <= 0.0:
+		return
+	var velocity := _car.linear_velocity
+	var accel := ((velocity - _last_velocity) / delta).limit_length(80.0)
+	_last_velocity = velocity
+	# What a hanging piece feels, in the car's frame: gravity, and the car
+	# accelerating out from under it.
+	var felt := _car.global_basis.inverse() * (Vector3(0.0, -9.8, 0.0) - accel)
+	var ground := _ground_height()
+	for piece in _pieces:
+		var target := _state_for(piece)
+		if target != piece.state:
+			_enter(piece, target)
+		if piece.state == State.DANGLING:
+			_swing(piece, felt, ground, delta)
+
+
+func _state_for(piece: Dictionary) -> int:
+	var health := _car.get_zone_health(piece.zone)
+	if piece.state == State.GONE and health <= piece.dangle_at:
+		return State.GONE  # Broken off stays broken off until repaired.
+	if health <= piece.drop_at:
+		return State.GONE
+	if health <= piece.dangle_at:
+		return State.DANGLING
+	return State.ATTACHED
+
+
+func _enter(piece: Dictionary, state: int) -> void:
+	var node := piece.node as Node3D
+	match state:
+		State.ATTACHED:
+			node.visible = true
+			node.transform = Transform3D.IDENTITY
+			piece.angle = 0.0
+			piece.speed = 0.0
+		State.DANGLING:
+			node.visible = true
+			piece.speed = RELEASE_KICK
+		State.GONE:
+			_break_off(piece)
+			node.visible = false
+	piece.state = state
+
+
+## A big hit near a hanging piece knocks it clean off.
+func _on_impacted(local_point: Vector3, _normal: Vector3, _impulse: float, damage: float) -> void:
+	if damage < 25.0:
+		return
+	for piece in _pieces:
+		if piece.state == State.DANGLING and local_point.distance_to(piece.hinge) < 1.3:
+			piece.drop_at = 101.0
+			_enter(piece, State.GONE)
+
+
+func _swing(piece: Dictionary, felt: Vector3, ground: float, delta: float) -> void:
+	var axis: Vector3 = piece.axis
+	var reach: Vector3 = piece.reach
+	var hinge: Vector3 = piece.hinge
+	var lever := reach.length() * 0.67
+	var limit: float = piece.max_angle
+	# The free end can't go through the ground: it drags instead.
+	var drop := hinge.y - ground - GROUND_CLEARANCE
+	var reach_down := reach.length()
+	if reach_down > 0.01 and drop < reach_down:
+		limit = minf(limit, asin(clampf(drop / reach_down, 0.0, 1.0)))
+	var tangent := Basis(axis, piece.angle) * axis.cross(reach).normalized()
+	var accel: float = felt.dot(tangent) / maxf(lever, 0.05) - DAMPING * piece.speed
+	piece.speed += accel * delta
+	piece.angle += piece.speed * delta
+	var dragging := false
+	if piece.angle > limit:
+		piece.angle = limit
+		piece.speed = -absf(piece.speed) * 0.25
+		dragging = limit < piece.max_angle
+	elif piece.angle < -0.05:
+		piece.angle = -0.05
+		piece.speed = absf(piece.speed) * 0.3
+	var basis := Basis(axis, piece.angle)
+	(piece.node as Node3D).transform = Transform3D(basis, hinge - basis * hinge)
+	# Steel dragging on the clay at speed throws sparks.
+	piece.spark_in -= delta
+	if dragging and piece.spark_in <= 0.0 and absf(_car.get_forward_speed()) > 6.0:
+		piece.spark_in = 0.12
+		if _effects != null and _effects.has_method("drag_sparks"):
+			_effects.drag_sparks(hinge + basis * reach)
+
+
+## Lowest point the wheels allow, in car space.
+func _ground_height() -> float:
+	var lowest := INF
+	for i in 4:
+		lowest = minf(lowest, _car.get_wheel_transform(i).origin.y)
+	if lowest == INF:
+		return -1.0
+	return lowest - _car.wheel_radius
+
+
+func _break_off(piece: Dictionary) -> void:
+	var node := piece.node as Node3D
+	var container := _car.get_parent()
+	if container == null or not node.is_inside_tree():
+		return
+	var body := RigidBody3D.new()
+	body.name = "Debris"
+	body.collision_layer = DEBRIS_LAYER
+	body.collision_mask = 1
+	var bounds := AABB()
+	var first := true
+	for child in node.get_children():
+		var mesh_instance := child as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var copy := MeshInstance3D.new()
+		copy.mesh = mesh_instance.mesh.duplicate()
+		copy.material_override = mesh_instance.material_override
+		copy.transform = mesh_instance.transform
+		copy.cast_shadow = mesh_instance.cast_shadow
+		body.add_child(copy)
+		var box := copy.transform * copy.mesh.get_aabb()
+		bounds = box if first else bounds.merge(box)
+		first = false
+	if first:
+		body.free()
+		return
+	var shape := BoxShape3D.new()
+	shape.size = bounds.size.max(Vector3.ONE * 0.04)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position = bounds.get_center()
+	body.add_child(collider)
+	# Steel: about 8 kg for a bumper, a few hundred grams for a mirror.
+	body.mass = clampf(shape.size.x * shape.size.y * shape.size.z * 400.0, 0.3, 14.0)
+	body.add_collision_exception_with(_car)
+	container.add_child(body)
+	body.global_transform = node.global_transform
+	body.reset_physics_interpolation()
+	# Thrown off with the car's speed, a little outward and spinning.
+	var out := (piece.hinge as Vector3) * Vector3(1.0, 0.0, 1.0)
+	out = _car.global_basis * out.normalized() if out.length_squared() > 0.01 else Vector3.UP
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(body.get_instance_id())
+	body.linear_velocity = _car.linear_velocity + out * rng.randf_range(1.0, 2.5) + Vector3.UP * rng.randf_range(0.5, 1.5)
+	body.angular_velocity = Vector3(rng.randf_range(-4.0, 4.0), rng.randf_range(-4.0, 4.0), rng.randf_range(-4.0, 4.0))
+	piece.debris = body
+	# Debris from rounds that have ended is already freed; forget it.
+	var alive: Array[Node3D] = []
+	for old in _debris:
+		if is_instance_valid(old):
+			alive.append(old)
+	alive.append(body)
+	while alive.size() > DEBRIS_LIMIT:
+		alive.pop_front().queue_free()
+	_debris = alive

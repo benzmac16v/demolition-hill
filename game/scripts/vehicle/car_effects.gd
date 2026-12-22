@@ -203,3 +203,13 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, _
 	process.direction = (away + Vector3.UP * 0.8).normalized()
 	_sparks.amount_ratio = clampf(impulse / 30000.0, 0.3, 1.0)
 	_sparks.restart()
+
+
+## A short burst where something drags on the ground (a hanging bumper or
+## tailpipe), car local.
+func drag_sparks(local_point: Vector3) -> void:
+	_sparks.global_position = _car.to_global(local_point)
+	var process := _sparks.process_material as ParticleProcessMaterial
+	process.direction = Vector3.UP
+	_sparks.amount_ratio = 0.3
+	_sparks.restart()
