@@ -160,7 +160,7 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 			_split_lids(body, details, p, arch)
 		if arch.w > 0.0:
 			RunningGear.install(details, p, arch, absf((car as DHVehicle).get_wheel_transform(0).origin.x), rng)
-		_add_numbers(details, number, p, arch)
+		_paint_number(body, cabin, number, p, arch)
 	if body != null:
 		body.set_instance_shader_parameter("rust_amount", rng.randf_range(0.1, 0.7))
 		body.set_instance_shader_parameter("seed", rng.randf() * 10.0)
@@ -221,7 +221,8 @@ static func build_pickup(car: Node3D, seed_value: int) -> void:
 ## Cabin mesh and the shader's window layout for a profile.
 static func _shape_cabin(cabin: MeshInstance3D, p: Dictionary) -> void:
 	var c: Dictionary = p.cabin
-	cabin.mesh = CarShape.cabin(c)
+	# The drip rails are part of it, so they bend with the roof they edge.
+	cabin.mesh = _joined(CarShape.cabin(c), _drip_rails(c))
 	cabin.position = cabin_position(p)
 	cabin.set_instance_shader_parameter("cabin_dims", Vector4(c.length, c.height, c.front_rake, c.rear_rake))
 	cabin.set_instance_shader_parameter("cabin_shape", Vector2(c.get("half_width", 0.88), c.roof_inset))
@@ -387,7 +388,8 @@ static func _add_interior(parts: CarParts, p: Dictionary, arch: Vector4, truck: 
 		for side in [-1.0, 1.0]:
 			parts.box(parts.dark, Vector3(0.03, height, bay_length), Vector3(side * wall_x, floor_y + height * 0.5, mid), black)
 		parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, bay_length), Vector3(0.0, floor_y, mid), black)
-	parts.box(parts.dark, Vector3(wall_x * 2.0, height, 0.03), Vector3(0.0, floor_y + height * 0.5, back), black if truck else Color(0.11, 0.1, 0.09))
+	if truck:
+		parts.box(parts.dark, Vector3(wall_x * 2.0, height, 0.03), Vector3(0.0, floor_y + height * 0.5, back), black)
 	parts.box(parts.dark, Vector3(wall_x * 1.7, height * 0.75, 0.06), Vector3(0.0, floor_y + height * 0.45, front + 0.06), Color(0.07, 0.07, 0.07))
 	if truck:
 		var block_length := minf(0.75, bay_length * 0.55)
@@ -755,23 +757,33 @@ static func _add_arch_lips(parts: CarParts, p: Dictionary, arch: Vector4, axles:
 			parts.pipe(parts.paint, points, 0.014, lip)
 
 
-## Roof drip rails and the wipers.
+## Wipers parked at the foot of the windscreen.
 static func _add_trim(parts: CarParts, p: Dictionary) -> void:
-	var paint := Color.WHITE
 	var c: Dictionary = p.cabin
 	var origin := cabin_position(p)
-	var on_cabin := func(side: float, end: float, f: float) -> Vector3:
-		var x: float = float(c.get("half_width", 0.88)) * (1.0 - c.roof_inset * f)
-		return origin + Vector3(side * (x + 0.004), (f - 0.5) * c.height, CarShape.cabin_end(c, end, x, f) - end * 0.02)
-	for side in [-1.0, 1.0]:
-		var rail: Array[Vector3] = [on_cabin.call(side, -1.0, 0.06), on_cabin.call(side, -1.0, 0.5), on_cabin.call(side, -1.0, 0.89),
-			on_cabin.call(side, 1.0, 0.89), on_cabin.call(side, 1.0, 0.5), on_cabin.call(side, 1.0, 0.06)]
-		parts.pipe(parts.paint, rail, 0.011, paint)
-	# Wipers parked at the foot of the windscreen.
 	for x in [-0.42, 0.18]:
 		var from := origin + Vector3(x, -0.4 * c.height, CarShape.cabin_end(c, -1.0, x, 0.1) - 0.02)
 		var to := origin + Vector3(x + 0.4, -0.34 * c.height, CarShape.cabin_end(c, -1.0, x + 0.4, 0.16) - 0.02)
 		parts.tube(parts.dark, from, to, 0.007, Color(0.02, 0.02, 0.02), 5)
+
+
+## Rails along the edges of the roof and down its pillars, in cabin space.
+static func _drip_rails(c: Dictionary) -> ArrayMesh:
+	var parts := CarParts.new()
+	var on_cabin := func(side: float, end: float, f: float) -> Vector3:
+		var x: float = float(c.get("half_width", 0.88)) * (1.0 - c.roof_inset * f)
+		return Vector3(side * (x + 0.004), (f - 0.5) * c.height, CarShape.cabin_end(c, end, x, f) - end * 0.02)
+	for side in [-1.0, 1.0]:
+		var rail: Array[Vector3] = [on_cabin.call(side, -1.0, 0.06), on_cabin.call(side, -1.0, 0.5), on_cabin.call(side, -1.0, 0.89),
+			on_cabin.call(side, 1.0, 0.89), on_cabin.call(side, 1.0, 0.5), on_cabin.call(side, 1.0, 0.06)]
+		# Enough points along it to follow a dent in the roof beside it.
+		var fine: Array[Vector3] = [rail[0]]
+		for i in rail.size() - 1:
+			var steps := maxi(1, ceili(rail[i].distance_to(rail[i + 1]) / 0.12))
+			for step in range(1, steps + 1):
+				fine.append(rail[i].lerp(rail[i + 1], float(step) / steps))
+		parts.pipe(parts.paint, fine, 0.011, Color.WHITE)
+	return parts.paint.commit()
 
 
 static func _round_lamp(parts: CarParts, at: Vector3, radius: float, lens: Color) -> void:
@@ -824,37 +836,20 @@ static func _liner(parts: CarParts, st: SurfaceTool, side: float, y: float, z: f
 		parts._tri(st, [centre, p0 + xi, p1 + xi], [wall, wall, wall], color)
 
 
-## Spray-painted number on both doors and the roof.
-static func _add_numbers(parent: Node3D, number: int, p: Dictionary, arch := Vector4.ZERO) -> void:
-	var text := str(clampi(number, 0, 99))
+## The number sprayed on both doors and the roof, drawn by the paint shader
+## so it dents, scrapes and gets muddy with the metal.
+static func _paint_number(body: MeshInstance3D, cabin: MeshInstance3D, number: int, p: Dictionary, arch: Vector4) -> void:
+	var value := clampi(number, 0, 99)
+	var tens := floorf(value / 10.0) if value > 9 else -1.0
+	var ones := float(value % 10)
 	var c: Dictionary = p.cabin
 	var door_z: float = c.z - c.length * 0.5 + p.doors[2] * c.length * 0.5
 	if arch.w > 0.0:
 		door_z = maxf(door_z, arch.x + arch.w + 0.32)  # clear of the front wheel
-	for side in [-1.0, 1.0]:
-		var label := _number_label(text)
-		label.position = Vector3(side * (p.half_width * 1.012 + 0.012), 0.02, door_z)
-		label.rotation = Vector3(0.0, side * PI * 0.5, 0.0)
-		parent.add_child(label)
-	var roof := _number_label(text)
-	roof.position = cabin_position(p) + Vector3(0.0, c.height * 0.5 + c.get("crown", 0.035) + 0.006, (c.rear_rake - c.front_rake) * 0.5)
-	roof.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
-	roof.pixel_size = 0.006
-	parent.add_child(roof)
-
-
-static func _number_label(text: String) -> Label3D:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 128
-	label.outline_size = 24
-	label.pixel_size = 0.0035
-	label.modulate = Color(0.97, 0.95, 0.88)
-	label.outline_modulate = Color(0.05, 0.05, 0.05)
-	label.double_sided = false
-	label.shaded = true
-	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	return label
+	if body != null:
+		body.set_instance_shader_parameter("number", Vector4(door_z, 0.02, tens, ones))
+	if cabin != null:
+		cabin.set_instance_shader_parameter("number", Vector4((c.front_rake - c.rear_rake) * 0.5, 0.0, tens, ones))
 
 
 ## Uses a hand-made model's meshes (already baked into car space).
@@ -908,6 +903,7 @@ static func paint_material() -> ShaderMaterial:
 		_paint_material.set_shader_parameter("rust_orh", load(textures + "rust009/orh.jpg"))
 		_paint_material.set_shader_parameter("mud_albedo", load(textures + "ground103/albedo.jpg"))
 		_paint_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		_paint_material.set_shader_parameter("digits", load(textures + "numbers/digits.png"))
 	return _paint_material
 
 
@@ -920,7 +916,7 @@ static func panel_material() -> ShaderMaterial:
 		_panel_material = ShaderMaterial.new()
 		_panel_material.shader = shader
 		var base := paint_material()
-		for param in ["rust_albedo", "rust_normal", "rust_orh", "mud_albedo", "macro_noise"]:
+		for param in ["rust_albedo", "rust_normal", "rust_orh", "mud_albedo", "macro_noise", "digits"]:
 			_panel_material.set_shader_parameter(param, base.get_shader_parameter(param))
 	return _panel_material
 

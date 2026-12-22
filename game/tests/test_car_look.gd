@@ -224,3 +224,29 @@ func test_torn_off_hood_keeps_its_own_panel() -> void:
 		for param in ["panel", "side_panels", "seams"]:
 			assert_true(lid.get_instance_shader_parameter(param) == body.get_instance_shader_parameter(param), "%s lost %s" % [lid.name, param])
 	car.free()
+
+
+func test_number_is_painted_on_the_skin_so_dents_cannot_hide_it() -> void:
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		# Arrange / Act
+		var car := _styled_car(style)
+
+		# Assert
+		for part in ["Body", "Cabin"]:
+			var painted: Vector4 = (car.get_node(part) as MeshInstance3D).get_instance_shader_parameter("number")
+			assert_true(painted.z == 4.0 and painted.w == 2.0, "style %d %s number: %s" % [style, part, painted])
+		assert_true(car.find_children("*", "Label3D", true, false).is_empty(), "style %d number floats off the skin" % style)
+		car.free()
+
+
+func test_roof_rails_are_part_of_the_cabin_so_they_bend_with_it() -> void:
+	# Arrange
+	var car := _styled_car(CarBodyBuilder.Style.VAN)
+	var bare := CarShape.cabin(CarBodyBuilder.profile(CarBodyBuilder.Style.VAN).cabin)
+
+	# Act
+	var built := (car.get_node("Cabin") as MeshInstance3D).mesh
+
+	# Assert
+	var count := func(mesh: Mesh) -> int: return mesh.surface_get_array_len(0)
+	assert_true(count.call(built) > count.call(bare), "no rails in the cabin mesh")

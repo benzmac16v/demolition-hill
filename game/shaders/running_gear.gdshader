@@ -8,14 +8,18 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rust_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 instance uniform vec4 travel = vec4(0.0);  // each wheel above rest, metres
 instance uniform float steer = 0.0;        // front wheels, radians
 instance uniform vec2 hub = vec2(0.8, -1.5); // front wheels' |x| and z
 
 varying vec3 local_pos;
+varying vec3 local_normal;
 
 void vertex() {
 	local_pos = VERTEX;
+	local_normal = NORMAL;
 	if (UV.x > 0.5) {
 		VERTEX.y += dot(UV2, UV.x < 1.5 ? travel.xy : travel.zw);
 	}
@@ -30,8 +34,17 @@ void vertex() {
 void fragment() {
 	float grime = texture(macro_noise, local_pos.xz * 1.3 + local_pos.y).r * 0.6 + texture(macro_noise, local_pos.zy * 5.0 + local_pos.x).r * 0.4;
 	float oily = smoothstep(0.45, 0.7, grime);
-	ALBEDO = COLOR.rgb * mix(1.15, 0.4, oily);
-	METALLIC = COLOR.a * 0.7 * (1.0 - oily);
-	ROUGHNESS = mix(0.8, 0.35, COLOR.a) + oily * 0.1;
+	// Rust photographed on plate, thickest on bare unpainted steel.
+	vec3 n = abs(local_normal);
+	vec2 uv = (n.x > n.y && n.x > n.z ? local_pos.zy : (n.y > n.z ? local_pos.xz : local_pos.xy)) * 1.8;
+	vec3 rusty = texture(rust_albedo, uv).rgb;
+	vec4 orh = texture(rust_orh, uv);
+	float patches = texture(macro_noise, uv * 0.35 + 0.3).r * 0.7 + orh.b * 0.3;
+	float rust = smoothstep(0.4, 0.8, patches) * mix(0.6, 0.25, COLOR.a);
+	vec3 base = mix(COLOR.rgb * mix(0.75, 1.0, orh.b), rusty * 0.7, rust);
+	ALBEDO = base * mix(1.15, 0.35, oily * mix(0.6, 1.0, grime));
+	METALLIC = COLOR.a * 0.8 * (1.0 - oily) * (1.0 - rust);
+	ROUGHNESS = mix(mix(0.8, 0.32, COLOR.a), orh.g, rust) - oily * 0.15;
+	AO = mix(1.0, orh.r, rust);
 	SPECULAR = 0.4;
 }

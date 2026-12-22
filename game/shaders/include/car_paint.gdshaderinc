@@ -9,6 +9,8 @@ uniform sampler2D rust_normal : hint_normal, filter_linear_mipmap_anisotropic, r
 uniform sampler2D rust_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+// Digits 0-9 side by side: distance to the edge of each figure (0.5 = edge).
+uniform sampler2D digits : filter_linear_mipmap, repeat_disable, hint_default_black;
 
 instance uniform vec3 paint : source_color = vec3(0.6, 0.1, 0.08);
 instance uniform float rust_amount = 0.3;
@@ -40,6 +42,10 @@ instance uniform vec2 tear_zone = vec2(-99.0, 99.0);
 instance uniform vec4 panel = vec4(0.0);
 // What the nose, front wing, front door and rear door are made of.
 instance uniform vec4 side_panels = vec4(0.0);
+
+// Painted number: centre z and y (doors; z only on a roof), tens and ones
+// (tens < 0: one figure; ones < 0: no number).
+instance uniform vec4 number = vec4(0.0, 0.0, -1.0, -1.0);
 
 varying vec3 local_pos;
 varying vec3 local_normal;
@@ -85,6 +91,18 @@ float panel_kind(vec3 p, vec3 n) {
 		return side_panels.z;
 	}
 	return p.z < seams.z ? side_panels.w : panel.w;
+}
+
+// Distance field of the painted number at `at` (metres right and up of its
+// centre), in figures `size` metres: above 0.5 is inside a figure.
+float number_field(vec2 at, vec2 size) {
+	float figures = number.z < 0.0 ? 1.0 : 2.0;
+	vec2 cell = vec2(at.x / size.x + figures * 0.5, 0.5 - at.y / size.y);
+	if (cell.x < 0.0 || cell.x > figures || cell.y < 0.0 || cell.y > 1.0) {
+		return 0.0;
+	}
+	float digit = figures > 1.5 && cell.x < 1.0 ? number.z : number.w;
+	return textureLod(digits, vec2((digit + clamp(fract(cell.x), 0.02, 0.98)) / 10.0, cell.y), 0.0).r;
 }
 
 float rounded_box(vec2 at, vec2 half_size, float radius) {
@@ -274,6 +292,29 @@ void fragment() {
 	base *= mix(0.9, 1.05, n1);
 	base = mix(base, tint.rgb * 0.33, primer);
 
+	// The number, sprayed on by hand: thin at the edges and over rust.
+	float ink = 0.0;
+	if (number.w >= 0.0) {
+		float field = 0.0;
+		if (cabin_dims.x > 0.0) {
+			if (local_normal.y > 0.45) {
+				field = number_field(vec2(local_pos.x, number.x - local_pos.z), vec2(0.36, 0.54));
+			}
+		} else if (abs(local_normal.x) > 0.4) {
+			field = number_field(vec2((number.x - local_pos.z) * sign(local_pos.x), local_pos.y - number.y), vec2(0.25, 0.375));
+		}
+		field += (fine - 0.5) * 0.05;
+		float soft = max(fwidth(field), 0.012);
+		float outline = smoothstep(0.32 - soft, 0.32 + soft, field);
+		float figure = smoothstep(0.47 - soft, 0.47 + soft, field);
+		// Black figures on light paint, cream ones on anything darker.
+		float light = step(0.4, dot(paint, vec3(0.3, 0.6, 0.1)));
+		vec3 cream = vec3(0.8, 0.77, 0.68) * mix(0.8, 1.05, n2);
+		base = mix(base, mix(mix(vec3(0.03), cream, light), mix(cream, vec3(0.03), light), figure), outline * 0.96);
+		ink = outline;
+		rust *= 1.0 - ink * mix(0.7, 0.97, fine);
+	}
+
 	// Old scrapes through to bare steel, a few more as the zones wear down.
 	float streak = noise2(vec2(local_pos.z * 0.6 + seed, local_pos.y * 9.0 + local_pos.x * 3.0));
 	float scrape = smoothstep(0.8 - wear * 0.12, 0.87 - wear * 0.12, streak) * smoothstep(0.0, 0.15, wear + 0.05);
@@ -345,7 +386,7 @@ void fragment() {
 		}
 		// Side moulding along the doors and wings.
 		if (seams2.z > 0.5) {
-			float band = side * (1.0 - smoothstep(0.016, 0.022, abs(local_pos.y - seams2.y)));
+			float band = side * (1.0 - ink) * (1.0 - smoothstep(0.016, 0.022, abs(local_pos.y - seams2.y)));
 			trim = band * step(abs(local_pos.z), 2.45);
 		}
 	}

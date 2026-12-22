@@ -77,6 +77,7 @@ func _build(p: Dictionary, arch: Vector4, wheel_x: float, rng: RandomNumberGener
 	for z in [-half + 0.34, arch.x, half - 0.34]:
 		_box(Vector3(0.74, 0.08, 0.1), Vector3(0.0, arch.z - 0.06, z), FRAME)
 	_build_engine(p, arch, cowl, rng)
+	_build_firewall(p, arch, cowl)
 	var springs: Color = [Color(0.4, 0.05, 0.03, 0.3), Color(0.35, 0.28, 0.04, 0.3), Color(0.08, 0.08, 0.085, 0.4)][rng.randi_range(0, 2)]
 	for side in [-1.0, 1.0]:
 		_build_front_corner(side, arch, wheel_x, springs)
@@ -87,6 +88,8 @@ func _build(p: Dictionary, arch: Vector4, wheel_x: float, rng: RandomNumberGener
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
 		_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		_material.set_shader_parameter("rust_albedo", load("res://assets/textures/rust009/albedo.jpg"))
+		_material.set_shader_parameter("rust_orh", load("res://assets/textures/rust009/orh.jpg"))
 	material_override = _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_instance_shader_parameter("hub", Vector2(wheel_x, arch.x))
@@ -131,6 +134,41 @@ func _build_engine(p: Dictionary, arch: Vector4, cowl: float, rng: RandomNumberG
 	# Gearbox back through the firewall, and the battery's empty tray.
 	_cylinder(Vector3(0.0, base + 0.09, mid + length * 0.5), Vector3(0.0, base + 0.05, cowl + 0.05), 0.14, Color(0.28, 0.28, 0.28, 0.4), 12)
 	_box(Vector3(0.24, 0.02, 0.2), Vector3(-0.5, top - 0.2, front + 0.2), FRAME)
+
+
+## The wall between engine and driver: pressed ribs, a seam along the cowl,
+## heater box, brake booster and wiring, with the inner wings' stubs.
+func _build_firewall(p: Dictionary, arch: Vector4, cowl: float) -> void:
+	var z := cowl - 0.06
+	var half: float = p.half_width - 0.1
+	var low := CarShape._curve(p.bottom, z) + 0.08
+	var high := CarShape._curve(p.top, z) - 0.05
+	var mid := (low + high) * 0.5
+	var steel := Color(0.17, 0.16, 0.15, 0.25)
+	_box(Vector3(half * 2.0, high - low, 0.025), Vector3(0.0, mid, z), steel)
+	_box(Vector3(half * 2.0, 0.035, 0.06), Vector3(0.0, high - 0.02, z - 0.03), steel)
+	_box(Vector3(half * 2.0, 0.02, 0.035), Vector3(0.0, mid - 0.05, z - 0.02), steel)
+	for x in [-0.72, -0.56, 0.36, 0.52, 0.68]:
+		_box(Vector3(0.05, (high - low) * 0.42, 0.022), Vector3(x, low + (high - low) * 0.25, z - 0.018), steel)
+	for side in [-1.0, 1.0]:
+		# Door hinge pillar and the kick panel ahead of it.
+		_box(Vector3(0.05, high - low, 0.16), Vector3(side * (half - 0.01), mid, z + 0.06), steel)
+		_box(Vector3(0.03, (high - low) * 0.5, 0.22), Vector3(side * (half - 0.2), high - (high - low) * 0.25, z - 0.1), FRAME)
+	# Brake booster and master cylinder, on the driver's side.
+	var booster := Vector3(-0.44, high - 0.17, z)
+	_cylinder(booster, booster + Vector3(0, 0, -0.1), 0.115, BLACK, 18)
+	_cylinder(booster + Vector3(0, 0, -0.1), booster + Vector3(0, 0, -0.13), 0.08, BLACK, 18)
+	_box(Vector3(0.05, 0.06, 0.13), booster + Vector3(0, 0.01, -0.19), STEEL)
+	_box(Vector3(0.06, 0.035, 0.12), booster + Vector3(0, 0.055, -0.19), BLACK)
+	_pipe([booster + Vector3(0.02, -0.01, -0.2), booster + Vector3(0.1, -0.12, -0.12), Vector3(-0.36, arch.z, z - 0.05)], 0.006, STEEL)
+	# Heater box with its two hoses, and a loom clipped along the top.
+	_box(Vector3(0.3, 0.17, 0.1), Vector3(0.42, high - 0.15, z - 0.06), BLACK)
+	for x in [0.34, 0.42]:
+		_pipe([Vector3(x, high - 0.17, z - 0.1), Vector3(x - 0.05, high - 0.13, z - 0.2), Vector3(0.18, high - 0.16, z - 0.32)], 0.014, BLACK)
+	_pipe([Vector3(-0.7, high - 0.06, z - 0.03), Vector3(-0.3, high - 0.075, z - 0.035), Vector3(0.1, high - 0.055, z - 0.035), Vector3(0.7, high - 0.07, z - 0.03)], 0.011, BLACK)
+	_pipe([Vector3(0.1, high - 0.055, z - 0.035), Vector3(0.12, high - 0.1, z - 0.2), Vector3(0.05, high - 0.12, z - 0.4)], 0.009, Color(0.35, 0.03, 0.02, 0.1))
+	# A rubber boot where the steering column goes through.
+	_cylinder(Vector3(-0.375, 0.09, z - 0.03), Vector3(-0.375, 0.09, z), 0.04, BLACK, 10)
 
 
 func _build_front_corner(side: float, arch: Vector4, wheel_x: float, spring: Color) -> void:
