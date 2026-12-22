@@ -67,6 +67,13 @@ struct WheelOutput {
     double slip_angle = 0.0;
 };
 
+// Runtime changes to handling (from damage). Neutral by default.
+struct HandlingModifiers {
+    double engine_power = 1.0;                               // 0 = dead engine (coasts)
+    std::array<double, kWheelCount> grip{1.0, 1.0, 1.0, 1.0};  // per-wheel friction multiplier
+    double steer_offset = 0.0;                               // added to steering input, + = right
+};
+
 struct VehicleTelemetry {
     double engine_rpm = 0.0;
     int gear = 1;
@@ -88,6 +95,9 @@ public:
     const VehicleTelemetry& telemetry() const { return telemetry_; }
     const VehicleParams& params() const { return params_; }
 
+    void set_modifiers(const HandlingModifiers& modifiers) { modifiers_ = modifiers; }
+    const HandlingModifiers& modifiers() const { return modifiers_; }
+
     // Aerodynamic drag magnitude at `speed`, N.
     double drag_force(double speed) const;
 
@@ -99,6 +109,7 @@ private:
                                 double dynamic_fy);
 
     VehicleParams params_;
+    HandlingModifiers modifiers_;
     Gearbox gearbox_;
     Steering steering_;
     std::array<double, kWheelCount> omega_{};

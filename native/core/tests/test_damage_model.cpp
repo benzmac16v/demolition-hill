@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <doctest/doctest.h>
+#include <cmath>
+#include <limits>
+#include "dh/damage/damage_model.hpp"
+
+using namespace dh::damage;
+
+namespace {
+
+// Builders for hits on each face of the car (local frame, forward is -Z).
+ImpactEvent front_hit(double impulse) { return {0.0, 0.0, -2.3, impulse}; }
+ImpactEvent rear_hit(double impulse) { return {0.0, 0.0, 2.3, impulse}; }
+ImpactEvent left_hit(double impulse) { return {-0.9, 0.0, 0.0, impulse}; }
+
+}  // namespace
+
+TEST_SUITE("DamageModel") {
+    TEST_CASE("a gentle shove below the threshold does no damage") {
+        // Arrange
+        DamageModel model;
+
+        // Act
+        const double dealt = model.apply_impact(front_hit(2500.0));
+
+        // Assert
+        CHECK(dealt == 0.0);
+        CHECK(model.health(kFront) == kFullHealth);
+    }
+
+    TEST_CASE("hits are assigned to the face of the car they land on") {
+        // Arrange
+        DamageModel model;
+
+        // Act / Assert
+        CHECK(model.body_zone_for(0.0, -2.0) == kFront);
+        CHECK(model.body_zone_for(0.0, 2.0) == kRear);
+        CHECK(model.body_zone_for(-0.85, 0.3) == kLeft);
+        CHECK(model.body_zone_for(0.85, -0.3) == kRight);
+    }
+
+    TEST_CASE("a hard frontal hit damages front, engine and radiator") {
+        // Arrange
+        DamageModel model;
+
+        // Act
+        model.apply_impact(front_hit(12000.0));
+
+        // Assert
+        CHECK(model.health(kFront) < 80.0);
+        CHECK(model.health(kEngine) < kFullHealth);
+        CHECK(model.health(kRadiator) < model.health(kEngine));
+        CHECK(model.health(kRear) == kFullHealth);
+    }
+
+    TEST_CASE("backing into a car protects the engine compared to a frontal hit") {
+        // Arrange
+        DamageModel front_first;
+        DamageModel rear_first;
+
+        // Act
+        front_first.apply_impact(front_hit(12000.0));
+        rear_first.apply_impact(rear_hit(12000.0));
+
+        // Assert
+        CHECK(rear_first.health(kEngine) > front_first.health(kEngine));
+        CHECK(rear_first.health(kRadiator) == kFullHealth);
+    }
+
+    TEST_CASE("a single huge hit is capped so nobody dies to one crash") {
+        // Arrange
+        DamageModel model;
+
+        // Act
+        model.apply_impact(front_hit(1.0e7));
+
+        // Assert
+        CHECK(model.alive());
+        CHECK(model.health(kFront) == doctest::Approx(kFullHealth - model.params().max_single_hit));
+    }
+
+    TEST_CASE("repeated frontal hits eventually kill the car") {
+        // Arrange
+        DamageModel model;
+
+        // Act
+        int hits = 0;
+        while (model.alive() && hits < 50) {
+            model.apply_impact(front_hit(20000.0));
+            ++hits;
+        }
+
+        // Assert
+        CHECK_FALSE(model.alive());
+        CHECK(hits > 3);
+        CHECK(model.effects().engine_power == 0.0);
+    }
+
+    TEST_CASE("a destroyed radiator overheats the engine over time") {
+        // Arrange
+        DamageModel model;
+        while (model.health(kRadiator) > 0.0) model.apply_impact(front_hit(8000.0));
+        const double engine_before = model.health(kEngine);
+
+        // Act: ten seconds of driving.
+        for (int i = 0; i < 1200; ++i) model.step(1.0 / 120.0);
+
+        // Assert
+        CHECK(model.health(kEngine) == doctest::Approx(engine_before - 10.0 * model.params().overheat_rate).epsilon(0.01));
+    }
+
+    TEST_CASE("hits near a wheel damage that wheel and make the car pull toward it") {
+        // Arrange: impact right at the front-left wheel.
+        DamageModel model;
+        const ImpactEvent at_wheel{-0.9, 0.0, -1.5, 15000.0};
+
+        // Act
+        model.apply_impact(at_wheel);
+        const DamageEffects fx = model.effects();
+
+        // Assert
+        CHECK(model.health(kWheelFL) < kFullHealth);
+        CHECK(model.health(kWheelRR) == kFullHealth);
+        CHECK(fx.wheel_grip[0] < 1.0);
+        CHECK(fx.steer_pull < 0.0);  // pulls left
+    }
+
+    TEST_CASE("a lightly damaged engine keeps full power and a badly damaged one loses it") {
+        // Arrange
+        DamageModel light;
+        DamageModel heavy;
+        light.apply_impact(left_hit(6000.0));
+        for (int i = 0; i < 4; ++i) heavy.apply_impact(front_hit(20000.0));
+        REQUIRE(heavy.alive());
+
+        // Act
+        const DamageEffects light_fx = light.effects();
+        const DamageEffects heavy_fx = heavy.effects();
+
+        // Assert
+        CHECK(light_fx.engine_power == doctest::Approx(1.0));
+        CHECK(heavy_fx.engine_power < 0.9);
+        CHECK(heavy_fx.engine_power >= 0.35);
+    }
+
+    TEST_CASE("non-finite impacts are ignored") {
+        // Arrange
+        DamageModel model;
+
+        // Act
+        const double dealt = model.apply_impact({0.0, 0.0, -2.0, std::numeric_limits<double>::quiet_NaN()});
+
+        // Assert
+        CHECK(dealt == 0.0);
+        CHECK(model.health(kFront) == kFullHealth);
+    }
+
+    TEST_CASE("packing round-trips and never turns a living engine dead") {
+        // Arrange
+        DamageModel model;
+        // Small hits just over the threshold walk the engine down to a fraction of a point.
+        while (model.health(kEngine) > 0.5) model.apply_impact(front_hit(3100.0));
+        REQUIRE(model.alive());
+
+        // Act
+        DamageModel copy;
+        copy.unpack(model.pack());
+
+        // Assert
+        CHECK(copy.alive());
+        CHECK(copy.health(kFront) == doctest::Approx(model.health(kFront)).epsilon(0.02));
+    }
+}

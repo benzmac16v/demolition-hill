@@ -64,7 +64,8 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const DriverInput input = sanitize(raw_input);
 
     // Steering.
-    const double centre = steering_.update(dt, input.steer, forward_speed);
+    const double steer_input = std::clamp(input.steer + modifiers_.steer_offset, -1.0, 1.0);
+    const double centre = steering_.update(dt, steer_input, forward_speed);
     const WheelAngles angles =
         ackermann_angles(centre, params_.wheelbase, params_.track_width, params_.steering.ackermann);
 
@@ -109,6 +110,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         // Closed throttle: engine braking opposes the wheels' direction.
         engine_out -= params_.engine.engine_brake_torque * std::clamp(std::fabs(coupled_now) / 3000.0, 0.0, 1.0);
     }
+    engine_out *= std::clamp(modifiers_.engine_power, 0.0, 1.0);
     const double axle_torque = (gearbox_.shifting() || !params_.powered)
                                    ? 0.0
                                    : engine_out * ratio_now * params_.gearbox.efficiency;
@@ -123,7 +125,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         w.radius = params_.wheel_radius;
         w.inertia = params_.wheel_inertia;
         w.normal_load = load[idx];
-        w.mu = grip.mu * params_.grip_scale;
+        w.mu = grip.mu * params_.grip_scale * std::clamp(modifiers_.grip[idx], 0.0, 1.0);
         w.slip_scale = grip.slip_scale;
         w.rolling_resistance = c.in_contact ? grip.rolling_resistance : 0.0;
         w.ground_vx = c.ground_vx;

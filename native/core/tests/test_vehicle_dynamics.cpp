@@ -252,6 +252,36 @@ TEST_SUITE("vehicle sim") {
         CHECK(with_static.wheels()[kFrontLeft].fy == doctest::Approx(without_static.wheels()[kFrontLeft].fy));
     }
 
+    TEST_CASE("a dead engine produces no drive torque") {
+        // Arrange
+        VehicleSim sim;
+        HandlingModifiers dead;
+        dead.engine_power = 0.0;
+        sim.set_modifiers(dead);
+        DriverInput floored;
+        floored.throttle = 1.0;
+
+        // Act
+        for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, floored, 0.0, resting(0.1));
+
+        // Assert
+        CHECK(sim.telemetry().drive_torque == 0.0);
+    }
+
+    TEST_CASE("steering pull steers the wheels with no driver input") {
+        // Arrange
+        VehicleSim sim;
+        HandlingModifiers bent;
+        bent.steer_offset = 0.1;
+        sim.set_modifiers(bent);
+
+        // Act
+        for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, {}, 5.0, resting(0.1, 5.0));
+
+        // Assert
+        CHECK(sim.wheels()[kFrontLeft].steer_angle > 0.0);
+    }
+
     TEST_CASE("unpowered vehicle produces no drive torque") {
         VehicleParams params;
         params.powered = false;
