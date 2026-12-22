@@ -20,3 +20,4 @@ game/.godot/
 # Secrets / local env
 .env
 .env.*
+dist/
