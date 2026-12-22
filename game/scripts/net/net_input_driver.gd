@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Host side: drives a remote player's car from the inputs that player sends.
+# Inputs are validated by RoundNet before they get here. If the player goes
+# quiet (lag spike, disconnect) the throttle is released after a moment so a
+# dropped connection doesn't leave a car flooring it around the track.
+extends Node
+
+signal reset_requested
+
+const STALE_SECONDS := 0.5
+
+var peer := 0
+## Highest input sequence applied, echoed back in snapshots for prediction.
+var last_seq := -1
+
+var _throttle := 0.0
+var _brake := 0.0
+var _steer := 0.0
+var _handbrake := false
+var _since_input := 0.0
+
+@onready var _car: DHVehicle = get_parent()
+
+
+## Called by RoundNet with already-validated values. Old or duplicate
+## sequences (out-of-order packets) are ignored; sequence numbers wrap at 65536.
+func receive(seq: int, throttle: float, brake: float, steer: float, handbrake: bool, reset: bool) -> void:
+	if last_seq >= 0 and not is_newer(seq, last_seq):
+		return
+	last_seq = seq
+	_throttle = throttle
+	_brake = brake
+	_steer = steer
+	_handbrake = handbrake
+	_since_input = 0.0
+	if reset:
+		reset_requested.emit()
+
+
+func _physics_process(delta: float) -> void:
+	_since_input += delta
+	if not _car.is_alive() or _since_input > STALE_SECONDS:
+		_car.set_driver_input(0.0, 0.0, 0.0, false)
+		return
+	_car.set_driver_input(_throttle, _brake, _steer, _handbrake)
+
+
+## True if sequence `seq` comes after `than` (16-bit, wrapping).
+static func is_newer(seq: int, than: int) -> bool:
+	var diff := (seq - than) & 0xFFFF
+	return diff != 0 and diff < 0x8000

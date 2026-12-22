@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Main menu and lobby: play offline with bots, host a game (optionally
+# opening the port with UPnP), join by address or from the LAN list, and
+# wait in the lobby until the host starts the round.
+#
+# Headless/test flags (after `--`): --host, --join=ADDRESS, --port=N,
+# --name=NAME, --bots=N, --seed=N, --autostart=PLAYERS (host starts once that many are
+# in), --offline. --net-lag/--net-loss are read by Net.
+extends Control
+
+const DISCOVERY_PORT := 27016
+const DISCOVERY_MAGIC := "DEMOHILL1"
+const MAX_LAN_ENTRIES := 16
+
+var _name_edit: LineEdit
+var _bots_spin: SpinBox
+var _port_spin: SpinBox
+var _address_edit: LineEdit
+var _upnp_check: CheckBox
+var _status: Label
+var _lan_list: ItemList
+var _lobby: VBoxContainer
+var _roster_label: Label
+var _start_button: Button
+var _main: VBoxContainer
+
+var _autostart_players := 0
+var _broadcaster: PacketPeerUDP
+var _listener: PacketPeerUDP
+var _broadcast_timer := 0.0
+var _lan_hosts := {}  # "ip:port" -> {"name", "players", "seen"}
+var _upnp_thread: Thread
+
+
+func _ready() -> void:
+	_build_ui()
+	Net.roster_changed.connect(_refresh_lobby)
+	Net.joined_session.connect(_show_lobby)
+	Net.join_failed.connect(func(reason): _set_status("Couldn't join: %s" % reason))
+	Net.session_ended.connect(func(reason): _set_status("Session ended: %s" % reason))
+	_start_lan_listener()
+	_handle_command_line.call_deferred()
+
+
+func _exit_tree() -> void:
+	if _upnp_thread != null and _upnp_thread.is_started():
+		_upnp_thread.wait_to_finish()
+	if _listener != null:
+		_listener.close()
+	if _broadcaster != null:
+		_broadcaster.close()
+
+
+func _process(delta: float) -> void:
+	_poll_lan()
+	if Net.is_host():
+		_broadcast_timer -= delta
+		if _broadcast_timer <= 0.0:
+			_broadcast_timer = 1.0
+			_broadcast_presence()
+		if _autostart_players > 0 and Net.roster.size() >= _autostart_players:
+			_autostart_players = 0
+			Game.start_network_round()
+
+
+# --- Actions ------------------------------------------------------------------
+
+func _on_offline() -> void:
+	Game.bot_count = int(_bots_spin.value)
+	Game.start_offline(Game.bot_count)
+
+
+func _on_host() -> void:
+	Game.bot_count = int(_bots_spin.value)
+	var port := int(_port_spin.value)
+	var err := Net.host(port, _name_edit.text)
+	if err != OK:
+		_set_status("Couldn't host on port %d (%s)" % [port, error_string(err)])
+		return
+	_set_status("Hosting on port %d. Friends on the internet need this port forwarded (or UPnP)." % port)
+	if _upnp_check.button_pressed:
+		_upnp_thread = Thread.new()
+		_upnp_thread.start(_open_port_with_upnp.bind(port))
+	_show_lobby()
+
+
+func _on_join(address := "") -> void:
+	var target := address if not address.is_empty() else _address_edit.text.strip_edges()
+	var port := int(_port_spin.value)
+	if target.contains(":"):
+		port = clampi(int(target.get_slice(":", 1)), 1, 65535)
+		target = target.get_slice(":", 0)
+	if target.is_empty() or not (target.is_valid_ip_address() or _looks_like_hostname(target)):
+		_set_status("Enter the host's IP address or hostname")
+		return
+	var err := Net.join(target, port, _name_edit.text)
+	if err != OK:
+		_set_status("Couldn't connect (%s)" % error_string(err))
+		return
+	_set_status("Connecting to %s:%d..." % [target, port])
+
+
+func _on_leave() -> void:
+	Net.leave()
+	_lobby.visible = false
+	_main.visible = true
+	_set_status("")
+
+
+func _open_port_with_upnp(port: int) -> void:
+	var upnp := UPNP.new()
+	var result := upnp.discover(2000, 2)
+	var message := "UPnP: no router found; forward UDP port %d manually" % port
+	if result == UPNP.UPNP_RESULT_SUCCESS and upnp.get_gateway() != null and upnp.get_gateway().is_valid_gateway():
+		var mapped := upnp.add_port_mapping(port, port, "Demo Hill", "UDP")
+		if mapped == UPNP.UPNP_RESULT_SUCCESS:
+			message = "UPnP: port %d open. Public address: %s" % [port, upnp.query_external_address()]
+	_set_status.call_deferred(message)
+
+
+# --- LAN discovery ----------------------------------------------------------
+
+func _start_lan_listener() -> void:
+	_listener = PacketPeerUDP.new()
+	if _listener.bind(DISCOVERY_PORT) != OK:
+		_listener = null  # another game on this machine holds the port; LAN list off
+
+
+func _broadcast_presence() -> void:
+	if _broadcaster == null:
+		_broadcaster = PacketPeerUDP.new()
+		_broadcaster.set_broadcast_enabled(true)
+		_broadcaster.set_dest_address("255.255.255.255", DISCOVERY_PORT)
+	var message := "%s|%s|%d|%d" % [DISCOVERY_MAGIC, Net.local_name, int(_port_spin.value), Net.roster.size()]
+	_broadcaster.put_packet(message.to_utf8_buffer())
+
+
+func _poll_lan() -> void:
+	if _listener == null:
+		return
+	var now := Time.get_ticks_msec()
+	while _listener.get_available_packet_count() > 0:
+		var bytes := _listener.get_packet()
+		var ip := _listener.get_packet_ip()
+		if bytes.size() > 128:
+			continue
+		var parts := bytes.get_string_from_utf8().split("|")
+		if parts.size() != 4 or parts[0] != DISCOVERY_MAGIC:
+			continue
+		var port := clampi(int(parts[2]), 1, 65535)
+		var key := "%s:%d" % [ip, port]
+		if not _lan_hosts.has(key) and _lan_hosts.size() >= MAX_LAN_ENTRIES:
+			continue
+		_lan_hosts[key] = {"name": Net.sanitize_name(parts[1]), "players": clampi(int(parts[3]), 0, 99), "seen": now}
+	for key in _lan_hosts.keys():
+		if now - int(_lan_hosts[key].seen) > 4000:
+			_lan_hosts.erase(key)
+	if _lan_list.item_count != _lan_hosts.size():
+		_lan_list.clear()
+		for key in _lan_hosts:
+			var entry: Dictionary = _lan_hosts[key]
+			var index := _lan_list.add_item("%s  (%d players)  %s" % [entry.name, entry.players, key])
+			_lan_list.set_item_metadata(index, key)
+
+
+# --- UI -----------------------------------------------------------------------
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.11, 0.09, 0.07)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var column := VBoxContainer.new()
+	column.custom_minimum_size = Vector2(560, 0)
+	column.add_theme_constant_override("separation", 10)
+	center.add_child(column)
+
+	var title := Label.new()
+	title.text = "DEMO HILL"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 64)
+	column.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "King of the hill demolition derby"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(subtitle)
+
+	_main = VBoxContainer.new()
+	_main.add_theme_constant_override("separation", 8)
+	column.add_child(_main)
+	_name_edit = _labeled(_main, "Name", LineEdit.new())
+	_name_edit.text = Net.local_name
+	_name_edit.max_length = Net.MAX_NAME_LENGTH
+	_bots_spin = _labeled(_main, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
+	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.DEFAULT_PORT))
+	_address_edit = _labeled(_main, "Host address", LineEdit.new())
+	_address_edit.placeholder_text = "192.168.1.20 or host:port"
+	_upnp_check = CheckBox.new()
+	_upnp_check.text = "Open the port with UPnP when hosting"
+	_main.add_child(_upnp_check)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	_main.add_child(buttons)
+	var offline := _button(buttons, "Play offline", _on_offline)
+	_button(buttons, "Host game", _on_host)
+	_button(buttons, "Join", func(): _on_join())
+	_button(buttons, "Quit", func(): get_tree().quit())
+	var lan_title := Label.new()
+	lan_title.text = "Games on your network"
+	_main.add_child(lan_title)
+	_lan_list = ItemList.new()
+	_lan_list.custom_minimum_size = Vector2(0, 110)
+	_lan_list.item_activated.connect(func(index): _on_join(str(_lan_list.get_item_metadata(index))))
+	_main.add_child(_lan_list)
+
+	_lobby = VBoxContainer.new()
+	_lobby.visible = false
+	_lobby.add_theme_constant_override("separation", 8)
+	column.add_child(_lobby)
+	_roster_label = Label.new()
+	_lobby.add_child(_roster_label)
+	var lobby_buttons := HBoxContainer.new()
+	_lobby.add_child(lobby_buttons)
+	_start_button = _button(lobby_buttons, "Start round", Game.start_network_round)
+	_button(lobby_buttons, "Leave", _on_leave)
+
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
+	column.add_child(_status)
+	offline.grab_focus.call_deferred()
+
+
+func _labeled(parent: Node, text: String, control: Control) -> Control:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = text
+	label.custom_minimum_size = Vector2(140, 0)
+	row.add_child(label)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(control)
+	parent.add_child(row)
+	return control
+
+
+func _spin(min_value: int, max_value: int, value: int) -> SpinBox:
+	var spin := SpinBox.new()
+	spin.min_value = min_value
+	spin.max_value = max_value
+	spin.value = value
+	spin.rounded = true
+	return spin
+
+
+func _button(parent: Node, text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func _show_lobby() -> void:
+	_main.visible = false
+	_lobby.visible = true
+	_refresh_lobby()
+	_start_button.visible = Net.is_host()
+	if _start_button.visible:
+		_start_button.grab_focus()
+
+
+func _refresh_lobby() -> void:
+	var names := PackedStringArray()
+	var ids := Net.roster.keys()
+	ids.sort()
+	for id in ids:
+		names.append(("%s (host)" if id == 1 else "%s") % Net.roster[id].name)
+	var role := "Hosting" if Net.is_host() else "Joined"
+	_roster_label.text = "%s. Players (%d/%d):\n  %s\n\nBots: %d" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names), Game.bot_count]
+	if Net.is_client():
+		_set_status("Waiting for the host to start the round...")
+
+
+func _set_status(text: String) -> void:
+	_status.text = text
+	if DisplayServer.get_name() == "headless" and not text.is_empty():
+		print("[menu] ", text)
+
+
+static func _looks_like_hostname(text: String) -> bool:
+	if text.length() > 253:
+		return false
+	for c in text:
+		if not (c.is_valid_identifier() or c == "-" or c == "." or c.is_valid_int()):
+			return false
+	return true
+
+
+func _handle_command_line() -> void:
+	var args := OS.get_cmdline_user_args()
+	for arg in args:
+		if arg.begins_with("--port="):
+			_port_spin.value = clampi(int(arg.get_slice("=", 1)), 1024, 65535)
+		elif arg.begins_with("--bots="):
+			_bots_spin.value = clampi(int(arg.get_slice("=", 1)), 0, Game.MAX_BOTS)
+		elif arg.begins_with("--seed="):
+			Game.seed_override = absi(int(arg.get_slice("=", 1)))
+		elif arg.begins_with("--autostart="):
+			_autostart_players = clampi(int(arg.get_slice("=", 1)), 1, Net.MAX_PLAYERS)
+	for arg in args:
+		if arg == "--host":
+			_on_host()
+		elif arg.begins_with("--join="):
+			_on_join(arg.get_slice("=", 1))
+		elif arg == "--offline":
+			_on_offline()

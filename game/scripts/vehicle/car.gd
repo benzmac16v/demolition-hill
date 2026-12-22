@@ -16,6 +16,10 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 		paint = value
 		_apply_paint()
 
+## Show dents and smoke even when the damage simulation is off (network
+## clients, where the host simulates damage and replicates it).
+var show_damage := false
+
 var _wheels: Array[Node3D] = []
 var _damage_visuals: Node
 
@@ -23,7 +27,7 @@ var _damage_visuals: Node
 func _ready() -> void:
 	for path in WHEEL_NODES:
 		_wheels.append(get_node(path) as Node3D)
-	if damage_enabled:
+	if damage_enabled or show_damage:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"
 		add_child(_damage_visuals)

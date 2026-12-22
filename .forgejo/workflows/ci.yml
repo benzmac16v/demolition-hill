@@ -42,6 +42,9 @@ jobs:
       - name: GDScript tests
         run: $GODOT --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
 
+      - name: Network smoke test (host + client, 50 ms lag, 2% loss)
+        run: scripts/net-smoke-test.sh "$GODOT" 50 2 1.0
+
       - name: Physics benchmark (headless)
         run: >
           $GODOT --headless --path game res://scenes/benchmark/benchmark.tscn --

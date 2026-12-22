@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Two-process network test on localhost, optionally under simulated lag/loss:
+# a headless host (no bots) and a headless client whose car is driven by the
+# chaser bot, so it has to board the trailer through client prediction.
+# Fails if the client gets too few snapshots, the host too few inputs,
+# prediction drifts too far from the host, or the client never boards.
+# Runs in real time (no --fixed-fps): snapshot timing uses the wall clock.
+#
+# usage: scripts/net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]
+set -euo pipefail
+
+GODOT=${1:?usage: net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]}
+LAG=${2:-0}
+LOSS=${3:-0}
+MAX_ERROR=${4:-1.0}
+PORT=$((27200 + RANDOM % 500))
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+net_args=(--net-lag="$LAG" --net-loss="$LOSS")
+"$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots=0 \
+    --autostart=2 --seed=11 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
+host_pid=$!
+sleep 3
+"$GODOT" --headless --path "$ROOT/game" -- --join="127.0.0.1:$PORT" --autopilot=chase \
+    --report-after=90 "${net_args[@]}" > "$WORK/client.log" 2>&1 || true
+wait "$host_pid" || true
+
+host=$(grep -o 'ROUND_REPORT .*' "$WORK/host.log" | cut -d' ' -f2- || true)
+client=$(grep -o 'ROUND_REPORT .*' "$WORK/client.log" | cut -d' ' -f2- || true)
+if [[ -z "$host" || -z "$client" ]]; then
+    echo "missing report"; tail -20 "$WORK/host.log" "$WORK/client.log"; exit 1
+fi
+echo "host:   $host"
+echo "client: $client"
+
+python3 - "$host" "$client" "$MAX_ERROR" <<'PY'
+import json, sys
+host, client, max_error = json.loads(sys.argv[1]), json.loads(sys.argv[2]), float(sys.argv[3])
+checks = {
+    "host is HOST": host["mode"] == "HOST",
+    "client is CLIENT": client["mode"] == "CLIENT",
+    "client got >= 1500 snapshots": client["snapshots"] >= 1500,
+    "host got >= 3000 inputs": host["inputs"] >= 3000,
+    "client boarded the trailer": client["boardings"] >= 1,
+    f"mean prediction error <= {max_error} m": client["mean_correction_m"] <= max_error,
+}
+for name, ok in checks.items():
+    print(("PASS " if ok else "FAIL ") + name)
+sys.exit(0 if all(checks.values()) else 1)
+PY
