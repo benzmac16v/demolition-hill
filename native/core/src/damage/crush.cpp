@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "dh/damage/crush.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace dh::damage {
+
+namespace {
+
+constexpr double kTau = 6.28318530717958647692;
+
+struct V {
+    double x, y, z;
+};
+
+V to_v(const Float3& f) { return {f.x, f.y, f.z}; }
+Float3 to_f(const V& v) { return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)}; }
+V operator+(V a, V b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V operator-(V a, V b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V operator*(V a, double s) { return {a.x * s, a.y * s, a.z * s}; }
+double dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V cross(V a, V b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+double length(V a) { return std::sqrt(dot(a, a)); }
+V normalized(V a, V fallback) {
+    const double l = length(a);
+    return l > 1e-9 ? a * (1.0 / l) : fallback;
+}
+
+double hash01(std::uint32_t x) {
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return static_cast<double>(x) / 4294967296.0;
+}
+
+// Everything about a hit that doesn't depend on the vertex.
+struct Frame {
+    V point, dir, fold_axis;
+    double radius, reach, wavelength, phase;
+    double plateau;  // share of the radius pushed at full depth
+    double end_on;   // 1 for a hit along the car's length
+};
+
+Frame frame_for(const CrushHit& hit) {
+    Frame f;
+    f.point = to_v(hit.point);
+    f.dir = normalized(to_v(hit.direction), V{0.0, 0.0, 1.0});
+    // End-on hits crush the whole nose or tail, not just a patch.
+    const double end_on = std::fabs(f.dir.z);
+    f.radius = std::max(0.05, hit.radius) * (1.0 + 0.7 * end_on);
+    // ...and the bumper and frame rails push back nearly as one piece.
+    f.plateau = 0.45 * end_on;
+    f.end_on = end_on;
+    // Harder hits fold the structure further back from the contact.
+    f.reach = 0.3 + std::max(0.0, hit.depth) * 1.6;
+    // Creases run across the push: perpendicular to it, mostly upright.
+    V up{0.0, 1.0, 0.0};
+    V across = cross(f.dir, up);
+    if (length(across) < 0.2) {
+        across = cross(f.dir, V{0.0, 0.0, 1.0});  // roof or floor hit
+    }
+    across = normalized(across, V{1.0, 0.0, 0.0});
+    // Folds stack along the push for end-on hits (an accordion), and run
+    // across the panel for side hits.
+    const double tilt = (hash01(hit.seed * 3u + 1u) - 0.5) * 0.6;
+    V stack = normalized(f.dir * end_on + across * (1.0 - end_on) + up * tilt, across);
+    f.fold_axis = stack;
+    // Accordion folds in a crumple zone are longer than skin creases.
+    f.wavelength = (0.16 + 0.12 * hash01(hit.seed * 3u + 2u)) * (1.0 + 0.8 * end_on);
+    f.phase = kTau * hash01(hit.seed * 3u + 3u);
+    return f;
+}
+
+double reach_weight(const Frame& f, V position, double* lateral_out, double* along_out) {
+    const V r = position - f.point;
+    const double along = dot(r, f.dir);  // >0: deeper inside the car
+    const V side = r - f.dir * along;
+    const double lateral = length(side);
+    *lateral_out = lateral;
+    *along_out = along;
+    if (lateral >= f.radius * 1.45) {
+        return 0.0;
+    }
+    const double q = lateral / f.radius;
+    double lateral_w = 0.0;
+    if (q < 1.0) {
+        const double t = std::clamp((q - f.plateau) / (1.0 - f.plateau), 0.0, 1.0);
+        lateral_w = 1.0 - t * t * (3.0 - 2.0 * t);
+    }
+    const double depth_w = along > 0.0 ? std::exp(-along / f.reach) : 1.0;
+    return lateral_w * depth_w;
+}
+
+}  // namespace
+
+double crush_weight(const Float3& position, const CrushHit& hit) {
+    const Frame f = frame_for(hit);
+    double lateral = 0.0, along = 0.0;
+    return reach_weight(f, to_v(position), &lateral, &along);
+}
+
+double apply_crush(Float3* vertices, const Float3* original, std::size_t count, const CrushHit& hit,
+                   const CrushParams& params) {
+    const Frame f = frame_for(hit);
+    const double depth = std::max(0.0, hit.depth);
+    double moved_most = 0.0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const V c = to_v(vertices[i]);
+        double lateral = 0.0, along = 0.0;
+        const double w = reach_weight(f, c, &lateral, &along);
+        // The rim just outside the crushed area bulges out a little.
+        const double q = lateral / f.radius;
+        double rim = 0.0;
+        if (q > 0.75 && q < 1.45) {
+            const double t = (q - 0.75) / 0.7;
+            rim = std::sin(t * 3.14159265358979) * 0.18 * (along > 0.0 ? std::exp(-along / f.reach) : 1.0);
+        }
+        if (w <= 0.0 && rim <= 0.0) {
+            continue;
+        }
+        // Buckling: the push varies in folds along the fold axis.
+        const double u = dot(c - f.point, f.fold_axis);
+        const double crease = 1.0 + params.crease_amount * std::sin(kTau * u / f.wavelength + f.phase);
+        const double push = depth * (w * crease - rim);
+        V next = c + f.dir * push;
+        // Buckling: the lost length folds out away from the hit's axis, in
+        // peaks along the fold axis. Metal below the axis mostly stays put
+        // (the floor pan and ground are in the way).
+        if (w > 0.0) {
+            V out = (c - f.point) - f.dir * along;
+            if (out.y < 0.0) {
+                out.y *= 0.3;
+            }
+            out = normalized(out, V{0.0, 1.0, 0.0});
+            const double wave = 0.5 + 0.5 * std::sin(kTau * u / f.wavelength + f.phase * 1.7);
+            const double buckle = depth * w * params.buckle_amount * (0.35 + 0.65 * f.end_on) * wave * wave;
+            next = next + out * buckle;
+        }
+
+        // Bound the total damage: crumple zones give, the cabin holds.
+        const V o = to_v(original[i]);
+        const double end = std::clamp((std::fabs(o.z) / params.half_length - 0.35) / 0.55, 0.0, 1.0);
+        const double limit = params.cabin_limit + (params.end_limit - params.cabin_limit) * end * end * (3.0 - 2.0 * end);
+        V offset = next - o;
+        const double off_len = length(offset);
+        if (off_len > limit) {
+            next = o + offset * (limit / off_len);
+        }
+        moved_most = std::max(moved_most, length(next - c));
+        vertices[i] = to_f(next);
+    }
+    return moved_most;
+}
+
+void compute_normals(const Float3* vertices, std::size_t vertex_count, const int* indices,
+                     std::size_t index_count, bool clockwise, Float3* normals) {
+    for (std::size_t i = 0; i < vertex_count; ++i) {
+        normals[i] = Float3{};
+    }
+    const std::size_t tris = (indices != nullptr ? index_count : vertex_count) / 3;
+    for (std::size_t t = 0; t < tris; ++t) {
+        std::size_t a = t * 3, b = t * 3 + 1, c = t * 3 + 2;
+        if (indices != nullptr) {
+            a = static_cast<std::size_t>(indices[t * 3]);
+            b = static_cast<std::size_t>(indices[t * 3 + 1]);
+            c = static_cast<std::size_t>(indices[t * 3 + 2]);
+        }
+        if (a >= vertex_count || b >= vertex_count || c >= vertex_count) {
+            continue;
+        }
+        const V pa = to_v(vertices[a]), pb = to_v(vertices[b]), pc = to_v(vertices[c]);
+        V n = cross(pb - pa, pc - pa);  // area-weighted
+        if (clockwise) {
+            n = n * -1.0;
+        }
+        for (std::size_t k : {a, b, c}) {
+            normals[k] = to_f(to_v(normals[k]) + n);
+        }
+    }
+    for (std::size_t i = 0; i < vertex_count; ++i) {
+        normals[i] = to_f(normalized(to_v(normals[i]), V{0.0, 1.0, 0.0}));
+    }
+}
+
+}  // namespace dh::damage

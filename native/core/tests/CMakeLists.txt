@@ -17,6 +17,7 @@ add_executable(dh_core_tests
     test_damage_model.cpp
     test_snapshot_codec.cpp
     test_engine_synth.cpp
+    test_crush.cpp
 )
 target_link_libraries(dh_core_tests PRIVATE dh_core doctest::doctest)
 target_compile_options(dh_core_tests PRIVATE ${DH_WARNINGS})

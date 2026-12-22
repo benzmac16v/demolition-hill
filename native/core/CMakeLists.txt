@@ -12,6 +12,7 @@ add_library(dh_core STATIC
     src/vehicle/vehicle_sim.cpp
     src/rules/hill_rules.cpp
     src/damage/damage_model.cpp
+    src/damage/crush.cpp
     src/net/snapshot_codec.cpp
     src/audio/engine_synth.cpp
 )
