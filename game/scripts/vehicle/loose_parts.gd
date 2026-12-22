@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Bolted-on pieces (bumpers, mirrors, the tailpipe) working loose: as a
-# piece's damage zone wears down it lets go at one end and swings from the
-# other, then breaks off and lands on the track as debris.
+# Pieces working loose: bumpers, mirrors and the tailpipe let go at one end
+# and hang from the other; the hood and trunk lid pop their latches and
+# flap on their hinges, the hood blown up by the airflow. Worn far enough,
+# each breaks off and lands on the track as debris.
 #
 # Each stage follows the zone's health, which the host replicates, so every
 # player sees the same pieces hanging and gone. The swinging and the debris
-# are local and cosmetic: debris never pushes a car around and wheels roll
-# straight through it.
+# are local and cosmetic: debris rests on the ground and walls only, and
+# cars, the rig and their wheels pass straight through it.
 class_name LooseParts
 extends Node
 
@@ -17,12 +18,17 @@ const DEBRIS_LIMIT := 32
 
 enum State { ATTACHED, DANGLING, GONE }
 
+## Per-car paint uniforms (car_paint.gdshaderinc) a torn-off panel keeps.
+const PAINT_PARAMS := ["paint", "rust_amount", "dirt_amount", "wear", "seed", "tear_zone"]
+
 ## Swing damping, 1/s.
 const DAMPING := 2.2
 ## Sideways kick (rad/s) when a piece first lets go.
 const RELEASE_KICK := 3.0
 ## Free ends drag this close to the ground (metres) at most.
 const GROUND_CLEARANCE := 0.03
+## Air pushing up under a popped hood, rad/s² per (m/s)² of speed.
+const AIR_LIFT := 0.2
 
 static var _debris: Array[Node3D] = []
 
@@ -30,6 +36,7 @@ var _car: DHVehicle
 var _pieces: Array[Dictionary] = []
 var _last_velocity := Vector3.ZERO
 var _effects: Node
+var _clock := 0.0
 
 
 func _ready() -> void:
@@ -62,8 +69,10 @@ func _make_piece(node: Node3D) -> Dictionary:
 		hinge.x = -hinge.x
 		reach.x = -reach.x
 	var axis: Vector3 = (node.get_meta("loose_axis") as Vector3).normalized()
-	# Positive angles swing the free end down.
-	if axis.cross(reach).y > 0.0:
+	# Hanging pieces swing their free end down for positive angles; lids
+	# (hood, trunk) swing theirs up, open, from shut at zero.
+	var lift: bool = node.get_meta("loose_lift", false)
+	if (axis.cross(reach).y > 0.0) != lift:
 		axis = -axis
 	# Each car's pieces give at slightly different points.
 	var jitter := float(hash(key + "#") % 1000) / 1000.0 - 0.5
@@ -78,6 +87,11 @@ func _make_piece(node: Node3D) -> Dictionary:
 		"dangle_at": dangle_at + jitter * 16.0,
 		"drop_at": maxf(2.0, drop_at + jitter * 12.0),
 		"max_angle": float(node.get_meta("loose_max_angle")),
+		"lift": lift,
+		"air": float(node.get_meta("loose_air", 0.0)),
+		"phase": jitter * 40.0,
+		# A popped lid is too bent to shut: it rests this far open.
+		"ajar": (0.06 + 0.22 * (jitter + 0.5)) if lift else 0.0,
 		"state": State.ATTACHED,
 		"angle": 0.0,
 		"speed": 0.0,
@@ -96,6 +110,7 @@ func _physics_process(delta: float) -> void:
 	# accelerating out from under it.
 	var felt := _car.global_basis.inverse() * (Vector3(0.0, -9.8, 0.0) - accel)
 	var ground := _ground_height()
+	_clock += delta
 	for piece in _pieces:
 		var target := _state_for(piece)
 		if target != piece.state:
@@ -137,7 +152,8 @@ func _on_impacted(local_point: Vector3, _normal: Vector3, _impulse: float, damag
 	if damage < 25.0:
 		return
 	for piece in _pieces:
-		if piece.state == State.DANGLING and local_point.distance_to(piece.hinge) < 1.3:
+		var centre: Vector3 = piece.hinge + piece.reach * 0.5
+		if piece.state == State.DANGLING and local_point.distance_to(centre) < 1.3:
 			piece.drop_at = 101.0
 			_enter(piece, State.GONE)
 
@@ -155,14 +171,25 @@ func _swing(piece: Dictionary, felt: Vector3, ground: float, delta: float) -> vo
 		limit = minf(limit, asin(clampf(drop / reach_down, 0.0, 1.0)))
 	var tangent := Basis(axis, piece.angle) * axis.cross(reach).normalized()
 	var accel: float = felt.dot(tangent) / maxf(lever, 0.05) - DAMPING * piece.speed
+	if piece.lift:
+		# Air rams under the open edge and gusts: popped hoods flap.
+		var speed := absf(_car.get_forward_speed())
+		var gust := 0.65 + 0.7 * absf(sin(_clock * 6.1 + piece.phase) * sin(_clock * 2.3 + piece.phase * 1.7))
+		accel += piece.air * AIR_LIFT * speed * speed * cos(piece.angle) * gust
 	piece.speed += accel * delta
 	piece.angle += piece.speed * delta
 	var dragging := false
+	if piece.lift:
+		limit = piece.max_angle
+		if piece.angle < piece.ajar:
+			# Slams down on the bent latch and bounces.
+			piece.angle = piece.ajar
+			piece.speed = absf(piece.speed) * 0.35
 	if piece.angle > limit:
 		piece.angle = limit
 		piece.speed = -absf(piece.speed) * 0.25
 		dragging = limit < piece.max_angle
-	elif piece.angle < -0.05:
+	elif piece.angle < -0.05 and not piece.lift:
 		piece.angle = -0.05
 		piece.speed = absf(piece.speed) * 0.3
 	var basis := Basis(axis, piece.angle)
@@ -191,7 +218,7 @@ func _break_off(piece: Dictionary) -> void:
 	if container == null or not node.is_inside_tree():
 		return
 	var body := RigidBody3D.new()
-	body.name = "Debris"
+	body.name = "Debris" + node.name
 	body.collision_layer = DEBRIS_LAYER
 	body.collision_mask = 1
 	var bounds := AABB()
@@ -201,10 +228,15 @@ func _break_off(piece: Dictionary) -> void:
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		var copy := MeshInstance3D.new()
+		copy.name = mesh_instance.name
 		copy.mesh = mesh_instance.mesh.duplicate()
 		copy.material_override = mesh_instance.material_override
 		copy.transform = mesh_instance.transform
 		copy.cast_shadow = mesh_instance.cast_shadow
+		if mesh_instance.material_override is ShaderMaterial:
+			# Painted panels keep their colour and weathering.
+			for param in PAINT_PARAMS:
+				copy.set_instance_shader_parameter(param, mesh_instance.get_instance_shader_parameter(param))
 		body.add_child(copy)
 		var box := copy.transform * copy.mesh.get_aabb()
 		bounds = box if first else bounds.merge(box)
@@ -220,8 +252,13 @@ func _break_off(piece: Dictionary) -> void:
 	body.add_child(collider)
 	# Steel: about 8 kg for a bumper, a few hundred grams for a mirror.
 	body.mass = clampf(shape.size.x * shape.size.y * shape.size.z * 400.0, 0.3, 14.0)
-	body.add_collision_exception_with(_car)
-	container.add_child(body)
+	# It lies on the ground and the walls but never touches a moving body
+	# (cars, the truck, the trailer, other debris): a stray bumper on the
+	# ramp mustn't decide a round.
+	for other in container.find_children("*", "PhysicsBody3D", true, false):
+		if not (other is StaticBody3D):
+			body.add_collision_exception_with(other)
+	container.add_child(body, true)
 	body.global_transform = node.global_transform
 	body.reset_physics_interpolation()
 	# Thrown off with the car's speed, a little outward and spinning.

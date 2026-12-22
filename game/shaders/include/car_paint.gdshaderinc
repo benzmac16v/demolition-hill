@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Body of car_paint.gdshader and car_paint_lite.gdshader; LITE drops the
-// clearcoat and the rust normal map for the Deck and Low presets.
+// clearcoat and the rust normal map for the Deck and Low presets. PANEL
+// (car_panel*.gdshader) is a double-sided loose panel with a primer back.
 
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -27,6 +28,10 @@ instance uniform vec4 seams = vec4(99.0);
 // Body only: trunk lid front edge z (99 = none), side trim height, trim
 // kind (0 none, 1 chrome, 2 rubber), hood half width.
 instance uniform vec4 seams2 = vec4(99.0, -9.0, 0.0, 0.0);
+// Where badly bent metal tears open: in front of z = x or behind z = y
+// (car local), where an engine bay or trunk sits behind the skin. The
+// default never tears.
+instance uniform vec2 tear_zone = vec2(-99.0, 99.0);
 
 varying vec3 local_pos;
 varying vec3 local_normal;
@@ -66,6 +71,18 @@ void fragment() {
 		if (min(front, rear) < arches.w) {
 			discard;
 		}
+	}
+
+	// Torn metal: the worst-bent skin rips open in jagged holes.
+	float torn_edge = 0.0;
+	if (damage_mask.x > 0.7 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
+		// A few big rips, their edges jagged by the fine noise.
+		float rip = body_noise(local_pos, 1.4) * 0.8 + body_noise(local_pos, 9.0) * 0.2;
+		float reach = mix(0.25, 0.45, smoothstep(0.7, 1.0, damage_mask.x));
+		if (rip < reach) {
+			discard;
+		}
+		torn_edge = 1.0 - smoothstep(0.0, 0.035, rip - reach);
 	}
 
 	float code = COLOR.a;
@@ -156,6 +173,8 @@ void fragment() {
 		float flakes = body_noise(local_pos, 2.3) * 0.7 + fine * 0.3;
 		flaked = smoothstep(0.86, 0.9, flakes + (dent - 0.6) * 0.6) * step(0.55, dent);
 	}
+	// Torn edges are bright raw steel.
+	scrape = max(scrape, torn_edge);
 	scrape *= 1.0 - window;
 	gouged *= 1.0 - window;
 	flaked *= 1.0 - window;
@@ -232,5 +251,17 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.25 + n1 * 0.3;
 	NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), rust_nrm, rust * 0.9);
 	NORMAL_MAP_DEPTH = 1.0;
+#endif
+#ifdef PANEL
+	// The underside: bare primer and grime, no gloss.
+	if (!FRONT_FACING) {
+		ALBEDO = vec3(0.1, 0.1, 0.095) * (1.0 - 0.4 * mud);
+		ROUGHNESS = 0.85;
+		METALLIC = 0.0;
+#ifndef LITE
+		CLEARCOAT = 0.0;
+		NORMAL_MAP = vec3(0.5, 0.5, 1.0);
+#endif
+	}
 #endif
 }

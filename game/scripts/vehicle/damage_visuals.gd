@@ -180,7 +180,7 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 	var reference_normals := DHCrush.normals(vertices, indices)
 	# Body and cabin carry the damage mask for the paint shader.
-	var painted := instance.name in ["Body", "Cabin"]
+	var painted := instance.name in ["Body", "Cabin", "Hood", "TrunkLid"]
 	var wear := PackedFloat32Array()
 	if painted:
 		wear.resize(vertices.size())
@@ -299,6 +299,8 @@ func _refresh_paint() -> void:
 		var cabin := get_node_or_null(^"../Cabin") as MeshInstance3D
 		if cabin != null and cabin.material_override == body.material_override:
 			cabin.set_instance_shader_parameter("wear", wear * 0.6)
+		for lid in CarBodyBuilder.lids_of(_car):
+			lid.set_instance_shader_parameter("wear", wear)
 		return
 	if not (body.material_override is StandardMaterial3D):
 		return

@@ -78,11 +78,14 @@ const PANEL_TINTS := [Color(1, 1, 1, 1), Color(0.55, 0.56, 0.58, 0.66), Color(1,
 const ARCH_CLEARANCE := 0.09
 const PAINT_SHADER := preload("res://shaders/car_paint.gdshader")
 const PAINT_SHADER_LITE := preload("res://shaders/car_paint_lite.gdshader")
+const PANEL_SHADER := preload("res://shaders/car_panel.gdshader")
+const PANEL_SHADER_LITE := preload("res://shaders/car_panel_lite.gdshader")
 const TIRE_SHADER := preload("res://shaders/car_tire.gdshader")
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 const CHROME := Color(0.78, 0.78, 0.8)
 
 static var _paint_material: ShaderMaterial
+static var _panel_material: ShaderMaterial
 static var _tire_material: ShaderMaterial
 static var _tire_meshes := {}
 
@@ -142,14 +145,18 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 			_shape_cabin(cabin, p)
 		var parts := CarParts.new()
 		var pieces := _add_parts(parts, p, rng, arch)
-		if p.get("scoop", false):
-			parts.box(parts.dark, Vector3(0.7, 0.1, 1.0), Vector3(0.0, CarShape._curve(p.top, -1.6) + 0.04, -1.6), Color(0.05, 0.05, 0.05))
 		parts.commit(details)
 		_commit_pieces(details, pieces)
+		if body != null:
+			_split_lids(body, details, p)
 		_add_numbers(details, number, p)
 	if body != null:
 		body.set_instance_shader_parameter("rust_amount", rng.randf_range(0.1, 0.7))
 		body.set_instance_shader_parameter("seed", rng.randf() * 10.0)
+		for lid in lids_of(car):
+			# Same weathering as the body they were cut from.
+			lid.set_instance_shader_parameter("rust_amount", body.get_instance_shader_parameter("rust_amount"))
+			lid.set_instance_shader_parameter("seed", body.get_instance_shader_parameter("seed"))
 	if cabin != null:
 		cabin.set_instance_shader_parameter("rust_amount", rng.randf_range(0.0, 0.5))
 		cabin.set_instance_shader_parameter("seed", rng.randf() * 10.0)
@@ -218,6 +225,9 @@ static func _set_seams(body: MeshInstance3D, p: Dictionary) -> void:
 	body.set_instance_shader_parameter("seams", Vector4(front_door, b_seam, rear_door, cowl - 0.03))
 	var trim_type := float(hash(body.get_parent().name) % 3)
 	body.set_instance_shader_parameter("seams2", Vector4(trunk, -0.1, trim_type, p.half_width - 0.17))
+	# The nose and the tail behind the last door can tear open: there's an
+	# engine bay and a trunk behind them (see _add_interior).
+	body.set_instance_shader_parameter("tear_zone", Vector2(cowl - 0.03, rear_door + 0.1))
 
 
 ## Bumpers, grille, lamps, mirrors, handles, exhaust and wheel-well liners.
@@ -303,12 +313,196 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var exhaust := _piece(pieces, "Exhaust", Car.Zone.REAR, Vector3(0.55, pipe_y, tail - 0.23), Vector3(0.0, 0.0, 0.3), Vector3.RIGHT, 62.0, 25.0, 1.0)
 	var exhaust_parts: CarParts = exhaust.parts
 	exhaust_parts.cylinder_z(exhaust_parts.dark, 0.035, 0.3, Vector3(0.55, pipe_y, tail - 0.08), Color(0.22, 0.16, 0.12), 10)
+	_add_interior(parts, p, not truck)
 	# Dark wheel wells behind the arch cut-outs.
 	if arch.w > 0.0:
 		for z in [arch.x, arch.y]:
 			for side in [-1.0, 1.0]:
 				_liner(parts, side, arch.z, z, arch.w, half_width)
 	return pieces
+
+
+## What shows through a missing hood or torn metal: aprons, floor and
+## firewall round an engine with a radiator ahead of it, and a trunk well
+## behind the last door. All dark trim, merged, so it costs nothing extra.
+static func _add_interior(parts: CarParts, p: Dictionary, trunk_well := true) -> void:
+	var half_length: float = p.length * 0.5
+	var c: Dictionary = p.cabin
+	var cowl: float = c.z - c.length * 0.5
+	var wall_x: float = p.half_width - 0.2
+	var black := Color(0.025, 0.025, 0.025)
+	# Engine bay.
+	var front := -half_length + 0.24
+	var back := cowl - 0.06
+	var mid := (front + back) * 0.5
+	var bay_length := back - front
+	var deck := CarShape._curve(p.top, mid) - 0.05
+	var floor_y := CarShape._curve(p.bottom, mid) + 0.14
+	var height := deck - floor_y
+	for side in [-1.0, 1.0]:
+		parts.box(parts.dark, Vector3(0.03, height, bay_length), Vector3(side * wall_x, floor_y + height * 0.5, mid), black)
+	parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, bay_length), Vector3(0.0, floor_y, mid), black)
+	parts.box(parts.dark, Vector3(wall_x * 2.0, height, 0.03), Vector3(0.0, floor_y + height * 0.5, back), black)
+	parts.box(parts.dark, Vector3(wall_x * 1.7, height * 0.75, 0.06), Vector3(0.0, floor_y + height * 0.45, front + 0.06), Color(0.07, 0.07, 0.07))
+	var block_length := minf(0.75, bay_length * 0.55)
+	parts.box(parts.dark, Vector3(0.56, height * 0.6, block_length), Vector3(0.0, deck - 0.08 - height * 0.3, mid + 0.06), Color(0.14, 0.11, 0.09))
+	for side in [-1.0, 1.0]:
+		parts.box(parts.dark, Vector3(0.13, 0.06, block_length * 0.85), Vector3(side * 0.2, deck - 0.09, mid + 0.06), Color(0.32, 0.06, 0.04))
+	var cleaner := CylinderMesh.new()
+	cleaner.top_radius = 0.17
+	cleaner.bottom_radius = 0.17
+	cleaner.height = 0.07
+	cleaner.radial_segments = 14
+	cleaner.rings = 1
+	parts.add_mesh(parts.dark, cleaner, Transform3D(Basis.IDENTITY, Vector3(0.0, deck - 0.03, mid + 0.06)), Color(0.05, 0.05, 0.05))
+	# Trunk well (or a wagon's load bay) from behind the last door.
+	var doors: Array = p.doors
+	var rear_from: float = cowl + doors[2] * c.length + 0.12
+	var rear_to := half_length - 0.2
+	if not trunk_well or rear_to - rear_from < 0.2:
+		return
+	var rear_mid := (rear_from + rear_to) * 0.5
+	var rear_deck := CarShape._curve(p.top, rear_mid) - 0.05
+	var rear_floor := CarShape._curve(p.bottom, rear_mid) + 0.14
+	var rear_height := rear_deck - rear_floor
+	for side in [-1.0, 1.0]:
+		parts.box(parts.dark, Vector3(0.03, rear_height, rear_to - rear_from), Vector3(side * wall_x, rear_floor + rear_height * 0.5, rear_mid), black)
+	parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, rear_to - rear_from), Vector3(0.0, rear_floor, rear_mid), black)
+	parts.box(parts.dark, Vector3(wall_x * 2.0, rear_height, 0.03), Vector3(0.0, rear_floor + rear_height * 0.5, rear_to), black)
+
+
+## The hood and trunk lid cut out of a car (MeshInstance3D nodes).
+static func lids_of(car: Node) -> Array[MeshInstance3D]:
+	var lids: Array[MeshInstance3D] = []
+	for path in ["Details/HoodPanel/Hood", "Details/TrunkPanel/TrunkLid"]:
+		var lid := car.get_node_or_null(path) as MeshInstance3D
+		if lid != null:
+			lids.append(lid)
+	return lids
+
+
+## Cuts the hood (and the trunk lid, on styles with a trunk) out of the body
+## mesh as separate panels hinged at the windscreen and rear window, so
+## LooseParts can pop them open, flap them and tear them off.
+static func _split_lids(body: MeshInstance3D, details: Node3D, p: Dictionary) -> void:
+	var c: Dictionary = p.cabin
+	var cowl: float = c.z - c.length * 0.5
+	var lid_half_width: float = p.half_width - 0.17
+	# [node, mesh name, z from, z to, zone, pops at, tears off at, opens to, air]
+	var lids: Array = [["HoodPanel", "Hood", -INF, cowl - 0.03, Car.Zone.FRONT, 60.0, 8.0, 1.45, 1.0]]
+	if p.get("trunk", false):
+		lids.append(["TrunkPanel", "TrunkLid", c.z + c.length * 0.5 + 0.08, INF, Car.Zone.REAR, 55.0, 6.0, 1.3, 0.15])
+	var arrays := (body.mesh as ArrayMesh).surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	var cut: Array[Array] = []  # plain Arrays: they append in place
+	for lid in lids:
+		cut.append([])
+	for t in range(0, indices.size(), 3):
+		var a := indices[t]
+		var b := indices[t + 1]
+		var d := indices[t + 2]
+		var centre := (vertices[a] + vertices[b] + vertices[d]) / 3.0
+		var up := (normals[a].y + normals[b].y + normals[d].y) / 3.0
+		var taken := -1
+		if up > 0.55 and absf(centre.x) < lid_half_width:
+			for i in lids.size():
+				if centre.z > lids[i][2] and centre.z < lids[i][3]:
+					taken = i
+		if taken < 0:
+			keep.append(a)
+			keep.append(b)
+			keep.append(d)
+		else:
+			cut[taken].append(a)
+			cut[taken].append(b)
+			cut[taken].append(d)
+	var trimmed := arrays.duplicate()
+	trimmed[Mesh.ARRAY_INDEX] = keep
+	var body_mesh := ArrayMesh.new()
+	body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trimmed)
+	body.mesh = body_mesh
+	for i in lids.size():
+		if cut[i].is_empty():
+			continue
+		var spec: Array = lids[i]
+		var panel := _sub_mesh(arrays, PackedInt32Array(cut[i]))
+		var panel_vertices: PackedVector3Array = panel.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var bounds := AABB(panel_vertices[0], Vector3.ZERO)
+		for v in panel_vertices:
+			bounds = bounds.expand(v)
+		# The hood hinges at its back edge, the trunk lid at its front.
+		var hood: bool = spec[1] == "Hood"
+		var hinge_z := bounds.end.z if hood else bounds.position.z
+		var free_z := bounds.position.z if hood else bounds.end.z
+		var hinge_y := CarShape._curve(p.top, hinge_z)
+		var free_y := CarShape._curve(p.top, free_z)
+		var node := Node3D.new()
+		node.name = spec[0]
+		details.add_child(node)
+		var instance := MeshInstance3D.new()
+		instance.name = spec[1]
+		instance.mesh = panel
+		node.add_child(instance)
+		if hood and p.get("scoop", false):
+			var scoop := CarParts.new()
+			scoop.box(scoop.dark, Vector3(0.7, 0.1, 1.0), Vector3(0.0, CarShape._curve(p.top, -1.6) + 0.04, -1.6), Color(0.05, 0.05, 0.05))
+			scoop.commit(node)
+		var meta := {
+			"zone": spec[4], "hinge": Vector3(0.0, hinge_y, hinge_z), "reach": Vector3(0.0, free_y - hinge_y, free_z - hinge_z),
+			"axis": Vector3.RIGHT, "dangle_at": spec[5], "drop_at": spec[6], "max_angle": spec[7],
+			"lift": true, "air": spec[8],
+		}
+		for key in meta:
+			node.set_meta("loose_" + key, meta[key])
+
+
+## A mesh of the given triangles of `arrays`, with only the vertices they use.
+static func _sub_mesh(arrays: Array, triangles: PackedInt32Array) -> ArrayMesh:
+	var remap := {}
+	var order := PackedInt32Array()
+	var indices := PackedInt32Array()
+	for index in triangles:
+		if not remap.has(index):
+			remap[index] = order.size()
+			order.append(index)
+		indices.append(remap[index])
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var new_vertices := PackedVector3Array()
+	var new_normals := PackedVector3Array()
+	for index in order:
+		new_vertices.append(vertices[index])
+		new_normals.append(normals[index])
+	out[Mesh.ARRAY_VERTEX] = new_vertices
+	out[Mesh.ARRAY_NORMAL] = new_normals
+	if arrays[Mesh.ARRAY_COLOR] != null:
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var new_colors := PackedColorArray()
+		for index in order:
+			new_colors.append(colors[index])
+		out[Mesh.ARRAY_COLOR] = new_colors
+	if arrays[Mesh.ARRAY_TANGENT] != null:
+		var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+		var new_tangents := PackedFloat32Array()
+		for index in order:
+			for k in 4:
+				new_tangents.append(tangents[index * 4 + k])
+		out[Mesh.ARRAY_TANGENT] = new_tangents
+	if arrays[Mesh.ARRAY_TEX_UV] != null:
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var new_uvs := PackedVector2Array()
+		for index in order:
+			new_uvs.append(uvs[index])
+		out[Mesh.ARRAY_TEX_UV] = new_uvs
+	out[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return mesh
 
 
 ## A part that can work loose. `hinge` is where it stays attached when it
@@ -476,6 +670,20 @@ static func paint_material() -> ShaderMaterial:
 		_paint_material.set_shader_parameter("mud_albedo", load(textures + "ground103/albedo.jpg"))
 		_paint_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	return _paint_material
+
+
+## The double-sided paint for loose panels (hood, trunk lid).
+static func panel_material() -> ShaderMaterial:
+	var shader := PANEL_SHADER_LITE if lite_paint else PANEL_SHADER
+	if _panel_material != null and _panel_material.shader != shader:
+		_panel_material = null
+	if _panel_material == null:
+		_panel_material = ShaderMaterial.new()
+		_panel_material.shader = shader
+		var base := paint_material()
+		for param in ["rust_albedo", "rust_normal", "rust_orh", "mud_albedo", "macro_noise"]:
+			_panel_material.set_shader_parameter(param, base.get_shader_parameter(param))
+	return _panel_material
 
 
 ## Swaps the scene's plain cylinders for tyres with sidewalls and tread on
