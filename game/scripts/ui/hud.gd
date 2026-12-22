@@ -56,6 +56,11 @@ func _debug_text() -> String:
 	lines.append("%d fps | frame %.2f ms | vehicle sim %.3f ms/tick" % [
 		Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, _sim_ms])
 	lines.append("rpm %d | gear %d | %.1f m/s" % [car.get_engine_rpm(), car.get_gear(), car.get_forward_speed()])
+	var pads := Input.get_connected_joypads()
+	lines.append("controllers: %s | throttle %.2f brake %.2f steer %+.2f" % [
+		", ".join(pads.map(func(id: int) -> String: return Input.get_joy_name(id))) if not pads.is_empty() else "none",
+		Input.get_action_strength("throttle"), Input.get_action_strength("brake"),
+		Input.get_axis("steer_left", "steer_right")])
 	for i in 4:
 		var slip := car.get_wheel_slip(i)
 		var surface := car.get_wheel_surface(i)
