@@ -194,7 +194,7 @@ before building more.
 | M3 | Damage ✅ (core) | Zone damage, visual deformation, detachable parts, cars killed by damage. |
 | M4 | Networking ✅ (simulated) | 8 players over the internet, stable at 100 ms / 2% loss. Riding on the trailer feels acceptable for clients. |
 | M5 | Game loop ✅ (bots) | Lobby, join by code/IP, rules (lapped/unlapped, 1st/2nd place, dead cars, no-winner round), spectator cam, rematch. |
-| M6 | Art & audio pass | Original car roster (6+ body styles), paint/number customization, night fair track, sound. |
+| M6 | Art & audio pass ✅ (procedural) | Original car roster (6+ body styles), paint/number customization, night fair track, sound. |
 | M7 | **Public alpha** | 16 players, 120 fps on the reference rig, locked 60 fps on Steam Deck, Linux + Windows builds on itch.io/Flathub. |
 
 Later ideas: player-driven truck role, more tracks (figure-8!), mud/rain weather,
@@ -245,5 +245,11 @@ replays, Steam Workshop-free mod support (drop-in car packs).
    and braking on the trailer that holds instead of reversing. Bot rounds
    take 65-125 s with varied winners. Open: knock-off tuning (assumption
    #22) needs a playtest.
-9. M6 art & audio: next. Open decisions are tracked in
-   [ASSUMPTIONS.md](ASSUMPTIONS.md).
+9. ~~M6 art & audio~~ (branch `feat/m6-art-audio`): procedural car bodies
+   (six styles, panels, numbers, lights), the night county fair, and
+   synthesized engine, skid and crash audio. Player paint, style and number
+   are chosen in the menu and replicated. The fair runs at 145 fps
+   (display-capped) at 1440p with 16 cars.
+10. M7 public alpha: next (release builds, Steam Deck preset and
+    measurement, packaging). Open decisions are tracked in
+    [ASSUMPTIONS.md](ASSUMPTIONS.md).
