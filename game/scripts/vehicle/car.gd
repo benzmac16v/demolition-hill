@@ -16,6 +16,15 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 		paint = value
 		_apply_paint()
 
+## Procedural body style (CarBodyBuilder.Style), or -1 to keep the scene's meshes.
+@export var body_style := -1
+## Number painted on the doors and roof.
+@export var number := 0
+## Engine pitch multiplier (the truck sounds deeper).
+@export var engine_pitch := 1.0
+## Add engine, tyre and crash sounds.
+@export var audio_enabled := true
+
 ## Show dents and smoke even when the damage simulation is off (network
 ## clients, where the host simulates damage and replicates it).
 var show_damage := false
@@ -27,6 +36,13 @@ var _damage_visuals: Node
 func _ready() -> void:
 	for path in WHEEL_NODES:
 		_wheels.append(get_node(path) as Node3D)
+	if body_style >= 0:
+		CarBodyBuilder.build(self, body_style, number, hash(name) ^ number)
+	if audio_enabled:
+		var audio := CarAudio.new()
+		audio.name = "Audio"
+		audio.pitch = engine_pitch
+		add_child(audio)
 	if damage_enabled or show_damage:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"
@@ -56,8 +72,14 @@ func _apply_paint() -> void:
 		return
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = paint
+	mat.vertex_color_use_as_albedo = true  # mismatched panels (CarBodyBuilder)
 	mat.roughness = 0.75
 	mat.metallic = 0.2
 	body.material_override = mat
+	# Built bodies have a painted cabin with dark window openings.
+	var cabin := get_node_or_null("Cabin") as MeshInstance3D
+	if cabin != null and body_style >= 0:
+		cabin.material_override = mat
+		cabin.set_surface_override_material(0, null)
 	if _damage_visuals != null:
 		_damage_visuals.set_base_paint(paint)

@@ -32,7 +32,7 @@ func _ready() -> void:
 	_car = get_parent() as DHVehicle
 	for path in crush_nodes:
 		var instance := get_node_or_null(path) as MeshInstance3D
-		if instance != null and instance.mesh is BoxMesh:
+		if instance != null and (instance.mesh is BoxMesh or instance.mesh is ArrayMesh):
 			_meshes.append(_make_crushable(instance))
 	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 24, 2.2)
 	_smoke_material = _smoke.process_material
@@ -64,13 +64,18 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 
 
 func _make_crushable(instance: MeshInstance3D) -> Dictionary:
-	var box := instance.mesh as BoxMesh
-	var dense := BoxMesh.new()
-	dense.size = box.size
-	dense.subdivide_width = 6
-	dense.subdivide_height = 2
-	dense.subdivide_depth = 14
-	var arrays := dense.surface_get_arrays(0)
+	var arrays: Array
+	if instance.mesh is ArrayMesh:
+		# Already dense (built by CarBodyBuilder); keeps its vertex colours.
+		arrays = (instance.mesh as ArrayMesh).surface_get_arrays(0)
+	else:
+		var box := instance.mesh as BoxMesh
+		var dense := BoxMesh.new()
+		dense.size = box.size
+		dense.subdivide_width = 6
+		dense.subdivide_height = 2
+		dense.subdivide_depth = 14
+		arrays = dense.surface_get_arrays(0)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	instance.mesh = mesh
