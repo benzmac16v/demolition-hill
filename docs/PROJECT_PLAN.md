@@ -150,9 +150,11 @@ before building more.
   on a GTX 1660 / RX 6600-class card at 1080p medium.
 - **Steam Deck preset:** locked 60 fps at 1280×800 (90 fps stretch on the OLED
   model), FSR upscaling, reduced shadows, particles and decals. That's also
-  playable at a 15 W battery-friendly TDP. Physics must fit a 4-core Zen 2
-  CPU, so a Deck can host a full lobby, which means the host physics budget
-  is ≤ 4 ms per frame there.
+  playable at a 15 W battery-friendly TDP.
+- **Deck hosting:** the hard requirement is that a Deck plays a full 16-car
+  game as a client and can host a smaller lobby (target 8). Hosting 16 on a
+  Deck (4-core Zen 2, host physics ≤ 4 ms/frame) is a nice-to-have we'll
+  measure, not a gate. Desktops are expected to host big lobbies.
 - Gamepad-first controls. Steam Input / Deck controls work out of the box, and
   UI is readable at 7".
 - Forward+ renderer, PBR, baked lightmaps for static scenery with a dynamic
@@ -212,8 +214,10 @@ replays, Steam Workshop-free mod support (drop-in car packs).
 ## 8. Immediate Next Steps
 1. ~~Decisions: license, rules, truck AI, name~~ (done in v0.2/v0.3).
 2. ~~M0: repo, Godot project, GDExtension skeleton, CI~~ (done).
-3. M1: vehicle prototype. Tire/suspension model in `native/core`, dirt oval
-   greybox, chase camera, gamepad tuning. Benchmark the vehicle with 16 cars
-   on desktop and on Steam Deck hardware (we need a Deck for testing).
-4. Fix the benchmark's physics-time metric (it looks inflated) by timing the
-   physics step directly.
+3. M1 (in progress, branch `feat/m1-vehicle-physics`): vehicle model,
+   `DHVehicle` node, greybox oval, chase camera, HUD, benchmark with 16 real
+   cars. Details in [VEHICLE_PHYSICS.md](VEHICLE_PHYSICS.md). Remaining:
+   **hands-on playtest tuning (gamepad)**, Steam Deck measurement (we need a
+   Deck), and the M1 fun gate.
+4. ~~Fix the benchmark's physics-time metric~~: it now reports vehicle-sim
+   time per tick separately from the whole physics frame.
