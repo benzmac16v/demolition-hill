@@ -138,14 +138,19 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	process.scale_max = 1.4
 	process.color = color
 	particles.process_material = process
+	# Lit, soft puffs that billow as they rise.
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.4))
+	grow.add_point(Vector2(1.0, 1.6))
+	var grow_texture := CurveTexture.new()
+	grow_texture.curve = grow
+	process.scale_curve = grow_texture
+	process.angle_min = -180.0
+	process.angle_max = 180.0
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.7, 0.7)
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.vertex_color_use_as_albedo = true
-	quad.material = mat
+	quad.size = Vector2(1.1, 1.1)
+	quad.material = CarEffects.puff_material()
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.draw_pass_1 = quad
 	add_child(particles)
 	return particles
@@ -165,12 +170,21 @@ func _refresh_effects() -> void:
 
 func _refresh_paint() -> void:
 	var body := get_node_or_null(^"../Body") as MeshInstance3D
-	if body == null or not (body.material_override is StandardMaterial3D):
+	if body == null:
 		return
 	var wear := 0.0
 	for zone in [ZONE_FRONT, ZONE_REAR, ZONE_LEFT, ZONE_RIGHT]:
 		wear += 1.0 - _car.get_zone_health(zone) / 100.0
 	wear /= 4.0
+	if body.material_override is ShaderMaterial:
+		# Paint shader: scrapes through to steel as the panels take hits.
+		body.set_instance_shader_parameter("wear", wear)
+		var cabin := get_node_or_null(^"../Cabin") as MeshInstance3D
+		if cabin != null and cabin.material_override == body.material_override:
+			cabin.set_instance_shader_parameter("wear", wear * 0.6)
+		return
+	if not (body.material_override is StandardMaterial3D):
+		return
 	var rust := Color(0.23, 0.14, 0.09)
 	var mat := body.material_override as StandardMaterial3D
 	mat.albedo_color = _base_paint.lerp(rust, clampf(wear * 0.8, 0.0, 0.8))

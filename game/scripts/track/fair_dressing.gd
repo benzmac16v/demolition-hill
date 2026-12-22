@@ -25,6 +25,12 @@ void fragment() {
 }
 """
 
+## Night sky: Kloppenheim 02 by Greg Zaal, CC0 (Poly Haven).
+const SKY_HDRI := preload("res://assets/sky/kloppenheim_02_4k.hdr")
+## Where the moon sits in that panorama (u, v), measured from the image.
+const MOON_UV := Vector2(0.599, 0.404)
+const SKY_ENERGY := 0.3
+
 var _track: OvalTrack
 var _wheel: Node3D
 var _bulb_material: ShaderMaterial
@@ -39,9 +45,16 @@ func _ready() -> void:
 	shader.code = BULB_SHADER
 	_bulb_material.shader = shader
 	_set_night()
+	# Ground for sparks and debris particles to bounce on.
+	var floor_collision := GPUParticlesCollisionBox3D.new()
+	floor_collision.size = Vector3(800.0, 2.0, 800.0)
+	floor_collision.position = Vector3(0.0, -1.0, 0.0)
+	add_child(floor_collision)
 	_build_infield()
 	_build_towers()
+	_build_catch_fence()
 	_build_string_lights()
+	_build_parking()
 	_build_tyre_stacks()
 	_build_grandstand()
 	_build_booths()
@@ -59,30 +72,71 @@ func _set_night() -> void:
 	var world := get_node_or_null(environment_path) as WorldEnvironment
 	if world != null and world.environment != null:
 		var env := world.environment.duplicate() as Environment
-		var sky_material := ProceduralSkyMaterial.new()
-		sky_material.sky_top_color = Color(0.01, 0.015, 0.04)
-		sky_material.sky_horizon_color = Color(0.09, 0.07, 0.1)
-		sky_material.ground_horizon_color = Color(0.06, 0.05, 0.06)
-		sky_material.ground_bottom_color = Color(0.02, 0.02, 0.02)
-		sky_material.sun_angle_max = 2.0
+		var sky_material := PanoramaSkyMaterial.new()
+		sky_material.panorama = SKY_HDRI
+		sky_material.energy_multiplier = SKY_ENERGY
 		var sky := Sky.new()
 		sky.sky_material = sky_material
+		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		env.sky = sky
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(0.32, 0.34, 0.45)
-		env.ambient_light_energy = 0.55
-		env.fog_light_color = Color(0.1, 0.1, 0.14)
-		env.fog_density = 0.004
+		env.background_mode = Environment.BG_SKY
+		# Image-based ambient and reflections from the real night sky.
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = 1.0
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = 1.0
+		env.fog_enabled = true
+		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+		env.fog_light_color = Color(0.035, 0.04, 0.05)
+		env.fog_density = 0.0035
+		env.fog_sky_affect = 0.15
+		env.fog_aerial_perspective = 0.5
+		var ground := SurfaceMaterials.fairground()
+		ground.set_shader_parameter("horizon_panorama", SKY_HDRI)
+		ground.set_shader_parameter("horizon_energy", SKY_ENERGY)
+		ground.set_shader_parameter("fog_color", env.fog_light_color)
+		ground.set_shader_parameter("fog_density", env.fog_density)
+		ground.set_shader_parameter("fog_sky_affect", env.fog_sky_affect)
+		# Haze around the tower lamps (Settings turns it off on lower presets).
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.0009
+		env.volumetric_fog_albedo = Color(0.85, 0.85, 0.85)
+		env.volumetric_fog_anisotropy = 0.55
+		env.volumetric_fog_length = 160.0
+		env.volumetric_fog_ambient_inject = 0.0
+		env.volumetric_fog_sky_affect = 0.0
 		env.glow_enabled = true
-		env.glow_intensity = 0.9
-		env.glow_hdr_threshold = 1.2
-		env.glow_bloom = 0.05
-		env.tonemap_exposure = 1.1
+		env.glow_intensity = 0.7
+		env.glow_hdr_threshold = 1.0
+		env.glow_bloom = 0.02
+		env.ssao_enabled = true
+		env.ssao_radius = 1.2
+		env.ssao_intensity = 1.6
+		env.ssr_enabled = true
+		env.ssr_max_steps = 48
+		env.ssil_enabled = true
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.06
+		env.adjustment_saturation = 0.95
 		world.environment = env
 	var moon := get_node_or_null(moon_path) as DirectionalLight3D
 	if moon != null:
-		moon.light_color = Color(0.6, 0.68, 0.9)
-		moon.light_energy = 0.28
+		moon.light_color = Color(0.62, 0.7, 0.92)
+		moon.light_energy = 0.12
+		moon.shadow_enabled = true
+		# Only the lamps should light the haze; moonlit fog builds a grey wall.
+		moon.light_volumetric_fog_energy = 0.0
+		var toward_moon := panorama_direction(MOON_UV)
+		moon.global_basis = Basis.looking_at(-toward_moon, Vector3.UP if absf(toward_moon.y) < 0.99 else Vector3.FORWARD)
+
+
+## World direction of a point (u, v) in an equirectangular sky panorama, as
+## Godot maps it (u = atan(x, -z) / TAU wrapped to 0-1, v = acos(y) / PI).
+static func panorama_direction(uv: Vector2) -> Vector3:
+	var azimuth := uv.x * TAU
+	var polar := uv.y * PI
+	return Vector3(sin(azimuth) * sin(polar), cos(polar), -cos(azimuth) * sin(polar))
 
 
 # --- Ground ---------------------------------------------------------------------
@@ -94,15 +148,18 @@ func _build_infield() -> void:
 	st.set_normal(Vector3.UP)
 	var steps := 96
 	var center := Vector3(0.0, 0.02, 0.0)
+	# UV.x: 0 in the middle, 1 at the track edge, where the grass wears away.
 	for i in steps:
 		var a := _track.point_at(_track.lap_length() * i / steps, inner) + Vector3.UP * 0.02
 		var b := _track.point_at(_track.lap_length() * (i + 1) / steps, inner) + Vector3.UP * 0.02
-		for v in [center, b, a]:
-			st.add_vertex(v)
+		for corner in [[center, 0.0], [b, 1.0], [a, 1.0]]:
+			st.set_uv(Vector2(corner[1], 0.0))
+			st.add_vertex(corner[0])
+	st.generate_tangents()
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Infield"
 	mesh.mesh = st.commit()
-	mesh.material_override = _material(Color(0.16, 0.2, 0.1), 0.95)
+	mesh.material_override = SurfaceMaterials.infield()
 	add_child(mesh)
 
 
@@ -131,6 +188,7 @@ func _build_towers() -> void:
 		var spot := SpotLight3D.new()
 		spot.light_color = Color(1.0, 0.94, 0.82)
 		spot.light_energy = 18.0
+		spot.light_volumetric_fog_energy = 2.0
 		spot.spot_range = 95.0
 		spot.spot_angle = 58.0
 		spot.spot_attenuation = 0.8
@@ -145,24 +203,130 @@ func _build_towers() -> void:
 # --- String lights along the outer wall -----------------------------------------
 
 func _build_string_lights() -> void:
-	var lateral := _track.track_width * 0.5 + _track.wall_thickness * 0.5
-	var spacing := 2.0
+	# Festoon bulbs on a wire along the top rail of the catch fence, sagging
+	# between the posts.
+	var lateral := _fence_lateral()
+	var top := _track.wall_height + FENCE_HEIGHT - 0.05
+	var spacing := 1.0
 	var count := int(_track.lap_length() / spacing)
-	var colors := [Color(1, 0.25, 0.2), Color(1, 0.8, 0.2), Color(0.3, 0.9, 0.35), Color(0.3, 0.55, 1.0), Color(1, 0.45, 0.9)]
+	var colors := [Color(1, 0.3, 0.2), Color(1, 0.78, 0.35), Color(0.35, 0.9, 0.4), Color(0.35, 0.55, 1.0), Color(1, 0.5, 0.85)]
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.09
-	sphere.height = 0.18
+	sphere.radius = 0.045
+	sphere.height = 0.1
 	sphere.radial_segments = 8
 	sphere.rings = 4
-	var multimesh := _multimesh(sphere, count, true)
+	var bulbs := _multimesh(sphere, count, true)
+	var wire_mesh := BoxMesh.new()
+	wire_mesh.size = Vector3(0.012, 0.012, 1.0)
+	var wires := _multimesh(wire_mesh, count, false)
+	var points: Array[Vector3] = []
 	for i in count:
 		var d := _track.lap_length() * i / count
-		# Sag between posts every 8 m.
-		var sag := 0.25 * sin(PI * fmod(d, 8.0) / 8.0)
-		var p := _track.point_at(d, lateral) + Vector3.UP * (_track.wall_height + 1.1 - sag)
-		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, p))
-		multimesh.set_instance_color(i, colors[i % colors.size()])
-	_add_multimesh("StringLights", multimesh, _bulb_material)
+		var sag := 0.32 * sin(PI * fmod(d, FENCE_POST_SPACING) / FENCE_POST_SPACING)
+		points.append(_track.point_at(d, lateral) + Vector3.UP * (top - sag))
+	for i in count:
+		var p := points[i]
+		var q := points[(i + 1) % count]
+		bulbs.set_instance_transform(i, Transform3D(Basis.IDENTITY, p + Vector3.DOWN * 0.07))
+		bulbs.set_instance_color(i, colors[i % colors.size()])
+		var xform := Transform3D.IDENTITY.looking_at(q - p, Vector3.UP)
+		xform.origin = (p + q) * 0.5
+		wires.set_instance_transform(i, xform.scaled_local(Vector3(1.0, 1.0, p.distance_to(q))))
+	_bulb_material.set_shader_parameter("brightness", 6.0)
+	_add_multimesh("StringLights", bulbs, _bulb_material)
+	_add_multimesh("StringWire", wires, _material(Color(0.02, 0.02, 0.02), 0.6))
+
+
+# --- Catch fence on the outer wall ----------------------------------------------
+
+const FENCE_HEIGHT := 2.8
+const FENCE_POST_SPACING := 3.0
+
+
+func _fence_lateral() -> float:
+	return _track.track_width * 0.5 + _track.wall_thickness * 0.5
+
+
+## Chain-link: an alpha-tested diamond weave on a ribbon over the wall, with
+## galvanised posts and a top rail.
+func _build_catch_fence() -> void:
+	var lateral := _fence_lateral()
+	var bottom := _track.wall_height
+	var steps := int(_track.lap_length() / 2.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in steps:
+		var d0 := _track.lap_length() * i / steps
+		var d1 := _track.lap_length() * (i + 1) / steps
+		var a := _track.point_at(d0, lateral)
+		var b := _track.point_at(d1, lateral)
+		var corners := [[a, Vector2(d0, 0)], [b, Vector2(d1, 0)], [a, Vector2(d0, FENCE_HEIGHT)],
+			[b, Vector2(d1, 0)], [b, Vector2(d1, FENCE_HEIGHT)], [a, Vector2(d0, FENCE_HEIGHT)]]
+		for c in corners:
+			var uv: Vector2 = c[1]
+			st.set_normal((a - Vector3.ZERO).normalized())
+			st.set_uv(uv / 0.32)  # one texture tile = 4 diamonds = 32 cm
+			st.add_vertex(c[0] + Vector3.UP * (bottom + uv.y))
+	var fence := MeshInstance3D.new()
+	fence.name = "CatchFence"
+	fence.mesh = st.commit()
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = _chain_link_texture()
+	material.albedo_color = Color(0.62, 0.63, 0.64)
+	material.metallic = 0.7
+	material.roughness = 0.45
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	material.alpha_scissor_threshold = 0.4
+	material.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	fence.material_override = material
+	fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fence)
+	# Posts and top rail.
+	var posts := int(_track.lap_length() / FENCE_POST_SPACING)
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.035
+	post_mesh.bottom_radius = 0.035
+	post_mesh.height = FENCE_HEIGHT + 0.1
+	post_mesh.radial_segments = 8
+	var post_mm := _multimesh(post_mesh, posts, false)
+	var rail_mesh := CylinderMesh.new()
+	rail_mesh.top_radius = 0.025
+	rail_mesh.bottom_radius = 0.025
+	rail_mesh.height = 1.0
+	rail_mesh.radial_segments = 6
+	var rail_mm := _multimesh(rail_mesh, posts, false)
+	for i in posts:
+		var d := _track.lap_length() * i / posts
+		var p := _track.point_at(d, lateral)
+		var q := _track.point_at(_track.lap_length() * (i + 1) / posts, lateral)
+		post_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, p + Vector3.UP * (bottom + FENCE_HEIGHT * 0.5)))
+		var along := (q - p)
+		var basis := Basis(Quaternion(Vector3.UP, along.normalized())) * Basis.from_scale(Vector3(1.0, along.length(), 1.0))
+		rail_mm.set_instance_transform(i, Transform3D(basis, (p + q) * 0.5 + Vector3.UP * (bottom + FENCE_HEIGHT)))
+	var steel := _material(Color(0.55, 0.56, 0.57), 0.4)
+	steel.metallic = 0.8
+	_add_multimesh("FencePosts", post_mm, steel)
+	_add_multimesh("FenceRail", rail_mm, steel)
+
+
+## Diamond chain-link weave, generated: 2x2 diamonds per tile.
+static func _chain_link_texture() -> ImageTexture:
+	var size := 128
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var cell := size / 2.0
+	for y in size:
+		for x in size:
+			# Distance to the nearest diagonal wire in both directions.
+			var u := fposmod(x + y, cell) - cell * 0.5
+			var v := fposmod(x - y, cell) - cell * 0.5
+			var wire := minf(absf(absf(u) - cell * 0.5), absf(absf(v) - cell * 0.5))
+			var a := clampf(1.0 - (wire - 1.2) / 1.0, 0.0, 1.0)
+			var shade := 0.75 + 0.25 * clampf(1.0 - wire / 2.2, 0.0, 1.0)
+			image.set_pixel(x, y, Color(shade, shade, shade, a))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 # --- Tyre stacks on the infield side --------------------------------------------
@@ -174,17 +338,24 @@ func _build_tyre_stacks() -> void:
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.22
 	torus.outer_radius = 0.42
-	torus.rings = 12
-	torus.ring_segments = 8
+	torus.rings = 20
+	torus.ring_segments = 10
 	var multimesh := _multimesh(torus, stacks * 3, true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
 	for i in stacks:
 		var p := _track.point_at(_track.lap_length() * i / stacks, lateral)
 		for level in 3:
 			var index := i * 3 + level
-			multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY, p + Vector3.UP * (0.1 + level * 0.2)))
+			# Stacked by hand: a little off-centre and tilted.
+			var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.05, 0.05))
+			var offset := Vector3(rng.randf_range(-0.06, 0.06), 0.1 + level * 0.2, rng.randf_range(-0.06, 0.06))
+			multimesh.set_instance_transform(index, Transform3D(basis, p + offset))
+			# Painted tyres go grubby; bare rubber varies a little.
 			var white := (i + level) % 4 == 0
-			multimesh.set_instance_color(index, Color(0.85, 0.85, 0.82) if white else Color(0.07, 0.07, 0.07))
-	var material := _material(Color.WHITE, 0.9)
+			var shade := rng.randf_range(0.025, 0.05)
+			multimesh.set_instance_color(index, Color(0.5, 0.48, 0.44) if white else Color(shade, shade, shade))
+	var material := _material(Color.WHITE, 0.82)
 	material.vertex_color_use_as_albedo = true
 	_add_multimesh("TyreStacks", multimesh, material)
 
@@ -206,39 +377,72 @@ func _build_grandstand() -> void:
 	var out := _track.transform_at(start + stand_length * 0.5).basis.x
 	if (_track.point_at(start + stand_length * 0.5, 1.0) - mid).dot(out) < 0.0:
 		out = -out
+	var facing := Basis.looking_at(along, Vector3.UP)
+	var concrete := SurfaceMaterials.pbr("concrete034", 0.0, 0.5, Color(0.7, 0.69, 0.66))
+	var aluminium := _material(Color(0.66, 0.67, 0.68), 0.35)
+	aluminium.metallic = 0.85
 	for tier in tiers:
-		# Each tier is a block from the ground up to its seat height.
+		# Concrete tier from the ground to the seat, an aluminium bench on top.
 		var seat := _seat_height(tier)
-		var step := _box(root, Vector3(1.2, seat, stand_length), Vector3.ZERO, Color(0.36, 0.33, 0.3))
+		var step := _box(root, Vector3(1.2, seat, stand_length), Vector3.ZERO, Color.WHITE)
+		step.material_override = concrete
 		step.global_position = mid + out * (first + tier * 1.2) + Vector3.UP * seat * 0.5
-		step.global_basis = Basis.looking_at(along, Vector3.UP)
-	# Roof on posts.
-	var roof := _box(root, Vector3(tiers * 1.2 + 2.0, 0.25, stand_length + 2.0), Vector3.ZERO, Color(0.55, 0.12, 0.1))
-	roof.global_position = mid + out * (first + tiers * 0.6) + Vector3.UP * (_seat_height(tiers) + 3.5)
-	roof.global_basis = Basis.looking_at(along, Vector3.UP)
-	# Crowd: one capsule per seat, some empty.
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.22
-	capsule.height = 1.0
-	capsule.radial_segments = 6
-	capsule.rings = 2
-	var per_row := int(stand_length / 0.75)
-	var multimesh := _multimesh(capsule, per_row * tiers, true)
+		step.global_basis = facing
+		var bench := _box(root, Vector3(0.35, 0.05, stand_length), Vector3.ZERO, Color.WHITE)
+		bench.material_override = aluminium
+		bench.global_position = mid + out * (first + tier * 1.2 + 0.3) + Vector3.UP * (seat + 0.42)
+		bench.global_basis = facing
+	# Roof on columns along the back.
+	var roof_height := _seat_height(tiers) + 3.5
+	var roof := _box(root, Vector3(tiers * 1.2 + 2.0, 0.12, stand_length + 2.0), Vector3.ZERO, Color(0.5, 0.13, 0.1))
+	(roof.material_override as StandardMaterial3D).metallic = 0.5
+	(roof.material_override as StandardMaterial3D).roughness = 0.55
+	roof.global_position = mid + out * (first + tiers * 0.6) + Vector3.UP * roof_height
+	roof.global_basis = facing
+	var columns := int(stand_length / 8.0) + 1
+	for c in columns:
+		var at := -stand_length * 0.5 + c * stand_length / (columns - 1)
+		var column := _box(root, Vector3(0.18, roof_height, 0.18), Vector3.ZERO, Color(0.3, 0.3, 0.32))
+		column.global_position = mid + out * (first + tiers * 1.2 + 0.3) + along * at + Vector3.UP * roof_height * 0.5
+	# Crowd: seated people (body and head), some seats empty, some standing.
+	var body := CapsuleMesh.new()
+	body.radius = 0.2
+	body.height = 0.78
+	body.radial_segments = 8
+	body.rings = 2
+	var head := SphereMesh.new()
+	head.radius = 0.105
+	head.height = 0.23
+	head.radial_segments = 8
+	head.rings = 4
+	var per_row := int(stand_length / 0.62)
+	var bodies := _multimesh(body, per_row * tiers, true)
+	var heads := _multimesh(head, per_row * tiers, true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
+	# Night-out clothes: denim, black, greys, whites, plaid reds, olive, tan.
+	var clothes := [Color(0.12, 0.17, 0.3), Color(0.05, 0.05, 0.06), Color(0.3, 0.3, 0.32), Color(0.75, 0.74, 0.7),
+		Color(0.45, 0.08, 0.07), Color(0.22, 0.25, 0.14), Color(0.5, 0.42, 0.3), Color(0.2, 0.3, 0.45), Color(0.55, 0.5, 0.15)]
+	var skin := [Color(0.85, 0.66, 0.53), Color(0.72, 0.52, 0.38), Color(0.48, 0.32, 0.22), Color(0.3, 0.2, 0.14), Color(0.9, 0.75, 0.62)]
 	var index := 0
 	for tier in tiers:
 		for s in per_row:
-			var along_offset := -stand_length * 0.5 + (s + 0.5) * stand_length / per_row
-			var p := mid + out * (first + tier * 1.2) + along * along_offset + Vector3.UP * (_seat_height(tier) + 0.5)
-			var visible := rng.randf() < 0.8
-			var scale := 1.0 if visible else 0.0001
-			multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), p))
-			multimesh.set_instance_color(index, Color.from_hsv(rng.randf(), rng.randf_range(0.2, 0.7), rng.randf_range(0.3, 0.8)))
+			var along_offset := -stand_length * 0.5 + (s + rng.randf_range(0.3, 0.7)) * stand_length / per_row
+			var standing := rng.randf() < 0.08
+			var seat_y := _seat_height(tier) + (0.75 if standing else 0.45)
+			var p := mid + out * (first + tier * 1.2 + rng.randf_range(0.1, 0.3)) + along * along_offset + Vector3.UP * seat_y
+			var present := rng.randf() < 0.82
+			var scale := rng.randf_range(0.9, 1.1) if present else 0.0001
+			var lean := Basis(along, rng.randf_range(-0.12, 0.12))
+			bodies.set_instance_transform(index, Transform3D(lean.scaled(Vector3(1.0, 1.2 if standing else 1.0, 1.0) * scale), p))
+			bodies.set_instance_color(index, clothes[rng.randi_range(0, clothes.size() - 1)] * rng.randf_range(0.8, 1.15))
+			heads.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), p + lean * Vector3.UP * (0.52 * (1.2 if standing else 1.0)) * scale))
+			heads.set_instance_color(index, skin[rng.randi_range(0, skin.size() - 1)])
 			index += 1
-	var crowd_material := _material(Color.WHITE, 0.9)
+	var crowd_material := _material(Color.WHITE, 0.85)
 	crowd_material.vertex_color_use_as_albedo = true
-	_add_multimesh("Crowd", multimesh, crowd_material, root)
+	_add_multimesh("Crowd", bodies, crowd_material, root)
+	_add_multimesh("Heads", heads, crowd_material, root)
 
 
 func _seat_height(tier: int) -> float:
@@ -320,6 +524,85 @@ func _build_ferris_wheel() -> void:
 	glow.omni_range = 40.0
 	glow.position = Vector3(0, radius + 2.0, 6.0)
 	stand.add_child(glow)
+
+
+# --- Parked cars ----------------------------------------------------------------
+
+## Spectators' cars in rows on the grass beyond the far turn and the front
+## straight: one merged low-detail car mesh, instanced with paint colours.
+func _build_parking() -> void:
+	var styles := [CarBodyBuilder.Style.SEDAN, CarBodyBuilder.Style.WAGON, CarBodyBuilder.Style.HATCH]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2024
+	var spots: Array = [[], [], []]
+	var half := _track.straight_length * 0.5
+	var out := _track.turn_radius + _track.track_width * 0.5 + 14.0
+	for row in 4:
+		for i in 22:
+			if rng.randf() < 0.25:
+				continue
+			# Rows along the front straight, outside the fence, nose to tail
+			# alternating per row.
+			var x := out + row * 7.0
+			var z := -half + 6.0 + i * 3.2 + rng.randf_range(-0.3, 0.3)
+			var yaw := (PI * 0.5 if row % 2 == 0 else -PI * 0.5) + rng.randf_range(-0.08, 0.08)
+			spots[rng.randi_range(0, styles.size() - 1)].append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0.0, z)))
+	# Everyday colours: silvers, black, white, dark reds and blues, beige.
+	var paints := [Color(0.5, 0.5, 0.51), Color(0.03, 0.03, 0.035), Color(0.75, 0.75, 0.73), Color(0.3, 0.05, 0.04),
+		Color(0.06, 0.1, 0.24), Color(0.25, 0.27, 0.2), Color(0.55, 0.47, 0.34), Color(0.14, 0.15, 0.16)]
+	var material := _material(Color.WHITE, 0.35)
+	material.vertex_color_use_as_albedo = true
+	material.metallic = 0.4
+	material.clearcoat_enabled = true
+	material.clearcoat = 0.7
+	for k in styles.size():
+		var list: Array = spots[k]
+		var multimesh := _multimesh(_parked_car_mesh(styles[k]), list.size(), true)
+		for i in list.size():
+			multimesh.set_instance_transform(i, list[i])
+			multimesh.set_instance_color(i, paints[rng.randi_range(0, paints.size() - 1)])
+		_add_multimesh("ParkedCars%d" % k, multimesh, material)
+
+
+## One merged mesh per body style from the derby cars' own generator, kept
+## clean: white (takes the instance colour) on paint, near-black openings
+## and tyres.
+static func _parked_car_mesh(style: int) -> ArrayMesh:
+	var params: Dictionary = CarBodyBuilder.STYLES[style]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ride := 0.35 + CarBodyBuilder.LOWER_EXTENSION + 0.2
+	var body := CarBodyBuilder._body_mesh(params, RandomNumberGenerator.new())
+	_append_mesh(st, body, Transform3D(Basis.IDENTITY, Vector3(0.0, ride, 0.0)), false)
+	var c: Array = params.cabin
+	var cabin := CarBodyBuilder._cabin_mesh(c[0], c[2], c[3], c[4], c[5])
+	var cabin_y: float = ride + CarBodyBuilder.BODY_SIZE.y * 0.5 + c[2] * 0.5 - 0.02
+	_append_mesh(st, cabin, Transform3D(Basis.IDENTITY, Vector3(0.0, cabin_y, c[1])), false)
+	var tyre := CylinderMesh.new()
+	tyre.top_radius = 0.33
+	tyre.bottom_radius = 0.33
+	tyre.height = 0.24
+	tyre.radial_segments = 12
+	tyre.rings = 1
+	for z in [-1.65, 1.6]:
+		for x in [-0.86, 0.86]:
+			_append_mesh(st, tyre, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(x, 0.33, z)), true)
+	return st.commit()
+
+
+## Appends a mesh's first surface: vertex colours become white on paint and
+## near-black on openings (alpha 0) or everywhere when dark is set.
+static func _append_mesh(st: SurfaceTool, mesh: Mesh, xform: Transform3D, dark: bool) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors = arrays[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for idx in indices:
+		var opening: bool = colors != null and (colors as PackedColorArray)[idx].a < 0.1
+		st.set_color(Color(0.025, 0.025, 0.03) if dark or opening else Color.WHITE)
+		st.set_normal(xform.basis * normals[idx])
+		st.add_vertex(xform * vertices[idx])
 
 
 # --- Helpers --------------------------------------------------------------------

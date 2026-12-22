@@ -50,6 +50,10 @@ func set_quality(value: Quality) -> void:
 
 ## Applies everything that isn't per-scene (window, viewport, audio).
 func apply() -> void:
+	# Dust and smoke overdraw is the costliest effect at handheld resolutions.
+	CarEffects.density = 0.5 if quality == Quality.DECK or quality == Quality.LOW else 1.0
+	CarBodyBuilder.lite_paint = quality == Quality.DECK or quality == Quality.LOW
+	RenderingServer.global_shader_parameter_set("dh_terrain_detail", 0.0 if quality == Quality.DECK or quality == Quality.LOW else 1.0)
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
@@ -73,10 +77,16 @@ func apply() -> void:
 func apply_to_environment(env: Environment) -> void:
 	if env == null:
 		return
-	env.ssao_enabled = quality == Quality.HIGH
+	var high := quality == Quality.HIGH
+	# SSAO costs about a sixth of the Deck's GPU frame for little at 800p.
+	env.ssao_enabled = env.ssao_enabled and quality != Quality.LOW and quality != Quality.DECK
+	env.ssil_enabled = env.ssil_enabled and high
+	env.ssr_enabled = env.ssr_enabled and high
+	env.volumetric_fog_enabled = env.volumetric_fog_enabled and (high or quality == Quality.MEDIUM)
 	env.glow_enabled = env.glow_enabled and quality != Quality.LOW
-	env.ssil_enabled = false
 	env.sdfgi_enabled = false
+	if quality == Quality.MEDIUM:
+		env.ssao_intensity = minf(env.ssao_intensity, 1.2)
 	if quality == Quality.DECK or quality == Quality.LOW:
 		env.fog_density = minf(env.fog_density, 0.004)
 

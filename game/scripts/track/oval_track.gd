@@ -26,6 +26,8 @@ const WALL_SEGMENT_LENGTH := 3.0
 @export var wall_thickness := 0.7
 
 var racing_line: Path3D
+## Tyre marks painted into a texture the track shader reads.
+var wear: TrackWear
 var _rebuild_pending := false
 
 
@@ -61,6 +63,23 @@ func point_at(distance: float, lateral := 0.0) -> Vector3:
 	# Segment 4: near turn around (0, 0, +half).
 	var b := d / turn_radius
 	return Vector3(-cos(b) * r, 0.0, half + sin(b) * r)
+
+
+## Inverse of point_at for a point in this node's space: Vector2(distance
+## along the lap, lateral offset from the centreline).
+func track_coords(local_pos: Vector3) -> Vector2:
+	var half := straight_length * 0.5
+	var x := local_pos.x
+	var z := local_pos.z
+	if absf(z) <= half:
+		if x >= 0.0:
+			return Vector2(half - z, x - turn_radius)
+		return Vector2(straight_length + PI * turn_radius + (z + half), -x - turn_radius)
+	if z < -half:
+		var a := atan2(-(z + half), x)
+		return Vector2(straight_length + a * turn_radius, Vector2(x, z + half).length() - turn_radius)
+	var b := atan2(z - half, -x)
+	return Vector2(2.0 * straight_length + PI * turn_radius + b * turn_radius, Vector2(x, z - half).length() - turn_radius)
 
 
 ## Distance along the track from `distance` to the start of the next turn
@@ -110,6 +129,10 @@ func _rebuild() -> void:
 	_rebuild_pending = false
 	for child in get_children():
 		child.free()
+	wear = TrackWear.new()
+	wear.name = "Wear"
+	wear.track = self
+	add_child(wear)
 	_build_ground()
 	_build_track_surface()
 	_build_walls(track_width * 0.5 + wall_thickness * 0.5, "OuterWall")
@@ -128,34 +151,41 @@ func _build_ground() -> void:
 	collider.shape = shape
 	collider.position.y = -1.0
 	body.add_child(collider)
+	# The visible ground runs on well past the collider so it meets the sky's
+	# horizon in the fog instead of ending at an edge.
 	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(600.0, 600.0)
+	mesh.size = Vector2(3000.0, 3000.0)
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
-	visual.material_override = _material(Color(0.33, 0.30, 0.22), 1.0)
+	visual.material_override = SurfaceMaterials.fairground()
 	body.add_child(visual)
 	add_child(body)
 
 
 func _build_track_surface() -> void:
+	# UV.x runs across the track (0 inner, 1 outer) and UV.y along the lap
+	# (0-1), which the dirt shader and the tyre-wear map use.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
 	var steps := int(lap_length() / 2.0)
 	var half := track_width * 0.5
 	for i in steps:
-		var d0 := lap_length() * i / steps
-		var d1 := lap_length() * (i + 1) / steps
-		var a := point_at(d0, -half) + Vector3.UP * 0.01
-		var b := point_at(d0, half) + Vector3.UP * 0.01
-		var c := point_at(d1, -half) + Vector3.UP * 0.01
-		var d := point_at(d1, half) + Vector3.UP * 0.01
-		for v in [a, b, c, b, d, c]:
-			st.add_vertex(v)
+		var f0 := float(i) / steps
+		var f1 := float(i + 1) / steps
+		var a := point_at(lap_length() * f0, -half) + Vector3.UP * 0.01
+		var b := point_at(lap_length() * f0, half) + Vector3.UP * 0.01
+		var c := point_at(lap_length() * f1, -half) + Vector3.UP * 0.01
+		var d := point_at(lap_length() * f1, half) + Vector3.UP * 0.01
+		# Clockwise seen from above: Godot's front faces.
+		for corner in [[a, Vector2(0, f0)], [c, Vector2(0, f1)], [b, Vector2(1, f0)], [b, Vector2(1, f0)], [c, Vector2(0, f1)], [d, Vector2(1, f1)]]:
+			st.set_uv(corner[1])
+			st.add_vertex(corner[0])
+	st.generate_tangents()
 	var visual := MeshInstance3D.new()
 	visual.name = "TrackSurface"
 	visual.mesh = st.commit()
-	visual.material_override = _material(Color(0.42, 0.29, 0.18), 0.95)
+	visual.material_override = SurfaceMaterials.track(wear.texture())
 	add_child(visual)
 
 
@@ -199,7 +229,7 @@ func _build_walls(lateral: float, wall_name: String) -> void:
 
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = multimesh
-	visual.material_override = _material(Color(0.72, 0.72, 0.70), 0.9)
+	visual.material_override = SurfaceMaterials.wall()
 	body.add_child(visual)
 	add_child(body)
 

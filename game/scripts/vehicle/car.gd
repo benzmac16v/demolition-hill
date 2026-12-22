@@ -7,6 +7,10 @@ extends DHVehicle
 
 const WHEEL_NODES := ["Wheels/FL", "Wheels/FR", "Wheels/RL", "Wheels/RR"]
 const DAMAGE_VISUALS := preload("res://scripts/vehicle/damage_visuals.gd")
+## Steel wheels: primer, black, rusty, white.
+const RIM_TONES := [Color(0.3, 0.3, 0.31), Color(0.05, 0.05, 0.05), Color(0.3, 0.17, 0.1), Color(0.7, 0.7, 0.68)]
+## Mud gained per metre driven: a full coat after about two laps.
+const DIRT_PER_METRE := 1.0 / 800.0
 
 ## Damage zones (DHVehicle.get_zone_health).
 enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR }
@@ -24,6 +28,8 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 @export var engine_pitch := 1.0
 ## Add engine, tyre and crash sounds.
 @export var audio_enabled := true
+## Tow truck body (CarBodyBuilder.build_pickup) instead of a derby car.
+@export var truck_body := false
 
 ## Show dents and smoke even when the damage simulation is off (network
 ## clients, where the host simulates damage and replicates it).
@@ -31,18 +37,31 @@ var show_damage := false
 
 var _wheels: Array[Node3D] = []
 var _damage_visuals: Node
+## 0 (clean) to 1 (caked), shown by the paint and tyre shaders.
+var dirt := 0.2
+var _grime_timer := 0.0
 
 
 func _ready() -> void:
+	add_to_group(TrackWear.GROUP)
 	for path in WHEEL_NODES:
 		_wheels.append(get_node(path) as Node3D)
 	if body_style >= 0:
 		CarBodyBuilder.build(self, body_style, number, hash(name) ^ number)
+	elif truck_body:
+		CarBodyBuilder.build_pickup(self, hash(name))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(name) ^ number
+	dirt = rng.randf_range(0.1, 0.35)
+	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)])
 	if audio_enabled:
 		var audio := CarAudio.new()
 		audio.name = "Audio"
 		audio.pitch = engine_pitch
 		add_child(audio)
+	var effects := CarEffects.new()
+	effects.name = "Effects"
+	add_child(effects)
 	if damage_enabled or show_damage:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"
@@ -50,9 +69,10 @@ func _ready() -> void:
 	_apply_paint()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	for i in _wheels.size():
 		_wheels[i].transform = get_wheel_transform(i)
+	_update_grime(delta)
 
 
 ## Puts the car upright at `xform` (raised slightly) and clears all motion.
@@ -70,16 +90,37 @@ func _apply_paint() -> void:
 	var body := get_node_or_null("Body") as MeshInstance3D
 	if body == null:
 		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = paint
-	mat.vertex_color_use_as_albedo = true  # mismatched panels (CarBodyBuilder)
-	mat.roughness = 0.75
-	mat.metallic = 0.2
+	# One shared paint shader; this car's colour and grime are per instance.
+	var mat := CarBodyBuilder.paint_material()
 	body.material_override = mat
+	body.set_instance_shader_parameter("paint", paint)
 	# Built bodies have a painted cabin with dark window openings.
 	var cabin := get_node_or_null("Cabin") as MeshInstance3D
-	if cabin != null and body_style >= 0:
+	if cabin != null and (body_style >= 0 or truck_body):
 		cabin.material_override = mat
 		cabin.set_surface_override_material(0, null)
+		cabin.set_instance_shader_parameter("paint", paint)
+	for panel in find_children("BedPanel*", "MeshInstance3D", true, false):
+		(panel as MeshInstance3D).set_instance_shader_parameter("paint", paint)
 	if _damage_visuals != null:
 		_damage_visuals.set_base_paint(paint)
+
+
+## Mud builds up as the car runs on the clay, from a lightly dusty start.
+func _update_grime(delta: float) -> void:
+	var speed := absf(get_forward_speed())
+	if speed < 1.0:
+		return
+	dirt = minf(dirt + speed * delta * DIRT_PER_METRE, 1.0)
+	_grime_timer -= delta
+	if _grime_timer > 0.0:
+		return
+	_grime_timer = 0.5
+	for path in ["Body", "Cabin"]:
+		var mesh := get_node_or_null(path) as MeshInstance3D
+		if mesh != null:
+			mesh.set_instance_shader_parameter("dirt_amount", dirt * (1.0 if path == "Body" else 0.5))
+	for wheel in CarBodyBuilder.WHEEL_NAMES:
+		var tire := get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
+		if tire != null:
+			tire.set_instance_shader_parameter("dirt_amount", 0.3 + dirt * 0.7)

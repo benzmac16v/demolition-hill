@@ -35,3 +35,10 @@ common/physics_interpolation=true
 [rendering]
 
 renderer/rendering_method="forward_plus"
+
+[shader_globals]
+
+dh_terrain_detail={
+"type": "float",
+"value": 1.0
+}

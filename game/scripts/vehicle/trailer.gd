@@ -67,6 +67,7 @@ func carries(car: DHVehicle) -> bool:
 func _build_deck() -> void:
 	var size := Vector3(deck_width, deck_thickness, deck_length)
 	_add_box("Deck", size, Transform3D.IDENTITY, SURFACE_STEEL, Color(0.25, 0.26, 0.28), 0.5)
+	($Deck as MeshInstance3D).material_override = SurfaceMaterials.pbr("diamondplate008c", 0.75, 0.9)
 	# Yellow edge stripes so the deck reads clearly from the chase camera.
 	for side in [-1.0, 1.0]:
 		var stripe := MeshInstance3D.new()
@@ -117,7 +118,7 @@ func _build_ramp() -> void:
 	var visual := MeshInstance3D.new()
 	visual.name = "Ramp"
 	visual.mesh = mesh
-	visual.material_override = _material(Color(0.55, 0.4, 0.25), 0.9)
+	visual.material_override = SurfaceMaterials.pbr("planks023a", 0.0, 0.6).duplicate()
 	visual.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
 	add_child(visual)
 
@@ -129,6 +130,7 @@ func _build_tongue() -> void:
 	var basis := Basis(Vector3.RIGHT, along.cross(Vector3.RIGHT), along)
 	var size := Vector3(0.25, 0.2, start.distance_to(end))
 	_add_box("Tongue", size, Transform3D(basis, (start + end) * 0.5), SURFACE_STEEL, Color(0.2, 0.2, 0.22), 0.5)
+	($Tongue as MeshInstance3D).material_override = SurfaceMaterials.pbr("rust009", 0.3, 1.5)
 
 
 func _build_wheels() -> void:
@@ -143,12 +145,13 @@ func _build_wheels() -> void:
 		var pivot := Node3D.new()
 		pivot.name = wheel_name
 		var mesh := MeshInstance3D.new()
+		mesh.name = "Tire"
 		mesh.mesh = tire
 		mesh.rotation.z = PI * 0.5
-		mesh.material_override = _material(Color(0.06, 0.06, 0.06), 0.95)
 		pivot.add_child(mesh)
 		root.add_child(pivot)
 		_wheels.append(pivot)
+	CarBodyBuilder.dress_wheels(self, Color(0.55, 0.45, 0.1))
 
 
 func _add_box(box_name: String, size: Vector3, xform: Transform3D, surface: int, color: Color, roughness: float) -> void:
