@@ -7,7 +7,7 @@ class_name CarEffects
 extends Node3D
 
 const SURFACE_PACKED_DIRT := 1
-const SURFACE_LOOSE_DIRT := 2
+const SURFACE_LOOSE_DIRT := 0
 const DUST_COLOR := Color(0.52, 0.42, 0.33, 0.5)
 
 static var _puff_texture: Texture2D
