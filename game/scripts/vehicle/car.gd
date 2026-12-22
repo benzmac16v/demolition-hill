@@ -6,6 +6,10 @@ class_name Car
 extends DHVehicle
 
 const WHEEL_NODES := ["Wheels/FL", "Wheels/FR", "Wheels/RL", "Wheels/RR"]
+const DAMAGE_VISUALS := preload("res://scripts/vehicle/damage_visuals.gd")
+
+## Damage zones (DHVehicle.get_zone_health).
+enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR }
 
 @export var paint := Color(0.55, 0.12, 0.08):
 	set(value):
@@ -13,11 +17,16 @@ const WHEEL_NODES := ["Wheels/FL", "Wheels/FR", "Wheels/RL", "Wheels/RR"]
 		_apply_paint()
 
 var _wheels: Array[Node3D] = []
+var _damage_visuals: Node
 
 
 func _ready() -> void:
 	for path in WHEEL_NODES:
 		_wheels.append(get_node(path) as Node3D)
+	if damage_enabled:
+		_damage_visuals = DAMAGE_VISUALS.new()
+		_damage_visuals.name = "DamageVisuals"
+		add_child(_damage_visuals)
 	_apply_paint()
 
 
@@ -46,3 +55,5 @@ func _apply_paint() -> void:
 	mat.roughness = 0.75
 	mat.metallic = 0.2
 	body.material_override = mat
+	if _damage_visuals != null:
+		_damage_visuals.set_base_paint(paint)

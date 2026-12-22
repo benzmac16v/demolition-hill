@@ -33,6 +33,10 @@ var _stuck_for := 0.0
 func _physics_process(delta: float) -> void:
 	if truck == null or trailer == null:
 		return
+	if not _car.is_alive():
+		state = "dead"
+		_car.set_driver_input(0.0, 0.0, 0.0, false)
+		return
 	var moving := _car.linear_velocity.length() > 0.7 or _car.get_ground_relative_speed() > 0.7
 	_stuck_for = 0.0 if moving or trailer.carries(_car) else _stuck_for + delta
 	if _stuck_for >= stuck_seconds:

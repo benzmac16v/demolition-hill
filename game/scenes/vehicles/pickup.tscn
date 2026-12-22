@@ -38,6 +38,7 @@ size = Vector3(0.28, 0.4, 0.12)
 
 [node name="Pickup" type="DHVehicle"]
 script = ExtResource("1_car")
+damage_enabled = false
 mass = 2600.0
 physics_material_override = SubResource("body_material")
 center_of_mass_mode = 1

@@ -27,7 +27,10 @@ func _process(_delta: float) -> void:
 			riders.append("%s %d%%" % [_round.car_name(id), roundi(rules.get_hold_progress(id) * 100.0)])
 	_riders.text = "On the trailer: " + (", ".join(riders) if not riders.is_empty() else "nobody")
 
-	if rules.is_holding(0):
+	if not _round.player.is_alive():
+		_status.text = "WRECKED: spectating"
+		_hold.visible = false
+	elif rules.is_holding(0):
 		_status.text = "ON THE TRAILER! Hold on!"
 		_hold.visible = true
 		_hold.value = rules.get_hold_progress(0) * 100.0

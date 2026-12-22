@@ -15,6 +15,9 @@ var _throttle := 0.0
 
 
 func _physics_process(delta: float) -> void:
+	if not _car.is_alive():
+		_car.set_driver_input(0.0, 0.0, 0.0, false)  # wrecked: coast to a stop
+		return
 	var target := Input.get_action_strength("throttle")
 	_throttle = minf(target, _throttle + throttle_rise_rate * delta)
 	_car.set_driver_input(
@@ -26,5 +29,5 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("reset_car"):
+	if event.is_action_pressed("reset_car") and _car.is_alive():
 		reset_requested.emit()

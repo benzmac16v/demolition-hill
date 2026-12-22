@@ -67,6 +67,7 @@ func _ready() -> void:
 		_car_laps.append(lap)
 
 	_camera.target = player
+	player.destroyed.connect(_on_player_destroyed)
 	_camera.global_position = player.global_position + Vector3(0, 3, 8)
 	_hud.car = player
 	_hud.track = _track
@@ -82,7 +83,7 @@ func _physics_process(_delta: float) -> void:
 	for i in cars.size():
 		_car_laps[i].update(_track.lap_fraction(cars[i].global_position))
 		ids.append(i)
-		alive.append(1)  # damage arrives in M3
+		alive.append(1 if cars[i].is_alive() else 0)
 		totals.append(_car_laps[i].get_total())
 		on_trailer.append(1 if rig.trailer.carries(cars[i]) else 0)
 	rules.update(_truck_lap.get_total(), ids, alive, totals, on_trailer)
@@ -121,6 +122,11 @@ func _attach(car: Node, script: Script, node_name: String) -> Node:
 	node.name = node_name
 	car.add_child(node)
 	return node
+
+
+func _on_player_destroyed() -> void:
+	# Spectate the action on the trailer.
+	_camera.target = rig.trailer
 
 
 func _on_reset_requested() -> void:
