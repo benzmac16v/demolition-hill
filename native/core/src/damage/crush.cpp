@@ -54,8 +54,10 @@ Frame frame_for(const CrushHit& hit) {
     // ...and the bumper and frame rails push back nearly as one piece.
     f.plateau = 0.45 * end_on;
     f.end_on = end_on;
-    // Harder hits fold the structure further back from the contact.
-    f.reach = 0.3 + std::max(0.0, hit.depth) * 1.6;
+    // Harder hits fold the structure further back from the contact. End-on
+    // hits push down the frame rails; a side hit stays on its side (the
+    // floor pan and roof hold the far side).
+    f.reach = 0.3 + std::max(0.0, hit.depth) * (0.6 + 1.0 * end_on);
     // Creases run across the push: perpendicular to it, mostly upright.
     V up{0.0, 1.0, 0.0};
     V across = cross(f.dir, up);
@@ -135,8 +137,9 @@ double apply_crush(Float3* vertices, const Float3* original, std::size_t count, 
                 out.y *= 0.3;
             }
             out = normalized(out, V{0.0, 1.0, 0.0});
+            // Rounded folds: sheet metal bends over a radius, it doesn't spike.
             const double wave = 0.5 + 0.5 * std::sin(kTau * u / f.wavelength + f.phase * 1.7);
-            const double buckle = depth * w * params.buckle_amount * (0.35 + 0.65 * f.end_on) * wave * wave;
+            const double buckle = depth * w * params.buckle_amount * (0.35 + 0.65 * f.end_on) * wave;
             next = next + out * buckle;
         }
 

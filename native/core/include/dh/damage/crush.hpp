@@ -35,7 +35,7 @@ struct CrushParams {
     double cabin_limit = 0.28;  // most a vertex near the middle can move, metres
     double end_limit = 0.75;    // most a vertex at the bumpers can move, metres
     double crease_amount = 0.45;  // 0 = smooth dent, 1 = deep folds
-    double buckle_amount = 0.55;  // metal folding out sideways, per metre pushed in
+    double buckle_amount = 0.35;  // metal folding out sideways, per metre pushed in
 };
 
 // Deforms `vertices` (count entries, already crushed by earlier hits) by
