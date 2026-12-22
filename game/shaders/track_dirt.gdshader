@@ -82,11 +82,13 @@ void fragment() {
 	float wet = smoothstep(0.56, 0.7, patchy + (0.5 - rut) * 0.22 * near) * (1.0 - cushion);
 	damp = clamp(damp + wet * 0.55, 0.0, 1.0);
 	vec3 albedo = l.albedo * clay_tint * mix(0.85, 1.12, macro);
-	albedo *= mix(1.0, 0.62, damp);
-	float roughness = mix(l.roughness, 0.42, damp * 0.8);
+	albedo *= mix(1.0, 0.5, damp);
+	float roughness = mix(l.roughness, 0.55, damp * 0.7);
 	// Loose crumbs catch the light on the ridges; the bottoms stay dark.
 	albedo *= mix(1.0, mix(0.72, 1.18, rut), near);
-	roughness = mix(roughness, 0.24, wet * (1.0 - l.height) * 0.7);
+	// Standing water only in the low spots of the wet stretches.
+	float pooled = wet * smoothstep(0.55, 0.3, l.height) * smoothstep(0.62, 0.35, mix(0.5, rut, near));
+	roughness = mix(roughness, 0.16, pooled * 0.8);
 	// Rubber and compaction darken the racing lines; fresh scuffs are lighter.
 	albedo *= 1.0 - wear.r * 0.32;
 	albedo = mix(albedo, albedo * 1.25, wear.g * (1.0 - groove));
@@ -111,5 +113,6 @@ void fragment() {
 	// Lean the normal away from the rut's slope (tangent x runs across).
 	NORMAL_MAP = vec3(clamp(l.normal.x - slope * 0.09 * near, 0.0, 1.0), l.normal.yz);
 	NORMAL_MAP_DEPTH = normal_strength * mix(1.0, 0.6, damp);
-	SPECULAR = 0.45;
+	// Dry clay is all but matt: only the damp parts shine.
+	SPECULAR = mix(0.16, 0.42, max(damp * 0.45, pooled));
 }

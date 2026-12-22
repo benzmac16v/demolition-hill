@@ -60,6 +60,10 @@ func _ready() -> void:
 	var effects := CarEffects.new()
 	effects.name = "Effects"
 	add_child(effects)
+	if Settings.headlights():
+		var lights := CarLights.new()
+		lights.name = "Lights"
+		add_child(lights)
 	if damage_enabled or show_damage:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"
@@ -113,10 +117,10 @@ func _apply_paint() -> void:
 	var mat := CarBodyBuilder.paint_material()
 	body.material_override = mat
 	body.set_instance_shader_parameter("paint", paint)
-	# Built bodies have a painted cabin with dark window openings.
+	# Built bodies have a painted cabin with open windows, seen from both sides.
 	var cabin := get_node_or_null("Cabin") as MeshInstance3D
 	if cabin != null and (body_style >= 0 or truck_body):
-		cabin.material_override = mat
+		cabin.material_override = CarBodyBuilder.panel_material()
 		cabin.set_surface_override_material(0, null)
 		cabin.set_instance_shader_parameter("paint", paint)
 	for lid in CarBodyBuilder.lids_of(self):

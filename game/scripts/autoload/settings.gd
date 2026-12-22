@@ -76,6 +76,14 @@ func apply() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, quality == Quality.HIGH)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality == Quality.HIGH else RenderingServer.SHADOW_QUALITY_HARD)
+	# The floodlights share this one; soft edges, as from a rack of big lamps.
+	viewport.positional_shadow_atlas_size = 8192 if quality == Quality.HIGH else 4096
+	viewport.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+	viewport.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+	viewport.positional_shadow_atlas_quad_2 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+	viewport.positional_shadow_atlas_quad_3 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+	RenderingServer.positional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality == Quality.HIGH else RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	var bus := AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_volume_db(bus, linear_to_db(clampf(master_volume, 0.0, 1.0)))
 	AudioServer.set_bus_mute(bus, master_volume <= 0.001)
@@ -160,6 +168,21 @@ func light_budget() -> int:
 		Quality.DECK:
 			return 6
 	return 64
+
+
+## Floodlights that cast shadows: each one redraws the cars in its beam.
+func shadowed_lights() -> int:
+	match quality:
+		Quality.HIGH:
+			return 64
+		Quality.MEDIUM:
+			return 4
+	return 0
+
+
+## Whether cars light the road ahead of them.
+func headlights() -> bool:
+	return quality == Quality.HIGH or quality == Quality.MEDIUM
 
 
 func save() -> void:

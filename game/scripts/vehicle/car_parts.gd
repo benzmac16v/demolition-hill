@@ -56,6 +56,17 @@ func cylinder_z(st: SurfaceTool, radius: float, length: float, position: Vector3
 	add_mesh(st, mesh, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), position), color)
 
 
+## A pipe from one point to another (roll cage, arms).
+func tube(st: SurfaceTool, from: Vector3, to: Vector3, radius: float, color: Color, segments := 8) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = from.distance_to(to)
+	mesh.radial_segments = segments
+	mesh.rings = 1
+	add_mesh(st, mesh, Transform3D(Basis(Quaternion(Vector3.UP, (to - from).normalized())), (from + to) * 0.5), color)
+
+
 ## A ring facing along Z (headlight bezels).
 func ring_z(st: SurfaceTool, inner: float, outer: float, position: Vector3, color: Color) -> void:
 	var mesh := TorusMesh.new()
@@ -162,6 +173,7 @@ static func _ensure_materials() -> void:
 	_chrome_material.roughness = 0.18
 	_dark_material = StandardMaterial3D.new()
 	_dark_material.vertex_color_use_as_albedo = true
-	_dark_material.roughness = 0.6
+	_dark_material.roughness = 0.8
+	_dark_material.metallic_specular = 0.25
 	_lamp_material = ShaderMaterial.new()
 	_lamp_material.shader = LAMP_SHADER

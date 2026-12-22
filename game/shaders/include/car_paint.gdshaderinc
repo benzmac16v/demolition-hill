@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Body of car_paint.gdshader and car_paint_lite.gdshader; LITE drops the
 // clearcoat and the rust normal map for the Deck and Low presets. PANEL
-// (car_panel*.gdshader) is a double-sided loose panel with a primer back.
+// (car_panel*.gdshader) is a double-sided loose panel or cabin with a primer
+// back and open windows.
 
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -100,6 +101,12 @@ void fragment() {
 		float frame = step(half_w - 0.1, abs(local_pos.x));
 		window = in_band * mix(1.0 - frame, 1.0 - pillars, side_face);
 		code = mix(1.0, 0.0, window);
+#ifdef PANEL
+		// No glass on a derby car: see straight into the cab and out again.
+		if (window > 0.5) {
+			discard;
+		}
+#endif
 	}
 	float rust_panel = step(0.15, code) * (1.0 - step(0.5, code));
 	float primer = step(0.5, code) * (1.0 - step(0.85, code));
@@ -135,6 +142,8 @@ void fragment() {
 	vec3 base = paint * COLOR.rgb;
 	float faded = smoothstep(0.6, 0.95, local_normal.y) * 0.35 + n1 * 0.15;
 	base = mix(base, mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.7) * 1.15 + 0.03, faded);
+	// Old paint: a slightly different shade from panel to panel.
+	base *= mix(0.9, 1.05, n1);
 	base = mix(base, COLOR.rgb * 0.33, primer);
 
 	// Old scrapes through to bare steel, a few more as the zones wear down.
@@ -184,7 +193,7 @@ void fragment() {
 	vec3 albedo = mix(base, base * 0.3, crazed * 0.8);
 	albedo = mix(albedo, vec3(0.34, 0.34, 0.33), flaked);
 	albedo = mix(albedo, vec3(0.52, 0.52, 0.54), scrape);
-	albedo = mix(albedo, rust_col, rust);
+	albedo = mix(albedo, mix(vec3(dot(rust_col, vec3(0.33))), rust_col, 0.62) * vec3(0.72, 0.64, 0.6), rust);
 
 	// Panel gaps: doors on the sides, hood and trunk lids on top.
 	float seam = 0.0;
@@ -222,6 +231,17 @@ void fragment() {
 	vec3 mud_col = texture(mud_albedo, local_pos.zy * 0.6).rgb * vec3(0.62, 0.5, 0.4);
 	albedo = mix(albedo, mud_col, mud);
 
+	// A film of clay dust: heaviest low on the sides, light on the flats,
+	// mottled finely rather than in blotches.
+	float grain = body_noise(local_pos, 7.0) * 0.6 + body_noise(local_pos, 3.7) * 0.4;
+	float low = 1.0 - smoothstep(-0.45, 0.35, local_pos.y);
+	float flats = smoothstep(0.5, 0.95, local_normal.y);
+	float dust = clamp((0.12 + dirt_amount) * (low * 0.75 + flats * 0.3) * mix(0.6, 1.15, grain), 0.0, 0.7) * (1.0 - window);
+	if (cabin_dims.x > 0.0) {
+		dust *= 0.45;
+	}
+	albedo = mix(albedo, vec3(0.2, 0.135, 0.09), dust * (1.0 - mud));
+
 	// A fresh rub cuts through mud and rust alike.
 	albedo = mix(albedo, albedo * 0.35 + vec3(0.025, 0.024, 0.022), scuff);
 	albedo = mix(albedo, vec3(0.62, 0.62, 0.64), gouged);
@@ -238,6 +258,7 @@ void fragment() {
 	roughness = mix(roughness, 0.45, scrape);
 	roughness = mix(roughness, rust_rough, rust);
 	roughness = mix(roughness, mix(0.6, 0.2, chrome_trim), trim);
+	roughness = mix(roughness, 0.9, dust * 0.8);
 	roughness = mix(roughness, 0.95, max(mud, window));
 
 	ALBEDO = albedo;
@@ -247,16 +268,21 @@ void fragment() {
 	METALLIC = max(scrape * 0.55, chrome_trim * (1.0 - mud));
 	SPECULAR = 0.5;
 #ifndef LITE
-	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * (1.0 - trim) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.6;
+	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * (1.0 - trim) * (1.0 - dust) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.6;
 	CLEARCOAT_ROUGHNESS = 0.25 + n1 * 0.3;
-	NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), rust_nrm, rust * 0.9);
+	// Years of dings: panels are never quite flat, so lamps wobble in them.
+	float ding_x = body_noise(local_pos + vec3(0.05), 0.55) - body_noise(local_pos - vec3(0.05), 0.55);
+	float ding_y = body_noise(local_pos + vec3(0.05, -0.05, 0.05), 0.8) - body_noise(local_pos - vec3(0.05, -0.05, 0.05), 0.8);
+	vec3 skin = vec3(0.5 + clamp(ding_x, -0.2, 0.2) * 0.13, 0.5 + clamp(ding_y, -0.2, 0.2) * 0.13, 1.0);
+	NORMAL_MAP = mix(skin, rust_nrm, rust * 0.9);
 	NORMAL_MAP_DEPTH = 1.0;
 #endif
 #ifdef PANEL
 	// The underside: bare primer and grime, no gloss.
 	if (!FRONT_FACING) {
-		ALBEDO = vec3(0.1, 0.1, 0.095) * (1.0 - 0.4 * mud);
-		ROUGHNESS = 0.85;
+		ALBEDO = vec3(0.045, 0.043, 0.04) * (1.0 - 0.4 * mud);
+		ROUGHNESS = 0.95;
+		SPECULAR = 0.15;
 		METALLIC = 0.0;
 #ifndef LITE
 		CLEARCOAT = 0.0;

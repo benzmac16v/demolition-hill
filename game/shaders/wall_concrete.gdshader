@@ -24,7 +24,11 @@ void vertex() {
 void fragment() {
 	// Planar projection picked by the face direction (walls are axis-free).
 	vec3 n = abs(world_normal);
-	float along = world_pos.x * (1.0 - n.x) + world_pos.z * n.x * (1.0 - n.y);
+	// Metres along the face, whichever way the wall is turned.
+	vec3 facing = normalize(world_normal);
+	vec3 tangent = n.y > 0.7 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(facing.z, 0.0, -facing.x));
+	vec3 upward = n.y > 0.7 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+	float along = dot(world_pos, tangent);
 	vec2 uv = n.y > 0.7 ? world_pos.xz / tile : vec2(along, world_pos.y) / tile;
 	vec3 albedo = texture(albedo_tex, uv).rgb * tint;
 	vec4 orh = texture(orh_tex, uv);
@@ -46,6 +50,7 @@ void fragment() {
 	ALBEDO = albedo;
 	ROUGHNESS = mix(orh.g, 0.95, mud);
 	AO = orh.r;
-	NORMAL_MAP = texture(normal_tex, uv).rgb;
-	NORMAL_MAP_DEPTH = 1.0;
+	// The bump follows the same projection, not the scaled box's own tangents.
+	vec2 bump = (texture(normal_tex, uv).rg * 2.0 - 1.0) * 0.7;
+	NORMAL = normalize((VIEW_MATRIX * vec4(facing + tangent * bump.x + upward * bump.y, 0.0)).xyz);
 }

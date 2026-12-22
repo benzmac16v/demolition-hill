@@ -314,6 +314,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var exhaust_parts: CarParts = exhaust.parts
 	exhaust_parts.cylinder_z(exhaust_parts.dark, 0.035, 0.3, Vector3(0.55, pipe_y, tail - 0.08), Color(0.22, 0.16, 0.12), 10)
 	_add_interior(parts, p, not truck)
+	_add_cab(parts, p, truck, rng)
 	# Dark wheel wells behind the arch cut-outs.
 	if arch.w > 0.0:
 		for z in [arch.x, arch.y]:
@@ -369,6 +370,67 @@ static func _add_interior(parts: CarParts, p: Dictionary, trunk_well := true) ->
 		parts.box(parts.dark, Vector3(0.03, rear_height, rear_to - rear_from), Vector3(side * wall_x, rear_floor + rear_height * 0.5, rear_mid), black)
 	parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, rear_to - rear_from), Vector3(0.0, rear_floor, rear_mid), black)
 	parts.box(parts.dark, Vector3(wall_x * 2.0, rear_height, 0.03), Vector3(0.0, rear_floor + rear_height * 0.5, rear_to), black)
+
+
+## What shows through the open windows: a gutted cab with a dash, a bucket
+## seat, a driver in a helmet and a roll cage with bars over the windscreen.
+static func _add_cab(parts: CarParts, p: Dictionary, truck: bool, rng: RandomNumberGenerator) -> void:
+	var c: Dictionary = p.cabin
+	var front: float = c.z - c.length * 0.5
+	var back: float = c.z + c.length * 0.5
+	var half: float = c.get("half_width", 0.88)
+	var height: float = c.height
+	var base := CarShape._curve(p.top, c.z)
+	var roof_half: float = half * (1.0 - c.roof_inset) - 0.07
+	var roof := base + height - 0.08
+	var black := Color(0.02, 0.02, 0.021)
+	# Floor over the body's painted deck, and the dash under the windscreen.
+	parts.box(parts.dark, Vector3(half * 2.0 - 0.08, 0.05, c.length - 0.12), Vector3(0.0, base + 0.02, c.z), black)
+	parts.box(parts.dark, Vector3(half * 2.0 - 0.14, 0.09, 0.3), Vector3(0.0, base + 0.07, front + 0.24), Color(0.05, 0.045, 0.04))
+	# The driver sits on the left, a bit behind the front pillars.
+	var seat := Vector3(-half * 0.42, base, minf(front + c.front_rake + 0.62, back - 0.45))
+	var reach := height - 0.12
+	parts.box(parts.dark, Vector3(0.46, reach * 0.72, 0.1), seat + Vector3(0.0, reach * 0.36, 0.2), Color(0.07, 0.07, 0.075), Basis(Vector3.RIGHT, 0.12))
+	var suits := [Color(0.1, 0.13, 0.24), Color(0.3, 0.05, 0.04), Color(0.13, 0.13, 0.14), Color(0.32, 0.27, 0.18), Color(0.45, 0.17, 0.03)]
+	var helmets := [Color(0.62, 0.62, 0.6), Color(0.05, 0.05, 0.055), Color(0.5, 0.06, 0.04), Color(0.08, 0.15, 0.4), Color(0.6, 0.4, 0.05)]
+	var suit: Color = suits[rng.randi_range(0, suits.size() - 1)]
+	var shoulders := CapsuleMesh.new()
+	shoulders.radius = 0.13
+	shoulders.height = 0.46
+	shoulders.radial_segments = 12
+	shoulders.rings = 4
+	var head_y := reach - 0.15
+	parts.add_mesh(parts.dark, shoulders, Transform3D(Basis(Vector3.BACK, PI * 0.5), seat + Vector3(0.0, head_y - 0.25, 0.05)), suit)
+	parts.box(parts.dark, Vector3(0.36, maxf(head_y - 0.25, 0.05), 0.2), seat + Vector3(0.0, (head_y - 0.25) * 0.5, 0.06), suit)
+	var helmet := SphereMesh.new()
+	helmet.radius = 0.135
+	helmet.height = 0.28
+	helmet.radial_segments = 16
+	helmet.rings = 9
+	var shell: Color = Color(0.3, 0.2, 0.12) if truck else helmets[rng.randi_range(0, helmets.size() - 1)]
+	parts.add_mesh(parts.dark, helmet, Transform3D(Basis.IDENTITY, seat + Vector3(0.0, head_y, 0.02)), shell)
+	parts.box(parts.dark, Vector3(0.2, 0.075, 0.05), seat + Vector3(0.0, head_y + 0.015, -0.1), Color(0.015, 0.015, 0.018))
+	# Arms out to the wheel.
+	var hands := Vector3(seat.x, base + maxf(head_y - 0.27, 0.08), seat.z - 0.42)
+	for side in [-1.0, 1.0]:
+		parts.tube(parts.dark, seat + Vector3(side * 0.2, head_y - 0.25, 0.0), hands + Vector3(side * 0.15, 0.03, 0.0), 0.045, suit)
+	parts.ring_z(parts.dark, 0.155, 0.185, hands + Vector3(0.0, 0.0, -0.03), black)
+	if truck:
+		return
+	# Roll cage: a hoop behind the driver, one behind the screen, side rails,
+	# and bars in the windscreen to keep other people's bumpers out.
+	var pipe: Color = [Color(0.03, 0.03, 0.032), Color(0.35, 0.33, 0.05), Color(0.3, 0.3, 0.31)][rng.randi_range(0, 2)]
+	var hoop_z := minf(seat.z + 0.36, back - c.rear_rake - 0.05)
+	var screen_z: float = front + c.front_rake + 0.06
+	for z in [hoop_z, screen_z]:
+		parts.tube(parts.dark, Vector3(-roof_half, roof, z), Vector3(roof_half, roof, z), 0.024, pipe)
+	for side in [-1.0, 1.0]:
+		var foot: float = side * (half - 0.09)
+		parts.tube(parts.dark, Vector3(foot, base, hoop_z), Vector3(side * roof_half, roof, hoop_z), 0.024, pipe)
+		parts.tube(parts.dark, Vector3(foot, base, front + 0.14), Vector3(side * roof_half, roof, screen_z), 0.024, pipe)
+		parts.tube(parts.dark, Vector3(side * roof_half, roof, hoop_z), Vector3(side * roof_half, roof, screen_z), 0.024, pipe)
+		parts.tube(parts.dark, Vector3(side * 0.16, base + 0.05, front + 0.12), Vector3(side * 0.16, roof, screen_z), 0.014, pipe)
+	parts.tube(parts.dark, Vector3(half - 0.09, base, hoop_z), Vector3(-roof_half, roof, hoop_z), 0.02, pipe)
 
 
 ## The hood and trunk lid cut out of a car (MeshInstance3D nodes).

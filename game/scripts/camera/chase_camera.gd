@@ -42,7 +42,8 @@ func _process(delta: float) -> void:
 	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
 
 	if mode == Mode.HOOD:
-		global_transform = xf.translated_local(Vector3(0.0, 0.85, -0.6))
+		# Ahead of every body style's windscreen (the cabs are open now).
+		global_transform = xf.translated_local(Vector3(0.0, 0.72, -1.75))
 		fov = base_fov + 10.0
 		return
 

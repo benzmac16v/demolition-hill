@@ -297,7 +297,7 @@ func _refresh_paint() -> void:
 		# Paint shader: scrapes through to steel as the panels take hits.
 		body.set_instance_shader_parameter("wear", wear)
 		var cabin := get_node_or_null(^"../Cabin") as MeshInstance3D
-		if cabin != null and cabin.material_override == body.material_override:
+		if cabin != null and cabin.material_override is ShaderMaterial:
 			cabin.set_instance_shader_parameter("wear", wear * 0.6)
 		for lid in CarBodyBuilder.lids_of(_car):
 			lid.set_instance_shader_parameter("wear", wear)

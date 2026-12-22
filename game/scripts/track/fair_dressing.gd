@@ -13,8 +13,6 @@ extends Node3D
 @export var moon_path := NodePath("../Sun")
 ## Light towers around the oval.
 @export var tower_count := 8
-## Spotlights that cast shadows (the rest don't; shadows are the costly part).
-@export var shadowed_towers := 0
 
 const BULB_SHADER := """
 shader_type spatial;
@@ -29,7 +27,7 @@ void fragment() {
 const SKY_HDRI := preload("res://assets/sky/kloppenheim_02_4k.hdr")
 ## Where the moon sits in that panorama (u, v), measured from the image.
 const MOON_UV := Vector2(0.599, 0.404)
-const SKY_ENERGY := 0.3
+const SKY_ENERGY := 0.2
 
 var _track: OvalTrack
 var _wheel: Node3D
@@ -59,6 +57,7 @@ func _ready() -> void:
 	_build_grandstand()
 	_build_booths()
 	_build_ferris_wheel()
+	_build_reflections()
 
 
 func _process(delta: float) -> void:
@@ -82,7 +81,7 @@ func _set_night() -> void:
 		env.background_mode = Environment.BG_SKY
 		# Image-based ambient and reflections from the real night sky.
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 1.0
+		env.ambient_light_energy = 1.4
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.tonemap_exposure = 1.0
@@ -117,8 +116,8 @@ func _set_night() -> void:
 		env.ssr_max_steps = 48
 		env.ssil_enabled = true
 		env.adjustment_enabled = true
-		env.adjustment_contrast = 1.06
-		env.adjustment_saturation = 0.95
+		env.adjustment_contrast = 1.12
+		env.adjustment_saturation = 1.04
 		world.environment = env
 	var moon := get_node_or_null(moon_path) as DirectionalLight3D
 	if moon != null:
@@ -161,12 +160,37 @@ func _build_infield() -> void:
 	mesh.mesh = st.commit()
 	mesh.material_override = SurfaceMaterials.infield()
 	add_child(mesh)
+	if _light_budget() >= 16:  # not on the Low and Deck presets
+		var grass := InfieldGrass.new()
+		grass.name = "Grass"
+		add_child(grass)
+		grass.build(_track)
+
+
+# --- Reflections ----------------------------------------------------------------
+
+## The venue itself in the paint and puddles (lamps, stand, wheel) instead of
+## only the sky. Captured once.
+func _build_reflections() -> void:
+	var half := Vector3(_track.turn_radius + 40.0, 40.0, _track.straight_length * 0.5 + _track.turn_radius + 40.0)
+	var probe := ReflectionProbe.new()
+	probe.name = "VenueReflections"
+	probe.size = half * 2.0
+	probe.position = Vector3(0.0, 4.0, 0.0)
+	probe.origin_offset = Vector3.ZERO
+	probe.max_distance = 400.0
+	probe.box_projection = false
+	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	add_child(probe)
 
 
 # --- Light towers ---------------------------------------------------------------
 
 func _build_towers() -> void:
 	var outside := _track.track_width * 0.5 + 7.0
+	var settings := get_node_or_null("/root/Settings")
+	var shadowed: int = settings.shadowed_lights() if settings != null else 0
 	for i in tower_count:
 		var distance := _track.lap_length() * (i + 0.5) / tower_count
 		var base := _track.point_at(distance, outside)
@@ -187,12 +211,16 @@ func _build_towers() -> void:
 		lamps.material_override = _glow_material(Color(1.0, 0.95, 0.85), 6.0)
 		var spot := SpotLight3D.new()
 		spot.light_color = Color(1.0, 0.94, 0.82)
-		spot.light_energy = 18.0
-		spot.light_volumetric_fog_energy = 2.0
+		spot.light_energy = 30.0
+		spot.light_volumetric_fog_energy = 3.0
 		spot.spot_range = 95.0
 		spot.spot_angle = 58.0
 		spot.spot_attenuation = 0.8
-		spot.shadow_enabled = i < shadowed_towers
+		# Spread round the lap when only some of them cast shadows.
+		spot.shadow_enabled = (i % maxi(tower_count / maxi(shadowed, 1), 1) == 0) and shadowed > 0
+		spot.shadow_bias = 0.04
+		spot.shadow_normal_bias = 1.2
+		spot.shadow_blur = 1.3
 		# Low and Deck presets light every other tower (the lamps still glow).
 		spot.visible = tower_count <= _light_budget() or i % 2 == 0
 		tower.add_child(spot)
