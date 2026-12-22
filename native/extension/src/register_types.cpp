@@ -6,6 +6,7 @@
 #include <godot_cpp/godot.hpp>
 
 #include "lap_progress_node.hpp"
+#include "engine_sound.hpp"
 #include "hill_rules_node.hpp"
 #include "snapshot_codec_node.hpp"
 #include "vehicle_body.hpp"
@@ -22,6 +23,8 @@ void initialize_demohill(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(dh::DHVehicle);
     GDREGISTER_CLASS(dh::DHHillRules);
     GDREGISTER_CLASS(dh::DHSnapshotCodec);
+    GDREGISTER_CLASS(dh::DHEngineSound);
+    GDREGISTER_CLASS(dh::DHEngineSoundPlayback);
 }
 
 void uninitialize_demohill(ModuleInitializationLevel level) {

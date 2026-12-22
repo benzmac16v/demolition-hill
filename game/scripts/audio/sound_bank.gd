@@ -1,25 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Procedurally synthesized sounds, generated once and shared: an engine loop
-# (pitched by rpm at play time), a tyre skid loop and a few crash variants.
+# Procedurally synthesized sounds, generated once and shared: a tyre skid
+# loop and a few crash variants. (Engines are synthesized live: DHEngineSound.)
 # Everything is made here from sines and noise, so there are no audio
 # assets to license.
 class_name SoundBank
 extends RefCounted
 
 const MIX_RATE := 22050
-## The engine loop is recorded at this rpm; play it at pitch rpm / ENGINE_BASE_RPM.
-const ENGINE_BASE_RPM := 1000.0
-const CYLINDERS := 8
 
-static var _engine: AudioStreamWAV
 static var _skid: AudioStreamWAV
 static var _crashes: Array[AudioStreamWAV] = []
-
-
-static func engine() -> AudioStreamWAV:
-	if _engine == null:
-		_engine = _make_engine()
-	return _engine
 
 
 static func skid() -> AudioStreamWAV:
@@ -33,35 +23,6 @@ static func crash(index: int) -> AudioStreamWAV:
 		for i in 3:
 			_crashes.append(_make_crash(1234 + i * 77, 0.45 + 0.2 * i))
 	return _crashes[posmod(index, _crashes.size())]
-
-
-## A rough V8 at idle: the firing frequency and its harmonics, with uneven
-## cylinder pulses and some exhaust noise. The loop holds a whole number of
-## firing cycles so it repeats without a click.
-static func _make_engine() -> AudioStreamWAV:
-	var firing := ENGINE_BASE_RPM / 60.0 * CYLINDERS * 0.5  # Hz
-	var cycles := 40
-	var count := int(round(cycles * MIX_RATE / firing))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-	var pulse_gain := PackedFloat32Array()
-	for i in CYLINDERS:
-		pulse_gain.append(rng.randf_range(0.75, 1.0))
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var noise := 0.0
-	for i in count:
-		var t := float(i) / count * cycles  # firing cycles elapsed
-		var phase := fmod(t, 1.0)
-		var cylinder := int(t) % CYLINDERS
-		# Each firing is a sharp pulse that decays; shaped noise rides on it.
-		var pulse := exp(-phase * 6.0) * pulse_gain[cylinder]
-		noise = lerpf(noise, rng.randf_range(-1.0, 1.0), 0.25)
-		var tone := 0.0
-		for h in [1, 2, 3, 4, 6]:
-			tone += sin(TAU * t * h * 0.5) / h
-		samples[i] = 0.55 * pulse * (0.6 + 0.4 * tone) + 0.18 * noise * pulse + 0.12 * sin(TAU * t * 0.5)
-	return _to_wav(samples, true)
 
 
 ## Filtered noise with a slow wobble, for sliding tyres.

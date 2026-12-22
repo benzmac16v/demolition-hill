@@ -39,7 +39,6 @@ size = Vector3(0.28, 0.4, 0.12)
 [node name="Pickup" type="DHVehicle"]
 script = ExtResource("1_car")
 damage_enabled = false
-engine_pitch = 0.7
 truck_body = true
 mass = 2600.0
 physics_material_override = SubResource("body_material")

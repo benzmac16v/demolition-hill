@@ -24,8 +24,6 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 @export var body_style := -1
 ## Number painted on the doors and roof.
 @export var number := 0
-## Engine pitch multiplier (the truck sounds deeper).
-@export var engine_pitch := 1.0
 ## Add engine, tyre and crash sounds.
 @export var audio_enabled := true
 ## Tow truck body (CarBodyBuilder.build_pickup) instead of a derby car.
@@ -57,7 +55,7 @@ func _ready() -> void:
 	if audio_enabled:
 		var audio := CarAudio.new()
 		audio.name = "Audio"
-		audio.pitch = engine_pitch
+		audio.engine_sound = CarAudio.voice_for(body_style, truck_body, hash(name) ^ number)
 		add_child(audio)
 	var effects := CarEffects.new()
 	effects.name = "Effects"
