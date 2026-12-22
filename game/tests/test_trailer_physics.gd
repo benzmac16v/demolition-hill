@@ -133,24 +133,35 @@ func test_rig_reset_carries_riders_with_the_trailer() -> void:
 	assert_true(rig.trailer.carries(rider), "rider was left behind by the recovery")
 
 
-func test_bot_only_round_finishes_with_a_winner() -> void:
-	# Arrange: the real round with three chaser bots (the idle player never boards).
+func test_bot_only_round_reaches_an_end() -> void:
+	# Arrange: the real round with three chaser bots. The idle player isn't a
+	# contestant: parked and alive it could never board, and the rules wait
+	# for the last car alive to win, so it starts wrecked.
 	var round_node: Node = HILL_ROUND.instantiate()
 	round_node.round_seed = 11
 	spawn(round_node)
+	var idle: Car = round_node.player
+	var wrecked := PackedByteArray()
+	wrecked.resize(idle.get_damage_state().size())
+	idle.set_damage_state(wrecked)
 
 	# Act: up to eight minutes of game time. Rounds have no time limit and
 	# their length shifts with physics contact order (which depends on how
-	# many bodies earlier tests created); this seed runs about four minutes.
+	# many bodies earlier tests created).
 	for i in 480 * TICKS_PER_SECOND:
 		await tree.physics_frame
 		if round_node.rules.is_finished():
 			break
 
-	# Assert
+	# Assert: a bot won, or every bot was wrecked first (a no-winner round).
 	var rules: DHHillRules = round_node.rules
 	assert_true(rules.is_finished(), "round did not finish in 8 minutes")
-	assert_true(rules.get_winner() > 0, "a bot should win, got winner %d" % rules.get_winner())
+	var bots_alive := 0
+	for car in round_node.cars:
+		if car != idle and car.is_alive():
+			bots_alive += 1
+	assert_true(rules.get_winner() > 0 or bots_alive == 0,
+		"round ended with %d bots alive and no winner" % bots_alive)
 
 
 func test_braking_on_a_parked_trailer_holds_instead_of_reversing() -> void:

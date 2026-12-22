@@ -215,6 +215,7 @@ func _feed_bots() -> void:
 				threat_car = cars[j]
 		bot.threat = threat
 		bot.threat_car = threat_car
+		bot.lapped = is_lapped(i)
 
 
 func _update_phase(delta: float) -> void:
