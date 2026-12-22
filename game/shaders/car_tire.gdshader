@@ -1,32 +1,79 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Rubber tyre caked in clay: block tread around the circumference (UV.x
-// around, UV.y across), dusty sidewalls, and a steel rim (COLOR.a = 1).
+// Worn mud tyre caked in clay on a stamped steel wheel. UV.x runs around and
+// COLOR.g across (0-1); COLOR.r = 1 on the tread. COLOR.a = 1 is the wheel,
+// where UV is the face seen from the side.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform vec3 rim_color : source_color = vec3(0.2);
 instance uniform float dirt_amount = 0.4;
 
+const float VENTS = 10.0;
+
+float ridge(float x, float gap, float soft) {
+	return smoothstep(gap - soft, gap + soft, x) * smoothstep(gap - soft, gap + soft, 1.0 - x);
+}
+
+// Height of the tread: two staggered rows of angled blocks down the middle
+// and big lugs reaching over the shoulders. `a` is -1..1 across.
+float tread(float around, float a, float soft) {
+	float side = step(0.0, a);
+	float b = abs(a);
+	float blocks = ridge(fract(around * 30.0 + side * 0.5 + b * 1.1), 0.13, soft) * ridge(clamp(b / 0.52, 0.0, 1.0), 0.08, soft);
+	float lugs = ridge(fract(around * 24.0 + side * 0.4 - b * 0.35), 0.17, soft) * smoothstep(0.56, 0.6 + soft, b);
+	return max(blocks, lugs);
+}
+
 void fragment() {
-	float rim = step(0.5, COLOR.a);
-	float tread_face = step(0.5, COLOR.r);  // 1 on the running surface
-	// Blocks: 40 around, staggered in two rows.
-	float row = step(0.5, UV.y);
-	float blocks = step(0.35, fract(UV.x * 40.0 + row * 0.5)) * step(0.12, abs(UV.y - 0.5));
-	vec3 rubber = vec3(0.028);
-	vec3 mud = texture(mud_albedo, UV * vec2(6.0, 1.0)).rgb * vec3(0.55, 0.45, 0.36);
-	float caked = clamp(dirt_amount * (tread_face * (1.0 - blocks * 0.6) + (1.0 - tread_face) * 0.45), 0.0, 1.0);
-	vec3 albedo = mix(rubber, mud, caked);
-	float roughness = mix(0.82, 0.95, caked);
-	// Steel wheel: painted, with slots so you can see it turn.
-	vec2 c = UV * 2.0 - 1.0;
-	float angle = atan(c.y, c.x);
-	float slots = step(0.75, fract(angle / TAU * 6.0)) * step(0.45, length(c)) * step(length(c), 0.7);
-	vec3 steel = mix(rim_color, vec3(0.01), slots);
-	steel = mix(steel, mud, dirt_amount * 0.4);
-	ALBEDO = mix(albedo, steel, rim);
-	ROUGHNESS = mix(roughness, 0.55, rim);
-	METALLIC = rim * 0.6;
-	NORMAL_MAP = vec3(0.5, 0.5 + (blocks - 0.5) * 0.25 * tread_face, 1.0);
+	vec4 grime = texture(macro_noise, UV * vec2(3.0, 0.7) + rim_color.rg);
+	if (COLOR.a < 0.5) {
+		float a = COLOR.g * 2.0 - 1.0;
+		float soft = clamp(fwidth(UV.x) * 34.0, 0.04, 0.5);
+		float shown = 1.0 - smoothstep(0.2, 0.5, soft);  // blur away far off
+		float h = mix(0.6, tread(UV.x, a, soft), shown);
+		float shoulder = smoothstep(0.7, 1.0, abs(a)) * (1.0 - COLOR.r);
+		// Sidewall: moulded rings, and the lugs' roots at the shoulder.
+		float rings = 0.5 + 0.5 * sin(abs(UV.y - 0.5) * 190.0);
+		h = mix(mix(0.75 + rings * 0.12 * shown, h, 0.25 * shoulder), h, COLOR.r);
+		float packed = clamp((1.15 - h) * COLOR.r + (0.3 + grime.r * 0.55) * (1.0 - COLOR.r), 0.0, 1.0);
+		float caked = smoothstep(0.75, 0.3, packed + 0.5 - dirt_amount * 1.05 + (grime.r - 0.5) * 0.5);
+		caked = clamp((1.0 - caked) * dirt_amount * 1.35 + packed * dirt_amount * 0.35, 0.0, 0.96);
+		vec3 mud = texture(mud_albedo, UV * vec2(5.0, 1.0)).rgb * 0.75;
+		vec3 rubber = vec3(0.022) * mix(0.55, 1.25, h);
+		ALBEDO = mix(rubber, mud, caked);
+		ROUGHNESS = mix(0.78, 0.62, caked * dirt_amount);
+		SPECULAR = 0.3;
+		if (shown > 0.0) {
+			const float STEP = 0.0016;
+			vec2 slope = vec2(tread(UV.x + STEP, a, soft) - tread(UV.x, a, soft), tread(UV.x, a + STEP * 9.0, soft) - tread(UV.x, a, soft));
+			NORMAL_MAP = vec3(0.5 - slope.x * 0.42, 0.5 + slope.y * 0.42, 1.0);
+			NORMAL_MAP_DEPTH = COLOR.r * shown * (1.0 - caked * 0.45);
+		}
+		AO = mix(1.0, mix(0.45, 1.0, h), COLOR.r * shown);
+		AO_LIGHT_AFFECT = 0.6;
+	} else {
+		// Painted steel with vent holes, chipped to rust round the edges.
+		vec2 c = UV * 2.0 - 1.0;
+		float r = length(c);
+		float turn = fract(atan(c.y, c.x) / TAU * VENTS) - 0.5;
+		vec2 vent = vec2(turn * TAU / VENTS * r / 0.105, (r - 0.7) / 0.075);
+		float soft = clamp(fwidth(r) * 14.0, 0.05, 0.6);
+		float d = length(vent);
+		float hole = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, d);
+		float lip = smoothstep(1.55, 1.05, d) * (1.0 - hole);
+		vec3 rust = texture(rust_albedo, UV * 1.3).rgb * 0.8;
+		float worn = smoothstep(0.52, 0.66, texture(macro_noise, UV * 0.9 + rim_color.gb).r + lip * 0.12 + smoothstep(0.88, 0.97, r) * 0.12);
+		vec3 steel = mix(rim_color * mix(1.0, 1.2, lip), rust, worn * 0.85);
+		// Clay settles in the corner of the dish and round the nuts.
+		float corner = smoothstep(0.72, 0.9, r) * smoothstep(0.99, 0.93, r) + smoothstep(0.5, 0.3, r) * 0.45;
+		float caked = clamp(dirt_amount * (0.22 + corner * 0.9 + (grime.r - 0.45) * 1.2), 0.0, 0.95) * (1.0 - hole);
+		vec3 mud = texture(mud_albedo, UV * 1.5).rgb * 0.75;
+		ALBEDO = mix(mix(steel, vec3(0.004), hole), mud, caked);
+		ROUGHNESS = mix(mix(0.42, 0.85, worn), 0.75, max(caked, hole));
+		METALLIC = 0.5 * (1.0 - worn) * (1.0 - caked) * (1.0 - hole);
+		SPECULAR = mix(0.5, 0.05, hole);
+	}
 }

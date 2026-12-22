@@ -338,9 +338,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 		var zone := Car.Zone.LEFT if side < 0.0 else Car.Zone.RIGHT
 		var mirror := _piece(pieces, "MirrorL" if side < 0.0 else "MirrorR", zone, Vector3(side * (half_width - 0.01), mirror_y, cowl + 0.25), Vector3(side * 0.12, 0.0, 0.0), Vector3.BACK, 70.0, 35.0, 1.75)
 		var mirror_parts: CarParts = mirror.parts
-		# One material per loose piece where it can be: each is a draw call.
-		mirror_parts.box(mirror_parts.dark, Vector3(0.1, 0.025, 0.025), Vector3(side * (half_width + 0.03), mirror_y, cowl + 0.25), Color(0.32, 0.32, 0.33))
-		mirror_parts.box(mirror_parts.dark, Vector3(0.05, 0.1, 0.14), Vector3(side * (half_width + 0.09), mirror_y + 0.02, cowl + 0.25), Color(0.04, 0.04, 0.04))
+		_add_mirror(mirror_parts, Vector3(side * (half_width - 0.01), mirror_y - 0.02, cowl + 0.25), side, truck)
 	var doors: Array = p.doors
 	var handle_z: Array = [cowl + doors[2] * c.length - 0.15]
 	if doors[1] >= 0.0:
@@ -757,6 +755,33 @@ static func _add_arch_lips(parts: CarParts, p: Dictionary, arch: Vector4, axles:
 			parts.pipe(parts.paint, points, 0.014, lip)
 
 
+## A chrome door mirror on a stalk from `base`: domed back, bezel and glass
+## facing the driver. All chrome, so a loose one is a single draw call.
+static func _add_mirror(parts: CarParts, base: Vector3, side: float, tall: bool) -> void:
+	var half := Vector2(0.075, 0.115) if tall else Vector2(0.085, 0.055)
+	var center := base + Vector3(side * 0.14, 0.05, -0.01)
+	parts.pipe(parts.chrome, [base, base + Vector3(side * 0.06, 0.01, 0.0), center + Vector3(0.0, -half.y * 0.5, -0.015)], 0.009, CHROME)
+	parts.box(parts.chrome, Vector3(0.012, 0.035, 0.06), base, CHROME)
+	var shell := SphereMesh.new()
+	shell.radius = 1.0
+	shell.height = 1.0
+	shell.is_hemisphere = true
+	shell.radial_segments = 16
+	shell.rings = 5
+	# Dome toward the nose, turned in a touch toward the driver.
+	var aim := Basis(Vector3.UP, side * 0.22)
+	parts.add_mesh(parts.chrome, shell, Transform3D(aim * Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(half.x, 0.05, half.y)), center), CHROME)
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 1.0
+	disc.radial_segments = 16
+	disc.rings = 0
+	var facing := aim * Basis(Vector3.RIGHT, PI * 0.5)
+	parts.add_mesh(parts.chrome, disc, Transform3D(facing * Basis.from_scale(Vector3(half.x, 0.012, half.y)), center + aim * Vector3(0.0, 0.0, 0.004)), CHROME)
+	parts.add_mesh(parts.chrome, disc, Transform3D(facing * Basis.from_scale(Vector3(half.x * 0.88, 0.004, half.y * 0.84)), center + aim * Vector3(0.0, 0.0, 0.012)), Color(0.3, 0.34, 0.38))
+
+
 ## Wipers parked at the foot of the windscreen.
 static func _add_trim(parts: CarParts, p: Dictionary) -> void:
 	var c: Dictionary = p.cabin
@@ -928,6 +953,8 @@ static func dress_wheels(car: Node3D, rim_color: Color) -> void:
 		_tire_material = ShaderMaterial.new()
 		_tire_material.shader = TIRE_SHADER
 		_tire_material.set_shader_parameter("mud_albedo", load("res://assets/textures/muddytracks/albedo.jpg"))
+		_tire_material.set_shader_parameter("rust_albedo", load("res://assets/textures/rust009/albedo.jpg"))
+		_tire_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	for wheel in WHEEL_NAMES:
 		var tire := car.get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
 		if tire == null:
@@ -975,35 +1002,60 @@ static func tire_mesh(radius: float, width: float) -> ArrayMesh:
 			for c in corners:
 				var prof: Array = c[0]
 				var angle: float = c[1]
-				st.set_color(Color(prof[2], 0.0, 0.0, 0.0))
+				st.set_color(Color(prof[2], prof[1] / (w * 2.04) + 0.5, 0.0, 0.0))
 				st.set_uv(Vector2(angle / TAU, float(c[2]) / (profile.size() - 1)))
 				st.add_vertex(Vector3(prof[1], cos(angle) * prof[0], sin(angle) * prof[0]))
-	# Steel wheels: a dish from the bead seat to the hub, on each side.
-	var dish := [[rim, 0.86], [rim * 0.78, 0.72], [rim * 0.35, 0.78], [0.0, 0.8]]
+	# Steel wheels, each side: rolled lip, drop centre, vented dish, hub cap.
+	var dish := [[rim, 0.86], [rim * 0.985, 0.95], [rim * 0.95, 0.96], [rim * 0.92, 0.88], [rim * 0.89, 0.4],
+		[rim * 0.84, 0.3], [rim * 0.56, 0.52], [rim * 0.48, 0.5], [rim * 0.42, 0.4], [rim * 0.21, 0.4],
+		[rim * 0.19, 0.6], [rim * 0.13, 0.67], [0.0, 0.69]]
 	for side in [-1.0, 1.0]:
 		for i in segments:
 			var a0 := TAU * i / segments
 			var a1 := TAU * (i + 1) / segments
 			for j in dish.size() - 1:
-				var p: Array = dish[j]
-				var q: Array = dish[j + 1]
-				# Clockwise seen from outside on both faces (Godot's front).
-				var corners := [[p, a0], [q, a0], [p, a1], [q, a0], [q, a1], [p, a1]]
-				if side < 0.0:
-					corners = [[p, a0], [p, a1], [q, a0], [q, a0], [p, a1], [q, a1]]
-				for c in corners:
-					var d: Array = c[0]
-					var angle: float = c[1]
-					var y: float = cos(angle) * d[0]
-					var z: float = sin(angle) * d[0]
-					st.set_color(Color(0.0, 0.0, 0.0, 1.0))
-					st.set_uv(Vector2(0.5 + y / (2.0 * rim), 0.5 + z / (2.0 * rim)))
-					st.add_vertex(Vector3(side * w * d[1], y, z))
+				_wheel_quad(st, side, rim, [dish[j], a0], [dish[j + 1], a0], [dish[j], a1], [dish[j + 1], a1], w)
+		for nut in LUG_NUTS:
+			_add_lug_nut(st, side, rim, TAU * nut / LUG_NUTS, w)
 	st.generate_normals()
 	st.generate_tangents()
 	var mesh := st.commit()
 	_tire_meshes[key] = mesh
 	return mesh
+
+
+## One facet of a wheel's face; each corner is [[radius, depth], angle].
+static func _wheel_quad(st: SurfaceTool, side: float, rim: float, p0: Array, q0: Array, p1: Array, q1: Array, w: float) -> void:
+	# Clockwise seen from outside on both faces (Godot's front).
+	for c in ([p0, q0, p1, q0, q1, p1] if side > 0.0 else [p0, p1, q0, q0, p1, q1]):
+		var y: float = cos(c[1]) * c[0][0]
+		var z: float = sin(c[1]) * c[0][0]
+		_wheel_vertex(st, rim, Vector3(side * w * c[0][1], y, z))
+
+
+static func _wheel_vertex(st: SurfaceTool, rim: float, at: Vector3) -> void:
+	st.set_color(Color(0.0, 0.0, 0.0, 1.0))
+	st.set_uv(Vector2(0.5 + at.y / (2.0 * rim), 0.5 + at.z / (2.0 * rim)))
+	st.add_vertex(at)
+
+
+const LUG_NUTS := 5
+
+
+## A hexagonal nut standing on the wheel's mounting face.
+static func _add_lug_nut(st: SurfaceTool, side: float, rim: float, angle: float, w: float) -> void:
+	const SIZE := 0.011
+	const HEIGHT := 0.018
+	var center := Vector3(side * w * 0.4, cos(angle) * rim * 0.32, sin(angle) * rim * 0.32)
+	var tip := center + Vector3(side * HEIGHT, 0.0, 0.0)
+	for k in 6:
+		var a := Vector3(0.0, cos(TAU * k / 6.0), sin(TAU * k / 6.0)) * SIZE
+		var b := Vector3(0.0, cos(TAU * (k + 1) / 6.0), sin(TAU * (k + 1) / 6.0)) * SIZE
+		var corners := [center + a, center + b, tip + a, center + b, tip + b, tip + a, tip, tip + a, tip + b]
+		if side < 0.0:
+			corners = [center + a, tip + a, center + b, center + b, tip + a, tip + b, tip, tip + b, tip + a]
+		for at in corners:
+			_wheel_vertex(st, rim, at)
 
 
 static func _add_bed_panel(parent: Node3D, size: Vector3, position: Vector3) -> void:

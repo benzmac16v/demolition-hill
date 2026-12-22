@@ -219,8 +219,8 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 	else:
 		process.scale_min = 0.5
 		process.scale_max = 1.3
-		shades.set_color(0, Color(0.03, 0.016, 0.009, 1.0))
-		shades.set_color(1, Color(0.09, 0.05, 0.028, 0.9))
+		shades.set_color(0, Color(0.02, 0.012, 0.008, 1.0))
+		shades.set_color(1, Color(0.055, 0.035, 0.022, 0.9))
 		process.damping_min = 0.5
 		process.damping_max = 2.0
 		process.color_ramp = _fade(Color.WHITE)
