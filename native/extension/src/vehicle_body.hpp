@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 #include <godot_cpp/classes/cylinder_shape3d.hpp>
 #include <godot_cpp/classes/physics_direct_space_state3d.hpp>
@@ -12,6 +13,9 @@
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+#include <godot_cpp/classes/physics_direct_body_state3d.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
+#include "dh/damage/damage_model.hpp"
 #include "dh/vehicle/vehicle_sim.hpp"
 
 namespace dh {
@@ -87,6 +91,19 @@ public:
     bool get_powered() const { return params_.powered; }
     void set_locked_differential(bool locked);
     bool get_locked_differential() const;
+    // Damage (gameplay zones, see dh::damage). Collisions are read from the
+    // body's contact impulses; disabled bodies (truck, trailer) never take any.
+    void set_damage_enabled(bool enabled);
+    bool get_damage_enabled() const { return damage_enabled_; }
+    double get_zone_health(int zone) const;
+    bool is_alive() const { return damage_.alive(); }
+    // Applies an impact directly (local point, impulse in N*s). For tests and
+    // for replaying host-authoritative impacts on clients later.
+    double apply_impact(const godot::Vector3& local_point, double impulse);
+    void reset_damage();
+    godot::PackedByteArray get_damage_state() const;
+    void set_damage_state(const godot::PackedByteArray& bytes);
+
     void set_wheel_collision_mask(uint32_t mask);
     uint32_t get_wheel_collision_mask() const { return wheel_collision_mask_; }
 
@@ -117,8 +134,19 @@ private:
     WheelHit probe_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
                          const godot::Vector3& up, int wheel);
 
+    struct PendingImpact {
+        int64_t collider_id = 0;
+        double impulse = 0.0;
+        godot::Vector3 weighted_point;   // local, impulse-weighted sum
+        godot::Vector3 weighted_normal;  // local, impulse-weighted sum
+        int ticks = 0;
+        bool seen = false;
+    };
     void on_ready();
     void physics_tick(double delta);
+    void gather_impacts(godot::PhysicsDirectBodyState3D* state, const godot::Transform3D& xf);
+    void flush_impact(const PendingImpact& pending);
+    void update_damage_effects();
     void rebuild_sim();
     godot::Vector3 mount_local(int wheel) const;
     bool valid_wheel(int wheel) const;
@@ -136,6 +164,11 @@ private:
     godot::Ref<godot::PhysicsShapeQueryParameters3D> wheel_query_;
 
     static int64_t sim_time_usec_;
+
+    damage::DamageModel damage_;
+    bool damage_enabled_ = true;
+    bool was_alive_ = true;
+    std::vector<PendingImpact> pending_impacts_;
 };
 
 }  // namespace dh

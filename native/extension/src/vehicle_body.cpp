@@ -94,7 +94,131 @@ void DHVehicle::on_ready() {
     exclude.push_back(get_rid());
     wheel_query_->set_exclude(exclude);
     wheel_query_->set_collision_mask(wheel_collision_mask_);
+    if (damage_enabled_) {
+        set_contact_monitor(true);
+        set_max_contacts_reported(std::max(get_max_contacts_reported(), 8));
+    }
     set_physics_process(true);
+}
+
+namespace {
+// A crash resolves over a few physics steps; impulses from one collider are
+// summed until contact ends or this many ticks pass, then applied as one hit.
+constexpr int kImpactWindowTicks = 12;
+// Impacts below this are not even reported (resting contact, scrapes).
+constexpr double kReportImpulse = 800.0;
+}  // namespace
+
+void DHVehicle::gather_impacts(PhysicsDirectBodyState3D* state, const Transform3D& xf) {
+    for (PendingImpact& p : pending_impacts_) {
+        p.seen = false;
+    }
+    const Transform3D to_local = xf.affine_inverse();
+    const int count = state->get_contact_count();
+    for (int i = 0; i < count; ++i) {
+        const double impulse = state->get_contact_impulse(i).length();
+        if (!(impulse > 0.0)) {
+            continue;
+        }
+        const int64_t id = static_cast<int64_t>(state->get_contact_collider_id(i));
+        auto it = std::find_if(pending_impacts_.begin(), pending_impacts_.end(),
+                               [id](const PendingImpact& p) { return p.collider_id == id; });
+        if (it == pending_impacts_.end()) {
+            pending_impacts_.push_back({});
+            it = std::prev(pending_impacts_.end());
+            it->collider_id = id;
+        }
+        const Vector3 point = to_local.xform(state->get_contact_local_position(i));
+        const Vector3 normal = xf.basis.xform_inv(state->get_contact_local_normal(i));
+        it->impulse += impulse;
+        it->weighted_point += point * static_cast<real_t>(impulse);
+        it->weighted_normal += normal * static_cast<real_t>(impulse);
+        it->seen = true;
+    }
+    for (auto it = pending_impacts_.begin(); it != pending_impacts_.end();) {
+        ++it->ticks;
+        if (!it->seen || it->ticks >= kImpactWindowTicks) {
+            flush_impact(*it);
+            it = pending_impacts_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void DHVehicle::flush_impact(const PendingImpact& p) {
+    if (p.impulse < kReportImpulse) {
+        return;
+    }
+    const real_t inv = static_cast<real_t>(1.0 / p.impulse);
+    const Vector3 point = p.weighted_point * inv;
+    Vector3 normal = p.weighted_normal * inv;
+    if (normal.length_squared() > 1e-8f) {
+        normal.normalize();
+    }
+    const double dealt = apply_impact(point, p.impulse);
+    emit_signal("impacted", point, normal, p.impulse, dealt);
+}
+
+double DHVehicle::apply_impact(const Vector3& local_point, double impulse) {
+    if (!damage_enabled_) {
+        return 0.0;
+    }
+    const double dealt = damage_.apply_impact({local_point.x, local_point.y, local_point.z, impulse});
+    update_damage_effects();
+    return dealt;
+}
+
+void DHVehicle::update_damage_effects() {
+    const damage::DamageEffects fx = damage_.effects();
+    vehicle::HandlingModifiers mods;
+    mods.engine_power = fx.engine_power;
+    for (std::size_t i = 0; i < mods.grip.size(); ++i) {
+        mods.grip[i] = fx.wheel_grip[i];
+    }
+    mods.steer_offset = fx.steer_pull;
+    sim_.set_modifiers(mods);
+    if (was_alive_ && !fx.alive) {
+        was_alive_ = false;
+        emit_signal("destroyed");
+    }
+}
+
+void DHVehicle::set_damage_enabled(bool enabled) {
+    damage_enabled_ = enabled;
+}
+
+double DHVehicle::get_zone_health(int zone) const {
+    ERR_FAIL_INDEX_V(zone, damage::kZoneCount, 0.0);
+    return damage_.health(static_cast<damage::Zone>(zone));
+}
+
+void DHVehicle::reset_damage() {
+    damage_.reset();
+    was_alive_ = true;
+    pending_impacts_.clear();
+    update_damage_effects();
+}
+
+PackedByteArray DHVehicle::get_damage_state() const {
+    PackedByteArray bytes;
+    const auto packed = damage_.pack();
+    bytes.resize(static_cast<int64_t>(packed.size()));
+    for (std::size_t i = 0; i < packed.size(); ++i) {
+        bytes.set(static_cast<int64_t>(i), packed[i]);
+    }
+    return bytes;
+}
+
+void DHVehicle::set_damage_state(const PackedByteArray& bytes) {
+    ERR_FAIL_COND_MSG(bytes.size() != damage::kZoneCount, "damage state must have one byte per zone");
+    std::array<std::uint8_t, damage::kZoneCount> packed{};
+    for (std::size_t i = 0; i < packed.size(); ++i) {
+        packed[i] = bytes[static_cast<int64_t>(i)];
+    }
+    damage_.unpack(packed);
+    was_alive_ = damage_.alive();
+    update_damage_effects();
 }
 
 bool DHVehicle::valid_wheel(int wheel) const {
@@ -241,6 +365,14 @@ void DHVehicle::physics_tick(double delta) {
     const double speed = velocity.length();
     if (speed > 0.1) {
         apply_central_force(-velocity / static_cast<real_t>(speed) * static_cast<real_t>(sim_.drag_force(speed)));
+    }
+
+    if (damage_enabled_) {
+        gather_impacts(self, xf);
+        if (damage_.alive()) {
+            damage_.step(delta);
+            update_damage_effects();
+        }
     }
 
     sim_time_usec_ += static_cast<int64_t>(Time::get_singleton()->get_ticks_usec()) - start;
@@ -440,6 +572,20 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_wheel_collision_mask"), &DHVehicle::get_wheel_collision_mask);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "wheel_collision_mask", PROPERTY_HINT_LAYERS_3D_PHYSICS),
                  "set_wheel_collision_mask", "get_wheel_collision_mask");
+
+    ClassDB::bind_method(D_METHOD("set_damage_enabled", "enabled"), &DHVehicle::set_damage_enabled);
+    ClassDB::bind_method(D_METHOD("get_damage_enabled"), &DHVehicle::get_damage_enabled);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "damage_enabled"), "set_damage_enabled", "get_damage_enabled");
+    ClassDB::bind_method(D_METHOD("get_zone_health", "zone"), &DHVehicle::get_zone_health);
+    ClassDB::bind_method(D_METHOD("is_alive"), &DHVehicle::is_alive);
+    ClassDB::bind_method(D_METHOD("apply_impact", "local_point", "impulse"), &DHVehicle::apply_impact);
+    ClassDB::bind_method(D_METHOD("reset_damage"), &DHVehicle::reset_damage);
+    ClassDB::bind_method(D_METHOD("get_damage_state"), &DHVehicle::get_damage_state);
+    ClassDB::bind_method(D_METHOD("set_damage_state", "bytes"), &DHVehicle::set_damage_state);
+    ADD_SIGNAL(MethodInfo("impacted", PropertyInfo(Variant::VECTOR3, "local_point"),
+                          PropertyInfo(Variant::VECTOR3, "local_normal"), PropertyInfo(Variant::FLOAT, "impulse"),
+                          PropertyInfo(Variant::FLOAT, "damage")));
+    ADD_SIGNAL(MethodInfo("destroyed"));
 }
 
 }  // namespace dh
