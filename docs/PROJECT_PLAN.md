@@ -39,7 +39,7 @@ central infrastructure is required to play.
 | Truck pace | 20–30 mph base (tunable per lobby), deliberately **not** steady. See §2.1. |
 | Lead lap | If the truck laps you, you are **a lap down** and can't score while lapped. There's no other penalty, however far down you are. You can **unlap yourself** by passing the truck's front bumper again. The HUD shows lapped cars clearly. |
 | Scoring | The **only** way to score is time on the trailer. |
-| "On the trailer" | At least 3 wheels touching the trailer deck, and chassis center of mass inside the deck volume. Only cars on the lead lap qualify. The deck fits **two cars**. |
+| "On the trailer" | At least 2 wheels touching the trailer, and the chassis center over the deck (not the ramp). Only cars on the lead lap qualify. The deck fits **two cars**. |
 | Win | Stay "on" continuously while the truck covers one full lap of track distance, measured from when you boarded. Each car on the deck has its own timer. |
 | Second place | When the winner completes the lap, a second car still on the deck (and qualifying) takes **2nd**. Otherwise 2nd place goes unawarded (or is decided by the fallback, TBD). |
 | Knocked off | Your hold timer resets to zero. |
@@ -191,7 +191,7 @@ before building more.
 | M0 | Foundations ✅ | Repo, CI, pinned Godot, GDExtension build on Linux/Windows, benchmark scene skeleton. |
 | M1 | **Driving feel** ✅ (keyboard) | One car on the dirt oval and the vehicle model tuned. Playtesters say "this is fun to drive and slam into walls." *Kill/pivot gate.* |
 | M2 | Truck & trailer ✅ | AI truck with inconsistent driver behavior (§2.1) and a hitched trailer. Up to two cars can board, ride and be knocked off. Single player with simple bots. |
-| M3 | Damage | Zone damage, visual deformation, detachable parts, cars killed by damage. |
+| M3 | Damage ✅ (core) | Zone damage, visual deformation, detachable parts, cars killed by damage. |
 | M4 | Networking | 8 players over the internet, stable at 100 ms / 2% loss. Riding on the trailer feels acceptable for clients. |
 | M5 | Game loop | Lobby, join by code/IP, rules (lapped/unlapped, 1st/2nd place, dead cars, no-winner round), spectator cam, rematch. |
 | M6 | Art & audio pass | Original car roster (6+ body styles), paint/number customization, night fair track, sound. |
@@ -225,5 +225,11 @@ replays, Steam Workshop-free mod support (drop-in car packs).
    personalities and recovery, hitched trailer with steel deck and wedge
    ramp, chaser bots, scoring by `DHHillRules`, round overlay. A bot-only
    round finishes with a winner in the test suite.
-6. M3 damage: next. Open decisions are tracked in
+6. ~~M3 damage~~ (branch `feat/m3-damage`): `dh::damage::DamageModel` (zones,
+   rear hits spare the engine, radiator overheating, capped single hits,
+   byte-packed for the network), handling effects (power loss, wheel grip,
+   steering pull, dead engine), Jolt contact impulses → impacts, CPU mesh
+   crush, grime, smoke/steam, HUD damage panel, spectate on death.
+   Deferred to M6: detachable parts, scrape/dent textures.
+7. M4 networking: next. Open decisions are tracked in
    [ASSUMPTIONS.md](ASSUMPTIONS.md).

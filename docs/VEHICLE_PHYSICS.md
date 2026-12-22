@@ -89,3 +89,17 @@ How cars work in Demo Hill, and which settings to change when tuning.
 - **AI:** `bot_driver.gd` is the benchmark wanderer; `chaser_driver.gd` is the
   real bot (follows the racing line, lines up on straights, attacks the ramp,
   rides, gives way when ahead of the rig).
+
+## Damage (M3)
+
+- **Input:** every tick `DHVehicle` reads the body's contact impulses (Jolt).
+  Impulses from one collider are summed over up to 0.1 s (a crash spans a few
+  steps) and applied as one impact at the impulse-weighted contact point.
+- **Model:** `dh::damage::DamageModel`. Damage = (impulse − 3000 N·s) / 300,
+  capped at 60 per hit, applied to the face hit (front/rear/left/right),
+  with a share to the engine (front 35%, side 15%, rear 4%), the radiator
+  (front 70%) and any wheel within 1.3 m.
+- **Effects** (`HandlingModifiers` on `VehicleSim`): engine power fades from
+  100% at 60 health to 35% just before death; wheel grip down to 60%; a bent
+  front wheel adds steering pull; dead = no drive.
+- **Calibration:** a sedan into a wall at ~6 m/s takes ~40 front, ~15 engine.
