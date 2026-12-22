@@ -30,6 +30,9 @@ instance uniform vec4 seams2 = vec4(99.0, -9.0, 0.0, 0.0);
 
 varying vec3 local_pos;
 varying vec3 local_normal;
+// Damage mask written by DamageVisuals: x how far this skin was pushed in,
+// y how worn it is by rubs (both 0..1; absent = 0).
+varying vec2 damage_mask;
 
 float noise2(vec2 p) {
 	return texture(macro_noise, p).r;
@@ -52,6 +55,7 @@ float gap(float d) {
 void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
+	damage_mask = CUSTOM0.xy;
 }
 
 void fragment() {
@@ -116,10 +120,51 @@ void fragment() {
 	base = mix(base, mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.7) * 1.15 + 0.03, faded);
 	base = mix(base, COLOR.rgb * 0.33, primer);
 
-	// Scrapes through to bare steel, more with damage.
+	// Old scrapes through to bare steel, a few more as the zones wear down.
 	float streak = noise2(vec2(local_pos.z * 0.6 + seed, local_pos.y * 9.0 + local_pos.x * 3.0));
-	float scrape = smoothstep(0.78 - wear * 0.25, 0.86 - wear * 0.25, streak) * (1.0 - window) * smoothstep(0.0, 0.15, wear + 0.05);
-	vec3 albedo = mix(base, vec3(0.5, 0.5, 0.52), scrape);
+	float scrape = smoothstep(0.8 - wear * 0.12, 0.87 - wear * 0.12, streak) * smoothstep(0.0, 0.15, wear + 0.05);
+
+	// Fresh rubs (damage mask y): fine streaks gouged level along the rub,
+	// bright steel where it went through, a dark scuff of tyre rubber and
+	// wall grime round it. Streak coordinates run along the face.
+	float rubbed = damage_mask.y;
+	float gouged = 0.0;
+	float scuff = 0.0;
+	if (rubbed > 0.01) {
+		vec2 along = an.x > an.z ? vec2(local_pos.z, local_pos.y) : vec2(local_pos.x, local_pos.y);
+		if (an.y > max(an.x, an.z)) {
+			along = vec2(local_pos.z, local_pos.x);
+		}
+		float lines = noise2(vec2(along.x * 0.35 + seed, along.y * 23.0));
+		float lines2 = noise2(vec2(along.x * 0.9 - seed, along.y * 61.0));
+		// Broken up along the rub: the contact skipped and chattered.
+		float chatter = noise2(vec2(along.x * 2.7 - seed, along.y * 3.0));
+		float marks = (lines * 0.6 + lines2 * 0.4) * (0.75 + 0.5 * chatter);
+		gouged = smoothstep(0.95 - rubbed * 0.55, 1.0 - rubbed * 0.55, marks + rubbed * 0.2);
+		scuff = smoothstep(0.05, 0.4, rubbed) * (1.0 - gouged) * (0.5 + 0.4 * lines);
+	}
+
+	// Dents (damage mask x): the paint crazes into fine cracks over bent
+	// metal and flakes off to primer and steel in the deepest folds.
+	float dent = damage_mask.x;
+	float flaked = 0.0;
+	float crazed = 0.0;
+	if (dent > 0.15) {
+		float cracks = body_noise(local_pos, 5.1);
+		float line_w = 0.008 + 0.02 * dent;
+		crazed = (1.0 - smoothstep(line_w * 0.5, line_w, abs(cracks - 0.5))) * smoothstep(0.15, 0.6, dent);
+		float flakes = body_noise(local_pos, 2.3) * 0.7 + fine * 0.3;
+		flaked = smoothstep(0.86, 0.9, flakes + (dent - 0.6) * 0.6) * step(0.55, dent);
+	}
+	scrape *= 1.0 - window;
+	gouged *= 1.0 - window;
+	flaked *= 1.0 - window;
+	crazed *= 1.0 - window;
+	scuff *= 1.0 - window;
+
+	vec3 albedo = mix(base, base * 0.3, crazed * 0.8);
+	albedo = mix(albedo, vec3(0.34, 0.34, 0.33), flaked);
+	albedo = mix(albedo, vec3(0.52, 0.52, 0.54), scrape);
 	albedo = mix(albedo, rust_col, rust);
 
 	// Panel gaps: doors on the sides, hood and trunk lids on top.
@@ -158,22 +203,32 @@ void fragment() {
 	vec3 mud_col = texture(mud_albedo, local_pos.zy * 0.6).rgb * vec3(0.62, 0.5, 0.4);
 	albedo = mix(albedo, mud_col, mud);
 
+	// A fresh rub cuts through mud and rust alike.
+	albedo = mix(albedo, albedo * 0.35 + vec3(0.025, 0.024, 0.022), scuff);
+	albedo = mix(albedo, vec3(0.62, 0.62, 0.64), gouged);
+	mud *= 1.0 - max(gouged, scuff);
+	rust *= 1.0 - gouged;
+	scrape = max(scrape, gouged);
+
 	// Window openings: no glass on a derby car, just a dark cab.
 	albedo = mix(albedo, vec3(0.012), window);
 
 	float roughness = 0.38 + n1 * 0.2 + faded * 0.2;
 	roughness = mix(roughness, 0.75, primer);
-	roughness = mix(roughness, 0.35, scrape);
+	roughness = mix(roughness, 0.8, max(max(flaked, crazed), scuff));
+	roughness = mix(roughness, 0.45, scrape);
 	roughness = mix(roughness, rust_rough, rust);
 	roughness = mix(roughness, mix(0.6, 0.2, chrome_trim), trim);
 	roughness = mix(roughness, 0.95, max(mud, window));
 
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
-	METALLIC = max(scrape * 0.9, chrome_trim * (1.0 - mud));
+	// Bare steel scuffed matt: half metallic, so it catches the lamps
+	// instead of mirroring the night sky.
+	METALLIC = max(scrape * 0.55, chrome_trim * (1.0 - mud));
 	SPECULAR = 0.5;
 #ifndef LITE
-	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * (1.0 - trim) * 0.6;
+	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * (1.0 - trim) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.6;
 	CLEARCOAT_ROUGHNESS = 0.25 + n1 * 0.3;
 	NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), rust_nrm, rust * 0.9);
 	NORMAL_MAP_DEPTH = 1.0;

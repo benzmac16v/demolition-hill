@@ -188,4 +188,52 @@ void compute_normals(const Float3* vertices, std::size_t vertex_count, const int
     }
 }
 
+void apply_scrape(float* scrape, const Float3* vertices, const Float3* normals, std::size_t count,
+                  const ScrapeHit& hit) {
+    const V point = to_v(hit.point);
+    const V push = normalized(to_v(hit.direction), V{1.0, 0.0, 0.0});
+    // The rub runs level and across the push: along the side for a side
+    // contact, across the nose for a frontal one; a roof contact rubs
+    // lengthwise.
+    const V along = normalized(cross(push, V{0.0, 1.0, 0.0}), V{0.0, 0.0, 1.0});
+    const V across = normalized(cross(along, push), V{0.0, 1.0, 0.0});
+    const double half_length = std::max(0.05, hit.length);
+    const double half_width = std::max(0.02, hit.width);
+    const double amount = std::clamp(hit.amount, 0.0, 1.0);
+    for (std::size_t i = 0; i < count; ++i) {
+        const V d = to_v(vertices[i]) - point;
+        const double a = dot(d, along) / half_length;
+        const double b = dot(d, across) / half_width;
+        const double c = dot(d, push) / 0.3;  // depth into the car
+        const double r2 = a * a + b * b + c * c;
+        if (r2 > 9.0) {
+            continue;
+        }
+        // Only skin that faces the thing it rubbed against.
+        const double facing = -dot(to_v(normals[i]), push);
+        if (facing <= 0.15) {
+            continue;
+        }
+        const double face_w = std::min(1.0, (facing - 0.15) / 0.35);
+        const double w = amount * face_w * std::exp(-2.0 * a * a - 2.0 * b * b - c * c);
+        scrape[i] = std::max(scrape[i], static_cast<float>(w));
+    }
+}
+
+void pack_damage_mask(const Float3* normals, const Float3* original_normals, const float* scrape,
+                      std::size_t count, double bend_scale, std::uint8_t* rgba) {
+    const double inv = 1.0 / std::max(1e-3, bend_scale);
+    for (std::size_t i = 0; i < count; ++i) {
+        const V n = normalized(to_v(normals[i]), V{0.0, 1.0, 0.0});
+        const V o = normalized(to_v(original_normals[i]), V{0.0, 1.0, 0.0});
+        const double angle = std::acos(std::clamp(dot(n, o), -1.0, 1.0));
+        const double bend = std::clamp(angle * inv, 0.0, 1.0);
+        const double wear = scrape != nullptr ? std::clamp(static_cast<double>(scrape[i]), 0.0, 1.0) : 0.0;
+        rgba[i * 4] = static_cast<std::uint8_t>(std::lround(bend * 255.0));
+        rgba[i * 4 + 1] = static_cast<std::uint8_t>(std::lround(wear * 255.0));
+        rgba[i * 4 + 2] = 0;
+        rgba[i * 4 + 3] = 0;
+    }
+}
+
 }  // namespace dh::damage

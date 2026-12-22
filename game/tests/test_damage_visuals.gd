@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Crush damage: bodies fold, parts bend with them, lamps break, light follows
-# the dents and battered wheels lean.
+# the dents, paint cracks and wears through, and battered wheels lean.
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -105,6 +105,47 @@ func test_dents_recompute_shading_normals() -> void:
 		if before[i].dot(after[i]) < 0.95:
 			turned += 1
 	assert_true(turned > 50, "only %d normals follow the dent" % turned)
+	car.free()
+
+
+func _mask(car: Car) -> PackedByteArray:
+	var mesh := (car.get_node("Body") as MeshInstance3D).mesh as ArrayMesh
+	return mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+
+
+func _mask_peak(mask: PackedByteArray, channel: int) -> int:
+	var peak := 0
+	for i in range(channel, mask.size(), 4):
+		peak = maxi(peak, mask[i])
+	return peak
+
+
+func test_rub_wears_the_paint_without_denting() -> void:
+	# Arrange
+	var car := _damaged_car()
+	var before := _vertices(car, "Body")
+
+	# Act: a wall rub down the left side, too light to dent.
+	for k in 5:
+		car.impacted.emit(Vector3(-0.95, -0.1, -1.0 + k * 0.4), Vector3(1.0, 0.0, 0.0), 5000.0, 0.0)
+	await tree.create_timer(0.25).timeout
+	await tree.process_frame
+
+	# Assert
+	assert_true(_mask_peak(_mask(car), 1) > 100, "rub left no wear in the paint mask")
+	assert_true(_vertices(car, "Body") == before, "a rub moved the metal")
+	car.free()
+
+
+func test_dent_cracks_the_paint_where_the_metal_bends() -> void:
+	# Arrange
+	var car := _damaged_car()
+
+	# Act
+	await _ram_front(car, 1)
+
+	# Assert
+	assert_true(_mask_peak(_mask(car), 0) > 120, "bent metal shows no paint damage")
 	car.free()
 
 

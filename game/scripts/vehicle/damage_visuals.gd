@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Cosmetic damage for a Car: crushes the body meshes around each impact,
-# grimes the paint as body zones wear down, and adds engine smoke / radiator
-# steam. Purely visual and driven by the car's `impacted` signal, so on a
+# wears scrapes and cracked paint into a per-vertex damage mask the paint
+# shader reads, and adds engine smoke / radiator steam. Purely visual and driven by the car's `impacted` signal, so on a
 # network client it can run from replicated impact events.
 class_name DamageVisuals
 extends Node3D
@@ -24,6 +24,14 @@ const ZONE_RADIATOR := 5
 ## Vertices one car may crush per frame; a big hit finishes over a few
 ## frames instead of hitching one (Steam Deck budget).
 const VERTEX_BUDGET := 6000
+## A rub against a wall reports about ten times a second; the paint mask is
+## rebuilt at most this often for rubs alone.
+const SCRAPE_INTERVAL_MS := 100
+## Lighter contacts than this don't mark the paint.
+const SCRAPE_MIN_IMPULSE := 1200.0
+## How far (radians) a panel must bend for its paint to be fully cracked.
+const BEND_SCALE := 0.6
+const MASK_FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 
 var _car: DHVehicle
 var _meshes: Array[Dictionary] = []  # see _make_crushable
@@ -65,10 +73,16 @@ func set_base_paint(color: Color) -> void:
 
 
 func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, damage: float) -> void:
-	if damage <= 0.0:
-		return
 	# The contact normal points into this car; crush along it.
 	var push := local_normal.normalized() if local_normal.length_squared() > 0.01 else -local_point.normalized()
+	if damage <= 0.0:
+		# Too light to dent: a rub that wears the paint.
+		if impulse >= SCRAPE_MIN_IMPULSE:
+			var rub := {"point": local_point, "push": push, "scrape": clampf(impulse / 6000.0, 0.35, 1.0)}
+			for entry in _meshes:
+				if entry.painted:
+					(entry.hits as Array).append(rub)
+		return
 	# Seeded from the contact so a network client folds the metal the same way.
 	var seed_value := hash(Vector3i(local_point * 100.0))
 	var hit := {
@@ -77,6 +91,7 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 		"depth": clampf(damage * 0.016, 0.04, 0.5),
 		"radius": clampf(0.45 + impulse / 30000.0, 0.45, 1.5),
 		"seed": seed_value,
+		"scrape": 1.0,
 	}
 	for entry in _meshes:
 		(entry.hits as Array).append(hit)
@@ -95,26 +110,46 @@ func _apply_pending() -> void:
 		var hits: Array = entry.hits
 		if hits.is_empty():
 			continue
+		var instance := entry.instance as MeshInstance3D
+		if not instance.is_visible_in_tree():
+			# A part that fell off (LooseParts): its debris keeps the shape it had.
+			hits.clear()
+			continue
+		var now := Time.get_ticks_msec()
+		var rubs_only := hits.all(func(hit: Dictionary) -> bool: return not hit.has("depth"))
+		if rubs_only and now - int(entry.rebuilt_at) < SCRAPE_INTERVAL_MS:
+			continue
 		var to_mesh: Transform3D = (entry.to_car as Transform3D).affine_inverse()
 		var current: PackedVector3Array = entry.current
 		var colors: PackedColorArray = entry.colors
+		var wear: PackedFloat32Array = entry.wear
 		var moved := false
 		for hit in hits:
 			var point: Vector3 = to_mesh * (hit.point as Vector3)
 			var push: Vector3 = (to_mesh.basis * (hit.push as Vector3)).normalized()
-			if entry.lamps:
-				# Lenses in the thick of it shatter and go dark.
-				colors = DHCrush.break_colors(current, colors, point, push, hit.depth, hit.radius, 0.45)
-			var crushed := DHCrush.crush(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
-			if not crushed.is_empty():
-				current = crushed
-				moved = true
+			if hit.has("depth"):
+				if entry.lamps:
+					# Lenses in the thick of it shatter and go dark.
+					colors = DHCrush.break_colors(current, colors, point, push, hit.depth, hit.radius, 0.45)
+				var crushed := DHCrush.crush(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
+				if not crushed.is_empty():
+					current = crushed
+					moved = true
+			if entry.painted:
+				var normals: PackedVector3Array = (entry.arrays as Array)[Mesh.ARRAY_NORMAL]
+				var length := 0.9 if not hit.has("radius") else 0.4 + float(hit.radius) * 0.5
+				var worn := DHCrush.scrape(wear, current, normals, point, push, length, 0.13, hit.scrape)
+				if worn != wear:
+					wear = worn
+					moved = true
 		hits.clear()
 		budget -= current.size()
 		_next_mesh = (index + 1) % _meshes.size()
 		if moved:
 			entry.current = current
 			entry.colors = colors
+			entry.wear = wear
+			entry.rebuilt_at = now
 			_rebuild(entry)
 			changed = true
 	if changed:
@@ -139,16 +174,33 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 	instance.mesh = mesh
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	# Bend is measured against normals computed the same way as after a hit,
+	# so an undamaged panel reads as unbent wherever the builder's own
+	# normals differ.
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var reference_normals := DHCrush.normals(vertices, indices)
+	# Body and cabin carry the damage mask for the paint shader.
+	var painted := instance.name in ["Body", "Cabin"]
+	var wear := PackedFloat32Array()
+	if painted:
+		wear.resize(vertices.size())
+		arrays[Mesh.ARRAY_CUSTOM0] = DHCrush.damage_mask(reference_normals, reference_normals, wear, BEND_SCALE)
+		mesh.clear_surfaces()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, MASK_FORMAT)
 	return {
 		"instance": instance,
 		"mesh": mesh,
 		"arrays": arrays,
 		"original": vertices.duplicate(),
+		"original_normals": reference_normals,
 		"current": vertices,
 		"colors": colors,
 		"lamps": lamps and not colors.is_empty(),
 		"to_car": _to_car(instance),
 		"hits": [],
+		"painted": painted,
+		"wear": wear,
+		"rebuilt_at": 0,
 	}
 
 
@@ -174,11 +226,15 @@ func _rebuild(entry: Dictionary) -> void:
 		arrays[Mesh.ARRAY_TANGENT] = DHCrush.align_tangents(arrays[Mesh.ARRAY_TANGENT], normals)
 	if entry.lamps:
 		arrays[Mesh.ARRAY_COLOR] = entry.colors
+	var flags := 0
+	if entry.painted:
+		arrays[Mesh.ARRAY_CUSTOM0] = DHCrush.damage_mask(normals, entry.original_normals, entry.wear, BEND_SCALE)
+		flags = MASK_FORMAT
 	var mesh: ArrayMesh = entry.mesh
 	var instance := entry.instance as MeshInstance3D
 	var material := instance.material_override
 	mesh.clear_surfaces()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 	instance.material_override = material
 
 

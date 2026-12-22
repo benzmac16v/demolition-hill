@@ -182,7 +182,10 @@ func _last_seq_for(peer: int) -> int:
 
 
 func _on_host_impact(local_point: Vector3, local_normal: Vector3, impulse: float, damage: float, car_id: int) -> void:
-	if damage <= 0.0:
+	# Hits that dent go reliably; rubs that only mark the paint come about
+	# ten times a second while they last, so losing one doesn't matter.
+	var dents := damage > 0.0
+	if not dents and impulse < DamageVisuals.SCRAPE_MIN_IMPULSE:
 		return
 	var data := StreamPeerBuffer.new()
 	data.put_u8(EVENT_IMPACT)
@@ -195,7 +198,7 @@ func _on_host_impact(local_point: Vector3, local_normal: Vector3, impulse: float
 	data.put_float(damage)
 	for peer in Net.roster:
 		if peer != 1:
-			Net.send_packet(peer, Net.Kind.EVENT, data.data_array, true)
+			Net.send_packet(peer, Net.Kind.EVENT, data.data_array, dents)
 
 
 func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:

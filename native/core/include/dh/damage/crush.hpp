@@ -54,4 +54,29 @@ double crush_weight(const Float3& position, const CrushHit& hit);
 void compute_normals(const Float3* vertices, std::size_t vertex_count, const int* indices,
                      std::size_t index_count, bool clockwise, Float3* normals);
 
+// A rub against a wall or another car: paint worn through to bare steel in
+// a streak along the rub, on the surfaces facing the contact.
+struct ScrapeHit {
+    Float3 point;      // contact, car space
+    Float3 direction;  // the push into the car (the contact normal)
+    double length = 0.8;  // streak half length along the rub, metres
+    double width = 0.12;  // streak half height across it, metres
+    double amount = 1.0;  // 0..1, how far through the paint it wears
+};
+
+// Wears `scrape` (one value per vertex, 0..1) by one rub. A rub over worn
+// paint never makes it less worn, and the same rub repeated doesn't add up:
+// each vertex keeps the most any rub wore it. `normals` are the current
+// shading normals.
+void apply_scrape(float* scrape, const Float3* vertices, const Float3* normals, std::size_t count,
+                  const ScrapeHit& hit);
+
+// Packs the paint shader's damage mask, four bytes per vertex: R how far
+// the skin is bent (the angle between its current and undamaged normal,
+// full at `bend_scale` radians: cracked, flaking paint), G the scrape wear,
+// B and A zero. Bend rather than movement, so a panel shoved over whole
+// keeps its paint. `scrape` may be null.
+void pack_damage_mask(const Float3* normals, const Float3* original_normals, const float* scrape,
+                      std::size_t count, double bend_scale, std::uint8_t* rgba);
+
 }  // namespace dh::damage

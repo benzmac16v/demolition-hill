@@ -230,4 +230,91 @@ TEST_SUITE("Crush") {
         CHECK(flat_y == doctest::Approx(1.0));
         CHECK(n[3].y < 0.99f);
     }
+
+    TEST_CASE("a side rub wears a long low streak on the side it touched") {
+        // Arrange: the +X side panel and its mirror image on the far side.
+        auto near = side_panel();
+        std::vector<Float3> v = near;
+        for (const Float3& p : near) {
+            v.push_back({-p.x, p.y, p.z});
+        }
+        std::vector<Float3> normals(v.size());
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            normals[i] = {v[i].x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f};
+        }
+        std::vector<float> scrape(v.size(), 0.0f);
+        dh::damage::ScrapeHit hit;
+        hit.point = {1.0f, 0.0f, 0.0f};
+        hit.direction = {-1.0f, 0.0f, 0.0f};
+
+        // Act
+        dh::damage::apply_scrape(scrape.data(), v.data(), normals.data(), v.size(), hit);
+
+        // Assert: worn 50 cm along, barely 20 cm up, never on the far side.
+        auto wear_at = [&](float x, float y, float z) {
+            float best = 0.0f;
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                if (std::fabs(v[i].x - x) < 0.01f && std::fabs(v[i].y - y) < 0.026f && std::fabs(v[i].z - z) < 0.026f) {
+                    best = std::max(best, scrape[i]);
+                }
+            }
+            return best;
+        };
+        CHECK(wear_at(1.0f, 0.0f, 0.5f) > 0.4f);
+        CHECK(wear_at(1.0f, 0.2f, 0.0f) < 0.1f);
+        CHECK(wear_at(-1.0f, 0.0f, 0.0f) == 0.0f);
+    }
+
+    TEST_CASE("the same rub twice wears no deeper than once") {
+        // Arrange
+        auto v = side_panel();
+        std::vector<Float3> normals(v.size(), Float3{1.0f, 0.0f, 0.0f});
+        std::vector<float> once(v.size(), 0.0f);
+        dh::damage::ScrapeHit hit;
+        hit.point = {1.0f, 0.0f, 0.0f};
+        hit.direction = {-1.0f, 0.0f, 0.0f};
+        hit.amount = 0.6;
+        dh::damage::apply_scrape(once.data(), v.data(), normals.data(), v.size(), hit);
+        auto twice = once;
+
+        // Act
+        dh::damage::apply_scrape(twice.data(), v.data(), normals.data(), v.size(), hit);
+
+        // Assert
+        CHECK(twice == once);
+    }
+
+    TEST_CASE("the damage mask packs panel bend and scrape wear into bytes") {
+        // Arrange: one normal tilted 30 degrees (half the 60 degree scale),
+        // one untouched.
+        const float tilt = static_cast<float>(3.14159265358979 / 6.0);
+        std::vector<Float3> original{{1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}};
+        std::vector<Float3> bent{{std::cos(tilt), std::sin(tilt), 0.0f}, {1.0f, 0.0f, 0.0f}};
+        std::vector<float> scrape{0.0f, 1.0f};
+        std::vector<std::uint8_t> rgba(8, 7);
+
+        // Act
+        dh::damage::pack_damage_mask(bent.data(), original.data(), scrape.data(), 2,
+                                     3.14159265358979 / 3.0, rgba.data());
+
+        // Assert
+        CHECK(rgba[0] == doctest::Approx(128).epsilon(0.02));
+        CHECK(rgba[1] == 0);
+        CHECK(rgba[4] == 0);
+        CHECK(rgba[5] == 255);
+        CHECK(rgba[3] == 0);
+    }
+
+    TEST_CASE("a panel shoved over without bending keeps a clean mask") {
+        // Arrange: same normals, as after a pure translation.
+        std::vector<Float3> normals{{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}};
+        std::vector<std::uint8_t> rgba(8, 7);
+
+        // Act
+        dh::damage::pack_damage_mask(normals.data(), normals.data(), nullptr, 2, 1.0, rgba.data());
+
+        // Assert
+        CHECK(rgba[0] == 0);
+        CHECK(rgba[4] == 0);
+    }
 }

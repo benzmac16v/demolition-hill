@@ -4,6 +4,7 @@
 #pragma once
 
 #include <godot_cpp/classes/object.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
@@ -33,6 +34,19 @@ public:
     // Re-orthogonalises packed tangents (4 floats each) to new normals.
     static godot::PackedFloat32Array align_tangents(const godot::PackedFloat32Array& tangents,
                                                     const godot::PackedVector3Array& normals);
+
+    // Returns `wear` (one value per vertex) worn further by a rub; see
+    // dh::damage::apply_scrape.
+    static godot::PackedFloat32Array scrape(const godot::PackedFloat32Array& wear,
+                                            const godot::PackedVector3Array& vertices,
+                                            const godot::PackedVector3Array& normals, const godot::Vector3& point,
+                                            const godot::Vector3& direction, double length, double width,
+                                            double amount);
+    // The paint shader's CUSTOM0 bytes (RGBA8 per vertex): R panel bend
+    // (current against undamaged normals), G wear.
+    static godot::PackedByteArray damage_mask(const godot::PackedVector3Array& normals,
+                                              const godot::PackedVector3Array& original_normals,
+                                              const godot::PackedFloat32Array& wear, double bend_scale);
 
 protected:
     static void _bind_methods();

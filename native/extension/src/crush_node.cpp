@@ -93,6 +93,42 @@ PackedFloat32Array DHCrush::align_tangents(const PackedFloat32Array& tangents, c
     return out;
 }
 
+PackedFloat32Array DHCrush::scrape(const PackedFloat32Array& wear, const PackedVector3Array& vertices,
+                                   const PackedVector3Array& normals, const Vector3& point, const Vector3& direction,
+                                   double length, double width, double amount) {
+    PackedFloat32Array out = wear;
+    if (out.size() != vertices.size() || normals.size() != vertices.size() || vertices.is_empty()) {
+        return out;
+    }
+    damage::ScrapeHit hit;
+    hit.point = f3(point);
+    hit.direction = f3(direction);
+    hit.length = length;
+    hit.width = width;
+    hit.amount = amount;
+    damage::apply_scrape(out.ptrw(), reinterpret_cast<const damage::Float3*>(vertices.ptr()),
+                         reinterpret_cast<const damage::Float3*>(normals.ptr()),
+                         static_cast<std::size_t>(vertices.size()), hit);
+    return out;
+}
+
+PackedByteArray DHCrush::damage_mask(const PackedVector3Array& normals, const PackedVector3Array& original_normals,
+                                     const PackedFloat32Array& wear, double bend_scale) {
+    PackedByteArray out;
+    if (original_normals.size() != normals.size()) {
+        return out;
+    }
+    out.resize(normals.size() * 4);
+    if (normals.is_empty()) {
+        return out;
+    }
+    const float* scrape = wear.size() == normals.size() ? wear.ptr() : nullptr;
+    damage::pack_damage_mask(reinterpret_cast<const damage::Float3*>(normals.ptr()),
+                             reinterpret_cast<const damage::Float3*>(original_normals.ptr()), scrape,
+                             static_cast<std::size_t>(normals.size()), bend_scale, out.ptrw());
+    return out;
+}
+
 void DHCrush::_bind_methods() {
     ClassDB::bind_static_method("DHCrush",
                                 D_METHOD("crush", "current", "original", "point", "direction", "depth", "radius",
@@ -102,6 +138,12 @@ void DHCrush::_bind_methods() {
         "DHCrush", D_METHOD("break_colors", "vertices", "colors", "point", "direction", "depth", "radius", "threshold"),
         &DHCrush::break_colors);
     ClassDB::bind_static_method("DHCrush", D_METHOD("normals", "vertices", "indices"), &DHCrush::normals);
+    ClassDB::bind_static_method("DHCrush",
+                                D_METHOD("scrape", "wear", "vertices", "normals", "point", "direction", "length",
+                                         "width", "amount"),
+                                &DHCrush::scrape);
+    ClassDB::bind_static_method("DHCrush", D_METHOD("damage_mask", "normals", "original_normals", "wear", "bend_scale"),
+                                &DHCrush::damage_mask);
     ClassDB::bind_static_method("DHCrush", D_METHOD("align_tangents", "tangents", "normals"),
                                 &DHCrush::align_tangents);
 }
