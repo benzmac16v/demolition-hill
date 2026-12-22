@@ -174,3 +174,55 @@ func test_torn_off_hood_keeps_the_car_paint() -> void:
 		assert_true(kept == car.paint, "torn-off hood lost its paint: %s vs %s" % [kept, car.paint])
 	car.free()
 	_free_debris()
+
+
+func test_hard_corner_hit_tears_the_fender_off_and_bares_the_gear() -> void:
+	# Arrange
+	var car := _wreck()
+	await physics_frames(5)
+
+	# Act
+	_set_health(car, Car.Zone.LEFT, 50)
+	car.impacted.emit(Vector3(-0.98, 0.0, -1.5), Vector3.RIGHT, 24000.0, 50.0)
+	await physics_frames(30)
+	await tree.process_frame
+
+	# Assert: that fender only, and there's something to see behind it.
+	assert_true(_loose(car).piece_state("WingFL") == LooseParts.State.GONE, "fender is still on")
+	assert_true(_loose(car).piece_state("WingFR") == LooseParts.State.ATTACHED, "far fender went too")
+	assert_true(_debris("DebrisWingFL").size() == 1, "no fender on the track")
+	assert_true((car.get_node("Details/RunningGear") as Node3D).visible, "running gear is hidden")
+	car.free()
+	_free_debris()
+
+
+func test_light_hit_leaves_the_fender_on() -> void:
+	assert_true(not LooseParts.tears_off(Vector3(-0.98, 0, -1.5), Vector3(-0.99, 0, -0.9), Vector3(0, 0, -1.8), 15.0), "a nudge tore the fender off")
+
+
+func test_flattened_nose_drops_both_front_fenders() -> void:
+	# Arrange
+	var car := _wreck()
+
+	# Act
+	_set_health(car, Car.Zone.FRONT, 10)
+	await physics_frames(10)
+
+	# Assert
+	for wing in ["WingFL", "WingFR"]:
+		assert_true(_loose(car).piece_state(wing) == LooseParts.State.GONE, "%s is still on" % wing)
+	assert_true(_loose(car).piece_state("WingRL") == LooseParts.State.ATTACHED, "rear quarter went too")
+	car.free()
+	_free_debris()
+
+
+func test_every_style_has_four_panels_over_its_wheels() -> void:
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		var car: Car = SEDAN.instantiate()
+		car.body_style = style
+		car.audio_enabled = false
+		car.freeze = true
+		spawn(car)
+		var wings := CarBodyBuilder.panels_of(car).size() - CarBodyBuilder.lids_of(car).size()
+		assert_true(wings == 4, "%s has %d" % [CarBodyBuilder.STYLE_NAMES[style], wings])
+		car.free()

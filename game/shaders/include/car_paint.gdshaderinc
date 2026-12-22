@@ -151,10 +151,17 @@ void vertex() {
 
 void fragment() {
 	// Arches: cut exact circles out of the body sides over each wheel.
-	if (arches.w > 0.0 && abs(local_normal.x) > 0.35) {
+	// Bent metal never wraps a wheel: whatever is pushed in there is gone,
+	// with a ragged margin, however it faces.
+	if (arches.w > 0.0 && (abs(local_pos.x) > 0.5 || (abs(local_normal.x) > 0.35 && COLOR.a > 0.1))) {
 		float front = length(vec2(local_pos.z - arches.x, local_pos.y - arches.z));
 		float rear = length(vec2(local_pos.z - arches.y, local_pos.y - arches.z));
-		if (min(front, rear) < arches.w) {
+		float bent = smoothstep(0.1, 0.5, damage_mask.x);
+		float bite = arches.w * (COLOR.a > 0.1 ? 1.0 : 0.985);
+		if (bent > 0.0) {
+			bite *= 1.0 + bent * 0.35 * body_noise(local_pos, 2.1);
+		}
+		if (min(front, rear) < bite) {
 			discard;
 		}
 	}

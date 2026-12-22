@@ -65,20 +65,22 @@ static func _open_body(body: MeshInstance3D, at: Dictionary) -> void:
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var keep := PackedInt32Array()
-	for t in range(0, indices.size(), 3):
-		var a := indices[t]
-		var b := indices[t + 1]
-		var d := indices[t + 2]
-		var centre := (vertices[a] + vertices[b] + vertices[d]) / 3.0
-		if normals[a].y + normals[b].y + normals[d].y > 1.8 and absf(centre.x) < at.half + 0.03 \
-				and minf(vertices[a].z, minf(vertices[b].z, vertices[d].z)) < at.rear \
-				and maxf(vertices[a].z, maxf(vertices[b].z, vertices[d].z)) > at.front \
-				and centre.z > at.cowl + 0.2:
-			# Whole rows go, so the edge is straight and the dash and shelf cover it.
+	# Whole quads (two triangles) go, so the edge is straight, the dash and
+	# shelf cover it, and _split_lids can still work in quads.
+	for t in range(0, indices.size(), 6):
+		var quad := indices.slice(t, t + 6)
+		var centre := Vector3.ZERO
+		var up := 0.0
+		var from := INF
+		var to := -INF
+		for index in quad:
+			centre += vertices[index] / quad.size()
+			up += normals[index].y / quad.size()
+			from = minf(from, vertices[index].z)
+			to = maxf(to, vertices[index].z)
+		if up > 0.6 and absf(centre.x) < at.half + 0.03 and from < at.rear and to > at.front and centre.z > at.cowl + 0.2:
 			continue
-		keep.append(a)
-		keep.append(b)
-		keep.append(d)
+		keep.append_array(quad)
 	arrays[Mesh.ARRAY_INDEX] = keep
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

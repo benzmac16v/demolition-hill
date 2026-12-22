@@ -114,7 +114,8 @@ func _apply_paint() -> void:
 	if body == null:
 		return
 	# One shared paint shader; this car's colour and grime are per instance.
-	var mat := CarBodyBuilder.paint_material()
+	# Built bodies are seen from inside too, once panels come off.
+	var mat := CarBodyBuilder.panel_material() if body_style >= 0 else CarBodyBuilder.paint_material()
 	body.material_override = mat
 	body.set_instance_shader_parameter("paint", paint)
 	# Built bodies have a painted cabin with open windows, seen from both sides.
@@ -123,7 +124,7 @@ func _apply_paint() -> void:
 		cabin.material_override = CarBodyBuilder.panel_material()
 		cabin.set_surface_override_material(0, null)
 		cabin.set_instance_shader_parameter("paint", paint)
-	for lid in CarBodyBuilder.lids_of(self):
+	for lid in CarBodyBuilder.panels_of(self):
 		lid.material_override = CarBodyBuilder.panel_material()
 		lid.set_instance_shader_parameter("paint", paint)
 		lid.set_instance_shader_parameter("tear_zone", Vector2(99.0, -99.0))
@@ -145,10 +146,12 @@ func _update_grime(delta: float) -> void:
 	if _grime_timer > 0.0:
 		return
 	_grime_timer = 0.5
-	for path in ["Body", "Cabin", "Details/HoodPanel/Hood", "Details/TrunkPanel/TrunkLid", "Details/PaintTrim"]:
+	for path in ["Body", "Cabin", "Details/PaintTrim"]:
 		var mesh := get_node_or_null(path) as MeshInstance3D
 		if mesh != null:
 			mesh.set_instance_shader_parameter("dirt_amount", dirt * (0.5 if path == "Cabin" else 1.0))
+	for panel in CarBodyBuilder.panels_of(self):
+		panel.set_instance_shader_parameter("dirt_amount", dirt)
 	for wheel in CarBodyBuilder.WHEEL_NAMES:
 		var tire := get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
 		if tire != null:

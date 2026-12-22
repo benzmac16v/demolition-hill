@@ -17,6 +17,8 @@ const CABIN_STATIONS := 18
 const END_STEPS := [0.0, 0.012, 0.045, 0.1, 0.17, 0.25]
 const BODY_SPACING := 0.1
 ## Columns across the nose and tail faces.
+## How far inside the body's sides the hood and trunk gaps run.
+const LID_INSET := 0.17
 const CAP_COLUMNS := 10
 ## How far along the body (m) the bow and lean of an end fade out.
 const END_REACH := 0.6
@@ -35,6 +37,15 @@ const BOTTOM_ROUND := 0.45
 static func body(p: Dictionary, arch: Vector4, tints: Array, bed_from := INF) -> ArrayMesh:
 	var half_length: float = p.length * 0.5
 	var stations := _stations(-half_length, half_length, p.get("spacing", BODY_SPACING))
+	# A row of vertices right on each cut, so panels part along their gaps.
+	var cuts: Vector2 = p.get("cuts", Vector2.ZERO)
+	for cut in [cuts.x, cuts.y]:
+		if cut != 0.0:
+			var nearest := 0
+			for i in stations.size():
+				if absf(stations[i] - cut) < absf(stations[nearest] - cut):
+					nearest = i
+			stations[nearest] = cut
 	var plan_radius: float = p.get("plan_radius", 0.18)
 	var rings: Array[PackedVector3Array] = []
 	var centres: Array[Vector3] = []
@@ -57,6 +68,8 @@ static func body(p: Dictionary, arch: Vector4, tints: Array, bed_from := INF) ->
 			ring.append(Vector3(x, point.y, z - signf(z) * end_inset(p, signf(z), x, point.y) * (1.0 - smoothstep(0.0, END_REACH, d))))
 		rings.append(ring)
 		centres.append(Vector3(0.0, (top + bottom) * 0.5, z))
+	if p.has("cuts"):
+		_pin_lid_edges(rings, stations, p.half_width - LID_INSET)
 	var panels := tints.size()
 	var colors: Array[Color] = []
 	for ring_index in rings.size():
@@ -71,6 +84,28 @@ static func body(p: Dictionary, arch: Vector4, tints: Array, bed_from := INF) ->
 		func(end: int, y: float) -> float:
 			var sign := -1.0 if end == 0 else 1.0
 			return sign * (half_length - end_inset(p, sign, 0.0, y)))
+
+
+## Slides one lengthwise line of vertices each side onto the hood and trunk
+## gaps, so the lids and wings part along them and not in steps.
+static func _pin_lid_edges(rings: Array[PackedVector3Array], stations: PackedFloat32Array, edge: float) -> void:
+	var middle := 0
+	for i in stations.size():
+		if absf(stations[i] + 1.5) < absf(stations[middle] + 1.5):
+			middle = i
+	var count := rings[middle].size()
+	var column := count / 4
+	for j in range(count / 4, count / 2):
+		if absf(rings[middle][j].x - edge) < absf(rings[middle][column].x - edge) and rings[middle][j].y > rings[middle][column].y - 0.05:
+			column = j
+	for ring in rings.size():
+		var points := rings[ring]
+		for j in [column, count - column]:
+			var x := signf(points[j].x) * minf(edge, (absf(points[column - 1].x) + edge) * 0.5)
+			var to: Vector3 = points[j - 1] if (absf(points[j - 1].x) > absf(points[j].x)) == (absf(x) > absf(points[j].x)) else points[j + 1]
+			var share := clampf((x - points[j].x) / (to.x - points[j].x), 0.0, 0.9) if absf(to.x - points[j].x) > 1e-4 else 0.0
+			points[j] = points[j].lerp(to, share)
+		rings[ring] = points
 
 
 ## Share of the full width left at `z`: bodies narrow toward both ends.

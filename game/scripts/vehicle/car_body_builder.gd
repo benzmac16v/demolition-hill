@@ -143,6 +143,7 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 	else:
 		if body != null:
 			p.panels = pick_panels(rng)
+			p.cuts = wing_cuts(p, arch)
 			body.mesh = body_mesh(p, arch)
 			var k: Array[int] = p.panels
 			body.set_instance_shader_parameter("side_panels", Vector4(k[0], k[1], k[2], k[3]))
@@ -156,12 +157,14 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 		_commit_pieces(details, pieces)
 		CabInterior.install(details, body, p, arch, false, rng)
 		if body != null:
-			_split_lids(body, details, p)
+			_split_lids(body, details, p, arch)
+		if arch.w > 0.0:
+			RunningGear.install(details, p, arch, absf((car as DHVehicle).get_wheel_transform(0).origin.x), rng)
 		_add_numbers(details, number, p, arch)
 	if body != null:
 		body.set_instance_shader_parameter("rust_amount", rng.randf_range(0.1, 0.7))
 		body.set_instance_shader_parameter("seed", rng.randf() * 10.0)
-		for lid in lids_of(car):
+		for lid in panels_of(car):
 			# Same weathering as the body they were cut from.
 			for param in ["seams", "seams2", "panel", "side_panels", "arches"]:
 				lid.set_instance_shader_parameter(param, body.get_instance_shader_parameter(param))
@@ -239,7 +242,7 @@ static func _set_seams(body: MeshInstance3D, p: Dictionary) -> void:
 	var trunk: float = c.z + c.length * 0.5 + 0.08 if p.get("trunk", false) else 99.0
 	body.set_instance_shader_parameter("seams", Vector4(front_door, b_seam, rear_door, cowl - 0.03))
 	var trim_type := _trim_type(body.get_parent())
-	body.set_instance_shader_parameter("seams2", Vector4(trunk, -0.1, trim_type, p.half_width - 0.17))
+	body.set_instance_shader_parameter("seams2", Vector4(trunk, -0.1, trim_type, p.half_width - CarShape.LID_INSET))
 	# Fuel door behind the last door; pressed ribs on long flat tails.
 	body.set_instance_shader_parameter("panel", Vector4(minf(rear_door + 0.32, p.length * 0.5 - 0.35), 0.12, p.panels[4] if p.has("panels") else 0, p.panels[5] if p.has("panels") else 0))
 	# The nose and the tail behind the last door can tear open: there's an
@@ -322,7 +325,9 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	if not truck:
 		_surround(parts, at_tail, 1.0, tail_face + 0.03, tail_y, 0.095, _panel_color(p, 5))
 	parts.box(parts.dark, Vector3(0.32, 0.16, 0.012), at_tail.call(0.0, rear_bottom + 0.1) + Vector3(0.0, 0.0, 0.008), Color(0.75, 0.74, 0.68))
-	_add_trim(parts, p, arch)
+	if arch.w > 0.0 and truck:
+		_add_arch_lips(parts, p, arch, [arch.x, arch.y], [-1.0, 1.0])
+	_add_trim(parts, p)
 	# Mirrors (driver's side; both on the truck) and door handles.
 	var c: Dictionary = p.cabin
 	var cowl: float = c.z - c.length * 0.5
@@ -348,21 +353,23 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var exhaust := _piece(pieces, "Exhaust", Car.Zone.REAR, Vector3(0.55, pipe_y, tail - 0.23), Vector3(0.0, 0.0, 0.3), Vector3.RIGHT, 62.0, 25.0, 1.0)
 	var exhaust_parts: CarParts = exhaust.parts
 	exhaust_parts.cylinder_z(exhaust_parts.dark, 0.035, 0.3, Vector3(0.55, pipe_y, tail - 0.08), Color(0.22, 0.16, 0.12), 10)
-	_add_interior(parts, p, not truck)
+	_add_interior(parts, p, arch, truck)
 	if not truck:
 		_add_cage(parts, p, arch, rng)
-	# Dark wheel wells behind the arch cut-outs.
-	if arch.w > 0.0:
+	# Dark wheel wells behind the arch cut-outs; a derby car's come away with
+	# its wings (see _wing_extras).
+	if arch.w > 0.0 and truck:
 		for z in [arch.x, arch.y]:
 			for side in [-1.0, 1.0]:
-				_liner(parts, side, arch.z, z, arch.w, half_width)
+				_liner(parts, parts.dark, side, arch.z, z, arch.w, half_width, Color(0.015, 0.014, 0.013))
 	return pieces
 
 
 ## What shows through a missing hood or torn metal: aprons, floor and
 ## firewall round an engine with a radiator ahead of it, and a trunk well
 ## behind the last door. All dark trim, merged, so it costs nothing extra.
-static func _add_interior(parts: CarParts, p: Dictionary, trunk_well := true) -> void:
+## A derby car's engine and aprons are elsewhere (RunningGear, _wing_extras).
+static func _add_interior(parts: CarParts, p: Dictionary, arch: Vector4, truck: bool) -> void:
 	var half_length: float = p.length * 0.5
 	var c: Dictionary = p.cabin
 	var cowl: float = c.z - c.length * 0.5
@@ -376,36 +383,41 @@ static func _add_interior(parts: CarParts, p: Dictionary, trunk_well := true) ->
 	var deck := CarShape._curve(p.top, mid) - 0.05
 	var floor_y := CarShape._curve(p.bottom, mid) + 0.14
 	var height := deck - floor_y
-	for side in [-1.0, 1.0]:
-		parts.box(parts.dark, Vector3(0.03, height, bay_length), Vector3(side * wall_x, floor_y + height * 0.5, mid), black)
-	parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, bay_length), Vector3(0.0, floor_y, mid), black)
-	parts.box(parts.dark, Vector3(wall_x * 2.0, height, 0.03), Vector3(0.0, floor_y + height * 0.5, back), black)
+	if truck:
+		for side in [-1.0, 1.0]:
+			parts.box(parts.dark, Vector3(0.03, height, bay_length), Vector3(side * wall_x, floor_y + height * 0.5, mid), black)
+		parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, bay_length), Vector3(0.0, floor_y, mid), black)
+	parts.box(parts.dark, Vector3(wall_x * 2.0, height, 0.03), Vector3(0.0, floor_y + height * 0.5, back), black if truck else Color(0.11, 0.1, 0.09))
 	parts.box(parts.dark, Vector3(wall_x * 1.7, height * 0.75, 0.06), Vector3(0.0, floor_y + height * 0.45, front + 0.06), Color(0.07, 0.07, 0.07))
-	var block_length := minf(0.75, bay_length * 0.55)
-	parts.box(parts.dark, Vector3(0.56, height * 0.6, block_length), Vector3(0.0, deck - 0.08 - height * 0.3, mid + 0.06), Color(0.14, 0.11, 0.09))
-	for side in [-1.0, 1.0]:
-		parts.box(parts.dark, Vector3(0.13, 0.06, block_length * 0.85), Vector3(side * 0.2, deck - 0.09, mid + 0.06), Color(0.32, 0.06, 0.04))
-	var cleaner := CylinderMesh.new()
-	cleaner.top_radius = 0.17
-	cleaner.bottom_radius = 0.17
-	cleaner.height = 0.07
-	cleaner.radial_segments = 14
-	cleaner.rings = 1
-	parts.add_mesh(parts.dark, cleaner, Transform3D(Basis.IDENTITY, Vector3(0.0, deck - 0.03, mid + 0.06)), Color(0.05, 0.05, 0.05))
+	if truck:
+		var block_length := minf(0.75, bay_length * 0.55)
+		parts.box(parts.dark, Vector3(0.56, height * 0.6, block_length), Vector3(0.0, deck - 0.08 - height * 0.3, mid + 0.06), Color(0.14, 0.11, 0.09))
+		for side in [-1.0, 1.0]:
+			parts.box(parts.dark, Vector3(0.13, 0.06, block_length * 0.85), Vector3(side * 0.2, deck - 0.09, mid + 0.06), Color(0.32, 0.06, 0.04))
+		var cleaner := CylinderMesh.new()
+		cleaner.top_radius = 0.17
+		cleaner.bottom_radius = 0.17
+		cleaner.height = 0.07
+		cleaner.radial_segments = 14
+		cleaner.rings = 1
+		parts.add_mesh(parts.dark, cleaner, Transform3D(Basis.IDENTITY, Vector3(0.0, deck - 0.03, mid + 0.06)), Color(0.05, 0.05, 0.05))
 	# Trunk well (or a wagon's load bay) from behind the last door.
 	var doors: Array = p.doors
 	var rear_from: float = cowl + doors[2] * c.length + 0.12
 	var rear_to := half_length - 0.2
-	if not trunk_well or rear_to - rear_from < 0.2:
+	if truck or rear_to - rear_from < 0.2:
 		return
 	var rear_mid := (rear_from + rear_to) * 0.5
 	var rear_deck := CarShape._curve(p.top, rear_mid) - 0.05
-	var rear_floor := CarShape._curve(p.bottom, rear_mid) + 0.14
+	# Clear of the axle, and between the wheels.
+	var rear_floor := maxf(CarShape._curve(p.bottom, rear_mid) + 0.14, arch.z + 0.2)
+	var tub := Color(0.05, 0.047, 0.043)
+	wall_x = 0.5
 	var rear_height := rear_deck - rear_floor
 	for side in [-1.0, 1.0]:
-		parts.box(parts.dark, Vector3(0.03, rear_height, rear_to - rear_from), Vector3(side * wall_x, rear_floor + rear_height * 0.5, rear_mid), black)
-	parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, rear_to - rear_from), Vector3(0.0, rear_floor, rear_mid), black)
-	parts.box(parts.dark, Vector3(wall_x * 2.0, rear_height, 0.03), Vector3(0.0, rear_floor + rear_height * 0.5, rear_to), black)
+		parts.box(parts.dark, Vector3(0.03, rear_height, rear_to - rear_from), Vector3(side * wall_x, rear_floor + rear_height * 0.5, rear_mid), tub)
+	parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, rear_to - rear_from), Vector3(0.0, rear_floor, rear_mid), tub)
+	parts.box(parts.dark, Vector3(wall_x * 2.0, rear_height, 0.03), Vector3(0.0, rear_floor + rear_height * 0.5, rear_to), tub)
 
 
 ## Roll cage (see CabInterior for the rest of the cab).
@@ -418,21 +430,34 @@ static func _add_cage(parts: CarParts, p: Dictionary, arch: Vector4, rng: Random
 	var base: float = at.deck
 	var roof_half: float = half * (1.0 - c.roof_inset) - 0.07
 	var roof: float = base + c.height - 0.08
-	# Roll cage: a hoop behind the driver, one behind the screen, side rails,
-	# and bars in the windscreen to keep other people's bumpers out.
+	# A hoop behind the driver, legs up the inside of the windscreen pillars
+	# and rails joining them. Nothing crosses the windscreen.
 	var pipe: Color = [Color(0.03, 0.03, 0.032), Color(0.35, 0.33, 0.05), Color(0.3, 0.3, 0.31)][rng.randi_range(0, 2)]
 	var hoop_z := minf(at.hip.z + 0.4, back - c.rear_rake - 0.05)
 	var screen_z: float = front + c.front_rake + 0.06
 	for z in [hoop_z, screen_z]:
 		parts.tube(parts.dark, Vector3(-roof_half, roof, z), Vector3(roof_half, roof, z), 0.024, pipe)
 	for side in [-1.0, 1.0]:
-		var foot: float = side * (half - 0.09)
 		parts.tube(parts.dark, Vector3(side * (at.half - 0.04), at.floor, hoop_z), Vector3(side * (at.half - 0.03), base, hoop_z), 0.024, pipe)
 		parts.tube(parts.dark, Vector3(side * (at.half - 0.03), base, hoop_z), Vector3(side * roof_half, roof, hoop_z), 0.024, pipe)
-		parts.tube(parts.dark, Vector3(foot, base, front + 0.14), Vector3(side * roof_half, roof, screen_z), 0.024, pipe)
+		var leg: Array[Vector3] = [Vector3(side * (at.half - 0.03), at.floor, at.front + 0.05)]
+		for f in [0.0, 0.3, 0.6]:
+			var x: float = half * (1.0 - c.roof_inset * f) - 0.05
+			leg.append(cabin_position(p) + Vector3(side * x, (f - 0.5) * c.height, CarShape.cabin_end(c, -1.0, x, f) + 0.07))
+		leg.append(Vector3(side * roof_half, roof, screen_z))
+		parts.pipe(parts.dark, leg, 0.022, pipe)
 		parts.tube(parts.dark, Vector3(side * roof_half, roof, hoop_z), Vector3(side * roof_half, roof, screen_z), 0.024, pipe)
-		parts.tube(parts.dark, Vector3(side * 0.16, base + 0.05, front + 0.12), Vector3(side * 0.16, roof, screen_z), 0.014, pipe)
 	parts.tube(parts.dark, Vector3(half - 0.09, base, hoop_z), Vector3(-roof_half, roof, hoop_z), 0.02, pipe)
+
+
+## Every painted panel that can come off: lids, front wings, rear quarters.
+static func panels_of(car: Node) -> Array[MeshInstance3D]:
+	var panels := lids_of(car)
+	for wheel in WHEEL_NAMES:
+		var wing := car.get_node_or_null("Details/Wing%s/Wing" % wheel) as MeshInstance3D
+		if wing != null:
+			panels.append(wing)
+	return panels
 
 
 ## The hood and trunk lid cut out of a car (MeshInstance3D nodes).
@@ -448,12 +473,12 @@ static func lids_of(car: Node) -> Array[MeshInstance3D]:
 ## Cuts the hood (and the trunk lid, on styles with a trunk) out of the body
 ## mesh as separate panels hinged at the windscreen and rear window, so
 ## LooseParts can pop them open, flap them and tear them off.
-static func _split_lids(body: MeshInstance3D, details: Node3D, p: Dictionary) -> void:
+static func _split_lids(body: MeshInstance3D, details: Node3D, p: Dictionary, arch: Vector4) -> void:
 	var c: Dictionary = p.cabin
 	var cowl: float = c.z - c.length * 0.5
-	var lid_half_width: float = p.half_width - 0.17
+	var lid_half_width: float = p.half_width - CarShape.LID_INSET
 	# [node, mesh name, z from, z to, zone, pops at, tears off at, opens to, air]
-	var lids: Array = [["HoodPanel", "Hood", -INF, cowl - 0.03, Car.Zone.FRONT, 60.0, 8.0, 1.45, 1.0]]
+	var lids: Array = [["HoodPanel", "Hood", -INF, cowl - 0.03, Car.Zone.FRONT, 60.0, 16.0, 1.45, 1.0]]
 	if p.get("trunk", false):
 		lids.append(["TrunkPanel", "TrunkLid", c.z + c.length * 0.5 + 0.08, INF, Car.Zone.REAR, 55.0, 6.0, 1.3, 0.15])
 	var arrays := (body.mesh as ArrayMesh).surface_get_arrays(0)
@@ -464,17 +489,39 @@ static func _split_lids(body: MeshInstance3D, details: Node3D, p: Dictionary) ->
 	var cut: Array[Array] = []  # plain Arrays: they append in place
 	for lid in lids:
 		cut.append([])
+	var wings: Array[Array] = [[], [], [], []]
+	var cuts: Vector2 = p.cuts
+	var centre := Vector3.ZERO
+	var normal := Vector3.ZERO
 	for t in range(0, indices.size(), 3):
 		var a := indices[t]
 		var b := indices[t + 1]
 		var d := indices[t + 2]
-		var centre := (vertices[a] + vertices[b] + vertices[d]) / 3.0
-		var up := (normals[a].y + normals[b].y + normals[d].y) / 3.0
+		if t % 6 == 0:
+			# Both halves of a quad go the same way, so edges aren't sawtoothed.
+			centre = Vector3.ZERO
+			normal = Vector3.ZERO
+			for k in range(t, mini(t + 6, indices.size())):
+				centre += vertices[indices[k]]
+				normal += normals[indices[k]]
+			centre /= mini(6, indices.size() - t)
+			normal /= mini(6, indices.size() - t)
+		var up := normal.y
 		var taken := -1
 		if up > 0.55 and absf(centre.x) < lid_half_width:
 			for i in lids.size():
 				if centre.z > lids[i][2] and centre.z < lids[i][3]:
 					taken = i
+		if taken < 0 and arch.w > 0.0 and up > -0.5 and not (up > 0.55 and absf(centre.x) < lid_half_width):
+			var facing := normal.z
+			var wing := -1
+			if centre.z < cuts.x and facing > -0.6:
+				wing = 0
+			elif centre.z > cuts.y and facing < 0.6:
+				wing = 2
+			if wing >= 0:
+				wings[wing + (0 if centre.x < 0.0 else 1)].append_array([a, b, d])
+				continue
 		if taken < 0:
 			keep.append(a)
 			keep.append(b)
@@ -488,6 +535,9 @@ static func _split_lids(body: MeshInstance3D, details: Node3D, p: Dictionary) ->
 	var body_mesh := ArrayMesh.new()
 	body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trimmed)
 	body.mesh = body_mesh
+	for i in 4:
+		if not wings[i].is_empty():
+			_add_wing(details, i, _sub_mesh(arrays, PackedInt32Array(wings[i])), p, arch)
 	for i in lids.size():
 		if cut[i].is_empty():
 			continue
@@ -528,6 +578,74 @@ static func _split_lids(body: MeshInstance3D, details: Node3D, p: Dictionary) ->
 		}
 		for key in meta:
 			node.set_meta("loose_" + key, meta[key])
+
+
+## Where the front wings end and the rear quarters begin (car local z): at
+## the door seams, or past the wheel arch if that reaches further.
+static func wing_cuts(p: Dictionary, arch: Vector4) -> Vector2:
+	var c: Dictionary = p.cabin
+	var cowl: float = c.z - c.length * 0.5
+	return Vector2(maxf(cowl + p.doors[0] * c.length, arch.x + arch.w + 0.03), minf(cowl + p.doors[2] * c.length, arch.y - arch.w - 0.03))
+
+
+## A front wing or rear quarter (index as WHEEL_NAMES) with its arch lip and
+## inner wheel well, which all tear off together (LooseParts).
+static func _add_wing(details: Node3D, index: int, skin: ArrayMesh, p: Dictionary, arch: Vector4) -> void:
+	var side := -1.0 if index % 2 == 0 else 1.0
+	var axle := arch.x if index < 2 else arch.y
+	var extras := CarParts.new()
+	_add_arch_lips(extras, p, arch, [axle], [side])
+	# Vertex alpha 0 is the paint shader's flat black.
+	_liner(extras, extras.paint, side, arch.z, axle, arch.w, p.half_width, WINDOW_TINT)
+	var node := Node3D.new()
+	node.name = "Wing" + WHEEL_NAMES[index]
+	details.add_child(node)
+	var instance := MeshInstance3D.new()
+	instance.name = "Wing"
+	instance.mesh = _joined(skin, extras.paint.commit())
+	node.add_child(instance)
+	var bounds := skin.get_aabb()
+	var inboard := bounds.position.z if index < 2 else bounds.end.z
+	var hinge := Vector3(side * p.half_width, 0.0, bounds.end.z if index < 2 else bounds.position.z)
+	var meta := {
+		"zone": Car.Zone.WHEEL_FL + index, "hinge": hinge, "reach": Vector3(0.0, 0.0, inboard - hinge.z),
+		"axis": Vector3.UP, "dangle_at": -1.0, "drop_at": 80.0, "max_angle": 0.1,
+		"tears": true, "end_zone": Car.Zone.FRONT if index < 2 else Car.Zone.REAR,
+	}
+	for key in meta:
+		node.set_meta("loose_" + key, meta[key])
+
+
+## Two meshes as one surface, keeping the first one's vertex format.
+static func _joined(first: ArrayMesh, second: ArrayMesh) -> ArrayMesh:
+	var a := first.surface_get_arrays(0)
+	var b := second.surface_get_arrays(0)
+	var count := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var added := (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR]:
+		var values = a[slot]
+		values.append_array(b[slot])
+		a[slot] = values
+	if a[Mesh.ARRAY_TANGENT] != null:
+		var tangents: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+		for i in added:
+			tangents.append_array([0.0, 0.0, 1.0, 1.0])
+		a[Mesh.ARRAY_TANGENT] = tangents
+	if a[Mesh.ARRAY_TEX_UV] != null:
+		var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		uvs.resize(count + added)
+		a[Mesh.ARRAY_TEX_UV] = uvs
+	var indices: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	if b[Mesh.ARRAY_INDEX] != null:
+		for index in (b[Mesh.ARRAY_INDEX] as PackedInt32Array):
+			indices.append(count + index)
+	else:
+		for index in added:
+			indices.append(count + index)
+	a[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return mesh
 
 
 ## A mesh of the given triangles of `arrays`, with only the vertices they use.
@@ -621,25 +739,25 @@ static func _surround(parts: CarParts, face_at: Callable, end: float, half: floa
 		parts.box(parts.paint, Vector3(0.025, half_height * 2.0 + 0.022, 0.05), at + Vector3(0, 0, end * 0.012), paint)
 
 
-## Body-coloured wheel arch lips and roof drip rails, and the wipers.
-static func _add_trim(parts: CarParts, p: Dictionary, arch: Vector4) -> void:
-	var paint := Color.WHITE
-	if arch.w > 0.0:
-		for z in [arch.x, arch.y]:
+## Body-coloured lips round the wheel arches at `axles` on `sides`.
+static func _add_arch_lips(parts: CarParts, p: Dictionary, arch: Vector4, axles: Array, sides: Array) -> void:
+	for z in axles:
+		for side in sides:
 			var lip := _panel_color(p, 1 if z == arch.x else 5)
 			var points: Array[Vector3] = []
 			for i in 19:
 				var a := lerpf(-0.3, PI + 0.3, i / 18.0)
-				var at := Vector3(0.0, arch.z + sin(a) * (arch.w + 0.004), z + cos(a) * (arch.w + 0.004))
+				var at := Vector3(0.0, arch.z + sin(a) * (arch.w + 0.014), z + cos(a) * (arch.w + 0.014))
 				if at.y < CarShape._curve(p.bottom, at.z) + 0.03:
 					continue
-				at.x = CarShape.side_x(p, at.z, at.y, arch) - 0.002
+				at.x = side * (CarShape.side_x(p, at.z, at.y, arch) - 0.002)
 				points.append(at)
 			parts.pipe(parts.paint, points, 0.014, lip)
-			var mirrored: Array[Vector3] = []
-			for at in points:
-				mirrored.append(at * Vector3(-1.0, 1.0, 1.0))
-			parts.pipe(parts.paint, mirrored, 0.014, lip)
+
+
+## Roof drip rails and the wipers.
+static func _add_trim(parts: CarParts, p: Dictionary) -> void:
+	var paint := Color.WHITE
 	var c: Dictionary = p.cabin
 	var origin := cabin_position(p)
 	var on_cabin := func(side: float, end: float, f: float) -> Vector3:
@@ -685,11 +803,10 @@ static func _grille(parts: CarParts, kind: String, half_width: float, y: float, 
 
 ## Dark inner wheel well: a half tube facing the wheel, closed on the
 ## inboard side, so the arch cut-out shows a well instead of the far side.
-static func _liner(parts: CarParts, side: float, y: float, z: float, radius: float, half_width: float) -> void:
+static func _liner(parts: CarParts, st: SurfaceTool, side: float, y: float, z: float, radius: float, half_width: float, color: Color) -> void:
 	var inner := 0.42
 	var outer := half_width - 0.01
 	var steps := 12
-	var color := Color(0.015, 0.014, 0.013)
 	for i in steps:
 		var a0 := lerpf(-0.25, PI + 0.25, float(i) / steps)
 		var a1 := lerpf(-0.25, PI + 0.25, float(i + 1) / steps)
@@ -699,12 +816,12 @@ static func _liner(parts: CarParts, side: float, y: float, z: float, radius: flo
 		var n1 := Vector3(0.0, -sin(a1), -cos(a1))
 		var xi := Vector3(side * inner, 0.0, 0.0)
 		var xo := Vector3(side * outer, 0.0, 0.0)
-		parts._tri(parts.dark, [p0 + xi, p1 + xi, p0 + xo], [n0, n1, n0], color)
-		parts._tri(parts.dark, [p1 + xi, p1 + xo, p0 + xo], [n1, n1, n0], color)
+		parts._tri(st, [p0 + xi, p1 + xi, p0 + xo], [n0, n1, n0], color)
+		parts._tri(st, [p1 + xi, p1 + xo, p0 + xo], [n1, n1, n0], color)
 		# Inboard wall facing outward.
 		var centre := Vector3(side * inner, y, z)
 		var wall := Vector3(side, 0.0, 0.0)
-		parts._tri(parts.dark, [centre, p0 + xi, p1 + xi], [wall, wall, wall], color)
+		parts._tri(st, [centre, p0 + xi, p1 + xi], [wall, wall, wall], color)
 
 
 ## Spray-painted number on both doors and the roof.

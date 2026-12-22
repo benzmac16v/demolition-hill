@@ -2,7 +2,9 @@
 # Pieces working loose: bumpers, mirrors and the tailpipe let go at one end
 # and hang from the other; the hood and trunk lid pop their latches and
 # flap on their hinges, the hood blown up by the airflow. Worn far enough,
-# each breaks off and lands on the track as debris.
+# each breaks off and lands on the track as debris. Wings and rear quarters
+# never hang: a hard hit nearby, or a flattened nose or tail, rips them off
+# and bares the wheel and what holds it (RunningGear).
 #
 # Each stage follows the zone's health, which the host replicates, so every
 # player sees the same pieces hanging and gone. The swinging and the debris
@@ -14,7 +16,14 @@ extends Node
 ## Physics layer debris lives on, kept out of the wheel raycasts.
 const DEBRIS_LAYER := 1 << 15
 ## Pieces lying on the track at once, across all cars; the oldest goes.
-const DEBRIS_LIMIT := 32
+const DEBRIS_LIMIT := 48
+## A single hit this hard (damage) tears a wing off if it lands close by;
+## harder hits reach further.
+const TEAR_DAMAGE := 28.0
+## A torn panel holds on this long, so it bends before it flies.
+const TEAR_DELAY := 0.07
+## Wings go once their end of the car is worn down to about this.
+const END_WORN := 24.0
 
 enum State { ATTACHED, DANGLING, GONE }
 
@@ -97,6 +106,10 @@ func _make_piece(node: Node3D) -> Dictionary:
 		"speed": 0.0,
 		"debris": null,
 		"spark_in": 0.0,
+		"tears": bool(node.get_meta("loose_tears", false)),
+		"end_zone": int(node.get_meta("loose_end_zone", -1)),
+		"end_at": END_WORN + jitter * 16.0,
+		"torn_in": -1.0,
 	}
 
 
@@ -112,6 +125,10 @@ func _physics_process(delta: float) -> void:
 	var ground := _ground_height()
 	_clock += delta
 	for piece in _pieces:
+		if piece.torn_in > 0.0:
+			piece.torn_in -= delta
+			if piece.torn_in <= 0.0:
+				piece.drop_at = 101.0
 		var target := _state_for(piece)
 		if target != piece.state:
 			_enter(piece, target)
@@ -123,7 +140,7 @@ func _state_for(piece: Dictionary) -> int:
 	var health := _car.get_zone_health(piece.zone)
 	if piece.state == State.GONE and health <= piece.dangle_at:
 		return State.GONE  # Broken off stays broken off until repaired.
-	if health <= piece.drop_at:
+	if health <= piece.drop_at or (piece.end_zone >= 0 and _car.get_zone_health(piece.end_zone) <= piece.end_at):
 		return State.GONE
 	if health <= piece.dangle_at:
 		return State.DANGLING
@@ -152,10 +169,22 @@ func _on_impacted(local_point: Vector3, _normal: Vector3, _impulse: float, damag
 	if damage < 25.0:
 		return
 	for piece in _pieces:
+		if piece.tears:
+			if piece.state == State.ATTACHED and tears_off(local_point, piece.hinge, piece.reach, damage):
+				piece.torn_in = TEAR_DELAY
+			continue
 		var centre: Vector3 = piece.hinge + piece.reach * 0.5
 		if piece.state == State.DANGLING and local_point.distance_to(centre) < 1.3:
 			piece.drop_at = 101.0
 			_enter(piece, State.GONE)
+
+
+## Whether a hit rips off the panel running from `hinge` along `reach`.
+static func tears_off(point: Vector3, hinge: Vector3, reach: Vector3, damage: float) -> bool:
+	if damage < TEAR_DAMAGE:
+		return false
+	var nearest := Geometry3D.get_closest_point_to_segment(point * Vector3(1.0, 0.0, 1.0), hinge, hinge + reach)
+	return nearest.distance_to(point * Vector3(1.0, 0.0, 1.0)) < 0.45 + damage / 110.0
 
 
 func _swing(piece: Dictionary, felt: Vector3, ground: float, delta: float) -> void:
