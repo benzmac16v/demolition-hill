@@ -15,6 +15,7 @@
 
 #include <godot_cpp/classes/physics_direct_body_state3d.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
 #include "dh/damage/damage_model.hpp"
 #include "dh/vehicle/vehicle_sim.hpp"
 
@@ -40,6 +41,8 @@ public:
 
     void set_driver_input(double throttle, double brake, double steer, bool handbrake);
     void reset_dynamics();
+    // The input currently applied: [throttle, brake, steer, handbrake (0/1)].
+    godot::PackedFloat32Array get_driver_input() const;
 
     // Telemetry.
     double get_forward_speed() const { return forward_speed_; }

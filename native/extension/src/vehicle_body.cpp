@@ -285,6 +285,20 @@ void DHVehicle::physics_tick(double delta) {
     const Vector3 body_forward = -xf.basis.get_column(2).normalized();
     const Vector3 velocity = self->get_linear_velocity();
     forward_speed_ = velocity.dot(body_forward);
+
+    if (is_freeze_enabled()) {
+        // Moved by something else (a network client's view of a remote car):
+        // keep the wheels on the ground and rolling, apply no forces.
+        for (int i = 0; i < vehicle::kWheelCount; ++i) {
+            WheelState& ws = wheels_[static_cast<std::size_t>(i)];
+            const WheelHit hit = probe_wheel(space, xf, up, i);
+            ws.in_contact = hit.hit;
+            ws.compression = hit.hit ? hit.compression : 0.0;
+            ws.spin_angle = std::fmod(ws.spin_angle - forward_speed_ / params_.wheel_radius * delta,
+                                      2.0 * 3.14159265358979323846);
+        }
+        return;
+    }
     double relative_speed_sum = 0.0;
     int contact_count = 0;
     bool on_moving_ground = false;
@@ -388,6 +402,15 @@ void DHVehicle::set_driver_input(double throttle, double brake, double steer, bo
     if ((throttle > 0.01 || brake > 0.01) && is_sleeping()) {
         set_sleeping(false);
     }
+}
+
+PackedFloat32Array DHVehicle::get_driver_input() const {
+    PackedFloat32Array values;
+    values.push_back(static_cast<float>(input_.throttle));
+    values.push_back(static_cast<float>(input_.brake));
+    values.push_back(static_cast<float>(input_.steer));
+    values.push_back(input_.handbrake ? 1.0f : 0.0f);
+    return values;
 }
 
 void DHVehicle::reset_dynamics() {
@@ -573,6 +596,7 @@ void DHVehicle::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "wheel_collision_mask", PROPERTY_HINT_LAYERS_3D_PHYSICS),
                  "set_wheel_collision_mask", "get_wheel_collision_mask");
 
+    ClassDB::bind_method(D_METHOD("get_driver_input"), &DHVehicle::get_driver_input);
     ClassDB::bind_method(D_METHOD("set_damage_enabled", "enabled"), &DHVehicle::set_damage_enabled);
     ClassDB::bind_method(D_METHOD("get_damage_enabled"), &DHVehicle::get_damage_enabled);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "damage_enabled"), "set_damage_enabled", "get_damage_enabled");
