@@ -13,7 +13,7 @@ const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck"]
 const PATH := "user://settings.cfg"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
 ## master limiter steps in.
-const BUS_TRIM := {&"Engines": -6.0, &"Effects": -8.0, &"Impacts": -5.0, &"Crowd": -6.0}
+const BUS_TRIM := {&"Engines": 0.0, &"Pack": -13.0, &"Effects": -8.0, &"Impacts": -5.0, &"Crowd": -6.0}
 
 var quality := Quality.HIGH
 var fullscreen := false
@@ -23,6 +23,7 @@ var render_scale := 1.0
 var max_fps := 0
 var master_volume := 0.8
 var engine_volume := 1.0
+var pack_volume := 1.0
 var effects_volume := 1.0
 var crowd_volume := 1.0
 
@@ -79,6 +80,7 @@ func apply() -> void:
 	AudioServer.set_bus_volume_db(bus, linear_to_db(clampf(master_volume, 0.0, 1.0)))
 	AudioServer.set_bus_mute(bus, master_volume <= 0.001)
 	_set_bus_level(&"Engines", engine_volume)
+	_set_bus_level(&"Pack", pack_volume)
 	_set_bus_level(&"Effects", effects_volume)
 	_set_bus_level(&"Impacts", effects_volume)
 	_set_bus_level(&"Crowd", crowd_volume)
@@ -99,14 +101,24 @@ func apply() -> void:
 ## Built before any scene loads: players fall back to Master if a bus is
 ## missing.
 static func _build_buses() -> void:
-	for bus_name: StringName in [&"Impacts", &"Effects", &"Engines", &"Crowd"]:
+	for bus_name: StringName in [&"Impacts", &"Effects", &"Engines", &"Pack", &"Crowd"]:
 		if AudioServer.get_bus_index(bus_name) >= 0:
 			continue
 		AudioServer.add_bus()
 		var index := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(index, bus_name)
 		AudioServer.set_bus_send(index, &"Master")
-		if bus_name == &"Engines" or bus_name == &"Crowd":
+		if bus_name == &"Pack":
+			# Other cars lose their rasp, which is what piles up into a buzz,
+			# and leave the lowest octave to the followed car.
+			var soften := AudioEffectLowPassFilter.new()
+			soften.cutoff_hz = 1600.0
+			soften.db = AudioEffectFilter.FILTER_12DB
+			AudioServer.add_bus_effect(index, soften)
+			var thin := AudioEffectHighPassFilter.new()
+			thin.cutoff_hz = 90.0
+			AudioServer.add_bus_effect(index, thin)
+		if bus_name in [&"Engines", &"Pack", &"Crowd"]:
 			var duck := AudioEffectCompressor.new()
 			duck.sidechain = &"Impacts"
 			duck.threshold = -12.0
@@ -160,6 +172,7 @@ func save() -> void:
 	config.set_value("graphics", "max_fps", max_fps)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
+	config.set_value("audio", "pack_volume", pack_volume)
 	config.set_value("audio", "effects_volume", effects_volume)
 	config.set_value("audio", "crowd_volume", crowd_volume)
 	config.save(PATH)
@@ -179,5 +192,6 @@ func _load() -> void:
 	max_fps = clampi(int(config.get_value("graphics", "max_fps", 0)), 0, 360)
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)
 	engine_volume = clampf(float(config.get_value("audio", "engine_volume", 1.0)), 0.0, 1.0)
+	pack_volume = clampf(float(config.get_value("audio", "pack_volume", 1.0)), 0.0, 1.0)
 	effects_volume = clampf(float(config.get_value("audio", "effects_volume", 1.0)), 0.0, 1.0)
 	crowd_volume = clampf(float(config.get_value("audio", "crowd_volume", 1.0)), 0.0, 1.0)

@@ -165,5 +165,34 @@ func test_crowd_cheers_boarding_and_gasps_when_a_leader_falls() -> void:
 
 
 func test_settings_builds_a_bus_for_each_kind_of_sound() -> void:
-	for bus in ["Engines", "Effects", "Impacts", "Crowd"]:
+	for bus in ["Engines", "Pack", "Effects", "Impacts", "Crowd"]:
 		assert_true(AudioServer.get_bus_index(bus) > 0, "missing bus %s" % bus)
+
+
+func test_followed_engine_leads_and_far_cars_are_turned_down() -> void:
+	# Arrange: a camera following the first of five cars in a line.
+	var camera := Camera3D.new()
+	camera.set_script(load("res://scripts/camera/chase_camera.gd"))
+	tree.root.add_child(camera)
+	camera.make_current()
+	var cars: Array[Car] = []
+	for i in 5:
+		var car := _car(CarBodyBuilder.Style.SEDAN, true)
+		car.freeze = true
+		car.global_position = Vector3(0, 0, -10.0 * i)
+		cars.append(car)
+	camera.target = cars[0]
+	CarAudio._ranked_msec = -10000
+
+	# Act
+	for i in 3:
+		await tree.process_frame
+
+	# Assert
+	var audio: Array = cars.map(func(c): return c.get_node("Audio"))
+	assert_true(audio[0]._engine.bus == &"Engines", "the followed car leads")
+	assert_true(audio[1]._engine.bus == &"Pack", "others go to the pack")
+	assert_true(audio[1]._pack_db > audio[4]._pack_db, "the far car should be quieter than the near one")
+	for car in cars:
+		car.free()
+	camera.free()

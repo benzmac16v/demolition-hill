@@ -24,8 +24,12 @@ const WRECK := 9000.0
 const IMPACT_VOICES := 4
 ## A reported hit this soon after another, and no harder, is the same contact.
 const RUB_SECONDS := 0.3
-## The player's own car carries over the pack.
+## The followed car's engine leads; the others sit behind it on their own,
+## softer bus. Many engines at one level blur into a buzz, so past the
+## nearest couple each is turned down further (dB by nearness rank).
 const OWN_ENGINE_DB := 3.0
+const PACK_RANK_DB: Array[float] = [0.0, -3.0, -8.0, -14.0]
+const RANK_SECONDS := 0.2
 
 ## Exhaust set-ups, from the synth's point of view. Ranges are [low, high].
 const VOICES := {
@@ -59,6 +63,10 @@ var _scraping := 0.0
 var _last_hit_msec := -10000
 var _last_hit_impulse := 0.0
 var _glass_left := 3
+var _pack_db := 0.0
+
+static var _all: Array[CarAudio] = []
+static var _ranked_msec := -10000
 
 
 ## The set-ups a body style comes with, likeliest first.
@@ -124,7 +132,7 @@ func _ready() -> void:
 	_vehicle = get_parent() as DHVehicle
 	if engine_sound == null:
 		engine_sound = voice_for(CarBodyBuilder.Style.SEDAN, false, hash(get_parent().name))
-	_engine = _player(engine_sound, &"Engines", 9.0, 200.0)
+	_engine = _player(engine_sound, &"Pack", 9.0, 200.0)
 	# Passing cars rise and fall in pitch; the synth turns this into revs.
 	_engine.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_engine.play()
@@ -137,6 +145,29 @@ func _ready() -> void:
 	for i in IMPACT_VOICES:
 		_impacts.append(_player(null, &"Impacts", 14.0, 260.0))
 	_vehicle.impacted.connect(_on_impacted)
+
+
+func _enter_tree() -> void:
+	_all.append(self)
+
+
+func _exit_tree() -> void:
+	_all.erase(self)
+
+
+## Turns the pack down by nearness to the listener, a few times a second for
+## all cars at once.
+static func _rank_pack(listener: Vector3) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _ranked_msec < RANK_SECONDS * 1000.0:
+		return
+	_ranked_msec = now
+	var others := _all.filter(func(audio: CarAudio) -> bool:
+		return audio._vehicle != null and audio._vehicle.is_alive() and not audio._is_followed())
+	others.sort_custom(func(a: CarAudio, b: CarAudio) -> bool:
+		return a.global_position.distance_squared_to(listener) < b.global_position.distance_squared_to(listener))
+	for i in others.size():
+		others[i]._pack_db = PACK_RANK_DB[mini(i, PACK_RANK_DB.size() - 1)]
 
 
 ## The locally watched car sits a little above the rest.
@@ -158,7 +189,14 @@ func _update_engine(delta: float) -> void:
 		engine_sound.set_rpm(0.0)
 		_engine.volume_db = move_toward(_engine.volume_db, -80.0, 30.0 * delta)
 		return
-	var trim := volume_db + (OWN_ENGINE_DB if _is_followed() else 0.0)
+	var followed := _is_followed()
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		_rank_pack(camera.global_position)
+	var bus := &"Engines" if followed else &"Pack"
+	if _engine.bus != bus:
+		_engine.bus = bus
+	var trim := volume_db + (OWN_ENGINE_DB if followed else _pack_db)
 	_engine.volume_db = move_toward(_engine.volume_db, trim, 40.0 * delta)
 	var rpm := _vehicle.get_engine_rpm()
 	var throttle: float = _vehicle.get_driver_input()[0]

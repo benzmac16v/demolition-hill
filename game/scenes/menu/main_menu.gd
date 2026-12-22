@@ -284,7 +284,7 @@ func _build_settings_panel() -> void:
 	scale.value_changed.connect(func(value):
 		Settings.render_scale = value
 		_apply_settings())
-	for entry in [["Volume", &"master_volume"], ["Engines", &"engine_volume"],
+	for entry in [["Volume", &"master_volume"], ["Your engine", &"engine_volume"], ["Other engines", &"pack_volume"],
 			["Crashes and tyres", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
 		var volume := HSlider.new()
 		volume.max_value = 1.0
