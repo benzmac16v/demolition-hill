@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Collects a car's small parts into three merged meshes, so detail costs
-# three draw calls per car however much there is: chrome (bumpers, bezels,
+# Collects a car's small parts into four merged meshes, so detail costs
+# four draw calls per car however much there is: body-coloured trim (arch
+# lips, drip rails, lamp surrounds), chrome (bumpers, bezels,
 # handles), dark trim (grilles, black bumpers, mirrors, liners) and lamps
 # (lenses that glow by vertex alpha). Parts don't crush; only the body and
 # cabin do.
@@ -16,11 +17,12 @@ static var _lamp_material: ShaderMaterial
 var chrome := SurfaceTool.new()
 var dark := SurfaceTool.new()
 var lamps := SurfaceTool.new()
+var paint := SurfaceTool.new()
 var _counts := {}
 
 
 func _init() -> void:
-	for st in [chrome, dark, lamps]:
+	for st in [chrome, dark, lamps, paint]:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_counts[st] = 0
 
@@ -65,6 +67,20 @@ func tube(st: SurfaceTool, from: Vector3, to: Vector3, radius: float, color: Col
 	mesh.radial_segments = segments
 	mesh.rings = 1
 	add_mesh(st, mesh, Transform3D(Basis(Quaternion(Vector3.UP, (to - from).normalized())), (from + to) * 0.5), color)
+
+
+## A flat bar from one point to another: `height` tall, `depth` along Z.
+func bar(st: SurfaceTool, from: Vector3, to: Vector3, height: float, depth: float, color: Color) -> void:
+	var along := (to - from).normalized()
+	var up := Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT
+	var out := along.cross(up).normalized()
+	box(st, Vector3(from.distance_to(to) + 0.004, height, depth), (from + to) * 0.5, color, Basis(along, out.cross(along), out))
+
+
+## A pipe through several points.
+func pipe(st: SurfaceTool, points: Array, radius: float, color: Color, segments := 6) -> void:
+	for i in points.size() - 1:
+		tube(st, points[i], points[i + 1], radius, color, segments)
 
 
 ## A ring facing along Z (headlight bezels).
@@ -133,7 +149,7 @@ func bumper(st: SurfaceTool, half_width: float, face_z: float, inward: float, y:
 ## Adds the merged parts as MeshInstance3D children of `parent`.
 func commit(parent: Node3D) -> void:
 	_ensure_materials()
-	var sets := [[chrome, "Chrome", _chrome_material], [dark, "Trim", _dark_material], [lamps, "Lamps", _lamp_material]]
+	var sets := [[chrome, "Chrome", _chrome_material], [dark, "Trim", _dark_material], [lamps, "Lamps", _lamp_material], [paint, "PaintTrim", CarBodyBuilder.paint_material()]]
 	for entry in sets:
 		var st: SurfaceTool = entry[0]
 		if _counts[st] == 0:

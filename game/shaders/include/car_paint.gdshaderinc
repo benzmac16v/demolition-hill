@@ -34,6 +34,13 @@ instance uniform vec4 seams2 = vec4(99.0, -9.0, 0.0, 0.0);
 // default never tears.
 instance uniform vec2 tear_zone = vec2(-99.0, 99.0);
 
+// Body: fuel door z and y, then what the hood and the rear quarter are made
+// of (see panel_tint). Cabin: where the pillars stand (fractions of
+// its length, 9 = none) and the trim kind.
+instance uniform vec4 panel = vec4(0.0);
+// What the nose, front wing, front door and rear door are made of.
+instance uniform vec4 side_panels = vec4(0.0);
+
 varying vec3 local_pos;
 varying vec3 local_normal;
 // Damage mask written by DamageVisuals: x how far this skin was pushed in,
@@ -51,11 +58,89 @@ float body_noise(vec3 p, float scale) {
 	return noise2(uv * scale + seed);
 }
 
-// A thin dark panel gap at distance d from its line, fading out once it is
-// thinner than a pixel so it doesn't shimmer at range.
-float gap(float d) {
-	float fw = max(fwidth(d), 1e-5);
-	return (1.0 - smoothstep(0.0025, 0.0025 + fw, abs(d))) * clamp(0.003 / fw, 0.0, 1.0);
+// Junkyard panels: 0 the car's own paint, 1 grey primer, 2 rusted through,
+// 3 sun-faded. Same coding as the vertex colours.
+vec4 panel_tint(float kind) {
+	if (kind < 0.5) {
+		return vec4(1.0);
+	}
+	if (kind < 1.5) {
+		return vec4(0.55, 0.56, 0.58, 0.66);
+	}
+	return kind < 2.5 ? vec4(1.0, 1.0, 1.0, 0.33) : vec4(1.2, 1.17, 1.1, 1.0);
+}
+
+// Which panel this bit of skin belongs to, changing right at the gaps.
+float panel_kind(vec3 p, vec3 n) {
+	if (n.y > 0.55 && abs(p.x) < seams2.w && p.z < seams.w) {
+		return panel.z;
+	}
+	if (p.z < arches.x - arches.w - 0.17) {
+		return side_panels.x;
+	}
+	if (p.z < seams.x) {
+		return side_panels.y;
+	}
+	if (p.z < (seams.y < 90.0 ? seams.y : seams.z)) {
+		return side_panels.z;
+	}
+	return p.z < seams.z ? side_panels.w : panel.w;
+}
+
+float rounded_box(vec2 at, vec2 half_size, float radius) {
+	vec2 q = abs(at) - half_size + radius;
+	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+// Distance from a point on the skin to the nearest panel gap: door shut
+// lines with rounded corners, rocker, fuel door, hood and trunk lids.
+float gap_distance(vec3 p, float side) {
+	float d = 1.0;
+	if (side > 0.5) {
+		float split = seams.y < 90.0 ? seams.y : seams.z;
+		// The top runs on past the beltline, into the window frame.
+		vec2 low = vec2(seams.x, -0.41);
+		vec2 high = vec2(split, 0.9);
+		d = abs(rounded_box(vec2(p.z, p.y) - (low + high) * 0.5, (high - low) * 0.5, 0.07));
+		if (seams.y < 90.0) {
+			low.x = seams.y;
+			high.x = seams.z;
+			d = min(d, abs(rounded_box(vec2(p.z, p.y) - (low + high) * 0.5, (high - low) * 0.5, 0.07)));
+		}
+		// Rocker panel, between the wheels.
+		if (p.z > arches.x && p.z < arches.y) {
+			d = min(d, abs(p.y + 0.455));
+		}
+		// Front wing to nose panel, and the fuel door on the right.
+		d = min(d, abs(p.z - (arches.x - arches.w - 0.17)));
+		if (p.x > 0.0) {
+			d = min(d, abs(rounded_box(vec2(p.z, p.y) - panel.xy, vec2(0.085, 0.075), 0.03)));
+		}
+	} else {
+		float x = abs(p.x);
+		if (p.z < seams.w + 0.05) {
+			d = max(abs(p.z - seams.w), x - seams2.w);
+			d = min(d, max(abs(x - seams2.w), p.z - seams.w));
+		} else if (seams2.x < 90.0 && p.z > seams2.x - 0.05) {
+			d = max(abs(p.z - seams2.x), x - seams2.w);
+			d = min(d, max(abs(x - seams2.w), seams2.x - p.z));
+		}
+	}
+	return d;
+}
+
+const float GAP = 0.0045;     // half width of a shut line, metres
+const float GAP_EDGE = 0.013; // how far its folded edges round over
+
+// Height of the pressed skin (metres): shut lines sink, with rolled edges;
+// a crease runs down the side and a softer swage below it.
+float relief(vec3 p, float side) {
+	float h = -0.007 * (1.0 - smoothstep(GAP * 0.5, GAP_EDGE, gap_distance(p, side)));
+	if (side > 0.5) {
+		h += 0.007 * smoothstep(-0.028, 0.0, p.y - 0.13) * (1.0 - smoothstep(0.0, 0.16, p.y - 0.13));
+		h -= 0.006 * exp(-pow((p.y + 0.26) / 0.035, 2.0));
+	}
+	return h;
 }
 
 void vertex() {
@@ -86,20 +171,55 @@ void fragment() {
 		torn_edge = 1.0 - smoothstep(0.0, 0.035, rip - reach);
 	}
 
-	float code = COLOR.a;
+	vec4 tint = COLOR;
+	if (seams.w < 90.0 && COLOR.a > 0.9) {
+		tint = panel_tint(panel_kind(local_pos, local_normal));
+	}
+	float code = tint.a;
 	float window = 1.0 - step(0.15, code);
+	float seal = 0.0;        // rubber round the window openings
+	float bright = 0.0;      // chrome window trim
+	float pillar_gap = 1.0;  // to the door shut line up a pillar
 	if (cabin_dims.x > 0.0) {
 		float top = local_pos.y / cabin_dims.y + 0.5;
-		float in_band = step(0.14, top) * (1.0 - step(0.86, top));
+		float in_band = step(0.1, top) * (1.0 - step(0.9, top));
 		float front = -cabin_dims.x * 0.5 + cabin_dims.z * top;
 		float rear = cabin_dims.x * 0.5 - cabin_dims.w * top;
 		float along = (local_pos.z - front) / max(rear - front, 0.01);
 		float side_face = step(0.5, abs(local_normal.x));
-		// A, B and C pillars on the sides; a frame round the screens.
-		float pillars = 1.0 - step(0.07, along) * (1.0 - step(0.93, along)) * (1.0 - step(0.47, along) * (1.0 - step(0.53, along)));
-		float half_w = cabin_shape.x * (1.0 - cabin_shape.y * top);
-		float frame = step(half_w - 0.1, abs(local_pos.x));
-		window = in_band * mix(1.0 - frame, 1.0 - pillars, side_face);
+		// Rounded openings: distance to the nearest edge, negative inside.
+		float d;
+		float mid = (top - 0.5) * cabin_dims.y;
+		if (side_face > 0.5) {
+			float len = rear - front;
+			float cuts[4] = { 0.0, min(panel.x, panel.y), max(panel.x, panel.y), 1.0 };
+			d = 1.0;
+			float from = 0.0;
+			for (int i = 1; i < 4; i++) {
+				if (cuts[i] > 1.5) {
+					continue;
+				}
+				// Slim pillars between doors, stouter ones at each end.
+				float a = from * len + (from < 0.01 ? 0.075 : 0.032);
+				float b = cuts[i] * len - (cuts[i] > 0.99 ? 0.085 : 0.032);
+				if (b - a > 0.1) {
+					vec2 half_size = vec2((b - a) * 0.5, cabin_dims.y * 0.355);
+					d = min(d, rounded_box(vec2(along * len - (a + b) * 0.5, mid), half_size, min(0.055, half_size.x * 0.4)));
+				}
+				from = cuts[i];
+			}
+			for (int i = 1; i < 3; i++) {
+				if (cuts[i] < 1.0) {
+					pillar_gap = min(pillar_gap, abs(along - cuts[i]) * len);
+				}
+			}
+		} else {
+			float half_w = cabin_shape.x * (1.0 - cabin_shape.y * top);
+			d = abs(local_normal.y) > 0.93 ? 1.0 : rounded_box(vec2(local_pos.x, mid), vec2(half_w - 0.085, cabin_dims.y * 0.37), 0.08);
+		}
+		window = step(d, 0.0) * in_band;
+		seal = (1.0 - smoothstep(0.013, 0.017, d)) * (1.0 - window);
+		bright = smoothstep(0.013, 0.017, d) * (1.0 - smoothstep(0.026, 0.03, d)) * step(0.5, panel.z) * step(panel.z, 1.5);
 		code = mix(1.0, 0.0, window);
 #ifdef PANEL
 		// No glass on a derby car: see straight into the cab and out again.
@@ -139,12 +259,12 @@ void fragment() {
 	}
 
 	// Paint, sun-faded on the tops; primer is flat grey.
-	vec3 base = paint * COLOR.rgb;
+	vec3 base = paint * tint.rgb;
 	float faded = smoothstep(0.6, 0.95, local_normal.y) * 0.35 + n1 * 0.15;
 	base = mix(base, mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.7) * 1.15 + 0.03, faded);
 	// Old paint: a slightly different shade from panel to panel.
 	base *= mix(0.9, 1.05, n1);
-	base = mix(base, COLOR.rgb * 0.33, primer);
+	base = mix(base, tint.rgb * 0.33, primer);
 
 	// Old scrapes through to bare steel, a few more as the zones wear down.
 	float streak = noise2(vec2(local_pos.z * 0.6 + seed, local_pos.y * 9.0 + local_pos.x * 3.0));
@@ -195,24 +315,26 @@ void fragment() {
 	albedo = mix(albedo, vec3(0.52, 0.52, 0.54), scrape);
 	albedo = mix(albedo, mix(vec3(dot(rust_col, vec3(0.33))), rust_col, 0.62) * vec3(0.72, 0.64, 0.6), rust);
 
-	// Panel gaps: doors on the sides, hood and trunk lids on top.
+	// Panel gaps, lids and creases, with the light bending over their edges.
 	float seam = 0.0;
 	float trim = 0.0;
 	if (seams.w < 90.0) {
 		vec3 an_n = abs(local_normal);
 		float side = step(0.6, an_n.x);
-		float topface = step(0.6, local_normal.y);
-		float door_zone = side * step(-0.46, local_pos.y) * step(local_pos.y, 0.3);
-		seam += door_zone * (gap(local_pos.z - seams.x) + gap(local_pos.z - seams.y) + gap(local_pos.z - seams.z));
-		seam += side * step(seams.x, local_pos.z) * step(local_pos.z, seams.z) * gap(local_pos.y + 0.44);
-		float hood_zone = topface * step(local_pos.z, seams.w);
-		seam += topface * step(abs(local_pos.x), seams2.w) * gap(local_pos.z - seams.w);
-		seam += hood_zone * gap(abs(local_pos.x) - seams2.w);
-		if (seams2.x < 90.0) {
-			seam += topface * step(abs(local_pos.x), seams2.w) * gap(local_pos.z - seams2.x);
-			seam += topface * step(seams2.x, local_pos.z) * gap(abs(local_pos.x) - seams2.w);
+		float skin_face = max(side, step(0.6, local_normal.y));
+		float pixel = max(length(fwidth(local_pos)), 1e-5);
+		// Thinner than a pixel: fade out rather than shimmer.
+		float d = gap_distance(local_pos, side);
+		seam = skin_face * (1.0 - smoothstep(GAP, GAP + pixel, d)) * clamp(GAP * 2.5 / pixel, 0.0, 1.0);
+		float close = clamp(1.6 - pixel * 110.0, 0.0, 1.0) * skin_face;
+		if (close > 0.01) {
+			float e = max(0.0015, pixel * 0.5);
+			float h = relief(local_pos, side);
+			vec3 across = side > 0.5 ? vec3(0.0, e, 0.0) : vec3(e, 0.0, 0.0);
+			vec3 slope = (across * (relief(local_pos + across, side) - h) + vec3(0.0, 0.0, e) * (relief(local_pos + vec3(0.0, 0.0, e), side) - h)) / (e * e);
+			vec3 bent = (VIEW_MATRIX * MODEL_MATRIX * vec4(slope, 0.0)).xyz;
+			NORMAL = normalize(NORMAL - (bent - NORMAL * dot(bent, NORMAL)) * close * (FRONT_FACING ? 1.0 : -1.0));
 		}
-		seam = clamp(seam, 0.0, 1.0);
 		// Side moulding along the doors and wings.
 		if (seams2.z > 0.5) {
 			float band = side * (1.0 - smoothstep(0.016, 0.022, abs(local_pos.y - seams2.y)));
@@ -221,7 +343,13 @@ void fragment() {
 	}
 	float chrome_trim = trim * step(seams2.z, 1.5);
 	albedo = mix(albedo, mix(vec3(0.025), vec3(0.75), chrome_trim), trim);
-	albedo *= 1.0 - 0.85 * seam;
+	albedo *= 1.0 - 0.94 * seam;
+	if (cabin_dims.x > 0.0) {
+		float fw = max(fwidth(pillar_gap), 1e-5);
+		albedo *= 1.0 - 0.9 * (1.0 - smoothstep(GAP, GAP + fw, pillar_gap)) * clamp(GAP * 2.5 / fw, 0.0, 1.0) * step(0.5, abs(local_normal.x)) * step(local_pos.y, cabin_dims.y * 0.42);
+		albedo = mix(albedo, vec3(0.75), bright);
+		albedo = mix(albedo, vec3(0.015), seal);
+	}
 
 	// Mud: thick along the bottom and behind the wheels, specks higher up.
 	float mud_line = -0.62 + dirt_amount * 0.45 + (n2 - 0.5) * 0.35;
@@ -259,16 +387,17 @@ void fragment() {
 	roughness = mix(roughness, rust_rough, rust);
 	roughness = mix(roughness, mix(0.6, 0.2, chrome_trim), trim);
 	roughness = mix(roughness, 0.9, dust * 0.8);
-	roughness = mix(roughness, 0.95, max(mud, window));
+	roughness = mix(roughness, 0.95, max(max(mud, window), seam));
+	roughness = mix(mix(roughness, 0.2, bright), 0.7, seal);
 
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	// Bare steel scuffed matt: half metallic, so it catches the lamps
 	// instead of mirroring the night sky.
-	METALLIC = max(scrape * 0.55, chrome_trim * (1.0 - mud));
+	METALLIC = max(scrape * 0.55, max(chrome_trim * (1.0 - mud), bright));
 	SPECULAR = 0.5;
 #ifndef LITE
-	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * (1.0 - trim) * (1.0 - dust) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.6;
+	CLEARCOAT = painted * (1.0 - rust) * (1.0 - mud) * (1.0 - faded) * (1.0 - max(trim, seam)) * (1.0 - max(seal, bright)) * (1.0 - dust) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.6;
 	CLEARCOAT_ROUGHNESS = 0.25 + n1 * 0.3;
 	// Years of dings: panels are never quite flat, so lamps wobble in them.
 	float ding_x = body_noise(local_pos + vec3(0.05), 0.55) - body_noise(local_pos - vec3(0.05), 0.55);

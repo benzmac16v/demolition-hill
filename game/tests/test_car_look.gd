@@ -94,7 +94,7 @@ func test_generated_body_normals_face_outward() -> void:
 	for style in CarBodyBuilder.STYLE_NAMES.size():
 		# Arrange
 		var p := CarBodyBuilder.profile(style)
-		var mesh := CarBodyBuilder.body_mesh(p, null, Vector4(-1.5, 1.5, -0.37, 0.45))
+		var mesh := CarBodyBuilder.body_mesh(p, Vector4(-1.5, 1.5, -0.37, 0.45))
 		var arrays := mesh.surface_get_arrays(0)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
@@ -114,20 +114,20 @@ func test_generated_body_normals_face_outward() -> void:
 
 func test_generated_body_fits_the_collider_footprint() -> void:
 	# Arrange / Act
-	var aabb := CarBodyBuilder.body_mesh(CarBodyBuilder.profile(CarBodyBuilder.Style.SEDAN), null).get_aabb()
+	var aabb := CarBodyBuilder.body_mesh(CarBodyBuilder.profile(CarBodyBuilder.Style.SEDAN)).get_aabb()
 
 	# Assert: same footprint as the 2 x 5.4 m collider, within the trim.
 	assert_almost(aabb.size.z, 5.44, "body length", 0.02)
 	assert_true(aabb.size.x > 1.9 and aabb.size.x < 2.1, "body width %f" % aabb.size.x)
 
 
-func test_car_details_merge_into_three_meshes() -> void:
+func test_car_details_merge_into_four_meshes() -> void:
 	# Arrange / Act
 	var car := _styled_car(CarBodyBuilder.Style.SEDAN)
 	var meshes := car.get_node("Details").find_children("*", "MeshInstance3D", false, false)
 
 	# Assert
-	assert_true(meshes.size() == 3, "expected Chrome, Trim and Lamps, got %d meshes" % meshes.size())
+	assert_true(meshes.size() == 4, "expected Chrome, Trim, Lamps and PaintTrim, got %d meshes" % meshes.size())
 	car.free()
 
 
@@ -183,4 +183,44 @@ func test_hand_made_model_replaces_generated_body() -> void:
 	DirAccess.remove_absolute(dir)
 	assert_true(size.is_equal_approx(Vector3(2.0, 0.8, 5.2)), "model body not used: %s" % size)
 	assert_true(not (car.get_node("Cabin") as Node3D).visible, "cabin should hide when the model has none")
+	car.free()
+
+
+func test_bodies_taper_toward_both_ends() -> void:
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		var p := CarBodyBuilder.profile(style)
+		var half: float = p.length * 0.5
+		var name: String = CarBodyBuilder.STYLE_NAMES[style]
+		assert_true(CarShape.taper(p, -half) < 0.97 and CarShape.taper(p, half) < 0.99, "%s is a box" % name)
+		assert_almost(CarShape.taper(p, 0.0), 1.0, "%s narrows at the doors" % name, 1e-6)
+		assert_true(CarShape.end_inset(p, -1.0, 0.8, 0.0) > CarShape.end_inset(p, -1.0, 0.0, 0.0) + 0.02, "%s has a flat nose" % name)
+
+
+func test_fenders_stand_above_the_hood() -> void:
+	# Arrange
+	var p := CarBodyBuilder.profile(CarBodyBuilder.Style.MUSCLE)
+	var section := CarShape._body_section(0.97, -0.5, 0.28, p, -1.6)
+
+	# Act: highest point over the fender, lowest between it and the bulge.
+	var fender := -INF
+	var valley := INF
+	for point in section:
+		if point.y > 0.2 and point.x > 0.8:
+			fender = maxf(fender, point.y)
+		elif point.y > 0.2 and point.x > 0.45 and point.x < 0.7:
+			valley = minf(valley, point.y)
+
+	# Assert
+	assert_true(fender > valley + 0.005, "hood isn't set between the fenders (%.3f, %.3f)" % [fender, valley])
+
+
+func test_torn_off_hood_keeps_its_own_panel() -> void:
+	# Arrange / Act
+	var car := _styled_car(CarBodyBuilder.Style.SEDAN)
+	var body := car.get_node("Body") as MeshInstance3D
+
+	# Assert
+	for lid in CarBodyBuilder.lids_of(car):
+		for param in ["panel", "side_panels", "seams"]:
+			assert_true(lid.get_instance_shader_parameter(param) == body.get_instance_shader_parameter(param), "%s lost %s" % [lid.name, param])
 	car.free()

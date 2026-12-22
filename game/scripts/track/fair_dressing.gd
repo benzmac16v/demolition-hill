@@ -612,7 +612,7 @@ static func _parked_car_mesh(style: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ride := 0.7
-	var body := CarBodyBuilder.body_mesh(p, null)
+	var body := CarBodyBuilder.body_mesh(p)
 	_append_mesh(st, body, Transform3D(Basis.IDENTITY, Vector3(0.0, ride, 0.0)), false)
 	var cabin := CarShape.cabin(p.cabin)
 	_append_mesh(st, cabin, Transform3D(Basis.IDENTITY, CarBodyBuilder.cabin_position(p) + Vector3(0.0, ride, 0.0)), false)

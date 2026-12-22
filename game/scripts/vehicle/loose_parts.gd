@@ -19,7 +19,7 @@ const DEBRIS_LIMIT := 32
 enum State { ATTACHED, DANGLING, GONE }
 
 ## Per-car paint uniforms (car_paint.gdshaderinc) a torn-off panel keeps.
-const PAINT_PARAMS := ["paint", "rust_amount", "dirt_amount", "wear", "seed", "tear_zone"]
+const PAINT_PARAMS := ["paint", "rust_amount", "dirt_amount", "wear", "seed", "tear_zone", "seams", "seams2", "panel", "side_panels", "arches"]
 
 ## Swing damping, 1/s.
 const DAMPING := 2.2
@@ -242,7 +242,9 @@ func _break_off(piece: Dictionary) -> void:
 		if mesh_instance.material_override is ShaderMaterial:
 			# Painted panels keep their colour and weathering.
 			for param in PAINT_PARAMS:
-				copy.set_instance_shader_parameter(param, mesh_instance.get_instance_shader_parameter(param))
+				var value = mesh_instance.get_instance_shader_parameter(param)
+				if value != null:
+					copy.set_instance_shader_parameter(param, value)
 		body.add_child(copy)
 		var box := copy.transform * copy.mesh.get_aabb()
 		bounds = box if first else bounds.merge(box)

@@ -127,6 +127,8 @@ func _apply_paint() -> void:
 		lid.material_override = CarBodyBuilder.panel_material()
 		lid.set_instance_shader_parameter("paint", paint)
 		lid.set_instance_shader_parameter("tear_zone", Vector2(99.0, -99.0))
+	for trim in find_children("PaintTrim", "MeshInstance3D", true, false):
+		(trim as MeshInstance3D).set_instance_shader_parameter("paint", paint)
 	for panel in find_children("BedPanel*", "MeshInstance3D", true, false):
 		(panel as MeshInstance3D).set_instance_shader_parameter("paint", paint)
 	if _damage_visuals != null:
@@ -143,7 +145,7 @@ func _update_grime(delta: float) -> void:
 	if _grime_timer > 0.0:
 		return
 	_grime_timer = 0.5
-	for path in ["Body", "Cabin", "Details/HoodPanel/Hood", "Details/TrunkPanel/TrunkLid"]:
+	for path in ["Body", "Cabin", "Details/HoodPanel/Hood", "Details/TrunkPanel/TrunkLid", "Details/PaintTrim"]:
 		var mesh := get_node_or_null(path) as MeshInstance3D
 		if mesh != null:
 			mesh.set_instance_shader_parameter("dirt_amount", dirt * (0.5 if path == "Cabin" else 1.0))
