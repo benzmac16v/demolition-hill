@@ -139,15 +139,17 @@ func test_bot_only_round_finishes_with_a_winner() -> void:
 	round_node.round_seed = 11
 	spawn(round_node)
 
-	# Act: up to four minutes of game time.
-	for i in 240 * TICKS_PER_SECOND:
+	# Act: up to eight minutes of game time. Rounds have no time limit and
+	# their length shifts with physics contact order (which depends on how
+	# many bodies earlier tests created); this seed runs about four minutes.
+	for i in 480 * TICKS_PER_SECOND:
 		await tree.physics_frame
 		if round_node.rules.is_finished():
 			break
 
 	# Assert
 	var rules: DHHillRules = round_node.rules
-	assert_true(rules.is_finished(), "round did not finish in 4 minutes")
+	assert_true(rules.is_finished(), "round did not finish in 8 minutes")
 	assert_true(rules.get_winner() > 0, "a bot should win, got winner %d" % rules.get_winner())
 
 
