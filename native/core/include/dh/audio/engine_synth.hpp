@@ -45,6 +45,10 @@ struct EngineVoice {
     double bank_offset_ms = 0.9;  // arrival-time difference between the two banks (V8)
     double idle_rpm = 700.0;
     double redline_rpm = 5000.0;
+    double brightness_hz = 5500.0;  // top-end corner: how crisp the exhaust is up close
+    double body_hz = 0.0;         // boom of the muffler shell and tailpipe; 0 picks one from the seed
+    double lope = 0.2;            // 0..1: big-cam idle, uneven cylinders and hunting revs
+    double clatter = 0.15;        // 0..1: valvetrain and injector knock (diesels, worn lifters)
 };
 
 class EngineSynth {
@@ -115,6 +119,7 @@ private:
     double radiated_prev_ = 0.0;
     double noise_lp_ = 0.0;
     double crackle_ = 0.0;  // envelope of an overrun pop
+    double lope_phase_ = 0.0;  // slow idle hunting, cycles
 };
 
 }  // namespace dh

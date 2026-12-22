@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Development tool: renders a scripted drive through EngineSynth to a WAV
 // file, for listening and for comparing spectra with real recordings.
-//   dh_engine_render out.wav [cylinders] [muffler_hz] [rasp] [pipe_m] [seed]
+//   dh_engine_render out.wav [cylinders] [muffler_hz] [rasp] [pipe_m] [seed] [brightness_hz] [body_hz] [lope] [clatter] [gearing]
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -48,7 +48,7 @@ void write_wav(const char* path, const std::vector<float>& samples, int rate) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: %s out.wav [cylinders] [muffler_hz] [rasp] [pipe_m] [seed]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s out.wav [cylinders] [muffler_hz] [rasp] [pipe_m] [seed] [brightness_hz] [body_hz] [lope] [clatter] [gearing]\n", argv[0]);
         return 2;
     }
     dh::EngineVoice voice;
@@ -57,6 +57,12 @@ int main(int argc, char** argv) {
     if (argc > 4) voice.rasp = std::atof(argv[4]);
     if (argc > 5) voice.pipe_length_m = std::atof(argv[5]);
     if (argc > 6) voice.seed = static_cast<std::uint32_t>(std::atoi(argv[6]));
+    if (argc > 7) voice.brightness_hz = std::atof(argv[7]);
+    if (argc > 8) voice.body_hz = std::atof(argv[8]);
+    if (argc > 9) voice.lope = std::atof(argv[9]);
+    if (argc > 10) voice.clatter = std::atof(argv[10]);
+    const double gearing = argc > 11 ? std::atof(argv[11]) : 1.0;
+    voice.redline_rpm *= gearing;
     const int rate = 44100;
     dh::EngineSynth synth(voice, rate);
     // Idle, two blips, a full-throttle pull, lift off, cruise.
@@ -72,7 +78,7 @@ int main(int argc, char** argv) {
         const int blocks = static_cast<int>(s.seconds * rate / block);
         for (int b = 0; b < blocks; ++b) {
             const double t = static_cast<double>(b) / blocks;
-            synth.set_rpm(s.rpm_from + (s.rpm_to - s.rpm_from) * t);
+            synth.set_rpm((s.rpm_from + (s.rpm_to - s.rpm_from) * t) * gearing);
             synth.set_throttle(s.throttle);
             synth.render(buf, block);
             out.insert(out.end(), buf, buf + block);

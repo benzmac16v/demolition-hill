@@ -15,7 +15,7 @@ constexpr double kExhaustSoundSpeed = 480.0;
 constexpr double kPipeReflection = -0.5;
 // Overall level, set so a gutted V8 at redline and full throttle peaks just
 // under the soft clipper (see tools/engine_render).
-constexpr double kOutputGain = 1.5;
+constexpr double kOutputGain = 4.0;
 // Tailpipe radiation filter: 1 would be a pure differentiator.
 constexpr double kRadiation = 0.985;
 
@@ -113,7 +113,7 @@ EngineSynth::EngineSynth(const EngineVoice& voice, double sample_rate)
         event_bank_delay_.push_back(order[i].bank == 1 ? bank_delay : 0.0);
     }
     for (int c = 1; c <= 8; ++c) {
-        cylinder_gain_[c] = std::clamp(1.0 + 0.13 * gauss(), 0.7, 1.3);
+        cylinder_gain_[c] = std::clamp(1.0 + (0.1 + 0.22 * voice_.lope) * gauss(), 0.45, 1.5);
     }
 
     const double pipe_seconds = 2.0 * std::max(0.5, voice_.pipe_length_m) / kExhaustSoundSpeed;
@@ -123,10 +123,11 @@ EngineSynth::EngineSynth(const EngineVoice& voice, double sample_rate)
     muffler_a_ = lowpass(voice_.muffler_hz, 0.71, sample_rate_);
     muffler_b_ = lowpass(voice_.muffler_hz, 0.9, sample_rate_);
     // The muffler shell and tailpipe add a broad boom a few hundred hertz up.
-    body_ = bandpass(170.0 + 60.0 * std::fmod(voice_.seed * 0.618, 1.0), 1.3, sample_rate_);
-    rasp_band_ = bandpass(750.0, 1.1, sample_rate_);
-    // Air and distance soften the very top.
-    air_ = lowpass(3000.0, 0.71, sample_rate_);
+    const double body_hz = voice_.body_hz > 0.0 ? voice_.body_hz : 110.0 + 160.0 * std::fmod(voice_.seed * 0.618, 1.0);
+    body_ = bandpass(body_hz, 1.6, sample_rate_);
+    rasp_band_ = bandpass(std::max(750.0, voice_.muffler_hz * 1.3), 0.8, sample_rate_);
+    // Rounds off the very top; distance adds its own loss in the game.
+    air_ = lowpass(voice_.brightness_hz, 0.71, sample_rate_);
     intake_band_ = bandpass(480.0, 1.2, sample_rate_);
     tick_band_ = bandpass(2600.0, 1.4, sample_rate_);
     dc_block_ = highpass(28.0, 0.71, sample_rate_);
@@ -150,7 +151,7 @@ void EngineSynth::fire(int cylinder, double extra_delay) {
     const bool overrun = load < 0.06 && rpm_ > voice_.idle_rpm * 2.2;
     // Idle and light load are lumpy; at speed the combustion evens out.
     const double idle_share = std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 1500.0, 0.0, 1.0);
-    const double jitter = 0.06 + 0.16 * idle_share + 0.2 * roughness_;
+    const double jitter = 0.06 + (0.12 + 0.2 * voice_.lope) * idle_share + 0.2 * roughness_;
     double amp = cylinder_gain_[cylinder] * (overrun ? 0.2 : 0.3 + 0.7 * load);
     amp *= std::max(0.2, 1.0 + jitter * gauss());
     const double misfire_chance = 0.002 + 0.09 * roughness_ * roughness_;
@@ -171,7 +172,7 @@ void EngineSynth::fire(int cylinder, double extra_delay) {
     tick_ = std::max(tick_, 0.5 + 0.5 * (noise() * 0.5 + 0.5));
     pulse_cursor_ = (pulse_cursor_ + 1) % static_cast<int>(pulses_.size());
     // Timing jitter for the next firing, as a fraction of the firing gap.
-    jitter_phase_ = (0.01 + 0.04 * idle_share + 0.04 * roughness_) * gauss();
+    jitter_phase_ = (0.01 + (0.03 + 0.05 * voice_.lope) * idle_share + 0.04 * roughness_) * gauss();
 }
 
 void EngineSynth::render(float* out, int frames) {
@@ -188,7 +189,12 @@ void EngineSynth::render(float* out, int frames) {
         // Advance the crank; fire each cylinder as its slot (plus jitter)
         // passes. One engine cycle is two crank revolutions.
         if (running) {
-            cycle_ += rpm_ / 120.0 * dt;
+            // A big cam can't hold a steady idle: the revs hunt up and down.
+            lope_phase_ += 1.7 * dt;
+            lope_phase_ -= std::floor(lope_phase_);
+            const double near_idle = std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 900.0, 0.0, 1.0);
+            const double hunt = 1.0 + 0.14 * voice_.lope * near_idle * std::sin(2.0 * kPi * lope_phase_);
+            cycle_ += rpm_ * hunt / 120.0 * dt;
             const double slot = cycle_ * count;
             const double next = static_cast<double>(next_event_) + jitter_phase_;
             if (slot >= next) {
@@ -238,8 +244,8 @@ void EngineSynth::render(float* out, int frames) {
         // Muffler with its shell boom and leaks, then radiation from the open
         // tailpipe (mostly d/dt).
         double muffled = muffler_b_.process(muffler_a_.process(in_pipe));
-        muffled += 0.35 * body_.process(muffled);
-        muffled += voice_.rasp * 0.12 * rasp_band_.process(in_pipe);
+        muffled += 0.9 * body_.process(muffled);
+        muffled += voice_.rasp * 0.2 * rasp_band_.process(in_pipe);
         double y = (muffled - kRadiation * radiated_prev_) * 6.0;
         radiated_prev_ = muffled;
 
@@ -250,7 +256,7 @@ void EngineSynth::render(float* out, int frames) {
 
         // Valvetrain tick, one per firing, brighter than everything else.
         if (tick_ > 0.001) {
-            y += tick_band_.process(noise()) * tick_ * (0.03 + 0.03 * rpm_share) * (1.0 + 1.5 * (1.0 - std::min(1.0, rpm_share * 4.0)));
+            y += tick_band_.process(noise()) * tick_ * (0.02 + 0.03 * rpm_share) * (0.6 + 6.0 * voice_.clatter) * (1.0 + 1.5 * (1.0 - std::min(1.0, rpm_share * 4.0)));
             tick_ *= 0.9;
         }
 
@@ -260,7 +266,10 @@ void EngineSynth::render(float* out, int frames) {
             crackle_ *= 0.9965;
         }
 
-        y = air_.process(dc_block_.process(y)) * kOutputGain;
+        // Exhaust notes fall away steeply towards idle; lift the bottom so a
+        // waiting grid still rumbles.
+        const double idle_lift = 1.0 + 0.9 * std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 1800.0, 0.0, 1.0);
+        y = air_.process(dc_block_.process(y)) * kOutputGain * idle_lift;
         out[n] = static_cast<float>(std::tanh(y));
     }
 }

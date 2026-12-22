@@ -57,6 +57,17 @@ public:
     void set_redline_rpm(double value) { voice_.redline_rpm = value; }
     double get_redline_rpm() const { return voice_.redline_rpm; }
 
+    void set_brightness_hz(double value) { voice_.brightness_hz = value; }
+    double get_brightness_hz() const { return voice_.brightness_hz; }
+    void set_body_hz(double value) { voice_.body_hz = value; }
+    double get_body_hz() const { return voice_.body_hz; }
+    void set_lope(double value) { voice_.lope = value; }
+    double get_lope() const { return voice_.lope; }
+    void set_clatter(double value) { voice_.clatter = value; }
+    double get_clatter() const { return voice_.clatter; }
+    void set_gearing(double value) { gearing_ = value; }
+    double get_gearing() const { return gearing_; }
+
     const EngineVoice& voice() const { return voice_; }
 
 protected:
@@ -64,6 +75,9 @@ protected:
 
 private:
     EngineVoice voice_;
+    // This car's revs relative to the simulated drivetrain: a shorter or taller
+    // final drive. Set before playing.
+    double gearing_ = 1.0;
     std::atomic<float> rpm_{0.0f};
     std::atomic<float> throttle_{0.0f};
     std::atomic<float> roughness_{0.0f};

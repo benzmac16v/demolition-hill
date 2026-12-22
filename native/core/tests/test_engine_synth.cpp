@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 #include "dh/audio/engine_synth.hpp"
@@ -143,5 +145,50 @@ TEST_SUITE("EngineSynth") {
 
         // Assert
         CHECK(offset_ratio > even_ratio * 1.5);
+    }
+
+    TEST_CASE("a brighter voice carries more treble") {
+        // Arrange
+        dh::EngineVoice dull;
+        dull.brightness_hz = 2500.0;
+        dh::EngineVoice bright;
+        bright.brightness_hz = 9000.0;
+
+        // Act: share of the signal left after differencing is a treble measure.
+        auto treble = [](const std::vector<float>& x) {
+            std::vector<float> d(x.size() - 1);
+            for (std::size_t i = 0; i + 1 < x.size(); ++i) {
+                d[i] = x[i + 1] - x[i];
+            }
+            return rms(d) / rms(x);
+        };
+
+        // Assert
+        CHECK(treble(steady(bright, 2500.0, 0.8, 1.0)) > treble(steady(dull, 2500.0, 0.8, 1.0)) * 1.1);
+    }
+
+    TEST_CASE("a lopey cam makes the idle uneven") {
+        // Arrange
+        dh::EngineVoice smooth;
+        smooth.lope = 0.0;
+        dh::EngineVoice lopey;
+        lopey.lope = 1.0;
+
+        // Act: spread of loudness over tenth-of-a-second windows.
+        auto spread = [](const std::vector<float>& x) {
+            const std::size_t w = static_cast<std::size_t>(kRate * 0.1);
+            double sum = 0.0, squares = 0.0;
+            int n = 0;
+            for (std::size_t at = 0; at + w <= x.size(); at += w, ++n) {
+                const double r = rms({x.begin() + static_cast<std::ptrdiff_t>(at), x.begin() + static_cast<std::ptrdiff_t>(at + w)});
+                sum += r;
+                squares += r * r;
+            }
+            const double mean = sum / n;
+            return std::sqrt(std::max(0.0, squares / n - mean * mean)) / mean;
+        };
+
+        // Assert
+        CHECK(spread(steady(lopey, 700.0, 0.1, 6.0)) > spread(steady(smooth, 700.0, 0.1, 6.0)) * 1.2);
     }
 }
