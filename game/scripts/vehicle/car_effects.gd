@@ -12,16 +12,19 @@ const SURFACE_DAMP := 2
 const SURFACE_ASPHALT := 7
 ## How much mud each kind of clay gives up; the track is watered, so even the
 ## packed groove throws plenty.
-const MUDDINESS := {SURFACE_LOOSE_DIRT: 0.4, SURFACE_PACKED_DIRT: 0.7, SURFACE_DAMP: 1.0}
+const MUDDINESS := {SURFACE_LOOSE_DIRT: 0.4, SURFACE_PACKED_DIRT: 0.85, SURFACE_DAMP: 1.0}
 const WHEELS := 4
 const FRONT_WHEELS := 2
+## m/s. The body stops most of what comes off faster, so mud stays about
+## roof height at most instead of raining from the sky.
+const FASTEST_THROW := 17.0
 const DUST_COLOR := Color(0.36, 0.27, 0.2, 0.17)
 const SMOKE_COLOR := Color(0.78, 0.78, 0.8, 0.32)
 
 static var _puff_texture: Texture2D
 static var _dust_mesh: QuadMesh
 static var _spark_mesh: BoxMesh
-static var _clod_mesh: SphereMesh
+static var _clod_mesh: ArrayMesh
 static var _spatter_mesh: QuadMesh
 static var _spatter_texture: Texture2D
 
@@ -77,7 +80,7 @@ func _ready() -> void:
 	add_child(_dust)
 	_clods = _make_mud("Clods", 150, 1.0, _clod_draw_mesh())
 	add_child(_clods)
-	_spatter = _make_mud("Spatter", 100, 0.65, _spatter_draw_mesh())
+	_spatter = _make_mud("Spatter", 260, 0.6, _spatter_draw_mesh())
 	add_child(_spatter)
 	_sparks = _make_sparks()
 	add_child(_sparks)
@@ -113,7 +116,7 @@ func _process(delta: float) -> void:
 		spin = maxf(spin, absf(slip.x))
 	if mud > 0.05:
 		# Mud leaves the tread at the speed the tread is turning.
-		var tread := clampf(maxf(speed * (1.0 + minf(spin, 1.0)), minf(spin, 1.5) * 6.0), 1.5, 26.0)
+		var tread := clampf(maxf(speed * (1.0 + minf(spin, 1.0)), minf(spin, 1.5) * 6.0), 1.5, FASTEST_THROW)
 		var back := -1.0 if _car.get_forward_speed() < -0.5 else 1.0
 		_aim_mud(_clods, tread, back, 0.2, 0.75)
 		_aim_mud(_spatter, tread, back, 0.15, 0.7)
@@ -141,7 +144,7 @@ static func thrown_up(surface: int, speed: float, slip: Vector2) -> Vector3:
 
 static func _aim_mud(particles: GPUParticles3D, tread: float, back: float, slowest: float, fastest: float) -> void:
 	var process := particles.process_material as ParticleProcessMaterial
-	process.direction = Vector3(0.0, 0.72, back)
+	process.direction = Vector3(0.0, 0.3, back)
 	process.initial_velocity_min = tread * slowest
 	process.initial_velocity_max = tread * fastest
 
@@ -203,15 +206,15 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
 	process.emission_point_texture = points
 	process.emission_point_count = points.get_width()
-	process.spread = 24.0
+	process.spread = 13.0
 	process.inherit_velocity_ratio = 1.0
 	process.gravity = Vector3(0.0, -9.8, 0.0)
 	process.angle_min = -180.0
 	process.angle_max = 180.0
 	var shades := Gradient.new()
 	if mesh == _clod_mesh:
-		process.scale_min = 0.25
-		process.scale_max = 1.7
+		process.scale_min = 0.2
+		process.scale_max = 1.2
 		shades.set_color(0, Color(0.02, 0.011, 0.006))
 		shades.set_color(1, Color(0.075, 0.04, 0.022))
 		process.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
@@ -219,8 +222,8 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 	else:
 		process.scale_min = 0.5
 		process.scale_max = 1.3
-		shades.set_color(0, Color(0.02, 0.012, 0.008, 1.0))
-		shades.set_color(1, Color(0.055, 0.035, 0.022, 0.9))
+		shades.set_color(0, Color(0.055, 0.033, 0.021, 1.0))
+		shades.set_color(1, Color(0.13, 0.08, 0.052, 0.95))
 		process.damping_min = 0.5
 		process.damping_max = 2.0
 		process.color_ramp = _fade(Color.WHITE)
@@ -239,28 +242,50 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 	return particles
 
 
-## A wet lump of clay.
-static func _clod_draw_mesh() -> SphereMesh:
+## A torn lump of clay: a faceted ball with its corners pushed about.
+static func _clod_draw_mesh() -> ArrayMesh:
 	if _clod_mesh == null:
-		_clod_mesh = SphereMesh.new()
-		_clod_mesh.radius = 0.03
-		_clod_mesh.height = 0.045
-		_clod_mesh.radial_segments = 7
-		_clod_mesh.rings = 3
+		var ball := SphereMesh.new()
+		ball.radius = 0.03
+		ball.height = 0.05
+		ball.radial_segments = 6
+		ball.rings = 3
+		var arrays := ball.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		for index: int in arrays[Mesh.ARRAY_INDEX]:
+			var at := points[index]
+			# From the position, so shared corners move together.
+			st.add_vertex(at * (1.0 + 0.35 * sin(at.x * 310.0 + at.y * 170.0 + at.z * 230.0)))
+		st.generate_normals()
+		_clod_mesh = st.commit()
 		var material := StandardMaterial3D.new()
 		material.vertex_color_use_as_albedo = true
-		material.roughness = 0.45
-		_clod_mesh.material = material
+		material.roughness = 0.8
+		material.metallic_specular = 0.2
+		_fade_at_the_lens(material)
+		_clod_mesh.surface_set_material(0, material)
 	return _clod_mesh
 
 
-## A burst of droplets on one card.
+## Mud flying right past the camera would fill the view.
+static func _fade_at_the_lens(material: StandardMaterial3D) -> void:
+	material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	material.distance_fade_min_distance = 1.0
+	material.distance_fade_max_distance = 2.5
+
+
+## A burst of droplets on one card. It faces the camera: cards laid along
+## their flight vanish edge-on from behind, where the player looks from.
 static func _spatter_draw_mesh() -> QuadMesh:
 	if _spatter_mesh == null:
 		_spatter_mesh = QuadMesh.new()
-		_spatter_mesh.size = Vector2(0.8, 0.8)
+		_spatter_mesh.size = Vector2(0.55, 0.55)
 		var material := puff_material()
 		material.albedo_texture = spatter_texture()
+		_fade_at_the_lens(material)
 		material.metallic_specular = 0.08
 		material.disable_receive_shadows = false
 		material.proximity_fade_distance = 0.15
@@ -270,26 +295,28 @@ static func _spatter_draw_mesh() -> QuadMesh:
 
 static func spatter_texture() -> Texture2D:
 	if _spatter_texture == null:
-		const SIZE := 128
+		const SIZE := 192
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 11
 		var alpha := PackedFloat32Array()
 		alpha.resize(SIZE * SIZE)
-		for drop in 240:
-			# Thick in the middle, a few big drops among many small ones.
-			var out := Vector2.from_angle(rng.randf() * TAU) * pow(rng.randf(), 0.8) * 0.42
+		for drop in 70:
+			# Thick in the middle; mostly fine, a few bigger.
+			var out := Vector2.from_angle(rng.randf() * TAU) * pow(rng.randf(), 0.7) * 0.42
 			var center := (out + Vector2.ONE * 0.5) * SIZE
-			var radius := 0.6 + 2.8 * pow(rng.randf(), 5.0)
-			for y in range(maxi(0, int(center.y - radius - 1)), mini(SIZE, int(center.y + radius + 2))):
+			var radius := 1.2 + 4.5 * pow(rng.randf(), 4.0)
+			var length := radius * rng.randf_range(1.0, 2.0)
+			for y in range(maxi(0, int(center.y - length - 1)), mini(SIZE, int(center.y + length + 2))):
 				for x in range(maxi(0, int(center.x - radius - 1)), mini(SIZE, int(center.x + radius + 2))):
-					var edge := radius - Vector2(x, y).distance_to(center) + 0.5
-					alpha[y * SIZE + x] = maxf(alpha[y * SIZE + x], clampf(edge, 0.0, 1.0))
+					var from_center := Vector2((x - center.x) / radius, (y - center.y) / length).length()
+					var edge := (1.0 - from_center) * radius + 0.5
+					alpha[y * SIZE + x] = maxf(alpha[y * SIZE + x], clampf(edge, 0.0, 1.0) * 0.9)
 		var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 		for y in SIZE:
 			for x in SIZE:
 				# A breath of fine spray behind the drops.
 				var d := Vector2(x - SIZE * 0.5, y - SIZE * 0.5).length() / (SIZE * 0.5)
-				var mist := 0.5 * clampf(1.0 - d * 1.1, 0.0, 1.0)
+				var mist := 0.3 * clampf(1.0 - d * 1.1, 0.0, 1.0)
 				image.set_pixel(x, y, Color(1.0, 1.0, 1.0, maxf(alpha[y * SIZE + x], mist)))
 		image.generate_mipmaps()
 		_spatter_texture = ImageTexture.create_from_image(image)
