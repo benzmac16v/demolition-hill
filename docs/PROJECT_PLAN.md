@@ -192,7 +192,7 @@ before building more.
 | M1 | **Driving feel** ✅ (keyboard) | One car on the dirt oval and the vehicle model tuned. Playtesters say "this is fun to drive and slam into walls." *Kill/pivot gate.* |
 | M2 | Truck & trailer ✅ | AI truck with inconsistent driver behavior (§2.1) and a hitched trailer. Up to two cars can board, ride and be knocked off. Single player with simple bots. |
 | M3 | Damage ✅ (core) | Zone damage, visual deformation, detachable parts, cars killed by damage. |
-| M4 | Networking | 8 players over the internet, stable at 100 ms / 2% loss. Riding on the trailer feels acceptable for clients. |
+| M4 | Networking ✅ (simulated) | 8 players over the internet, stable at 100 ms / 2% loss. Riding on the trailer feels acceptable for clients. |
 | M5 | Game loop | Lobby, join by code/IP, rules (lapped/unlapped, 1st/2nd place, dead cars, no-winner round), spectator cam, rematch. |
 | M6 | Art & audio pass | Original car roster (6+ body styles), paint/number customization, night fair track, sound. |
 | M7 | **Public alpha** | 16 players, 120 fps on the reference rig, locked 60 fps on Steam Deck, Linux + Windows builds on itch.io/Flathub. |
@@ -204,7 +204,7 @@ replays, Steam Workshop-free mod support (drop-in car packs).
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Networked riding on a moving trailer feels bad | High | Trailer-relative reconciliation. Prototype early (M2/M4). |
+| Networked riding on a moving trailer feels bad | High | Done in M4: your own car stops predicting while it's on the deck and follows the host, and the trailer is drawn ahead by the latency. Needs a real playtest. |
 | Driving feel isn't fun | High | M1 is a hard gate. Tune with playtests before anything else. |
 | Physics cost at 16 cars | Med | C++ hot path, perf CI gate, simplified collision hulls. |
 | NAT blocks hosting | Med | UPnP, docs for port forwarding, an optional relay in a later milestone. |
@@ -231,5 +231,13 @@ replays, Steam Workshop-free mod support (drop-in car packs).
    steering pull, dead engine), Jolt contact impulses → impacts, CPU mesh
    crush, grime, smoke/steam, HUD damage panel, spectate on death.
    Deferred to M6: detachable parts, scrape/dent textures.
-7. M4 networking: next. Open decisions are tracked in
+7. ~~M4 networking~~ (branch `feat/m4-networking`): ENet listen server,
+   28-byte body snapshots at 30 Hz, interpolated remote cars, predicted own
+   car with soft reconciliation, host-driven riding on the trailer, menu
+   with LAN discovery, UPnP and lobby, and a two-process smoke test in CI.
+   Gate measured on localhost with simulated 100 ms / 2% loss and 8 players
+   (details in [NETWORKING.md](NETWORKING.md)). Still needed: a real
+   internet playtest.
+8. M5 game loop: next (bot aggression, rematch flow, spectator cam,
+   scoreboard, truck slowdown with riders). Open decisions are tracked in
    [ASSUMPTIONS.md](ASSUMPTIONS.md).

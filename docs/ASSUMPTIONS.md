@@ -21,4 +21,10 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 8 | P2 | Physics | Static tire friction (bristle model) added to the core so cars can park on slopes or ride a cornering trailer. Applies to every car. | In code |
 | 9 | P2 | Truck | The AI truck eases off the throttle when its rear tires spin (a driver feeling wheelspin), on top of the personality behavior. | In code |
 | 10 | P3 | Truck | With two cars aboard, the truck can bog down to ~5 m/s. Left as-is (heavy junk pickup); revisit when balancing. | Known issue |
+| 16 | P1 | Network | Listen server only: if the host quits, the round ends for everyone (no host migration). Internet hosting needs UDP 27015 forwarded or UPnP; there's no relay. | In code |
+| 17 | P1 | Network | While your car is on the trailer it follows the host's copy instead of being predicted. Steering input still reaches the host, so you can still drive off, but the response is one round trip late while aboard. | In code |
+| 18 | P2 | Network | Players who join during a round wait in the lobby until the host starts the next one. A player who disconnects leaves their car parked on the track for the rest of the round. | In code |
+| 19 | P2 | Network | Network rounds start from the host's lobby with the host's bot count (bots fill in up to 16 cars). The host restarts with Enter / X once a round ends. | In code |
+| 20 | P2 | Menu | Pause (Esc) in a round goes straight back to the menu and leaves the session; there's no pause menu yet. | In code |
+| 21 | P3 | Network | No delta compression or relevance filtering: about 2 Mbit/s host upload at 16 players is fine for a casual LAN/home game. | Deferred |
 | 11 | P3 | Physics | Physics isn't deterministic across runs for the same seed. Fine for now; needed for M4 networking (server-authoritative design means clients needn't replay exactly). | Known issue |
