@@ -193,7 +193,7 @@ before building more.
 | M2 | Truck & trailer ✅ | AI truck with inconsistent driver behavior (§2.1) and a hitched trailer. Up to two cars can board, ride and be knocked off. Single player with simple bots. |
 | M3 | Damage ✅ (core) | Zone damage, visual deformation, detachable parts, cars killed by damage. |
 | M4 | Networking ✅ (simulated) | 8 players over the internet, stable at 100 ms / 2% loss. Riding on the trailer feels acceptable for clients. |
-| M5 | Game loop | Lobby, join by code/IP, rules (lapped/unlapped, 1st/2nd place, dead cars, no-winner round), spectator cam, rematch. |
+| M5 | Game loop ✅ (bots) | Lobby, join by code/IP, rules (lapped/unlapped, 1st/2nd place, dead cars, no-winner round), spectator cam, rematch. |
 | M6 | Art & audio pass | Original car roster (6+ body styles), paint/number customization, night fair track, sound. |
 | M7 | **Public alpha** | 16 players, 120 fps on the reference rig, locked 60 fps on Steam Deck, Linux + Windows builds on itch.io/Flathub. |
 
@@ -238,6 +238,12 @@ replays, Steam Workshop-free mod support (drop-in car packs).
    Gate measured on localhost with simulated 100 ms / 2% loss and 8 players
    (details in [NETWORKING.md](NETWORKING.md)). Still needed: a real
    internet playtest.
-8. M5 game loop: next (bot aggression, rematch flow, spectator cam,
-   scoreboard, truck slowdown with riders). Open decisions are tracked in
+8. ~~M5 game loop~~ (branch `feat/m5-game-loop`): countdown with network
+   load wait, shuffled 4-abreast starting grid, session standings, spectator
+   cycling, aggressive bots (charge, flank and ram, shove), bots reverse out
+   of walls and brake for turns, clear-spot respawns, truck traction fix,
+   and braking on the trailer that holds instead of reversing. Bot rounds
+   take 65-125 s with varied winners. Open: knock-off tuning (assumption
+   #22) needs a playtest.
+9. M6 art & audio: next. Open decisions are tracked in
    [ASSUMPTIONS.md](ASSUMPTIONS.md).

@@ -26,9 +26,10 @@ impact events and RPCs reliably.
 **Snapshot** (host → each client, 30 Hz):
 
 ```
-u8  version
+u8  version (2)
 u32 host physics tick
 u16 last input sequence the host applied from *this* client
+u8  phase: 255 waiting for players, 1-254 countdown tenths left, 0 racing
 f32 truck lap total
 u8  finished, i8 winner, i8 second, u8 car count
 per car: u8 hold progress (0-255), u8 bits (holding, lapped, alive, on trailer)
@@ -80,6 +81,9 @@ about 70 kbit/s.
   Packets that arrive late or twice are dropped by sequence (16-bit,
   wrapping). After 0.5 s without input the car lets go of the controls.
 - Reset requests are rate-limited to one per 2 s per car.
+- Before the countdown the host waits for every client in the round to
+  load and send its first input (at most 10 s), so slow loaders don't
+  start behind. Everyone is braked until GO.
 - A round start from the network is checked field by field: types, kinds,
   name sanitizing, and at most 16 cars. A client that isn't in the car list
   (it joined mid-round) stays in the lobby until the next round.
