@@ -67,7 +67,7 @@ func carries(car: DHVehicle) -> bool:
 func _build_deck() -> void:
 	var size := Vector3(deck_width, deck_thickness, deck_length)
 	_add_box("Deck", size, Transform3D.IDENTITY, SURFACE_STEEL, Color(0.25, 0.26, 0.28), 0.5)
-	($Deck as MeshInstance3D).material_override = SurfaceMaterials.pbr("diamondplate008c", 0.75, 0.9)
+	($Deck as MeshInstance3D).material_override = SurfaceMaterials.deck("diamondplate008c", 0.75, 0.9, 1.0)
 	# Yellow edge stripes so the deck reads clearly from the chase camera.
 	for side in [-1.0, 1.0]:
 		var stripe := MeshInstance3D.new()

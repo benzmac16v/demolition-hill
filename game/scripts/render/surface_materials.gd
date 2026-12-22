@@ -9,6 +9,7 @@ const TRACK_SHADER := preload("res://shaders/track_dirt.gdshader")
 const ASPHALT_SHADER := preload("res://shaders/track_asphalt.gdshader")
 const GROUND_SHADER := preload("res://shaders/terrain_ground.gdshader")
 const WALL_SHADER := preload("res://shaders/wall_concrete.gdshader")
+const DECK_SHADER := preload("res://shaders/trailer_deck.gdshader")
 const SIGN_SHADER := preload("res://shaders/wall_sign.gdshader")
 
 static var _cache := {}
@@ -39,6 +40,24 @@ static func _layer(material: ShaderMaterial, prefix: String, set_name: String) -
 	material.set_shader_parameter(prefix + "albedo", load(TEXTURES + set_name + "/albedo.jpg"))
 	material.set_shader_parameter(prefix + "normal", load(TEXTURES + set_name + "/normal.jpg"))
 	material.set_shader_parameter(prefix + "orh", load(TEXTURES + set_name + "/orh.jpg"))
+
+
+## Trailer plate or planks with mud carried aboard (`mud` 0-1).
+static func deck(set_name: String, metal: float, scale: float, mud: float) -> ShaderMaterial:
+	var key := "deck:%s:%s" % [set_name, mud]
+	if not _cache.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = DECK_SHADER
+		for map in ["albedo", "normal", "orh"]:
+			material.set_shader_parameter(map + "_tex", load(TEXTURES + set_name + "/" + map + ".jpg"))
+		material.set_shader_parameter("mud_albedo", load(TEXTURES + "muddytracks/albedo.jpg"))
+		material.set_shader_parameter("rust_albedo", load(TEXTURES + "rust009/albedo.jpg"))
+		material.set_shader_parameter("macro_noise", macro_noise())
+		material.set_shader_parameter("metal", metal)
+		material.set_shader_parameter("texture_scale", scale)
+		material.set_shader_parameter("mud_amount", mud)
+		_cache[key] = material
+	return _cache[key]
 
 
 ## Clay oval. Each track gets its own copy so its wear map is its own.
