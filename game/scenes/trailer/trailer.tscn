@@ -1,0 +1,33 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/trailer.gd" id="1_trailer"]
+
+[sub_resource type="PhysicsMaterial" id="deck_material"]
+friction = 0.6
+bounce = 0.05
+
+[node name="Trailer" type="DHVehicle"]
+script = ExtResource("1_trailer")
+mass = 2200.0
+physics_material_override = SubResource("deck_material")
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, -0.1, 0.6)
+can_sleep = false
+wheelbase = 1.2
+track_width = 2.0
+wheel_radius = 0.33
+mount_height = -0.15
+axle_offset = 1.4
+rest_length = 0.35
+travel = 0.2
+spring_rate = 160000.0
+bump_damping = 6000.0
+rebound_damping = 9000.0
+front_anti_roll = 30000.0
+rear_anti_roll = 30000.0
+brake_torque_front = 0.0
+brake_torque_rear = 0.0
+handbrake_torque = 0.0
+max_steer_deg = 1.0
+drag_area = 1.2
+powered = false

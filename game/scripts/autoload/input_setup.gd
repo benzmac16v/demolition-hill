@@ -45,6 +45,10 @@ const ACTIONS := {
 		"keys": [KEY_F3],
 		"buttons": [JOY_BUTTON_LEFT_STICK],
 	},
+	"restart_round": {
+		"keys": [KEY_ENTER],
+		"buttons": [JOY_BUTTON_X],
+	},
 	"pause": {
 		"keys": [KEY_ESCAPE],
 		"buttons": [JOY_BUTTON_START],

@@ -95,3 +95,17 @@ func test_holding_brake_at_standstill_reverses() -> void:
 
 	assert_true(car.get_gear() == -1, "gearbox should be in reverse")
 	assert_true(car.get_forward_speed() < -1.0, "car should roll backward, v=%.2f" % car.get_forward_speed())
+
+
+func test_throttle_wakes_a_sleeping_car() -> void:
+	# Arrange: a car that has settled and been put to sleep by the physics engine.
+	var car := _car_at()
+	await physics_frames(TICKS_PER_SECOND)
+	car.sleeping = true
+	await physics_frames(2)
+
+	# Act
+	await _drive(car, 2.0, 1.0, 0.0, 0.0)
+
+	# Assert
+	assert_true(car.get_forward_speed() > 3.0, "sleeping car ignored throttle, v=%.2f" % car.get_forward_speed())
