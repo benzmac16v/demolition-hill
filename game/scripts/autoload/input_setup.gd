@@ -37,6 +37,14 @@ const ACTIONS := {
 		"keys": [KEY_R],
 		"buttons": [JOY_BUTTON_Y],
 	},
+	"camera": {
+		"keys": [KEY_C],
+		"buttons": [JOY_BUTTON_BACK],
+	},
+	"debug_overlay": {
+		"keys": [KEY_F3],
+		"buttons": [JOY_BUTTON_LEFT_STICK],
+	},
 	"pause": {
 		"keys": [KEY_ESCAPE],
 		"buttons": [JOY_BUTTON_START],

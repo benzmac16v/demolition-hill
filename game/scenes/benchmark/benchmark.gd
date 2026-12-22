@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Crash benchmark: spawns N car-sized rigid bodies in a ring, launches them at
-# the center, and records frame/physics timings. Used for the 120 fps gate and
-# CI regression checks. Car stand-ins get replaced by real vehicles in M1.
+# Crash benchmark: spawns N real cars (full vehicle sim) in a ring with bot
+# drivers that chase wandering targets, so they drive, slide and collide.
+# Records frame time, whole-physics-frame time and vehicle-sim time per tick.
+# Used for the 120 fps gate and CI regression checks.
 #
 # Usage (args after "--"):
 #   godot --path game res://scenes/benchmark/benchmark.tscn -- \
@@ -9,10 +10,9 @@
 # Add --headless before --path to measure physics/CPU only (CI).
 extends Node3D
 
-const CAR_SIZE := Vector3(2.0, 1.4, 5.2)  # width, height, length in metres
-const CAR_MASS := 1800.0  # kg, a full-size 70s sedan
+const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
+const BOT_DRIVER := preload("res://scripts/vehicle/bot_driver.gd")
 const RING_RADIUS := 40.0
-const LAUNCH_SPEED := 18.0  # m/s, about 40 mph
 const WARMUP_SECONDS := 1.0
 
 var _cars := 16
@@ -21,12 +21,19 @@ var _out_path := ""
 var _elapsed := 0.0
 var _frame_ms: PackedFloat32Array = []
 var _physics_ms: PackedFloat32Array = []
+var _vehicle_ms: PackedFloat32Array = []
 
 
 func _ready() -> void:
 	_parse_args(OS.get_cmdline_user_args())
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_spawn_cars()
+
+
+func _physics_process(_delta: float) -> void:
+	var usec := DHVehicle.consume_sim_time_usec()
+	if _elapsed >= WARMUP_SECONDS:
+		_vehicle_ms.append(usec / 1000.0)
 
 
 func _process(delta: float) -> void:
@@ -65,28 +72,17 @@ static func _parse_bounded_int(text: String, lo: int, hi: int, fallback: int) ->
 
 
 func _spawn_cars() -> void:
-	var shape := BoxShape3D.new()
-	shape.size = CAR_SIZE
-	var mesh := BoxMesh.new()
-	mesh.size = CAR_SIZE
 	for i in _cars:
 		var angle := TAU * i / _cars
-		var body := RigidBody3D.new()
-		body.mass = CAR_MASS
-		body.can_sleep = false
-		var collider := CollisionShape3D.new()
-		collider.shape = shape
-		body.add_child(collider)
-		var visual := MeshInstance3D.new()
-		visual.mesh = mesh
-		body.add_child(visual)
-		var pos := Vector3(cos(angle), 0.0, sin(angle)) * RING_RADIUS + Vector3.UP * CAR_SIZE.y
-		body.position = pos
-		add_child(body)
-		body.look_at(Vector3(0.0, pos.y, 0.0))
-		# Slight offset so they don't all meet at a single point.
-		var aim := (Vector3(0.0, pos.y, 0.0) - pos).normalized().rotated(Vector3.UP, 0.08)
-		body.linear_velocity = aim * LAUNCH_SPEED
+		var car: DHVehicle = SEDAN.instantiate()
+		car.name = "Car%d" % i
+		var pos := Vector3(cos(angle), 0.0, sin(angle)) * RING_RADIUS + Vector3.UP * 0.8
+		car.transform = Transform3D.IDENTITY.looking_at(-pos * Vector3(1, 0, 1), Vector3.UP).translated(pos)
+		car.can_sleep = false
+		var bot := Node.new()
+		bot.set_script(BOT_DRIVER)
+		car.add_child(bot)
+		add_child(car)
 
 
 func _finish() -> void:
@@ -99,7 +95,10 @@ func _finish() -> void:
 		"seconds": _seconds,
 		"frames": _frame_ms.size(),
 		"frame_ms": _stats(_frame_ms),
-		"physics_ms": _stats(_physics_ms),
+		# Whole physics frame (Jolt step + all physics callbacks), per rendered frame.
+		"physics_frame_ms": _stats(_physics_ms),
+		# Our C++ vehicle code only (all cars), per 120 Hz tick.
+		"vehicle_sim_ms_per_tick": _stats(_vehicle_ms),
 	}
 	var json := JSON.stringify(result, "  ")
 	print(json)

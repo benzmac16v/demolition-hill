@@ -8,7 +8,12 @@ FetchContent_Declare(
 set(DOCTEST_NO_INSTALL ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(doctest)
 
-add_executable(dh_core_tests test_main.cpp test_lap_progress.cpp)
+add_executable(dh_core_tests
+    test_main.cpp
+    test_lap_progress.cpp
+    test_vehicle_components.cpp
+    test_vehicle_dynamics.cpp
+)
 target_link_libraries(dh_core_tests PRIVATE dh_core doctest::doctest)
 target_compile_options(dh_core_tests PRIVATE ${DH_WARNINGS})
 add_test(NAME dh_core_tests COMMAND dh_core_tests)

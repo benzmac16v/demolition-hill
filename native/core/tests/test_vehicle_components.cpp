@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <limits>
+
+#include "dh/vehicle/drivetrain.hpp"
+#include "dh/vehicle/steering.hpp"
+#include "dh/vehicle/surface.hpp"
+#include "dh/vehicle/suspension.hpp"
+#include "dh/vehicle/tire.hpp"
+
+using namespace dh::vehicle;
+
+TEST_SUITE("tire") {
+    const TireParams tire;
+    constexpr double kLoad = 4600.0;
+
+    TEST_CASE("zero slip produces no force") {
+        const TireForces f = tire_forces(tire, kLoad, 1.0, 1.0, 0.0, 0.0);
+
+        CHECK(f.fx == 0.0);
+        CHECK(f.fy == 0.0);
+    }
+
+    TEST_CASE("positive slip ratio pushes the car forward") {
+        const TireForces f = tire_forces(tire, kLoad, 1.0, 1.0, 0.05, 0.0);
+
+        CHECK(f.fx > 0.0);
+    }
+
+    TEST_CASE("lateral force opposes the slip angle") {
+        const TireForces left = tire_forces(tire, kLoad, 1.0, 1.0, 0.0, 0.05);
+        const TireForces right = tire_forces(tire, kLoad, 1.0, 1.0, 0.0, -0.05);
+
+        CHECK(left.fy < 0.0);
+        CHECK(right.fy > 0.0);
+    }
+
+    TEST_CASE("force peaks at the peak slip ratio at mu times load") {
+        const double peak = tire_forces(tire, kLoad, 1.0, 1.0, tire.peak_slip_ratio, 0.0).fx;
+        const double beyond = tire_forces(tire, kLoad, 1.0, 1.0, tire.peak_slip_ratio * 4.0, 0.0).fx;
+
+        CHECK(peak == doctest::Approx(kLoad).epsilon(0.001));
+        CHECK(beyond < peak);
+        CHECK(beyond >= tire.sliding_grip * kLoad * 0.999);
+    }
+
+    TEST_CASE("combined slip never exceeds the friction circle") {
+        const TireForces f = tire_forces(tire, kLoad, 0.8, 1.0, 0.3, 0.3);
+
+        CHECK(std::hypot(f.fx, f.fy) <= 0.8 * kLoad + 1e-6);
+    }
+
+    TEST_CASE("hard braking reduces available lateral grip") {
+        const double cornering_only = std::fabs(tire_forces(tire, kLoad, 1.0, 1.0, 0.0, 0.1).fy);
+        const double while_braking = std::fabs(tire_forces(tire, kLoad, 1.0, 1.0, -0.5, 0.1).fy);
+
+        CHECK(while_braking < cornering_only * 0.5);
+    }
+
+    TEST_CASE("no load or no friction gives no force") {
+        CHECK(tire_forces(tire, 0.0, 1.0, 1.0, 0.1, 0.1).fx == 0.0);
+        CHECK(tire_forces(tire, kLoad, 0.0, 1.0, 0.1, 0.1).fy == 0.0);
+    }
+
+    TEST_CASE("extra load gives less than proportional grip") {
+        const double nominal = tire_forces(tire, kLoad, 1.0, 1.0, tire.peak_slip_ratio, 0.0).fx;
+        const double doubled = tire_forces(tire, 2.0 * kLoad, 1.0, 1.0, tire.peak_slip_ratio, 0.0).fx;
+
+        CHECK(doubled > nominal);
+        CHECK(doubled < 2.0 * nominal);
+    }
+
+    TEST_CASE("loose surface slip scale moves the grip peak to larger slip") {
+        const double at_tarmac_peak = tire_forces(tire, kLoad, 1.0, 1.6, tire.peak_slip_ratio, 0.0).fx;
+
+        CHECK(at_tarmac_peak < kLoad * 0.99);
+    }
+}
+
+TEST_SUITE("suspension") {
+    const SuspensionParams p;
+
+    TEST_CASE("fully extended suspension produces no force") {
+        CHECK(suspension_force(p, 0.0, 0.0) == 0.0);
+        CHECK(suspension_force(p, -0.1, 1.0) == 0.0);
+    }
+
+    TEST_CASE("static compression supports a quarter of the car") {
+        const double compression = 4600.0 / p.spring_rate;
+
+        CHECK(suspension_force(p, compression, 0.0) == doctest::Approx(4600.0));
+    }
+
+    TEST_CASE("damping resists compression and extension asymmetrically") {
+        const double base = suspension_force(p, 0.1, 0.0);
+        const double bump = suspension_force(p, 0.1, 0.5) - base;
+        const double rebound = base - suspension_force(p, 0.1, -0.5);
+
+        CHECK(bump == doctest::Approx(p.bump_damping * 0.5));
+        CHECK(rebound == doctest::Approx(p.rebound_damping * 0.5));
+    }
+
+    TEST_CASE("bump stop stiffens past full travel") {
+        const double at_travel = suspension_force(p, p.travel, 0.0);
+        const double past = suspension_force(p, p.travel + 0.01, 0.0);
+
+        CHECK(past - at_travel > p.spring_rate * 0.01 * 5.0);
+    }
+
+    TEST_CASE("fast rebound never pulls the car down") {
+        CHECK(suspension_force(p, 0.01, -10.0) == 0.0);
+    }
+
+    TEST_CASE("anti-roll bar moves load to the more compressed side") {
+        CHECK(anti_roll_transfer(10000.0, 0.15, 0.05) == doctest::Approx(1000.0));
+        CHECK(anti_roll_transfer(10000.0, 0.05, 0.15) == doctest::Approx(-1000.0));
+    }
+}
+
+TEST_SUITE("engine") {
+    const EngineParams engine;
+
+    TEST_CASE("torque interpolates between curve points") {
+        CHECK(engine_torque(engine, 1950.0) == doctest::Approx(425.0));
+    }
+
+    TEST_CASE("torque clamps outside the curve") {
+        CHECK(engine_torque(engine, 100.0) == doctest::Approx(300.0));
+        CHECK(engine_torque(engine, 9000.0) == doctest::Approx(280.0));
+    }
+
+    TEST_CASE("converter multiplies torque at stall and not when coupled") {
+        CHECK(converter_multiplier(engine, 0.0) == doctest::Approx(engine.converter_multiplier));
+        CHECK(converter_multiplier(engine, engine.stall_rpm * 1.5) == doctest::Approx(1.0));
+    }
+}
+
+TEST_SUITE("gearbox") {
+    constexpr double kDt = 1.0 / 120.0;
+
+    DriverInput pedals(double throttle, double brake) {
+        DriverInput in;
+        in.throttle = throttle;
+        in.brake = brake;
+        return in;
+    }
+
+    TEST_CASE("upshifts above the shift point at full throttle") {
+        Gearbox box;
+
+        box.update(kDt, pedals(1.0, 0.0), 10.0, 4500.0);
+
+        CHECK(box.gear() == 2);
+        CHECK(box.shifting());
+    }
+
+    TEST_CASE("light throttle upshifts earlier") {
+        Gearbox box;
+
+        box.update(kDt, pedals(0.0, 0.0), 10.0, 3000.0);
+
+        CHECK(box.gear() == 2);
+    }
+
+    TEST_CASE("downshifts when revs drop") {
+        Gearbox box;
+        box.update(kDt, pedals(1.0, 0.0), 10.0, 4500.0);
+        for (int i = 0; i < 60; ++i) box.update(kDt, pedals(1.0, 0.0), 10.0, 3000.0);
+
+        box.update(kDt, pedals(1.0, 0.0), 5.0, 1200.0);
+
+        CHECK(box.gear() == 1);
+    }
+
+    TEST_CASE("holding brake at a standstill engages reverse after a delay") {
+        Gearbox box;
+        PedalCommand cmd;
+
+        for (int i = 0; i < 40; ++i) cmd = box.update(kDt, pedals(0.0, 1.0), 0.0, 700.0);
+
+        CHECK(box.gear() == -1);
+        CHECK(cmd.drive == doctest::Approx(1.0));
+        CHECK(cmd.brake == doctest::Approx(0.0));
+        CHECK(box.overall_ratio() < 0.0);
+    }
+
+    TEST_CASE("brake while moving does not engage reverse") {
+        Gearbox box;
+
+        for (int i = 0; i < 120; ++i) box.update(kDt, pedals(0.0, 1.0), 8.0, 1500.0);
+
+        CHECK(box.gear() == 1);
+    }
+
+    TEST_CASE("throttle at a standstill in reverse returns to drive") {
+        Gearbox box;
+        for (int i = 0; i < 40; ++i) box.update(kDt, pedals(0.0, 1.0), 0.0, 700.0);
+
+        const PedalCommand cmd = box.update(kDt, pedals(1.0, 0.0), 0.0, 700.0);
+
+        CHECK(box.gear() == 1);
+        CHECK(cmd.drive == doctest::Approx(1.0));
+    }
+
+    TEST_CASE("sanitize clamps controls and zeroes non-finite input") {
+        DriverInput in;
+        in.throttle = 3.0;
+        in.brake = std::numeric_limits<double>::quiet_NaN();
+        in.steer = -7.0;
+
+        const DriverInput out = sanitize(in);
+
+        CHECK(out.throttle == 1.0);
+        CHECK(out.brake == 0.0);
+        CHECK(out.steer == -1.0);
+    }
+}
+
+TEST_SUITE("steering") {
+    constexpr double kDt = 1.0 / 120.0;
+
+    TEST_CASE("steering is rate limited") {
+        Steering steering;
+
+        const double angle = steering.update(kDt, 1.0, 0.0);
+
+        CHECK(angle > 0.0);
+        CHECK(angle < steering.max_angle_at(0.0) * 0.1);
+    }
+
+    TEST_CASE("full lock is reached after holding input") {
+        Steering steering;
+        double angle = 0.0;
+
+        for (int i = 0; i < 120; ++i) angle = steering.update(kDt, 1.0, 0.0);
+
+        CHECK(angle == doctest::Approx(steering.max_angle_at(0.0)));
+    }
+
+    TEST_CASE("max angle shrinks with speed") {
+        Steering steering;
+
+        CHECK(steering.max_angle_at(22.0) == doctest::Approx(steering.max_angle_at(0.0) * 0.5));
+    }
+
+    TEST_CASE("inner wheel turns more than the outer wheel") {
+        const WheelAngles right = ackermann_angles(0.4, 3.0, 1.6, 1.0);
+        const WheelAngles left = ackermann_angles(-0.4, 3.0, 1.6, 1.0);
+
+        CHECK(right.right > right.left);
+        CHECK(right.left > 0.0);
+        CHECK(-left.left > -left.right);
+    }
+
+    TEST_CASE("zero ackermann gives parallel steer") {
+        const WheelAngles a = ackermann_angles(0.3, 3.0, 1.6, 0.0);
+
+        CHECK(a.left == doctest::Approx(0.3));
+        CHECK(a.right == doctest::Approx(0.3));
+    }
+}
+
+TEST_SUITE("surface") {
+    TEST_CASE("concrete grips better than loose dirt, which grips better than mud") {
+        CHECK(surface_grip(static_cast<int>(Surface::Concrete)).mu > surface_grip(static_cast<int>(Surface::LooseDirt)).mu);
+        CHECK(surface_grip(static_cast<int>(Surface::LooseDirt)).mu > surface_grip(static_cast<int>(Surface::Mud)).mu);
+    }
+
+    TEST_CASE("unknown surface falls back to loose dirt") {
+        CHECK(surface_grip(999).mu == doctest::Approx(surface_grip(0).mu));
+        CHECK(surface_grip(-1).mu == doctest::Approx(surface_grip(0).mu));
+    }
+}

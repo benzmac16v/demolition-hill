@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Tests that run the wheel integrator and vehicle sim over time.
+#include <doctest/doctest.h>
+
+#include <cmath>
+
+#include "dh/vehicle/vehicle_sim.hpp"
+#include "dh/vehicle/wheel.hpp"
+
+using namespace dh::vehicle;
+
+namespace {
+
+constexpr double kDt = 1.0 / 240.0;
+
+WheelLoad loaded_wheel(double ground_vx) {
+    WheelLoad w;
+    w.normal_load = 4600.0;
+    w.mu = 0.72;
+    w.slip_scale = 1.6;
+    w.ground_vx = ground_vx;
+    return w;
+}
+
+}  // namespace
+
+TEST_SUITE("wheel spin integrator") {
+    const TireParams tire;
+
+    TEST_CASE("free wheel on a moving car converges to rolling speed without oscillating") {
+        // Arrange: wheel stopped, ground moving at 5 m/s (slow speed is where explicit integration explodes).
+        const WheelLoad w = loaded_wheel(5.0);
+        double omega = 0.0;
+        WheelResult r;
+
+        // Act
+        double previous_error = 1e9;
+        bool monotonic = true;
+        for (int i = 0; i < 240; ++i) {
+            step_wheel_group(tire, &w, 1, omega, 0.0, kDt, &r);
+            const double error = std::fabs(omega * w.radius - 5.0);
+            monotonic = monotonic && error <= previous_error + 1e-9;
+            previous_error = error;
+        }
+
+        // Assert
+        CHECK(omega * w.radius == doctest::Approx(5.0).epsilon(0.01));
+        CHECK(monotonic);
+    }
+
+    TEST_CASE("integrator stays stable at a standstill with drive torque") {
+        const WheelLoad w = loaded_wheel(0.0);
+        double omega = 0.0;
+        WheelResult r;
+
+        for (int i = 0; i < 480; ++i) step_wheel_group(tire, &w, 1, omega, 400.0, kDt, &r);
+
+        CHECK(std::isfinite(omega));
+        CHECK(omega > 0.0);
+        CHECK(r.forces.fx > 0.0);
+        CHECK(r.forces.fx <= 0.72 * 4600.0 * 1.001);
+    }
+
+    TEST_CASE("enough brake torque locks the wheel at exactly zero") {
+        WheelLoad w = loaded_wheel(10.0);
+        w.brake_torque = 5000.0;
+        double omega = 10.0 / w.radius;
+        WheelResult r;
+
+        for (int i = 0; i < 60; ++i) step_wheel_group(tire, &w, 1, omega, 0.0, kDt, &r);
+
+        CHECK(omega == 0.0);
+        CHECK(r.forces.fx < 0.0);
+    }
+
+    TEST_CASE("brake holds a parked wheel against small torque") {
+        WheelLoad w = loaded_wheel(0.0);
+        w.brake_torque = 1000.0;
+        double omega = 0.0;
+        WheelResult r;
+
+        step_wheel_group(tire, &w, 1, omega, 200.0, kDt, &r);
+
+        CHECK(omega == 0.0);
+    }
+
+    TEST_CASE("airborne wheel spins up freely under drive torque") {
+        WheelLoad w = loaded_wheel(0.0);
+        w.normal_load = 0.0;
+        double omega = 0.0;
+        WheelResult r;
+
+        step_wheel_group(tire, &w, 1, omega, 160.0, kDt, &r);
+
+        CHECK(omega == doctest::Approx(160.0 / w.inertia * kDt));
+        CHECK(r.forces.fx == 0.0);
+    }
+
+    TEST_CASE("locked axle keeps both wheels at the same speed with uneven grip") {
+        WheelLoad wheels[2] = {loaded_wheel(5.0), loaded_wheel(5.0)};
+        wheels[1].normal_load = 500.0;  // inside wheel nearly unloaded
+        double omega = 5.0 / wheels[0].radius;
+        WheelResult results[2];
+
+        step_wheel_group(tire, wheels, 2, omega, 1500.0, kDt, results);
+
+        CHECK(results[0].omega == results[1].omega);
+        CHECK(results[0].forces.fx > results[1].forces.fx);
+    }
+}
+
+TEST_SUITE("vehicle sim") {
+    std::array<WheelContact, kWheelCount> resting(double compression, double vx = 0.0) {
+        std::array<WheelContact, kWheelCount> contacts{};
+        for (auto& c : contacts) {
+            c.in_contact = true;
+            c.compression = compression;
+            c.ground_vx = vx;
+        }
+        return contacts;
+    }
+
+    TEST_CASE("static compression supports the car's weight") {
+        // Arrange
+        VehicleSim sim;
+        const double weight = 1900.0 * 9.81;
+        const double compression = weight / 4.0 / sim.params().suspension.spring_rate;
+
+        // Act
+        sim.step(1.0 / 120.0, {}, 0.0, resting(compression));
+
+        // Assert
+        double total = 0.0;
+        for (const auto& w : sim.wheels()) total += w.suspension_force;
+        CHECK(total == doctest::Approx(weight).epsilon(0.001));
+    }
+
+    TEST_CASE("full throttle from a standstill drives the rear wheels forward") {
+        VehicleSim sim;
+        DriverInput in;
+        in.throttle = 1.0;
+
+        for (int i = 0; i < 30; ++i) sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
+
+        CHECK(sim.wheels()[kRearLeft].fx > 1000.0);
+        CHECK(sim.wheels()[kRearRight].fx > 1000.0);
+        CHECK(sim.wheels()[kFrontLeft].fx == doctest::Approx(0.0).epsilon(1e-6));
+        CHECK(sim.telemetry().gear == 1);
+    }
+
+    TEST_CASE("handbrake locks only the rear wheels") {
+        VehicleSim sim;
+        DriverInput in;
+        in.handbrake = true;
+        auto contacts = resting(0.1, 15.0);
+
+        for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, in, 15.0, contacts);
+
+        CHECK(sim.wheels()[kRearLeft].omega == 0.0);
+        CHECK(sim.wheels()[kFrontLeft].omega > 30.0);
+    }
+
+    TEST_CASE("airborne car produces no tire or suspension force") {
+        VehicleSim sim;
+        DriverInput in;
+        in.throttle = 1.0;
+
+        sim.step(1.0 / 120.0, in, 10.0, {});
+
+        for (const auto& w : sim.wheels()) {
+            CHECK(w.suspension_force == 0.0);
+            CHECK(w.fx == 0.0);
+            CHECK(w.fy == 0.0);
+        }
+    }
+
+    TEST_CASE("steering input turns the front wheels only") {
+        VehicleSim sim;
+        DriverInput in;
+        in.steer = 1.0;
+
+        for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
+
+        CHECK(sim.wheels()[kFrontLeft].steer_angle > 0.3);
+        CHECK(sim.wheels()[kFrontRight].steer_angle > sim.wheels()[kFrontLeft].steer_angle);
+        CHECK(sim.wheels()[kRearLeft].steer_angle == 0.0);
+    }
+
+    TEST_CASE("drag grows with the square of speed") {
+        VehicleSim sim;
+
+        CHECK(sim.drag_force(20.0) == doctest::Approx(4.0 * sim.drag_force(10.0)));
+    }
+
+    TEST_CASE("non-positive time step leaves state unchanged") {
+        VehicleSim sim;
+        DriverInput in;
+        in.throttle = 1.0;
+
+        sim.step(0.0, in, 0.0, resting(0.1));
+
+        CHECK(sim.wheels()[kRearLeft].omega == 0.0);
+    }
+}

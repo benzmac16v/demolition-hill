@@ -1,0 +1,106 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/car.gd" id="1_car"]
+
+[sub_resource type="PhysicsMaterial" id="body_material"]
+friction = 0.45
+bounce = 0.08
+
+[sub_resource type="BoxShape3D" id="lower_shape"]
+size = Vector3(2, 0.7, 5.4)
+
+[sub_resource type="BoxShape3D" id="cabin_shape"]
+size = Vector3(1.8, 0.6, 2.6)
+
+[sub_resource type="BoxMesh" id="lower_mesh"]
+size = Vector3(2, 0.7, 5.4)
+
+[sub_resource type="BoxMesh" id="cabin_mesh"]
+size = Vector3(1.76, 0.58, 2.56)
+
+[sub_resource type="StandardMaterial3D" id="glass"]
+albedo_color = Color(0.08, 0.1, 0.12, 1)
+roughness = 0.15
+metallic = 0.6
+
+[sub_resource type="CylinderMesh" id="wheel_mesh"]
+top_radius = 0.36
+bottom_radius = 0.36
+height = 0.26
+radial_segments = 20
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.06, 0.06, 0.06, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="hub_mesh"]
+size = Vector3(0.28, 0.4, 0.12)
+
+[node name="Sedan" type="DHVehicle"]
+script = ExtResource("1_car")
+mass = 1900.0
+physics_material_override = SubResource("body_material")
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, -0.15, 0)
+continuous_cd = true
+
+[node name="LowerCollider" type="CollisionShape3D" parent="."]
+shape = SubResource("lower_shape")
+
+[node name="CabinCollider" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0.3)
+shape = SubResource("cabin_shape")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+mesh = SubResource("lower_mesh")
+
+[node name="Cabin" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0.3)
+mesh = SubResource("cabin_mesh")
+surface_material_override/0 = SubResource("glass")
+
+[node name="Wheels" type="Node3D" parent="."]
+
+[node name="FL" type="Node3D" parent="Wheels"]
+
+[node name="Tire" type="MeshInstance3D" parent="Wheels/FL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("wheel_mesh")
+surface_material_override/0 = SubResource("rubber")
+
+[node name="Spoke" type="MeshInstance3D" parent="Wheels/FL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0, 0)
+mesh = SubResource("hub_mesh")
+
+[node name="FR" type="Node3D" parent="Wheels"]
+
+[node name="Tire" type="MeshInstance3D" parent="Wheels/FR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("wheel_mesh")
+surface_material_override/0 = SubResource("rubber")
+
+[node name="Spoke" type="MeshInstance3D" parent="Wheels/FR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0, 0)
+mesh = SubResource("hub_mesh")
+
+[node name="RL" type="Node3D" parent="Wheels"]
+
+[node name="Tire" type="MeshInstance3D" parent="Wheels/RL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("wheel_mesh")
+surface_material_override/0 = SubResource("rubber")
+
+[node name="Spoke" type="MeshInstance3D" parent="Wheels/RL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0, 0)
+mesh = SubResource("hub_mesh")
+
+[node name="RR" type="Node3D" parent="Wheels"]
+
+[node name="Tire" type="MeshInstance3D" parent="Wheels/RR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("wheel_mesh")
+surface_material_override/0 = SubResource("rubber")
+
+[node name="Spoke" type="MeshInstance3D" parent="Wheels/RR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0, 0)
+mesh = SubResource("hub_mesh")

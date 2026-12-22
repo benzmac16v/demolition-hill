@@ -6,6 +6,7 @@
 #include <godot_cpp/godot.hpp>
 
 #include "lap_progress_node.hpp"
+#include "vehicle_body.hpp"
 
 using namespace godot;
 
@@ -16,6 +17,7 @@ void initialize_demohill(ModuleInitializationLevel level) {
         return;
     }
     GDREGISTER_CLASS(dh::DHLapProgress);
+    GDREGISTER_CLASS(dh::DHVehicle);
 }
 
 void uninitialize_demohill(ModuleInitializationLevel level) {

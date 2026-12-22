@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "dh/vehicle/drivetrain.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace dh::vehicle {
+namespace {
+
+double clamp_finite(double value, double lo, double hi) {
+    return std::isfinite(value) ? std::clamp(value, lo, hi) : 0.0;
+}
+
+}  // namespace
+
+double engine_torque(const EngineParams& engine, double rpm) {
+    const auto& curve = engine.torque_curve;
+    if (curve.empty()) {
+        return 0.0;
+    }
+    if (rpm <= curve.front().rpm) {
+        return curve.front().torque * engine.torque_scale;
+    }
+    for (std::size_t i = 1; i < curve.size(); ++i) {
+        if (rpm <= curve[i].rpm) {
+            const TorquePoint& a = curve[i - 1];
+            const TorquePoint& b = curve[i];
+            const double t = (rpm - a.rpm) / (b.rpm - a.rpm);
+            return (a.torque + t * (b.torque - a.torque)) * engine.torque_scale;
+        }
+    }
+    return curve.back().torque * engine.torque_scale;
+}
+
+double converter_multiplier(const EngineParams& engine, double coupled_rpm) {
+    const double slip = std::clamp(1.0 - std::fabs(coupled_rpm) / engine.stall_rpm, 0.0, 1.0);
+    return 1.0 + (engine.converter_multiplier - 1.0) * slip;
+}
+
+DriverInput sanitize(const DriverInput& input) {
+    DriverInput out;
+    out.throttle = clamp_finite(input.throttle, 0.0, 1.0);
+    out.brake = clamp_finite(input.brake, 0.0, 1.0);
+    out.steer = clamp_finite(input.steer, -1.0, 1.0);
+    out.handbrake = input.handbrake;
+    return out;
+}
+
+Gearbox::Gearbox(const GearboxParams& params) : params_(params) {}
+
+double Gearbox::overall_ratio() const {
+    if (gear_ < 0) {
+        return -params_.reverse_ratio * params_.final_drive;
+    }
+    const auto index = static_cast<std::size_t>(gear_ - 1);
+    return params_.forward_ratios[index] * params_.final_drive;
+}
+
+PedalCommand Gearbox::update(double dt, const DriverInput& raw, double forward_speed, double engine_rpm) {
+    const DriverInput input = sanitize(raw);
+    shift_timer_ = std::max(0.0, shift_timer_ - dt);
+    const bool stopped = std::fabs(forward_speed) < params_.reverse_engage_speed;
+
+    // Direction changes happen only near a standstill.
+    if (gear_ > 0 && stopped && input.brake > 0.1 && input.throttle < 0.05) {
+        reverse_timer_ += dt;
+        if (reverse_timer_ >= params_.reverse_engage_delay) {
+            gear_ = -1;
+            reverse_timer_ = 0.0;
+        }
+    } else if (gear_ < 0 && stopped && input.throttle > 0.1 && input.brake < 0.05) {
+        gear_ = 1;
+        reverse_timer_ = 0.0;
+    } else {
+        reverse_timer_ = 0.0;
+    }
+
+    if (gear_ < 0) {
+        return {input.brake, input.throttle};
+    }
+
+    // Automatic shifting in forward gears.
+    const int top = static_cast<int>(params_.forward_ratios.size());
+    if (!shifting()) {
+        const double upshift_at = params_.light_throttle_upshift_rpm +
+                                  (params_.upshift_rpm - params_.light_throttle_upshift_rpm) * input.throttle;
+        if (gear_ < top && engine_rpm > upshift_at) {
+            ++gear_;
+            shift_timer_ = params_.shift_time;
+        } else if (gear_ > 1 && engine_rpm < params_.downshift_rpm) {
+            --gear_;
+            shift_timer_ = params_.shift_time;
+        }
+    }
+    return {input.throttle, input.brake};
+}
+
+}  // namespace dh::vehicle

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+namespace dh::vehicle {
+
+// Simplified combined-slip tire model. Longitudinal and lateral slip are each
+// normalized by the slip at which grip peaks, combined into one slip
+// magnitude, and run through a single grip curve: a smooth rise to the peak
+// at normalized slip 1, then a falloff toward a sliding plateau. Splitting the
+// resulting force along the slip direction gives a friction circle for free,
+// so braking hard in a corner costs lateral grip, as it should.
+struct TireParams {
+    double peak_slip_ratio = 0.12;   // longitudinal slip at peak grip
+    double peak_slip_angle = 0.14;   // radians (~8 degrees) at peak grip
+    double sliding_grip = 0.80;      // fraction of peak grip left when fully sliding
+    double falloff_width = 2.0;      // how fast grip drops past the peak
+    double load_sensitivity = 0.10;  // grip coefficient lost per extra nominal load
+    double nominal_load = 4600.0;    // N, roughly a quarter of the car's weight
+    double max_load_factor = 3.0;    // clamp on load used for grip (impacts)
+};
+
+struct TireForces {
+    double fx = 0.0;  // along the wheel's rolling direction, N
+    double fy = 0.0;  // along the wheel's lateral axis, N (opposes lateral slip)
+};
+
+// Grip curve: 0 at no slip, 1 at normalized slip 1, sliding_grip far past it.
+double grip_curve(const TireParams& tire, double normalized_slip);
+
+// normal_load: N, >= 0. mu: surface friction. slip_scale: surface peak shift.
+// slip_ratio: (wheel surface speed - ground speed) / reference speed.
+// slip_angle: radians, positive when the contact patch slides toward +y.
+TireForces tire_forces(const TireParams& tire, double normal_load, double mu, double slip_scale,
+                       double slip_ratio, double slip_angle);
+
+}  // namespace dh::vehicle

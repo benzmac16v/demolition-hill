@@ -1,33 +1,40 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Minimal headless GDScript test runner. Runs every test_*.gd in res://tests/,
-# calling each method named test_*. A test fails by calling fail().
-#   godot --headless --path game --script res://tests/run_tests.gd
+# calling each method named test_*. Tests may await (e.g. physics frames).
+# A test fails by calling fail(). Run with a fixed frame rate so physics tests
+# run faster than real time and deterministically:
+#   godot --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
 extends SceneTree
 
 const TEST_DIR := "res://tests/"
 
 
 func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
 	var failures := 0
 	var count := 0
 	for file in DirAccess.get_files_at(TEST_DIR):
 		if not (file.begins_with("test_") and file.ends_with(".gd")):
 			continue
 		var suite: Object = load(TEST_DIR + file).new()
+		suite.set("tree", self)
 		for method in suite.get_method_list():
 			var name: String = method["name"]
 			if not name.begins_with("test_"):
 				continue
 			count += 1
 			suite.set("failures", PackedStringArray())
-			suite.call(name)
+			await suite.call(name)
+			if suite.has_method("cleanup"):
+				suite.call("cleanup")
 			var errors: PackedStringArray = suite.get("failures")
 			if errors.is_empty():
 				print("  PASS %s::%s" % [file, name])
 			else:
 				failures += 1
 				print("  FAIL %s::%s\n      %s" % [file, name, "\n      ".join(errors)])
-		if suite is Node:
-			suite.free()
 	print("%d tests, %d failed" % [count, failures])
 	quit(1 if failures > 0 or count == 0 else 0)

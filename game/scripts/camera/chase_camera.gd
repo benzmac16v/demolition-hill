@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Smoothed chase camera. Follows the car's interpolated transform (so it is
+# smooth at any frame rate above the 120 Hz physics tick) and swings toward
+# the direction of travel, so slides and spins read clearly.
+extends Camera3D
+
+enum Mode { CHASE, HOOD }
+
+@export var target: Node3D
+@export var distance := 7.5
+@export var height := 2.4
+@export var look_ahead := 4.0
+@export var follow_sharpness := 6.0
+@export var base_fov := 70.0
+@export var speed_fov_gain := 0.4  # extra degrees per m/s
+
+var mode := Mode.CHASE
+var _heading := Vector3.FORWARD
+
+
+func _ready() -> void:
+	# The camera moves in _process with interpolated input, so it does its own smoothing.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("camera"):
+		mode = Mode.HOOD if mode == Mode.CHASE else Mode.CHASE
+
+
+func _process(delta: float) -> void:
+	if target == null:
+		return
+	var xf := target.get_global_transform_interpolated()
+	var forward := -xf.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var velocity := Vector3.ZERO
+	if target is RigidBody3D:
+		velocity = (target as RigidBody3D).linear_velocity
+	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
+
+	if mode == Mode.HOOD:
+		global_transform = xf.translated_local(Vector3(0.0, 0.85, -0.6))
+		fov = base_fov + 10.0
+		return
+
+	# Blend heading toward travel direction when moving forward at speed.
+	var desired := forward
+	if flat_velocity.length() > 3.0 and flat_velocity.dot(forward) > 0.0:
+		desired = forward.lerp(flat_velocity.normalized(), 0.5).normalized()
+	var blend := 1.0 - exp(-follow_sharpness * delta)
+	_heading = _heading.slerp(desired, blend).normalized() if _heading.dot(desired) > -0.99 else desired
+
+	var goal := xf.origin - _heading * distance + Vector3.UP * height
+	global_position = global_position.lerp(goal, blend) if global_position.distance_to(goal) < 30.0 else goal
+	look_at(xf.origin + _heading * look_ahead + Vector3.UP * 0.8, Vector3.UP)
+	fov = lerpf(fov, base_fov + flat_velocity.length() * speed_fov_gain, blend)

@@ -3,6 +3,7 @@
 add_library(demohill SHARED
     src/register_types.cpp
     src/lap_progress_node.cpp
+    src/vehicle_body.cpp
 )
 target_link_libraries(demohill PRIVATE dh_core godot-cpp)
 target_compile_options(demohill PRIVATE ${DH_WARNINGS})
