@@ -13,7 +13,7 @@ const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck"]
 const PATH := "user://settings.cfg"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
 ## master limiter steps in.
-const BUS_TRIM := {&"Engines": 0.0, &"Pack": -13.0, &"Effects": -8.0, &"Impacts": -5.0, &"Crowd": -6.0}
+const BUS_TRIM := {&"Engines": 0.0, &"Pack": -13.0, &"Effects": -8.0, &"Impacts": -2.0, &"Crowd": -6.0}
 
 var quality := Quality.HIGH
 var fullscreen := false

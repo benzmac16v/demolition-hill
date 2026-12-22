@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 RATE = 44100
+PUNCH = 0.2  # one-shot loudness, RMS over the loudest 150 ms
 rng = np.random.default_rng(20)
 
 
@@ -55,7 +56,12 @@ def one_shot(x, length, peak=0.95, drive=1.0, thump=0.0, thump_hz=58.0, low=30.0
     fade = min(fade, len(x) // 2)
     x[-fade:] *= np.linspace(1, 0, fade) ** 2
     x[:64] *= np.linspace(0, 1, 64)
-    return x / np.abs(x).max() * peak
+    # Level by the loudest 150 ms, not the peak, so every take of a kind lands
+    # equally hard and the game alone decides how loud a hit is.
+    n = min(int(0.15 * RATE), len(x))
+    power = np.convolve(x ** 2, np.ones(n) / n, "valid").max()
+    x = x * (PUNCH / np.sqrt(power))
+    return np.where(np.abs(x) > 0.6, np.sign(x) * (0.6 + (peak - 0.6) * np.tanh((np.abs(x) - 0.6) / (peak - 0.6))), x)
 
 
 def rms_level(x, rms):

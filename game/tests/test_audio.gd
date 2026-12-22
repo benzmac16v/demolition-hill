@@ -104,6 +104,17 @@ func test_impact_kind_gets_heavier_with_the_impulse() -> void:
 	assert_true(CarAudio.impact_kind(30000.0) == "crash_heavy", "a wreck")
 
 
+func test_impact_loudness_and_depth_scale_with_the_impulse() -> void:
+	# Arrange
+	var steps := [1200.0, 2500.0, 5000.0, 9000.0, 16000.0]
+
+	# Act / Assert
+	for i in range(1, steps.size()):
+		assert_true(CarAudio.impact_db(steps[i]) > CarAudio.impact_db(steps[i - 1]) + 4.0, "%d N s should be clearly louder than %d" % [steps[i], steps[i - 1]])
+		assert_true(CarAudio.impact_pitch(steps[i]) < CarAudio.impact_pitch(steps[i - 1]), "%d N s should be deeper" % steps[i])
+	assert_true(CarAudio.impact_db(steps[-1]) - CarAudio.impact_db(steps[0]) > 20.0, "a wreck should dwarf a knock")
+
+
 func test_impacts_sustained_contact_scrapes_instead_of_banging() -> void:
 	# Arrange
 	var car := _car(CarBodyBuilder.Style.SEDAN, true)

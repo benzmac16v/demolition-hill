@@ -21,7 +21,9 @@ const FIRST_HARD_SURFACE := 4
 const KNOCK := 1200.0
 const CRASH := 3500.0
 const WRECK := 9000.0
-const IMPACT_VOICES := 4
+const IMPACT_VOICES := 6
+## Beyond this a hit can't sound any bigger.
+const BIGGEST := 22000.0
 ## A reported hit this soon after another, and no harder, is the same contact.
 const RUB_SECONDS := 0.3
 ## The followed car's engine leads; the others sit behind it on their own,
@@ -128,6 +130,17 @@ static func impact_kind(impulse: float) -> String:
 	return "crash_light" if impulse >= KNOCK else ""
 
 
+## How loud a hit is, dB. In step with the impulse (doubling it adds
+## about 6 dB), so a nudge stays a nudge and a wreck is a shock.
+static func impact_db(impulse: float) -> float:
+	return clampf(19.0 * log(maxf(impulse, 1.0) / WRECK) / log(10.0) + 6.0, -14.0, 13.5)
+
+
+## Bigger hits sound deeper: about 1.2 for a knock, 0.8 for the worst.
+static func impact_pitch(impulse: float) -> float:
+	return remap(clampf(log(impulse / KNOCK) / log(BIGGEST / KNOCK), 0.0, 1.0), 0.0, 1.0, 1.2, 0.8)
+
+
 func _ready() -> void:
 	_vehicle = get_parent() as DHVehicle
 	if engine_sound == null:
@@ -143,7 +156,7 @@ func _ready() -> void:
 	_deck = _player(SoundBank.loop("roll_steel"), &"Effects", 7.0, 90.0)
 	_scrape = _player(SoundBank.loop("scrape_metal"), &"Effects", 9.0, 120.0)
 	for i in IMPACT_VOICES:
-		_impacts.append(_player(null, &"Impacts", 14.0, 260.0))
+		_impacts.append(_player(null, &"Impacts", 10.0, 260.0))
 	_vehicle.impacted.connect(_on_impacted)
 
 
@@ -271,19 +284,23 @@ func _on_impacted(point: Vector3, _normal: Vector3, impulse: float, damage: floa
 	var kind := impact_kind(impulse)
 	if kind == "":
 		return
-	var strength := clampf(impulse / WRECK, 0.0, 1.5)
-	_hit(kind, point, lerpf(-4.0, 9.0, sqrt(strength / 1.5)))
-	if kind == "crash_heavy":
-		# Panels crumple a moment after the bang.
-		_hit("crash_medium", point, 1.0)
+	var db := impact_db(impulse)
+	var pitch := impact_pitch(impulse)
+	_hit(kind, point, db, pitch)
+	# Harder hits are made of more: panels crumpling under the bang, then
+	# loose metal coming down.
+	if impulse >= WRECK:
+		_hit("crash_medium", point, db - 5.0, pitch)
+	if impulse >= WRECK * 1.6:
+		_hit("debris", point, db - 7.0, pitch)
 	if damage > 8.0 and _glass_left > 0 and impulse > CRASH and randf() < 0.6:
 		_glass_left -= 1
-		_hit("glass", point, 0.0)
+		_hit("glass", point, db - 3.0, 1.0)
 
 
 ## A panel or bumper just came off.
 func piece_lost() -> void:
-	_hit("debris", Vector3.ZERO, 0.0)
+	_hit("debris", Vector3.ZERO, 0.0, 1.0)
 
 
 ## Something hanging is dragging on the ground.
@@ -291,13 +308,13 @@ func drag() -> void:
 	_scraping = maxf(_scraping, 0.4)
 
 
-func _hit(kind: String, local_point: Vector3, db: float) -> void:
+func _hit(kind: String, local_point: Vector3, db: float, pitch: float) -> void:
 	var player := _impacts[_next_impact]
 	_next_impact = (_next_impact + 1) % _impacts.size()
 	player.stream = SoundBank.any(kind)
 	player.position = local_point
 	player.volume_db = db + volume_db
-	player.pitch_scale = randf_range(0.88, 1.12)
+	player.pitch_scale = pitch * randf_range(0.94, 1.06)
 	player.play()
 
 
@@ -308,7 +325,9 @@ func _player(stream: AudioStream, bus: StringName, reach: float, max_distance: f
 	player.volume_db = volume_db if stream == engine_sound else -60.0
 	player.unit_size = reach
 	player.max_distance = max_distance
-	player.max_db = 9.0
+	# Above the loudest hit at chase distance, or the cap would flatten the
+	# difference between big and biggest.
+	player.max_db = 20.0
 	# Distance still dulls the top, but close cars keep their bite.
 	player.attenuation_filter_cutoff_hz = 9000.0
 	player.attenuation_filter_db = -18.0
