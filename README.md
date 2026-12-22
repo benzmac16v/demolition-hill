@@ -16,9 +16,10 @@ win. Everyone else is trying to knock you off.
 ## Playing
 
 - **Play offline** against bots, or **Host game** and have friends **Join**
-  with your IP address. Games on your local network show up in the list
-  automatically. For internet play, forward UDP port 27015 or tick the
-  UPnP box when hosting. Up to 16 players; bots fill the empty slots.
+  by typing the address shown in your lobby. Everyone needs to be on the
+  same network: at home that's automatic (games also show up in a list);
+  over the internet, put everyone on one VPN such as Tailscale or ZeroTier.
+  Up to 16 players; bots fill the empty slots.
 - Pick your paint, body style and number in the menu. **Settings** has
   quality presets (a Steam Deck preset is chosen automatically on a Deck),
   render scale, fullscreen, vsync and volume.

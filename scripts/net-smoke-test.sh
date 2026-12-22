@@ -7,6 +7,8 @@
 # prediction drifts too far from the host, or the client never boards.
 # Runs in real time (no --fixed-fps): snapshot timing uses the wall clock.
 #
+# HOST_ADDRESS (default 127.0.0.1) is where the client connects.
+#
 # usage: scripts/net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]
 set -euo pipefail
 
@@ -24,7 +26,7 @@ net_args=(--net-lag="$LAG" --net-loss="$LOSS")
     --autostart=2 --seed=11 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
 host_pid=$!
 sleep 3
-"$GODOT" --headless --path "$ROOT/game" -- --join="127.0.0.1:$PORT" --autopilot=chase \
+"$GODOT" --headless --path "$ROOT/game" -- --join="${HOST_ADDRESS:-127.0.0.1}:$PORT" --autopilot=chase \
     --report-after=90 "${net_args[@]}" > "$WORK/client.log" 2>&1 || true
 wait "$host_pid" || true
 

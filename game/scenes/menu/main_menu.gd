@@ -11,6 +11,7 @@ extends Control
 const DISCOVERY_PORT := 27016
 const DISCOVERY_MAGIC := "DEMOHILL1"
 const MAX_LAN_ENTRIES := 16
+const ADDRESS_REFRESH_SECONDS := 2.0
 
 var _name_edit: LineEdit
 var _paint_button: ColorPickerButton
@@ -24,6 +25,9 @@ var _status: Label
 var _lan_list: ItemList
 var _lobby: VBoxContainer
 var _roster_label: Label
+var _address_panel: VBoxContainer
+var _shown_addresses: Array[Dictionary] = []
+var _address_timer := 0.0
 var _start_button: Button
 var _main: VBoxContainer
 var _settings_panel: VBoxContainer
@@ -58,6 +62,11 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_poll_lan()
 	if Net.is_host():
+		# A VPN can come up after hosting starts.
+		_address_timer -= delta
+		if _address_timer <= 0.0:
+			_address_timer = ADDRESS_REFRESH_SECONDS
+			_refresh_addresses()
 		_broadcast_timer -= delta
 		if _broadcast_timer <= 0.0:
 			_broadcast_timer = 1.0
@@ -81,7 +90,7 @@ func _on_host() -> void:
 	if err != OK:
 		_set_status("Couldn't host on port %d (%s)" % [port, error_string(err)])
 		return
-	_set_status("Hosting on port %d. Friends on the internet need this port forwarded (or UPnP)." % port)
+	_set_status("Hosting on port %d. Friends need to be on the same network or VPN as you." % port)
 	if _upnp_check.button_pressed:
 		_upnp_thread = Thread.new()
 		_upnp_thread.start(_open_port_with_upnp.bind(port))
@@ -223,7 +232,8 @@ func _build_ui() -> void:
 	_bots_spin = _labeled(_main, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
 	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.DEFAULT_PORT))
 	_address_edit = _labeled(_main, "Host address", LineEdit.new())
-	_address_edit.placeholder_text = "192.168.1.20 or host:port"
+	_address_edit.placeholder_text = "the address on the host's screen"
+	_address_edit.text_submitted.connect(func(_t): _on_join())
 	_upnp_check = CheckBox.new()
 	_upnp_check.text = "Open the port with UPnP when hosting"
 	_main.add_child(_upnp_check)
@@ -250,6 +260,8 @@ func _build_ui() -> void:
 	_lobby.add_theme_constant_override("separation", 8)
 	column.add_child(_lobby)
 	_roster_label = Label.new()
+	_address_panel = VBoxContainer.new()
+	_lobby.add_child(_address_panel)
 	_lobby.add_child(_roster_label)
 	var lobby_buttons := HBoxContainer.new()
 	_lobby.add_child(lobby_buttons)
@@ -357,8 +369,46 @@ func _show_lobby() -> void:
 	_main.visible = false
 	_lobby.visible = true
 	_refresh_lobby()
+	_address_panel.visible = Net.is_host()
+	_address_timer = 0.0
 	_start_button.visible = Net.is_host()
 	if _start_button.visible:
+		_start_button.grab_focus()
+
+
+## Tells the host what friends should type, with a copy button for each.
+func _refresh_addresses() -> void:
+	var found := JoinAddress.find()
+	if found == _shown_addresses and _address_panel.get_child_count() > 0:
+		return  # leave the buttons alone so focus isn't lost
+	_shown_addresses = found
+	for child in _address_panel.get_children():
+		child.free()
+	var heading := Label.new()
+	_address_panel.add_child(heading)
+	if found.is_empty():
+		heading.text = "No network found. Connect to your network or VPN and the address to share will appear here."
+		heading.autowrap_mode = TextServer.AUTOWRAP_WORD
+		return
+	heading.text = "Friends join by typing this into \"Host address\":"
+	for entry in found:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		_address_panel.add_child(row)
+		var to_type := JoinAddress.to_type(entry.address, int(_port_spin.value), Net.DEFAULT_PORT)
+		var address := Label.new()
+		address.text = to_type
+		address.add_theme_font_size_override("font_size", 34 if entry == found[0] else 20)
+		row.add_child(address)
+		var network := Label.new()
+		network.text = ("VPN (%s)" if entry.vpn else "Home network (%s)") % entry.network
+		network.modulate.a = 0.7
+		network.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(network)
+		_button(row, "Copy", func():
+			DisplayServer.clipboard_set(to_type)
+			_set_status("Copied %s" % to_type))
+	if not _start_button.has_focus():
 		_start_button.grab_focus()
 
 

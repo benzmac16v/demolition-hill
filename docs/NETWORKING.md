@@ -11,6 +11,7 @@ the host never trusting client data.
 | --- | --- | --- |
 | `Net` (autoload) | `game/scripts/net/net_session.gd` | ENet host/join/leave, roster of `{name, paint}`, round start RPC, raw packets on separate channels, lag/loss simulator |
 | `Game` (autoload) | `game/scripts/autoload/game.gd` | Menu ↔ round flow; turns the roster into a list of car specs; validates a round start from the network |
+| `JoinAddress` | `game/scripts/net/join_address.gd` | Finds the host's addresses friends can reach (VPN first), shown in the lobby |
 | Main menu | `game/scenes/menu/` | Name, offline play, host (optional UPnP), join by address, LAN list, lobby |
 | `HillRound` | `game/scenes/hill/hill_round.gd` | Builds the round from the car specs in OFFLINE, HOST or CLIENT mode |
 | `RoundNet` | `game/scripts/net/round_net.gd` | Snapshots, input, interpolation, prediction, impact events |
