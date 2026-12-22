@@ -8,6 +8,7 @@ const TEXTURES := "res://assets/textures/"
 const TRACK_SHADER := preload("res://shaders/track_dirt.gdshader")
 const GROUND_SHADER := preload("res://shaders/terrain_ground.gdshader")
 const WALL_SHADER := preload("res://shaders/wall_concrete.gdshader")
+const SIGN_SHADER := preload("res://shaders/wall_sign.gdshader")
 
 static var _cache := {}
 
@@ -96,6 +97,18 @@ static func wall() -> ShaderMaterial:
 		material.set_shader_parameter("macro_noise", macro_noise())
 		_cache["wall"] = material
 	return _cache["wall"]
+
+
+## Sponsor signs (see wall_sign.gdshader for the per-instance data).
+static func signs() -> ShaderMaterial:
+	if not _cache.has("signs"):
+		var material := ShaderMaterial.new()
+		material.shader = SIGN_SHADER
+		material.set_shader_parameter("signs", load("res://assets/signs/signs.png"))
+		material.set_shader_parameter("macro_noise", macro_noise())
+		material.set_shader_parameter("concrete", load(TEXTURES + "concrete034/albedo.jpg"))
+		_cache["signs"] = material
+	return _cache["signs"]
 
 
 ## A standard PBR material from one packed texture set, projected in object

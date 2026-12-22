@@ -138,7 +138,10 @@ func _rebuild() -> void:
 	_build_walls(track_width * 0.5 + wall_thickness * 0.5, "OuterWall")
 	_build_walls(-track_width * 0.5 - wall_thickness * 0.5, "InnerWall")
 	_build_racing_line()
-	_build_start_line()
+	var details := TrackDetails.new()
+	details.name = "Details"
+	add_child(details)
+	details.build(self)
 
 
 func _build_ground() -> void:
@@ -185,7 +188,10 @@ func _build_track_surface() -> void:
 	var visual := MeshInstance3D.new()
 	visual.name = "TrackSurface"
 	visual.mesh = st.commit()
-	visual.material_override = SurfaceMaterials.track(wear.texture())
+	var material := SurfaceMaterials.track(wear.texture())
+	material.set_shader_parameter("lap_length", lap_length())
+	material.set_shader_parameter("track_width", track_width)
+	visual.material_override = material
 	add_child(visual)
 
 
@@ -244,22 +250,3 @@ func _build_racing_line() -> void:
 		curve.add_point(point_at(lap_length() * i / steps))
 	racing_line.curve = curve
 	add_child(racing_line)
-
-
-func _build_start_line() -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(track_width, 0.02, 0.6)
-	var visual := MeshInstance3D.new()
-	visual.name = "StartLine"
-	visual.mesh = mesh
-	visual.material_override = _material(Color(0.95, 0.95, 0.9), 0.6)
-	visual.transform = transform_at(0.0)
-	visual.position.y = 0.02
-	add_child(visual)
-
-
-static func _material(color: Color, roughness: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = roughness
-	return mat
