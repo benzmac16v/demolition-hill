@@ -238,6 +238,7 @@ static func _entry(player_name: String, look) -> Dictionary:
 ## Saves the player's name and car so they're kept between sessions.
 func save_settings() -> void:
 	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)  # keep the graphics and audio sections
 	config.set_value("player", "name", local_name)
 	config.set_value("player", "paint", local_look.paint)
 	config.set_value("player", "style", local_look.style)

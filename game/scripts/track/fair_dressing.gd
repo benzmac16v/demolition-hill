@@ -135,6 +135,8 @@ func _build_towers() -> void:
 		spot.spot_angle = 58.0
 		spot.spot_attenuation = 0.8
 		spot.shadow_enabled = i < shadowed_towers
+		# Low and Deck presets light every other tower (the lamps still glow).
+		spot.visible = tower_count <= _light_budget() or i % 2 == 0
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
 		spot.look_at(_track.point_at(distance, -2.0) + Vector3.UP * 0.0, Vector3.UP)
@@ -263,6 +265,8 @@ func _build_booths() -> void:
 		awning.rotation = Vector3(deg_to_rad(15.0), 0, 0)
 		var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
 		sign.material_override = _glow_material(signs[i], 3.0)
+		if _light_budget() < 16:
+			continue  # booth lights are the first to go on lower presets
 		var light := OmniLight3D.new()
 		light.light_color = signs[i].lerp(Color.WHITE, 0.5)
 		light.light_energy = 1.5
@@ -319,6 +323,11 @@ func _build_ferris_wheel() -> void:
 
 
 # --- Helpers --------------------------------------------------------------------
+
+func _light_budget() -> int:
+	var settings := get_node_or_null("/root/Settings")
+	return settings.light_budget() if settings != null else 64
+
 
 func _multimesh(mesh: Mesh, count: int, colors: bool) -> MultiMesh:
 	var multimesh := MultiMesh.new()

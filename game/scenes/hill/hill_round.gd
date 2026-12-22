@@ -68,6 +68,8 @@ var _car_laps: Array[DHLapProgress] = []
 
 
 func _ready() -> void:
+	# Children (FairDressing) have set up the night environment by now.
+	Settings.apply_to_environment(($WorldEnvironment as WorldEnvironment).environment)
 	_apply_config(Game.round_config)
 	var rng := RandomNumberGenerator.new()
 	if round_seed != 0:

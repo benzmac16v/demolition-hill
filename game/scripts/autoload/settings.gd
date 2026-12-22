@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Autoload "Settings": graphics quality, display and volume, saved to
+# user://settings.cfg (next to the player's name and car, which Net keeps).
+#
+# On a Steam Deck the first launch picks the DECK preset: 60 fps cap, FSR
+# upscaling from ~77% resolution and the costly effects off, so a full
+# 16-car round holds a locked 60.
+extends Node
+
+enum Quality { LOW, MEDIUM, HIGH, DECK }
+
+const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck"]
+const PATH := "user://settings.cfg"
+
+var quality := Quality.HIGH
+var fullscreen := false
+var vsync := true
+## 3D render scale (FSR 1 upscales below 1.0).
+var render_scale := 1.0
+var max_fps := 0
+var master_volume := 0.8
+
+
+func _ready() -> void:
+	_load()
+	apply()
+
+
+static func is_steam_deck() -> bool:
+	if OS.get_environment("SteamDeck") == "1":
+		return true
+	var os_release := FileAccess.get_file_as_string("/etc/os-release")
+	return os_release.contains("ID=steamos")
+
+
+## Sets quality and the values that come with it (scale, fps cap).
+func set_quality(value: Quality) -> void:
+	quality = value
+	match quality:
+		Quality.DECK:
+			render_scale = 0.77
+			max_fps = 60
+		Quality.LOW:
+			render_scale = 0.85
+			max_fps = 0
+		_:
+			render_scale = 1.0
+			max_fps = 0
+
+
+## Applies everything that isn't per-scene (window, viewport, audio).
+func apply() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = max_fps
+	var viewport := get_viewport()
+	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if render_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+	viewport.msaa_3d = Viewport.MSAA_2X if quality == Quality.HIGH else Viewport.MSAA_DISABLED
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_FXAA
+	var shadow_size := 4096 if quality == Quality.HIGH else 2048
+	RenderingServer.directional_shadow_atlas_set_size(shadow_size, quality == Quality.HIGH)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality == Quality.HIGH else RenderingServer.SHADOW_QUALITY_HARD)
+	var bus := AudioServer.get_bus_index("Master")
+	AudioServer.set_bus_volume_db(bus, linear_to_db(clampf(master_volume, 0.0, 1.0)))
+	AudioServer.set_bus_mute(bus, master_volume <= 0.001)
+
+
+## Per-scene effects: called by a scene once its environment is final.
+func apply_to_environment(env: Environment) -> void:
+	if env == null:
+		return
+	env.ssao_enabled = quality == Quality.HIGH
+	env.glow_enabled = env.glow_enabled and quality != Quality.LOW
+	env.ssil_enabled = false
+	env.sdfgi_enabled = false
+	if quality == Quality.DECK or quality == Quality.LOW:
+		env.fog_density = minf(env.fog_density, 0.004)
+
+
+## Hides costly per-scene lights beyond what the preset allows.
+func light_budget() -> int:
+	match quality:
+		Quality.LOW:
+			return 4
+		Quality.DECK:
+			return 6
+	return 64
+
+
+func save() -> void:
+	var config := ConfigFile.new()
+	config.load(PATH)  # keep the player section Net writes
+	config.set_value("graphics", "quality", quality)
+	config.set_value("graphics", "fullscreen", fullscreen)
+	config.set_value("graphics", "vsync", vsync)
+	config.set_value("graphics", "render_scale", render_scale)
+	config.set_value("graphics", "max_fps", max_fps)
+	config.set_value("audio", "master_volume", master_volume)
+	config.save(PATH)
+
+
+func _load() -> void:
+	var config := ConfigFile.new()
+	if config.load(PATH) != OK or not config.has_section("graphics"):
+		set_quality(Quality.DECK if is_steam_deck() else Quality.HIGH)
+		fullscreen = is_steam_deck()
+		return
+	var q = config.get_value("graphics", "quality", Quality.HIGH)
+	quality = clampi(q, 0, Quality.size() - 1) if typeof(q) == TYPE_INT else Quality.HIGH
+	fullscreen = bool(config.get_value("graphics", "fullscreen", false))
+	vsync = bool(config.get_value("graphics", "vsync", true))
+	render_scale = clampf(float(config.get_value("graphics", "render_scale", 1.0)), 0.5, 1.0)
+	max_fps = clampi(int(config.get_value("graphics", "max_fps", 0)), 0, 360)
+	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)

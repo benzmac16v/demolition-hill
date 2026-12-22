@@ -26,6 +26,7 @@ var _lobby: VBoxContainer
 var _roster_label: Label
 var _start_button: Button
 var _main: VBoxContainer
+var _settings_panel: VBoxContainer
 
 var _autostart_players := 0
 var _broadcaster: PacketPeerUDP
@@ -233,7 +234,9 @@ func _build_ui() -> void:
 	var offline := _button(buttons, "Play offline", _on_offline)
 	_button(buttons, "Host game", _on_host)
 	_button(buttons, "Join", func(): _on_join())
+	_button(buttons, "Settings", func(): _settings_panel.visible = not _settings_panel.visible)
 	_button(buttons, "Quit", func(): get_tree().quit())
+	_build_settings_panel()
 	var lan_title := Label.new()
 	lan_title.text = "Games on your network"
 	_main.add_child(lan_title)
@@ -257,6 +260,59 @@ func _build_ui() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	column.add_child(_status)
 	offline.grab_focus.call_deferred()
+
+
+func _build_settings_panel() -> void:
+	_settings_panel = VBoxContainer.new()
+	_settings_panel.visible = false
+	_main.add_child(_settings_panel)
+	var quality := OptionButton.new()
+	for quality_name in Settings.QUALITY_NAMES:
+		quality.add_item(quality_name)
+	quality.select(Settings.quality)
+	_labeled(_settings_panel, "Quality", quality)
+	var scale := HSlider.new()
+	scale.min_value = 0.5
+	scale.max_value = 1.0
+	scale.step = 0.05
+	scale.value = Settings.render_scale
+	_labeled(_settings_panel, "Render scale", scale)
+	quality.item_selected.connect(func(index):
+		Settings.set_quality(index)
+		scale.set_value_no_signal(Settings.render_scale)
+		_apply_settings())
+	scale.value_changed.connect(func(value):
+		Settings.render_scale = value
+		_apply_settings())
+	var volume := HSlider.new()
+	volume.max_value = 1.0
+	volume.step = 0.05
+	volume.value = Settings.master_volume
+	volume.value_changed.connect(func(value):
+		Settings.master_volume = value
+		_apply_settings())
+	_labeled(_settings_panel, "Volume", volume)
+	var toggles := HBoxContainer.new()
+	var fullscreen := CheckBox.new()
+	fullscreen.text = "Fullscreen"
+	fullscreen.button_pressed = Settings.fullscreen
+	fullscreen.toggled.connect(func(on):
+		Settings.fullscreen = on
+		_apply_settings())
+	toggles.add_child(fullscreen)
+	var vsync := CheckBox.new()
+	vsync.text = "VSync"
+	vsync.button_pressed = Settings.vsync
+	vsync.toggled.connect(func(on):
+		Settings.vsync = on
+		_apply_settings())
+	toggles.add_child(vsync)
+	_settings_panel.add_child(toggles)
+
+
+func _apply_settings() -> void:
+	Settings.apply()
+	Settings.save()
 
 
 func _save_look() -> void:

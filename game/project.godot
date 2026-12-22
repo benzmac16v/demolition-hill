@@ -15,6 +15,7 @@ run/max_fps=0
 [autoload]
 
 InputSetup="*res://scripts/autoload/input_setup.gd"
+Settings="*res://scripts/autoload/settings.gd"
 Net="*res://scripts/net/net_session.gd"
 Game="*res://scripts/autoload/game.gd"
 
