@@ -104,16 +104,16 @@ func test_scoring_awards_two_points_for_first_and_one_for_second() -> void:
 		{"kind": "bot", "peer": 0, "name": "Bot1"},
 		{"kind": "human", "peer": 7, "name": "B"},
 	]
-	var base := {"p7": 3}
+	var base := {"p:B": 3}
 
 	# Act
 	var scores := GAME.with_result(base, FinishedRound.new(specs, 2, 1))
 
 	# Assert
-	assert_true(scores.get("p7") == 5, "winner should go 3 -> 5, got %s" % scores.get("p7"))
+	assert_true(scores.get("p:B") == 5, "winner should go 3 -> 5, got %s" % scores.get("p:B"))
 	assert_true(scores.get("bot:Bot1") == 1, "second place should score 1")
-	assert_true(not scores.has("p1"), "non-placing player should score nothing")
-	assert_true(base.get("p7") == 3, "the input scores must not be modified")
+	assert_true(not scores.has("p:A"), "non-placing player should score nothing")
+	assert_true(base.get("p:B") == 3, "the input scores must not be modified")
 
 
 func test_no_winner_round_awards_nothing() -> void:
@@ -205,3 +205,25 @@ func test_leave_confirm_expires() -> void:
 
 	# Assert
 	assert_true(round_node.leave_armed == 0.0, "confirm window never closed")
+
+
+func test_client_and_host_agree_on_the_starting_grid() -> void:
+	# Arrange
+	var specs := []
+	for i in 8:
+		specs.append({"kind": "bot", "peer": 0, "name": "B%d" % i, "paint": Color.RED, "style": 0, "number": i})
+	specs[0] = {"kind": "human", "peer": 1, "name": "A", "paint": Color.RED, "style": 0, "number": 1}
+
+	# Act
+	var game: Node = tree.root.get_node("Game")
+	var grids := []
+	for mode in ["OFFLINE", "CLIENT"]:
+		var round_node: Node = HILL_ROUND.instantiate()
+		game.round_config = {"mode": round_node.Mode[mode], "seed": 11, "cars": specs}
+		spawn(round_node)
+		grids.append(round_node.cars.map(func(c): return c.position))
+	game.round_config = {}
+
+	# Assert
+	for i in specs.size():
+		assert_true((grids[0][i] as Vector3).distance_to(grids[1][i]) < 0.01, "car %d starts elsewhere on a client" % i)

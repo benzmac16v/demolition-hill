@@ -22,13 +22,22 @@ var paving := 0
 var scores := {}
 ## Points for 1st and 2nd place.
 const POINTS := [2, 1]
+## Counts network rounds so packets of the last one can be told apart.
+var round_id := 0
+## Shown once by the menu: why the player is back there.
+var notice := ""
 ## Fixed round seed (0 = random each round); set by --seed= for tests.
 var seed_override := 0
+## Set once --restart-after= (a test hook) has restarted the round.
+var test_restarted := false
 
 
 func _ready() -> void:
 	Net.round_start_requested.connect(_on_round_start_requested)
-	Net.session_ended.connect(func(_reason): return_to_menu())
+	Net.session_ended.connect(func(reason):
+		notice = "Disconnected: %s" % reason
+		return_to_menu())
+	Net.lobby_requested.connect(func(): get_tree().change_scene_to_file(MENU_SCENE))
 
 
 func start_offline(bots: int) -> void:
@@ -45,7 +54,8 @@ func start_offline(bots: int) -> void:
 func start_network_round() -> void:
 	if not Net.is_host():
 		return
-	Net.start_round({"paving": paving, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for(Net.roster, bot_count)})
+	round_id = (round_id + 1) & 0xFF
+	Net.start_round({"round": round_id, "paving": paving, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for(Net.roster, bot_count)})
 
 
 func restart_round() -> void:
@@ -53,6 +63,15 @@ func restart_round() -> void:
 		start_network_round()
 	elif not Net.is_online():
 		start_offline(bot_count)
+
+
+## Out of the round: the host takes everyone back to the lobby, so friends
+## stay connected while the track or bots are changed; a client leaves.
+func leave_round() -> void:
+	if Net.is_host():
+		Net.return_to_lobby()
+	else:
+		return_to_menu()
 
 
 func return_to_menu() -> void:
@@ -80,7 +99,8 @@ static func with_result(base: Dictionary, round_node: Object) -> Dictionary:
 
 
 static func score_key(spec: Dictionary) -> String:
-	return ("p%d" % spec.peer) if spec.kind == "human" else ("bot:" + str(spec.name))
+	# By name, which the host keeps unique, so points survive a reconnect.
+	return ("p:" + str(spec.name)) if spec.kind == "human" else ("bot:" + str(spec.name))
 
 
 func _next_seed() -> int:
@@ -120,7 +140,7 @@ func _on_round_start_requested(config: Dictionary) -> void:
 	var round_mode := HILL_ROUND.Mode.HOST if Net.is_host() else HILL_ROUND.Mode.CLIENT
 	if not cars.any(func(c): return c.kind == "human" and c.peer == Net.local_id()):
 		return  # joined after the round was set up: wait for the next one
-	round_config = {"mode": round_mode, "seed": int(config.get("seed", 1)), "cars": cars,
+	round_config = {"mode": round_mode, "seed": int(config.get("seed", 1)), "cars": cars, "round": int(config.get("round", 0)),
 		"paving": HILL_ROUND.clean_paving(config.get("paving")), "scores": _validated_scores(config.get("scores"))}
 	get_tree().change_scene_to_file(ROUND_SCENE)
 

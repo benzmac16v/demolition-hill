@@ -7,30 +7,38 @@
 #   (truck, trailer, cars in id order). Applies validated client inputs.
 #   Impacts are sent reliably so clients can crush their meshes too.
 #
-# Client: buffers snapshots and shows remote bodies INTERP_MS in the past,
-#   extrapolating briefly on loss. The truck and trailer are drawn *ahead*
-#   by roughly the interpolation delay plus half the round trip, so the deck
-#   you drive onto is about where the host has it. The local car is
-#   predicted: it runs real physics locally and is nudged toward the host's
-#   state, compared against our own history at the input the host last
-#   applied (soft reconciliation, no rollback). While riding the trailer the
-#   local car instead follows the host like a remote car: riding is mostly
-#   holding still, and this avoids prediction sliding it around the deck.
+# Client: the local car is predicted. It runs real physics locally and is
+#   nudged toward the host's state, compared against our own history at the
+#   same moment (soft reconciliation, no rollback). That puts
+#   it one round trip ahead of the newest snapshot, so every other body is
+#   carried forward to the same moment: cars are heavy and change course
+#   slowly, and what you see is then where you hit it. When a snapshot shows
+#   the guess was off, the difference is eased out instead of jumping.
+#   While riding the trailer (or wrecked) the local car follows the host like
+#   the others: riding is mostly holding still, and this avoids prediction
+#   sliding it around the deck.
+#
+# Every packet names its round. Packets of the last round are still on their
+# way while the next one loads, and its ticks and input numbers start over.
 extends Node
 
-const VERSION := 2
+const VERSION := 3
 const PHASE_WAITING := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
 const SNAPSHOT_INTERVAL := 4        # physics ticks -> 30 Hz at 120 Hz
 const DAMAGE_EVERY := 10            # snapshots
 const INPUT_INTERVAL := 2           # physics ticks -> 60 Hz
-const INTERP_MS := 100.0
-const MAX_EXTRAPOLATE_MS := 250.0
+const MAX_CAR_LEAD_MS := 300.0      # furthest a car is carried past its last snapshot
+const MAX_RIG_LEAD_MS := 300.0      # the truck and trailer are more predictable
+const EASE_SECONDS := 0.09          # how fast a wrong guess is eased out
+const EASE_LIMIT := 4.0             # m; beyond this a body is just moved
+const QUIET_MS := 1000.0            # no snapshots for this long is worth a warning
 const SNAP_DISTANCE := 4.0          # m; beyond this the local car is snapped
 const SOFT_GAIN := 0.2              # fraction of the error corrected per snapshot
 const RIDE_EXIT_SNAPSHOTS := 3
 const HISTORY_SIZE := 256
-const TICK_MS := 1000.0 / 120.0
+const FIRST_RTT_MS := 60.0
+const TICK_MS := SnapshotClock.TICK_MS
 const EVENT_IMPACT := 1
 const RESET_REPEATS := 6
 const RESET_COOLDOWN_MS := 2000
@@ -39,11 +47,17 @@ var round_node: Node
 var tick := 0
 
 # Client state.
-var _buffer: Array = []          # snapshots, oldest first
-var _clock_offset := INF         # local msec - server tick time (min-filtered)
+var _newest := {}                # last snapshot
+var _clock := SnapshotClock.new()
+var _present := 0.0              # host tick the local car (and the view) is at
+var _ease_pos := PackedVector3Array()  # per body: shown minus predicted
+var _ease_rot: Array[Quaternion] = []
+var _heard_ms := 0.0
+var _unreconciled := {}          # snapshot the local car hasn't been checked against
 var _input_seq := 0
-var _history := {}               # seq -> {pos, rot, lin, ang, sent}
-var _rtt_ms := 100.0
+var _sent := {}                  # input seq -> when it left, for the round trip
+var _history: Array = []         # our own car per tick: {at (host tick), pos, rot, lin}
+var _rtt_ms := -1.0             # -1 until measured
 var _riding := false
 var _ride_off_count := 0
 var _reset_pending := 0
@@ -58,6 +72,11 @@ var hard_snaps := 0
 var best_hold := 0.0
 var boardings := 0
 var _was_holding := false
+## How far bodies were shown from where the host had them (test metric).
+var measure_view := false
+var view_error_sum := 0.0
+var view_errors := 0
+var _view_log: Array = []        # [present tick, positions]
 var inputs_received := 0
 
 # Host state.
@@ -69,6 +88,10 @@ var _ready_peers := {}           # peers that have sent input (round loaded)
 func setup(round_ref: Node) -> void:
 	round_node = round_ref
 	Net.packet_received.connect(_on_packet)
+	_ease_pos.resize(round_node.cars.size() + 2)
+	_ease_rot.resize(round_node.cars.size() + 2)
+	_ease_rot.fill(Quaternion.IDENTITY)
+	_heard_ms = _now_ms()
 	if _is_host():
 		for i in round_node.cars.size():
 			round_node.cars[i].impacted.connect(_on_host_impact.bind(i))
@@ -77,10 +100,30 @@ func setup(round_ref: Node) -> void:
 ## Host: every client with a car in this round (and still connected) has
 ## loaded it and started sending input.
 func all_clients_ready() -> bool:
+	return still_loading().is_empty()
+
+
+## Host: names of the players whose game hasn't loaded the round yet.
+func still_loading() -> PackedStringArray:
+	var names := PackedStringArray()
 	for spec in round_node.car_specs:
 		if spec.kind == "human" and spec.peer != 1 and Net.roster.has(spec.peer) and not _ready_peers.has(spec.peer):
-			return false
-	return true
+			names.append(spec.name)
+	return names
+
+
+## Client: the smoothed round trip to the host, in milliseconds.
+func ping_ms() -> float:
+	return _rtt_ms if _rtt_ms >= 0.0 else FIRST_RTT_MS
+
+
+## Client: nothing has come from the host for a while.
+func is_quiet() -> bool:
+	return not _is_host() and _now_ms() - _heard_ms > QUIET_MS
+
+
+static func _now_ms() -> float:
+	return Time.get_ticks_usec() / 1000.0
 
 
 func request_reset() -> void:
@@ -97,6 +140,12 @@ func _physics_process(_delta: float) -> void:
 		if tick % SNAPSHOT_INTERVAL == 0:
 			_send_snapshots()
 	else:
+		# Not as the packet arrives: between physics steps a body's node still
+		# has the transform from before the last step, and correcting from that
+		# would take a tick of movement away every time.
+		if not _unreconciled.is_empty():
+			_reconcile(_unreconciled)
+			_unreconciled = {}
 		if tick % INPUT_INTERVAL == 0:
 			_send_input()
 		_apply_client_view()
@@ -131,16 +180,24 @@ func _send_snapshots() -> void:
 	common.put_data(bodies)
 	var tail := common.data_array
 
-	for peer in Net.roster:
-		if peer == 1:
-			continue
+	for peer in _round_peers():
 		var header := StreamPeerBuffer.new()
 		header.put_u8(VERSION)
+		header.put_u8(round_node.round_id)
 		header.put_u32(tick)
 		header.put_u16(_last_seq_for(peer) & 0xFFFF)
 		var packet := header.data_array
 		packet.append_array(tail)
 		Net.send_packet(peer, Net.Kind.SNAPSHOT, packet)
+
+
+## Connected players with a car in this round. Others wait in the lobby.
+func _round_peers() -> Array:
+	var peers: Array = []
+	for spec in round_node.car_specs:
+		if spec.kind == "human" and spec.peer != 1 and Net.roster.has(spec.peer):
+			peers.append(spec.peer)
+	return peers
 
 
 ## WAITING -> 255, RACING -> 0, COUNTDOWN -> remaining tenths (1-254).
@@ -189,6 +246,7 @@ func _on_host_impact(local_point: Vector3, local_normal: Vector3, impulse: float
 		return
 	var data := StreamPeerBuffer.new()
 	data.put_u8(EVENT_IMPACT)
+	data.put_u8(round_node.round_id)
 	data.put_u8(car_id)
 	for v in [local_point, local_normal]:
 		data.put_float(v.x)
@@ -196,16 +254,16 @@ func _on_host_impact(local_point: Vector3, local_normal: Vector3, impulse: float
 		data.put_float(v.z)
 	data.put_float(impulse)
 	data.put_float(damage)
-	for peer in Net.roster:
-		if peer != 1:
-			Net.send_packet(peer, Net.Kind.EVENT, data.data_array, dents)
+	for peer in _round_peers():
+		Net.send_packet(peer, Net.Kind.EVENT, data.data_array, dents)
 
 
 func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
-	if data.size() != 6:
+	if data.size() != 7 or data[0] != round_node.round_id:
 		return
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
+	buf.get_u8()
 	var seq := buf.get_u16()
 	var throttle := buf.get_u8() / 255.0
 	var brake := buf.get_u8() / 255.0
@@ -234,18 +292,15 @@ func _send_input() -> void:
 		flags |= 2
 		_reset_pending -= 1
 	var buf := StreamPeerBuffer.new()
+	buf.put_u8(round_node.round_id)
 	buf.put_u16(_input_seq)
 	buf.put_u8(clampi(roundi(input[0] * 255.0), 0, 255))
 	buf.put_u8(clampi(roundi(input[1] * 255.0), 0, 255))
 	buf.put_8(clampi(roundi(input[2] * 127.0), -127, 127))
 	buf.put_u8(flags)
 	Net.send_packet(1, Net.Kind.INPUT, buf.data_array)
-	var car: DHVehicle = round_node.player
-	_history[_input_seq] = {
-		"pos": car.global_position, "rot": car.global_transform.basis.get_rotation_quaternion(),
-		"lin": car.linear_velocity, "ang": car.angular_velocity, "sent": Time.get_ticks_msec(),
-	}
-	_history.erase((_input_seq - HISTORY_SIZE) & 0xFFFF)
+	_sent[_input_seq] = _now_ms()
+	_sent.erase((_input_seq - HISTORY_SIZE) & 0xFFFF)
 
 
 func _client_receive_snapshot(data: PackedByteArray) -> void:
@@ -253,30 +308,30 @@ func _client_receive_snapshot(data: PackedByteArray) -> void:
 	if snap.is_empty():
 		return
 	snapshots_received += 1
-	var now := float(Time.get_ticks_msec())
-	var sample: float = now - snap.tick * TICK_MS
-	# Min filter with slow upward drift so a one-off fast packet doesn't stick.
-	_clock_offset = sample if sample < _clock_offset else _clock_offset + 0.02
-	if not _buffer.is_empty() and snap.tick <= _buffer[-1].tick:
+	var now := _now_ms()
+	_heard_ms = now
+	_clock.add(snap.tick, now)
+	if not _newest.is_empty() and snap.tick <= _newest.tick:
 		return  # stale or duplicate
-	_buffer.append(snap)
-	while _buffer.size() > 40:
-		_buffer.pop_front()
+	_measure_view(snap)
+	_measure_round_trip(snap.ack, now)
+	_ease_into(snap)
+	_newest = snap
 	_apply_round_state(snap)
 	var me: int = round_node.player_id
 	best_hold = maxf(best_hold, snap.hold[me])
 	if (snap.bits[me] & 1) != 0 and not _was_holding:
 		boardings += 1
 	_was_holding = (snap.bits[me] & 1) != 0
-	_reconcile(snap)
+	_unreconciled = snap
 
 
 func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 	var cars: Array = round_node.cars
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
-	var min_size := 1 + 4 + 2 + 1 + 4 + 1 + 1 + 1 + 1 + cars.size() * 2 + 1
-	if data.size() < min_size or buf.get_u8() != VERSION:
+	var min_size := 1 + 1 + 4 + 2 + 1 + 4 + 1 + 1 + 1 + 1 + cars.size() * 2 + 1
+	if data.size() < min_size or buf.get_u8() != VERSION or buf.get_u8() != round_node.round_id:
 		return {}
 	var snap := {"tick": buf.get_u32(), "ack": buf.get_u16(), "phase": buf.get_u8(), "truck_lap": buf.get_float()}
 	snap.finished = buf.get_u8() != 0
@@ -305,7 +360,14 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 	var bodies := DHSnapshotCodec.decode(rest[1])
 	if bodies.is_empty() or (bodies.positions as PackedVector3Array).size() != cars.size() + 2:
 		return {}
-	snap.bodies = bodies
+	snap.pos = bodies.positions
+	snap.lin = bodies.linear
+	snap.ang = bodies.angular
+	var rot: Array[Quaternion] = []
+	var r: PackedFloat32Array = bodies.rotations
+	for i in cars.size() + 2:
+		rot.append(Quaternion(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]).normalized())
+	snap.rot = rot
 	return snap
 
 
@@ -346,6 +408,7 @@ func _reconcile(snap: Dictionary) -> void:
 		_ride_off_count = 0
 		if not _riding:
 			_riding = true
+			_hand_over(snap, me + 2)
 			car.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 			car.freeze = true
 		return
@@ -353,19 +416,20 @@ func _reconcile(snap: Dictionary) -> void:
 		_ride_off_count += 1
 		if _ride_off_count < RIDE_EXIT_SNAPSHOTS:
 			return
+		# Drive on from where the car is shown, which is already the present.
 		_riding = false
+		var xf := car.global_transform
 		car.freeze = false
-		_set_body(car, _body_at(snap, me + 2))
+		_set_body(car, xf.origin, xf.basis.get_rotation_quaternion(), snap.lin[me + 2], snap.ang[me + 2])
 		return
 
-	var ack: int = snap.ack
-	if ack == _last_ack or not _history.has(ack):
+	# Compare with where we were when our clock showed the host's tick. Going
+	# by the last input the host had applied instead would add the jitter of
+	# both computers' frames, which the car then shivers with.
+	var past := _own_state_at(snap.tick)
+	if past.is_empty():
 		return
-	_last_ack = ack
-	var past: Dictionary = _history[ack]
-	_rtt_ms = lerpf(_rtt_ms, Time.get_ticks_msec() - past.sent, 0.1)
-	var server := _body_at(snap, me + 2)
-	var error: Vector3 = server.pos - past.pos
+	var error: Vector3 = snap.pos[me + 2] - past.pos
 	corrections += 1
 	correction_error_sum += error.length()
 	correction_error_max = maxf(correction_error_max, error.length())
@@ -376,86 +440,162 @@ func _reconcile(snap: Dictionary) -> void:
 		hard_snaps += 1
 		gain = 1.0
 	var shift: Vector3 = error * gain
-	var rot_error: Quaternion = server.rot * (past.rot as Quaternion).inverse()
+	var rot_error: Quaternion = snap.rot[me + 2] * (past.rot as Quaternion).inverse()
 	var rot_shift := Quaternion.IDENTITY.slerp(rot_error.normalized(), gain).normalized()
-	var vel_shift: Vector3 = (server.lin - past.lin) * gain
+	var vel_shift: Vector3 = (snap.lin[me + 2] - past.lin) * gain
 	var xf := car.global_transform
 	xf.origin += shift
 	xf.basis = Basis((rot_shift * xf.basis.get_rotation_quaternion()).normalized())
 	var rid := car.get_rid()
 	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, xf)
 	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, car.linear_velocity + vel_shift)
+	if gain == 1.0:
+		car.reset_physics_interpolation()
 	# Keep the history consistent with the corrected trajectory, so the
 	# same error isn't corrected again by the next snapshots.
-	for seq in _history:
-		if NET_INPUT_DRIVER.is_newer(seq, ack) or seq == ack:
-			var h: Dictionary = _history[seq]
+	for h in _history:
+		if h.at >= snap.tick - 1.0:
 			h.pos += shift
 			h.rot = (rot_shift * (h.rot as Quaternion)).normalized()
 			h.lin += vel_shift
 
 
-func _body_at(snap: Dictionary, index: int) -> Dictionary:
-	var b: Dictionary = snap.bodies
-	var r: PackedFloat32Array = b.rotations
-	return {
-		"pos": (b.positions as PackedVector3Array)[index],
-		"rot": Quaternion(r[index * 4], r[index * 4 + 1], r[index * 4 + 2], r[index * 4 + 3]).normalized(),
-		"lin": (b.linear as PackedVector3Array)[index],
-		"ang": (b.angular as PackedVector3Array)[index],
-		"extra": (b.extras as PackedByteArray).slice(index * 6, index * 6 + 6),
-	}
+func _remember_own_car() -> void:
+	if not _history.is_empty() and absf(_present - _history[-1].at) > SnapshotClock.JUMP_TICKS:
+		_history.clear()  # the clock was reset; the old times mean nothing now
+	var car: DHVehicle = round_node.player
+	_history.append({"at": _present, "pos": car.global_position,
+		"rot": car.global_transform.basis.get_rotation_quaternion(), "lin": car.linear_velocity})
+	if _history.size() > HISTORY_SIZE:
+		_history.pop_front()
 
 
-func _set_body(body: DHVehicle, state: Dictionary) -> void:
+## Our own car at the time the host's clock read `host_tick`, or {} if that
+## isn't in the history.
+func _own_state_at(host_tick: float) -> Dictionary:
+	for i in range(_history.size() - 1, 0, -1):
+		var a: Dictionary = _history[i - 1]
+		var b: Dictionary = _history[i]
+		if a.at <= host_tick and b.at >= host_tick:
+			var t := clampf((host_tick - a.at) / maxf(b.at - a.at, 0.001), 0.0, 1.0)
+			return {"pos": a.pos.lerp(b.pos, t), "rot": (a.rot as Quaternion).slerp(b.rot, t), "lin": a.lin.lerp(b.lin, t)}
+	return {}
+
+
+func _measure_round_trip(ack: int, now: float) -> void:
+	if ack == _last_ack or not _sent.has(ack):
+		return
+	_last_ack = ack
+	var sample: float = now - _sent[ack]
+	_rtt_ms = sample if _rtt_ms < 0.0 else lerpf(_rtt_ms, sample, 0.03)
+
+
+static func _set_body(body: DHVehicle, pos: Vector3, rot: Quaternion, lin: Vector3, ang: Vector3) -> void:
 	var rid := body.get_rid()
-	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(state.rot), state.pos))
-	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, state.lin)
-	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, state.ang)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(Basis(rot), pos))
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, lin)
+	PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, ang)
+
+
+func _body(index: int) -> DHVehicle:
+	match index:
+		0:
+			return round_node.rig.truck
+		1:
+			return round_node.rig.trailer
+	return round_node.cars[index - 2]
+
+
+## Seconds from a snapshot to the present, as far as body `index` may be
+## carried. Riders go with the trailer so they stay put on the deck.
+func _lead(snap: Dictionary, index: int) -> float:
+	var on_rig: bool = index < 2 or (snap.bits[index - 2] & 8) != 0
+	return clampf((_present - snap.tick) * TICK_MS, 0.0, MAX_RIG_LEAD_MS if on_rig else MAX_CAR_LEAD_MS) / 1000.0
+
+
+## Where a body will be `ahead` seconds after a snapshot if it holds its
+## speed and keeps turning as it was.
+static func carry_position(pos: Vector3, lin: Vector3, ang: Vector3, ahead: float) -> Vector3:
+	return pos + lin * ahead + ang.cross(lin) * (0.5 * ahead * ahead)
+
+
+static func carry_rotation(rot: Quaternion, ang: Vector3, ahead: float) -> Quaternion:
+	var spin := ang * ahead
+	if spin.length_squared() < 1e-8:
+		return rot
+	return (Quaternion(spin.normalized(), spin.length()) * rot).normalized()
+
+
+## The new snapshot moves our guess of every body: remember the difference
+## so the view keeps its place and slides over to the new guess.
+func _ease_into(snap: Dictionary) -> void:
+	if _newest.is_empty():
+		return
+	for index in _ease_pos.size():
+		var was := _lead(_newest, index)
+		var is_now := _lead(snap, index)
+		var from: Vector3 = carry_position(_newest.pos[index], _newest.lin[index], _newest.ang[index], was) + _ease_pos[index]
+		var to := carry_position(snap.pos[index], snap.lin[index], snap.ang[index], is_now)
+		if from.distance_to(to) > EASE_LIMIT:
+			_ease_pos[index] = Vector3.ZERO
+			_ease_rot[index] = Quaternion.IDENTITY
+			continue
+		_ease_pos[index] = from - to
+		var from_rot := _ease_rot[index] * carry_rotation(_newest.rot[index], _newest.ang[index], was)
+		_ease_rot[index] = (from_rot * carry_rotation(snap.rot[index], snap.ang[index], is_now).inverse()).normalized()
+
+
+## The local car stops being predicted: ease from where it was shown.
+func _hand_over(snap: Dictionary, index: int) -> void:
+	var ahead := _lead(snap, index)
+	var xf := _body(index).global_transform
+	var off := xf.origin - carry_position(snap.pos[index], snap.lin[index], snap.ang[index], ahead)
+	var near := off.length() <= EASE_LIMIT
+	_ease_pos[index] = off if near else Vector3.ZERO
+	_ease_rot[index] = (xf.basis.get_rotation_quaternion() * carry_rotation(snap.rot[index], snap.ang[index], ahead).inverse()).normalized() \
+		if near else Quaternion.IDENTITY
 
 
 ## Moves every host-driven body to where it should be drawn this tick.
 func _apply_client_view() -> void:
-	if _buffer.is_empty() or _clock_offset == INF:
+	if _newest.is_empty():
 		return
-	var now := float(Time.get_ticks_msec())
-	var remote_tick := (now - _clock_offset - INTERP_MS) / TICK_MS
-	var rig_tick := (now - _clock_offset + _rtt_ms * 0.5) / TICK_MS
-	var bodies: Array = [round_node.rig.truck, round_node.rig.trailer]
-	bodies.append_array(round_node.cars)
-	for index in bodies.size():
-		var body: DHVehicle = bodies[index]
+	_present = _clock.advance(_now_ms()) + ping_ms() / TICK_MS
+	_remember_own_car()
+	var keep := exp(-TICK_MS / 1000.0 / EASE_SECONDS)
+	for index in _ease_pos.size():
+		_ease_pos[index] *= keep
+		_ease_rot[index] = Quaternion.IDENTITY.slerp(_ease_rot[index], keep)
+		var body := _body(index)
 		if body == round_node.player and not _riding:
 			continue
-		# Riders are drawn on the rig's clock so they sit on the deck.
-		var on_rig: bool = index < 2 or (_buffer[-1].bits[index - 2] & 8) != 0
-		_place(body, index, rig_tick if on_rig else remote_tick)
+		var ahead := _lead(_newest, index)
+		var lin: Vector3 = _newest.lin[index]
+		var ang: Vector3 = _newest.ang[index]
+		var pos := carry_position(_newest.pos[index], lin, ang, ahead) + _ease_pos[index]
+		var jumped := body.global_position.distance_squared_to(pos) > EASE_LIMIT * EASE_LIMIT
+		_set_body(body, pos, (_ease_rot[index] * carry_rotation(_newest.rot[index], ang, ahead)).normalized(), lin, ang)
+		if jumped:
+			body.reset_physics_interpolation()
+	if measure_view:
+		var shown := PackedVector3Array()
+		for index in _ease_pos.size():
+			shown.append(_body(index).global_position)
+		_view_log.append([_present, shown])
+		if _view_log.size() > 90:
+			_view_log.pop_front()
 
 
-func _place(body: DHVehicle, index: int, at_tick: float) -> void:
-	var newest: Dictionary = _buffer[-1]
-	var state: Dictionary
-	if at_tick >= newest.tick:
-		state = _body_at(newest, index)
-		var ahead := minf((at_tick - newest.tick) * TICK_MS, MAX_EXTRAPOLATE_MS) / 1000.0
-		state.pos += state.lin * ahead
-		var spin: Vector3 = state.ang * ahead
-		if spin.length_squared() > 1e-8:
-			state.rot = (Quaternion(spin.normalized(), spin.length()) * state.rot).normalized()
-	else:
-		var older: Dictionary = _buffer[0]
-		var newer: Dictionary = newest
-		for i in range(_buffer.size() - 1, 0, -1):
-			if _buffer[i - 1].tick <= at_tick:
-				older = _buffer[i - 1]
-				newer = _buffer[i]
-				break
-		var a := _body_at(older, index)
-		var b := _body_at(newer, index)
-		var span := float(newer.tick - older.tick)
-		var t := clampf((at_tick - older.tick) / span, 0.0, 1.0) if span > 0.0 else 1.0
-		state = {"pos": a.pos.lerp(b.pos, t), "rot": (a.rot as Quaternion).slerp(b.rot, t), "lin": a.lin.lerp(b.lin, t), "ang": a.ang.lerp(b.ang, t)}
-	_set_body(body, state)
+## Compares what was on screen for the snapshot's tick with what it says.
+func _measure_view(snap: Dictionary) -> void:
+	for i in range(_view_log.size() - 1, -1, -1):
+		if _view_log[i][0] > snap.tick:
+			continue
+		for index in _ease_pos.size():
+			if index - 2 != round_node.player_id:
+				view_error_sum += (_view_log[i][1][index] as Vector3).distance_to(snap.pos[index])
+				view_errors += 1
+		return
 
 
 func _on_packet(from_peer: int, kind: int, data: PackedByteArray) -> void:
@@ -470,11 +610,11 @@ func _on_packet(from_peer: int, kind: int, data: PackedByteArray) -> void:
 
 
 func _client_receive_event(data: PackedByteArray) -> void:
-	if data.size() != 2 + 8 * 4 or data[0] != EVENT_IMPACT:
+	if data.size() != 3 + 8 * 4 or data[0] != EVENT_IMPACT or data[1] != round_node.round_id:
 		return
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
-	buf.get_u8()
+	buf.seek(2)
 	var car_id := buf.get_u8()
 	if car_id >= round_node.cars.size():
 		return

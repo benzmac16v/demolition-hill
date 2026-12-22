@@ -13,6 +13,7 @@ signal join_failed(reason: String)
 signal session_ended(reason: String)
 signal packet_received(from_peer: int, kind: int, data: PackedByteArray)
 signal round_start_requested(config: Dictionary)
+signal lobby_requested  # the host took everyone back to the lobby
 
 enum Kind { SNAPSHOT = 1, INPUT = 2, EVENT = 3 }
 
@@ -21,10 +22,16 @@ const MAX_PLAYERS := 16
 const MAX_NAME_LENGTH := 20
 const CHANNEL_SNAPSHOT := 1
 const CHANNEL_INPUT := 2
+## Joining gives up after this long, connected or not.
+const JOIN_SECONDS := 12.0
+## A silent connection is kept this long: a slow machine can take many
+## seconds to load a round, and says nothing while it does.
+const SILENCE_MS := 25000
 
 ## Artificial network conditions for testing (milliseconds / percent).
 var sim_lag_ms := 0
 var sim_loss_percent := 0.0
+var sim_jitter_ms := 0
 
 ## peer id -> {"name": String, "paint": Color}
 var roster := {}
@@ -37,6 +44,7 @@ const SETTINGS_PATH := "user://settings.cfg"
 
 var _peer: ENetMultiplayerPeer
 var _delayed: Array = []  # [release_msec, from, bytes]
+var _joining := 0.0  # seconds left to be let in; 0 = not joining
 var _rng := RandomNumberGenerator.new()
 
 
@@ -93,13 +101,21 @@ func join(address: String, port := DEFAULT_PORT, player_name := local_name) -> E
 		_peer = null
 		return err
 	multiplayer.multiplayer_peer = _peer
+	_joining = JOIN_SECONDS
 	return OK
+
+
+## This build's version. Physics and packets both have to match, so only the
+## same version may join.
+static func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", "0"))
 
 
 func leave() -> void:
 	if _peer != null:
 		_peer.close()
 	_peer = null
+	_joining = 0.0
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	roster.clear()
 	_delayed.clear()
@@ -113,6 +129,16 @@ func start_round(config: Dictionary) -> void:
 		if id != 1:
 			_rpc_start_round.rpc_id(id, config)
 	_rpc_start_round(config)
+
+
+## Host: ends the round for everyone but keeps the session.
+func return_to_lobby() -> void:
+	if not is_host():
+		return
+	for id in roster:
+		if id != 1:
+			_rpc_lobby.rpc_id(id)
+	lobby_requested.emit()
 
 
 func send_packet(to_peer: int, kind: Kind, data: PackedByteArray, reliable := false) -> void:
@@ -135,7 +161,12 @@ static func sanitize_name(raw: String) -> String:
 	return clean if not clean.is_empty() else "Driver"
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _joining > 0.0:
+		_joining -= delta
+		if _joining <= 0.0:
+			_fail("the host didn't let us in; check that you both have version %s" % version() if is_online() \
+				else "no answer from that address. Is the host in the lobby, and are you both on the same network or VPN?")
 	if _delayed.is_empty():
 		return
 	var now := Time.get_ticks_msec()
@@ -149,8 +180,11 @@ func _on_peer_packet(from_peer: int, bytes: PackedByteArray) -> void:
 		return
 	if sim_loss_percent > 0.0 and _rng.randf() * 100.0 < sim_loss_percent:
 		return
-	if sim_lag_ms > 0:
-		_delayed.append([Time.get_ticks_msec() + sim_lag_ms, from_peer, bytes])
+	if sim_lag_ms > 0 or sim_jitter_ms > 0:
+		var due := Time.get_ticks_msec() + sim_lag_ms + _rng.randi_range(0, sim_jitter_ms)
+		if not _delayed.is_empty():
+			due = maxi(due, _delayed[-1][0])  # a late packet holds up the rest
+		_delayed.append([due, from_peer, bytes])
 		return
 	_dispatch(from_peer, bytes)
 
@@ -166,8 +200,16 @@ func _dispatch(from_peer: int, bytes: PackedByteArray) -> void:
 	packet_received.emit(from_peer, kind, bytes.slice(1))
 
 
-func _on_peer_connected(_id: int) -> void:
-	pass  # the client registers itself with its name
+func _on_peer_connected(id: int) -> void:
+	# The client registers itself with its name; until then it isn't listed.
+	if multiplayer.is_server() or id == 1:
+		_be_patient_with(id)
+
+
+func _be_patient_with(id: int) -> void:
+	var link := _peer.get_peer(id)
+	if link != null:
+		link.set_timeout(0, SILENCE_MS, SILENCE_MS)
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -176,19 +218,50 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-	_rpc_register.rpc_id(1, local_name, local_look)
+	_rpc_register.rpc_id(1, {"name": local_name, "look": local_look, "version": version()})
 
 
+## `hello` is a dictionary so that its fields can change without breaking the
+## call itself: an older game still gets to hear why it can't join.
 @rpc("any_peer", "reliable")
-func _rpc_register(player_name: String, look: Dictionary) -> void:
+func _rpc_register(hello: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if roster.size() >= MAX_PLAYERS:
-		_peer.disconnect_peer(id)
+	var theirs := sanitize_name(str(hello.get("version", "?")))
+	if theirs != version():
+		_refuse(id, "you have version %s and the host has %s; update to play together" % [theirs, version()])
 		return
-	roster[id] = _entry(player_name, look)
+	if not roster.has(id) and roster.size() >= MAX_PLAYERS:
+		_refuse(id, "the game is full")
+		return
+	roster[id] = _entry(_unique_name(str(hello.get("name", "")), id), hello.get("look"))
 	_broadcast_roster()
+
+
+func _refuse(id: int, reason: String) -> void:
+	_rpc_refused.rpc_id(id, reason)
+	# Long enough for the reason to arrive first.
+	get_tree().create_timer(1.0).timeout.connect(func():
+		if _peer != null and multiplayer.is_server() and id in multiplayer.get_peers():
+			_peer.disconnect_peer(id))
+
+
+@rpc("authority", "reliable")
+func _rpc_refused(reason: String) -> void:
+	_fail.call_deferred(reason.substr(0, 200))
+
+
+## "Driver", "Driver 2", ...: nobody else in the roster has it.
+func _unique_name(wanted: String, id: int) -> String:
+	var clean := sanitize_name(wanted)
+	var taken := roster.keys().filter(func(k): return k != id).map(func(k): return roster[k].name)
+	var candidate := clean
+	var n := 2
+	while candidate in taken:
+		candidate = "%s %d" % [clean.substr(0, MAX_NAME_LENGTH - 3), n]
+		n += 1
+	return candidate
 
 
 func _broadcast_roster() -> void:
@@ -211,12 +284,18 @@ func _rpc_roster(new_roster: Dictionary) -> void:
 		roster[id] = _entry(str(entry.get("name", "")), entry)
 	roster_changed.emit()
 	if first and roster.has(local_id()):
+		_joining = 0.0
 		joined_session.emit()
 
 
 @rpc("authority", "reliable")
 func _rpc_start_round(config: Dictionary) -> void:
 	round_start_requested.emit(config)
+
+
+@rpc("authority", "reliable")
+func _rpc_lobby() -> void:
+	lobby_requested.emit()
 
 
 ## A roster entry from untrusted values: name sanitized, paint an opaque
@@ -243,6 +322,19 @@ func save_settings() -> void:
 	config.set_value("player", "paint", local_look.paint)
 	config.set_value("player", "style", local_look.style)
 	config.set_value("player", "number", local_look.number)
+	config.save(SETTINGS_PATH)
+
+
+## The address last joined, offered again next time.
+func last_address() -> String:
+	var config := ConfigFile.new()
+	return str(config.get_value("network", "address", "")) if config.load(SETTINGS_PATH) == OK else ""
+
+
+func remember_address(address: String) -> void:
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("network", "address", address)
 	config.save(SETTINGS_PATH)
 
 
@@ -275,6 +367,8 @@ func _read_command_line() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--net-lag="):
 			sim_lag_ms = clampi(int(arg.get_slice("=", 1)), 0, 2000)
+		elif arg.begins_with("--net-jitter="):
+			sim_jitter_ms = clampi(int(arg.get_slice("=", 1)), 0, 1000)
 		elif arg.begins_with("--net-loss="):
 			sim_loss_percent = clampf(float(arg.get_slice("=", 1)), 0.0, 90.0)
 		elif arg.begins_with("--name="):

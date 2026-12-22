@@ -3,6 +3,8 @@
 # Two-process network test on localhost, optionally under simulated lag/loss:
 # a headless host (no bots) and a headless client whose car is driven by the
 # chaser bot, so it has to board the trailer through client prediction.
+# The host restarts the round after 25 s, so what's measured is the second
+# round of a session: packets left over from the first must not leak into it.
 # Fails if the client gets too few snapshots, the host too few inputs,
 # prediction drifts too far from the host, or the client never boards.
 # Runs in real time (no --fixed-fps): snapshot timing uses the wall clock.
@@ -15,7 +17,7 @@ set -euo pipefail
 GODOT=${1:?usage: net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]}
 LAG=${2:-0}
 LOSS=${3:-0}
-MAX_ERROR=${4:-1.0}
+MAX_ERROR=${4:-0.25}
 PORT=$((27200 + RANDOM % 500))
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -23,7 +25,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 net_args=(--net-lag="$LAG" --net-loss="$LOSS")
 "$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots=0 \
-    --autostart=2 --seed=11 --head-start=0.1 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
+    --autostart=2 --seed=11 --head-start=0.1 --restart-after=25 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
 host_pid=$!
 sleep 3
 "$GODOT" --headless --path "$ROOT/game" -- --join="${HOST_ADDRESS:-127.0.0.1}:$PORT" --autopilot=chase --head-start=0.1 \
@@ -43,10 +45,12 @@ import json, sys
 host, client, max_error = json.loads(sys.argv[1]), json.loads(sys.argv[2]), float(sys.argv[3])
 checks = {
     "host is HOST": host["mode"] == "HOST",
+    "measured in the second round": host["round"] == 2 and client["round"] == 2,
     "client is CLIENT": client["mode"] == "CLIENT",
     "client got >= 1500 snapshots": client["snapshots"] >= 1500,
     "host got >= 3000 inputs": host["inputs"] >= 3000,
     "client boarded the trailer": client["boardings"] >= 1,
+    "other cars shown within 0.5 m": client["view_error_m"] <= 0.5,
     f"mean prediction error <= {max_error} m": client["mean_correction_m"] <= max_error,
 }
 for name, ok in checks.items():

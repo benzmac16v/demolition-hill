@@ -18,7 +18,7 @@ enum Mode { OFFLINE, HOST, CLIENT }
 enum Phase { WAITING, COUNTDOWN, RACING }
 
 const COUNTDOWN_SECONDS := 3.0
-const WAIT_FOR_PLAYERS_SECONDS := 10.0
+const WAIT_FOR_PLAYERS_SECONDS := 30.0
 const DRIVER_NODES := ["PlayerDriver", "Chaser", "NetInputDriver", "TruckDriver"]
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -51,6 +51,10 @@ var personality: TruckBehavior.Personality
 var net: Node  # RoundNet in HOST/CLIENT
 var phase := Phase.WAITING
 var countdown := COUNTDOWN_SECONDS
+## Which of the session's rounds this is (0-255, wrapping), in every packet.
+var round_id := 0
+## Seconds left to press Enter again and restart an unfinished round.
+var restart_armed := 0.0
 ## Seconds left to press Esc again and leave; 0 when not armed.
 var leave_armed := 0.0
 ## Session points before this round, by score key (see Game.score_key).
@@ -98,9 +102,12 @@ func _ready() -> void:
 	rig = TruckRig.spawn(self, _track.transform_at(truck_start_distance))
 	personality = TruckBehavior.random_personality(rng)
 	var truck_driver: Node = null
+	# Drawn in every mode: a client has to use up the same numbers as the host
+	# or its cars end up in other grid slots.
+	var truck_seed := rng.randi()
 	if mode != Mode.CLIENT:
 		truck_driver = _attach(rig.truck, TRUCK_DRIVER, "TruckDriver")
-		truck_driver.setup(_track, rng.randi(), personality, rig)
+		truck_driver.setup(_track, truck_seed, personality, rig)
 
 	# Starting grid ahead of the truck, up to four abreast. The grid order is
 	# shuffled by the round seed so nobody always starts at the front.
@@ -137,6 +144,7 @@ func _ready() -> void:
 		net.name = "RoundNet"
 		add_child(net)
 		net.setup(self)
+		net.measure_view = Array(OS.get_cmdline_user_args()).any(func(arg): return arg.begins_with("--report-after="))
 
 	var crowd := CrowdAudio.new()
 	crowd.name = "Crowd"
@@ -151,6 +159,11 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--report-after="):
 			get_tree().create_timer(clampf(float(arg.get_slice("=", 1)), 1.0, 600.0)).timeout.connect(_report_and_quit)
+		elif arg.begins_with("--restart-after=") and mode == Mode.HOST and not Game.test_restarted:
+			# Test hook: play a second round, the way a real session does.
+			get_tree().create_timer(clampf(float(arg.get_slice("=", 1)), 1.0, 600.0)).timeout.connect(func():
+				Game.test_restarted = true
+				Game.restart_round())
 
 
 ## Test hook: prints a one-line JSON summary of the round and quits.
@@ -168,11 +181,13 @@ func _report_and_quit() -> void:
 		"mean_correction_m": (net.correction_error_sum / maxi(net.corrections, 1)) if net != null else 0.0,
 		"max_correction_m": net.correction_error_max if net != null else 0.0,
 		"hard_snaps": net.hard_snaps if net != null else 0,
+		"view_error_m": (net.view_error_sum / maxi(net.view_errors, 1)) if net != null else 0.0,
+		"round": round_id,
 		"boardings": net.boardings if net != null else 0,
 		"best_hold": net.best_hold if net != null else 0.0,
 		"finished": is_finished(),
 		"winner": winner(),
-		"rtt_ms": net._rtt_ms if net != null else 0.0,
+		"rtt_ms": net.ping_ms() if net != null else 0.0,
 		"remote_car_speeds": cars.map(func(c): return snappedf(c.linear_velocity.length(), 0.1)),
 	}
 	print("ROUND_REPORT ", JSON.stringify(report))
@@ -183,6 +198,7 @@ func _apply_config(config: Dictionary) -> void:
 	mode = config.get("mode", Mode.OFFLINE)
 	phase = Phase.COUNTDOWN if mode == Mode.OFFLINE else Phase.WAITING
 	scores_before = config.get("scores", {})
+	round_id = int(config.get("round", 0)) & 0xFF
 	if config.has("seed"):
 		round_seed = int(config.seed)
 	var specs: Array = config.get("cars", [])
@@ -274,17 +290,23 @@ func _set_controls_locked(locked: bool) -> void:
 
 func _process(delta: float) -> void:
 	leave_armed = maxf(leave_armed - delta, 0.0)
+	restart_armed = maxf(restart_armed - delta, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("restart_round") and is_finished() and mode != Mode.CLIENT:
-		Game.restart_round()
+	if event.is_action_pressed("restart_round") and mode != Mode.CLIENT:
+		# Starting over mid-round (a stalemate, a friend waiting to get in)
+		# takes a second press.
+		if is_finished() or restart_armed > 0.0:
+			Game.restart_round()
+		else:
+			restart_armed = LEAVE_CONFIRM_SECONDS
 	elif not player.is_alive() and (event.is_action_pressed("steer_left") or event.is_action_pressed("steer_right")):
 		_cycle_spectate(-1 if event.is_action_pressed("steer_left") else 1)
 	elif event.is_action_pressed("pause"):
 		# Rounds can't pause (online), so leaving takes a second press.
 		if leave_armed > 0.0:
-			Game.return_to_menu()
+			Game.leave_round()
 		else:
 			leave_armed = LEAVE_CONFIRM_SECONDS
 

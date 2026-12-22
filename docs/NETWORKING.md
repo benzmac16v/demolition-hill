@@ -27,7 +27,8 @@ impact events and RPCs reliably.
 **Snapshot** (host → each client, 30 Hz):
 
 ```
-u8  version (2)
+u8  version (3)
+u8  round of the session (0-255, wrapping)
 u32 host physics tick
 u16 last input sequence the host applied from *this* client
 u8  phase: 255 waiting for players, 1-254 countdown tenths left, 0 racing
@@ -42,8 +43,13 @@ bodies: truck, trailer, cars in id order (DHSnapshotCodec)
 "smallest three" quaternion in 4 bytes, linear and angular velocity as half
 floats, and 6 extra bytes (gear and rpm/40 so far).
 
-**Input** (client → host, 60 Hz, 6 bytes): u16 sequence, u8 throttle, u8
+**Input** (client → host, 60 Hz, 7 bytes): u8 round, u16 sequence, u8 throttle, u8
 brake, i8 steer, u8 flags (handbrake, reset).
+
+Every packet names its round. While the next round loads, packets of the
+last one are still arriving, and ticks and input sequences start over; before
+packets were labelled, those leftovers locked players' controls and froze the
+other cars for most of the second round.
 
 Bandwidth for the host's upload is about 0.5 Mbit/s with 8 players and about
 2 Mbit/s with 16, which a home connection can handle. Each client downloads
@@ -51,22 +57,27 @@ about 70 kbit/s.
 
 ## Clients
 
-- **Remote cars** are frozen kinematic bodies drawn 100 ms in the past,
-  interpolated between snapshots. If snapshots stop arriving they
-  extrapolate for up to 250 ms. A frozen `DHVehicle` still probes the ground
-  so its wheels sit on the dirt and roll, but it applies no forces.
-- **The truck and trailer** are drawn *ahead*, at the host's time plus half
-  the round trip. The deck you drive onto is then roughly where the host
-  has it, which makes boarding work under lag. Cars on the trailer are drawn
-  on the same clock so they stay on the deck.
+- **The clock** (`SnapshotClock`) estimates the host's tick from the fastest
+  arrivals of the last three seconds. It forgets older ones because a host
+  that stutters falls behind for good. It then runs forward one tick per
+  physics step and is only nudged toward the estimate, so steps that share a
+  drawn frame stay evenly spaced.
+- **Everything is shown at one moment**: the host's time plus a round trip,
+  which is where your predicted car already is. Other cars, the truck and the
+  trailer are carried forward from the newest snapshot along their speed and
+  turn (cars up to 300 ms), so you hit cars where you see them. When a new
+  snapshot shows the guess was off, the difference is eased out over about
+  90 ms. At a 100 ms round trip the cars are shown within about 10 cm of
+  where the host has them.
 - **Your own car** is predicted: it runs the real vehicle physics locally on
-  your input. Each snapshot says which input the host had applied. The
-  client compares the host's state with its own state from that input
-  (history keyed by sequence). It then shifts the car by 20% of the
-  difference, or all of it beyond 4 m, and shifts the stored history by the
-  same amount so the next snapshot doesn't correct the same error twice.
-  There's no rollback or replay: our physics isn't deterministic, and soft
-  correction looks smoother.
+  your input. Each snapshot is compared with where the car was when the clock
+  showed that tick, and the car shifts by 20% of the difference, or all of it
+  beyond 4 m. The stored history shifts by the same amount so the next
+  snapshot doesn't correct the same error twice. This has to happen in the
+  physics step: as a packet arrives, a body's node still has the transform
+  from before the last step, and correcting from it loses a tick of movement
+  every time. There's no rollback or replay: our physics isn't
+  deterministic, and soft correction looks smoother.
 - **On the trailer** (or wrecked) your own car stops predicting and follows
   the host like a remote car. This was the top risk in the plan. Riding is
   mostly holding still on a moving body, and prediction there fights the
@@ -83,11 +94,17 @@ about 70 kbit/s.
   wrapping). After 0.5 s without input the car lets go of the controls.
 - Reset requests are rate-limited to one per 2 s per car.
 - Before the countdown the host waits for every client in the round to
-  load and send its first input (at most 10 s), so slow loaders don't
+  load and send its first input (at most 30 s), so slow loaders don't
   start behind. Everyone is braked until GO.
 - A round start from the network is checked field by field: types, kinds,
   name sanitizing, and at most 16 cars. A client that isn't in the car list
   (it joined mid-round) stays in the lobby until the next round.
+
+- Only the same version may join; others are told which side to update.
+  A silent connection is kept for 25 s, since loading can take that long.
+- The host's Esc (twice) takes everyone back to the lobby without ending the
+  session. Enter (twice) restarts an unfinished round, which also lets in
+  anyone waiting in the lobby.
 
 ## Testing
 
@@ -98,17 +115,22 @@ about 70 kbit/s.
 - `scripts/net-smoke-test.sh GODOT [lag] [loss] [max_error]`: starts a
   headless host and a headless client on localhost. The client's car is
   driven by the chaser bot, so it has to board the trailer through
-  prediction. The script checks snapshot and input counts, prediction error
+  prediction. The host restarts the round after 25 s and the second round is
+  the one measured. The script checks snapshot and input counts, prediction error
   and boarding. CI runs it at 50 ms lag and 2% loss.
 - Manual runs:
   `godot --path game -- --host --bots=3 --net-lag=100 --net-loss=2` and
   `godot --path game -- --join=127.0.0.1`.
 
-Results (localhost, simulated 100 ms each way and 2% loss, 1 host and 7
-clients driven by bots): every client got about 30 snapshots/s. Mean
-prediction correction was 0.03-0.43 m with no hard snaps. One client
-boarded, held for the full lap and won, and all 8 processes agreed on the
-result.
+Results in the second round (localhost, two clients driven by bots):
+
+| Link, each way | Own car corrected by (mean) | Other cars shown off by (mean) |
+| --- | --- | --- |
+| 40 ms, 1% loss | 0.01-0.02 m | 0.11 m |
+| 90 ms + up to 40 ms jitter, 3% loss | 0.04-0.09 m | 0.35 m |
+
+`--net-jitter=` adds random delay. The test also passes with a 1280-byte MTU,
+which is what Tailscale uses.
 
 ## Not done yet
 

@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 const NET_SESSION := preload("res://scripts/net/net_session.gd")
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
+const ROUND_NET := preload("res://scripts/net/round_net.gd")
 const GAME := preload("res://scripts/autoload/game.gd")
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 
@@ -102,3 +103,106 @@ func test_input_driver_ignores_out_of_order_inputs() -> void:
 
 	# Assert
 	assert_true(driver.last_seq == 10, "late input replaced a newer one")
+
+
+func test_snapshot_clock_recovers_after_the_host_stutters() -> void:
+	# Arrange: steady snapshots, 20 ms away.
+	var clock := SnapshotClock.new()
+	var now := 1000.0
+	var host_tick := 0
+	for i in 60:
+		host_tick += 4
+		now += 4 * SnapshotClock.TICK_MS
+		clock.add(host_tick, now + 20.0)
+
+	# Act: the host freezes for two seconds, then runs on, two seconds behind.
+	now += 2000.0
+	for i in 15:
+		host_tick += 4
+		now += 4 * SnapshotClock.TICK_MS
+		clock.add(host_tick, now + 20.0)
+
+	# Assert
+	assert_almost(clock.estimate(now + 20.0), host_tick, "clock stuck on the old timeline", 0.5)
+
+
+func test_snapshot_clock_runs_evenly_when_steps_share_a_frame() -> void:
+	# Arrange
+	var clock := SnapshotClock.new()
+	clock.add(1000, 5000.0)
+	var last := clock.advance(5000.0)
+
+	# Act: four physics steps per frame, all reading the same wall clock.
+	var uneven := 0.0
+	for step in 400:
+		var frame_time := 5000.0 + float(step / 4 * 4) * SnapshotClock.TICK_MS
+		var tick := clock.advance(frame_time)
+		uneven = maxf(uneven, absf(tick - last - 1.0))
+		last = tick
+
+	# Assert
+	assert_true(uneven <= SnapshotClock.MAX_NUDGE + 1e-6, "steps uneven by %.2f ticks" % uneven)
+
+
+func test_carried_position_follows_a_bend() -> void:
+	# Arrange: 12 m/s round a bend at 0.5 rad/s, facing -Z and turning left.
+	var speed := 12.0
+	var turn := 0.5
+	var ahead := 0.2
+	var radius := speed / turn
+
+	# Act
+	var pos := ROUND_NET.carry_position(Vector3.ZERO, Vector3(0, 0, -speed), Vector3(0, turn, 0), ahead)
+
+	# Assert
+	var angle := turn * ahead
+	var exact := Vector3(-radius * (1.0 - cos(angle)), 0, -radius * sin(angle))
+	assert_true(pos.distance_to(exact) < 0.02, "off the bend by %.3f m" % pos.distance_to(exact))
+
+
+func test_input_from_the_last_round_is_ignored() -> void:
+	# Arrange: round 5 on the host, with peer 7 driving car 0.
+	var car: DHVehicle = SEDAN.instantiate()
+	spawn(car)
+	var driver := Node.new()
+	driver.set_script(NET_INPUT_DRIVER)
+	driver.name = "NetInputDriver"
+	driver.peer = 7
+	car.add_child(driver)
+	var net: Node = ROUND_NET.new()
+	var round_node := FakeRound.new([car], 5)
+	net.round_node = round_node
+
+	# Act: a leftover of round 4 with a high sequence, then the new round's first.
+	net._host_receive_input(7, PackedByteArray([4, 0x88, 0x13, 255, 0, 0, 0]))
+	var ready_early: bool = net._ready_peers.has(7)
+	net._host_receive_input(7, PackedByteArray([5, 1, 0, 255, 0, 0, 0]))
+
+	# Assert
+	assert_true(not ready_early, "an old packet marked the player as loaded")
+	assert_true(driver.last_seq == 1, "the new round's input was dropped (seq %d)" % driver.last_seq)
+	net.free()
+	round_node.free()
+
+
+func test_duplicate_names_are_numbered() -> void:
+	# Arrange
+	var session: Node = NET_SESSION.new()
+	session.roster = {1: {"name": "Driver"}, 2: {"name": "Driver 2"}}
+
+	# Act / Assert
+	assert_true(session._unique_name("Driver", 3) == "Driver 3", "got %s" % session._unique_name("Driver", 3))
+	assert_true(session._unique_name("Driver", 1) == "Driver", "a player clashed with itself")
+	assert_true(session._unique_name("X".repeat(40), 3).length() <= NET_SESSION.MAX_NAME_LENGTH, "name too long")
+	session.free()
+
+
+## Only what RoundNet reads when an input arrives.
+class FakeRound:
+	extends Node
+	var cars: Array
+	var round_id: int
+
+	func _init(cars_: Array, id: int) -> void:
+		cars = cars_
+		round_id = id

@@ -44,7 +44,7 @@ jobs:
         run: $GODOT --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
 
       - name: Network smoke test (host + client, 50 ms lag, 2% loss)
-        run: scripts/net-smoke-test.sh "$GODOT" 50 2 1.0
+        run: scripts/net-smoke-test.sh "$GODOT" 50 2 0.25
 
       - name: Physics benchmark (headless)
         run: >
