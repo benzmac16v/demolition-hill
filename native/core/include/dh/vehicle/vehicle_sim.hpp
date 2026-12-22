@@ -7,6 +7,7 @@
 #include "dh/vehicle/steering.hpp"
 #include "dh/vehicle/suspension.hpp"
 #include "dh/vehicle/tire.hpp"
+#include "dh/vehicle/wheel.hpp"
 
 namespace dh::vehicle {
 
@@ -37,6 +38,13 @@ struct VehicleParams {
     double handbrake_torque = 3000.0;        // N*m per rear wheel
     double drag_area = 0.95;                 // Cd * frontal area, m^2
     int substeps = 2;                        // wheel-spin substeps per physics tick
+    // Static lateral friction ("bristle" model): at near-zero contact speed the
+    // patch deflects like a stiff spring instead of creeping, so a car can park
+    // on a slope or ride a cornering trailer. Fades out by static_fade_speed.
+    double static_stiffness = 120000.0;  // N/m per wheel
+    double static_damping = 8000.0;      // N*s/m per wheel
+    double static_fade_speed = 1.5;      // m/s contact speed where it is fully off
+    bool powered = true;                     // false: no engine (trailer axles)
 };
 
 // What the chassis code measured for one wheel this tick.
@@ -70,9 +78,11 @@ class VehicleSim {
 public:
     explicit VehicleSim(const VehicleParams& params = {});
 
-    // One physics tick. forward_speed: chassis speed along its nose, m/s.
+    // One physics tick. forward_speed: chassis speed along its nose relative
+    // to the ground under it, m/s. on_moving_ground: wheels rest on a moving
+    // body (blocks automatic forward/reverse changes).
     void step(double dt, const DriverInput& input, double forward_speed,
-              const std::array<WheelContact, kWheelCount>& contacts);
+              const std::array<WheelContact, kWheelCount>& contacts, bool on_moving_ground = false);
 
     const std::array<WheelOutput, kWheelCount>& wheels() const { return wheels_; }
     const VehicleTelemetry& telemetry() const { return telemetry_; }
@@ -85,10 +95,14 @@ public:
     void reset();
 
 private:
+    double blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load, double dt,
+                                double dynamic_fy);
+
     VehicleParams params_;
     Gearbox gearbox_;
     Steering steering_;
     std::array<double, kWheelCount> omega_{};
+    std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
     std::array<WheelOutput, kWheelCount> wheels_{};
     VehicleTelemetry telemetry_;
 };

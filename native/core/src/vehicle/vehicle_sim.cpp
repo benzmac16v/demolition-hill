@@ -20,10 +20,34 @@ VehicleSim::VehicleSim(const VehicleParams& params)
     params_.substeps = std::max(1, params_.substeps);
 }
 
+double VehicleSim::blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load,
+                                        double dt, double dynamic_fy) {
+    double& deflection = lateral_deflection_[i];
+    const double limit = load.mu * load.normal_load;
+    // Travel over the ground, not slip: a rolling tyre keeps laying fresh rubber
+    // down, so deflection can only build when the wheel is nearly stationary.
+    const double contact_speed = std::hypot(contact.ground_vx, contact.ground_vy);
+    const double fade_start = 0.2 * params_.static_fade_speed;
+    const double weight = std::clamp((params_.static_fade_speed - contact_speed) /
+                                         (params_.static_fade_speed - fade_start), 0.0, 1.0);
+    if (!contact.in_contact || limit <= 0.0 || weight <= 0.0 || params_.static_stiffness <= 0.0) {
+        deflection = 0.0;
+        return dynamic_fy;
+    }
+    deflection += contact.ground_vy * dt;
+    // The patch can't hold more than friction allows: it slips and the spring re-seats.
+    const double max_deflection = limit / params_.static_stiffness;
+    deflection = std::clamp(deflection, -max_deflection, max_deflection);
+    const double static_fy = std::clamp(-(params_.static_stiffness * deflection +
+                                          params_.static_damping * contact.ground_vy), -limit, limit);
+    return dynamic_fy + (static_fy - dynamic_fy) * weight;
+}
+
 void VehicleSim::reset() {
     gearbox_ = Gearbox(params_.gearbox);
     steering_ = Steering(params_.steering);
     omega_.fill(0.0);
+    lateral_deflection_.fill(0.0);
     wheels_ = {};
     telemetry_ = {};
 }
@@ -33,7 +57,7 @@ double VehicleSim::drag_force(double speed) const {
 }
 
 void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_speed,
-                      const std::array<WheelContact, kWheelCount>& contacts) {
+                      const std::array<WheelContact, kWheelCount>& contacts, bool on_moving_ground) {
     if (!(dt > 0.0)) {
         return;
     }
@@ -66,7 +90,10 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
 
     // Engine speed from the driven (rear) wheels, through the converter.
     const double rear_omega = 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
-    const PedalCommand pedals = gearbox_.update(dt, input, forward_speed, telemetry_.engine_rpm);
+    // The shift governor follows road speed (ground-relative), so wheelspin
+    // doesn't cause gear hunting and a stalled climb still downshifts.
+    const double road_rpm = forward_speed / params_.wheel_radius * gearbox_.overall_ratio() * kRadPerSecToRpm;
+    const PedalCommand pedals = gearbox_.update(dt, input, forward_speed, road_rpm, !on_moving_ground);
     const double ratio_now = gearbox_.overall_ratio();
     const double coupled_now = rear_omega * ratio_now * kRadPerSecToRpm;
     const double free_rpm = params_.engine.idle_rpm +
@@ -82,7 +109,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         // Closed throttle: engine braking opposes the wheels' direction.
         engine_out -= params_.engine.engine_brake_torque * std::clamp(std::fabs(coupled_now) / 3000.0, 0.0, 1.0);
     }
-    const double axle_torque = gearbox_.shifting()
+    const double axle_torque = (gearbox_.shifting() || !params_.powered)
                                    ? 0.0
                                    : engine_out * ratio_now * params_.gearbox.efficiency;
 
@@ -137,6 +164,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         out.suspension_force = load[i];
         out.fx = accum[i].fx / params_.substeps;
         out.fy = accum[i].fy / params_.substeps;
+        out.fy = blend_static_lateral(i, contacts[i], loads[i], dt, out.fy);
         out.omega = omega_[i];
         out.slip_ratio = results[i].slip_ratio;
         out.slip_angle = results[i].slip_angle;

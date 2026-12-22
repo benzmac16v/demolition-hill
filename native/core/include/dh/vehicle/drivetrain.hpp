@@ -67,8 +67,15 @@ class Gearbox {
 public:
     explicit Gearbox(const GearboxParams& params = {});
 
-    // forward_speed: m/s along the car's nose. engine_rpm: current engine speed.
-    PedalCommand update(double dt, const DriverInput& input, double forward_speed, double engine_rpm);
+    // forward_speed: m/s along the car's nose, relative to the ground under
+    // the wheels. road_rpm: engine speed the road speed implies in the current
+    // gear (what a real automatic's governor sees; the torque converter can
+    // hold the engine itself well above this, so engine rpm would never
+    // trigger a downshift under load). allow_direction_change:
+    // false while parked on a moving body (the trailer), so holding the brake
+    // there keeps the car braked instead of selecting reverse.
+    PedalCommand update(double dt, const DriverInput& input, double forward_speed, double road_rpm,
+                        bool allow_direction_change = true);
 
     // -1 = reverse, 1..N = forward gears.
     int gear() const { return gear_; }

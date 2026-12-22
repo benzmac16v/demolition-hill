@@ -186,6 +186,14 @@ TEST_SUITE("gearbox") {
         CHECK(box.overall_ratio() < 0.0);
     }
 
+    TEST_CASE("brake held while parked on a moving trailer does not engage reverse") {
+        Gearbox box;
+
+        for (int i = 0; i < 120; ++i) box.update(kDt, pedals(0.0, 1.0), 0.0, 700.0, false);
+
+        CHECK(box.gear() == 1);
+    }
+
     TEST_CASE("brake while moving does not engage reverse") {
         Gearbox box;
 

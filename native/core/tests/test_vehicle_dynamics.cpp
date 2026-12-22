@@ -186,6 +186,85 @@ TEST_SUITE("vehicle sim") {
         CHECK(sim.wheels()[kRearLeft].steer_angle == 0.0);
     }
 
+    TEST_CASE("slowing wheels under full throttle downshift despite the converter holding revs") {
+        // Arrange: get to top gear at speed (e.g. chasing the truck).
+        VehicleSim sim;
+        DriverInput cruise;
+        cruise.throttle = 0.3;
+        for (int i = 0; i < 1200; ++i) sim.step(1.0 / 120.0, cruise, 30.0, resting(0.1, 30.0));
+        REQUIRE(sim.telemetry().gear == 3);
+
+        // Act: wheels now roll slowly relative to the ground (climbing onto
+        // the moving trailer) with the throttle floored.
+        DriverInput floored;
+        floored.throttle = 1.0;
+        for (int i = 0; i < 240; ++i) sim.step(1.0 / 120.0, floored, 1.0, resting(0.1, 1.0));
+
+        // Assert
+        CHECK(sim.telemetry().gear == 1);
+    }
+
+    TEST_CASE("parked car creeping sideways builds a static force that opposes the creep") {
+        // Arrange: a stopped car whose contact patches drift slowly sideways
+        // (e.g. riding a trailer through a corner).
+        VehicleSim sim;
+        auto contacts = resting(0.1);
+        for (auto& c : contacts) c.ground_vy = 0.05;
+
+        // Act: 0.2 s of creep (1 cm of patch deflection).
+        for (int i = 0; i < 24; ++i) sim.step(1.0 / 120.0, {}, 0.0, contacts);
+
+        // Assert: well above what the slip-only model gives at 5 cm/s, and opposing.
+        const double load = sim.wheels()[kRearLeft].suspension_force;
+        CHECK(sim.wheels()[kRearLeft].fy < -0.1 * load);
+    }
+
+    TEST_CASE("static lateral friction never exceeds the friction limit") {
+        // Arrange
+        VehicleSim sim;
+        auto contacts = resting(0.1);
+        for (auto& c : contacts) c.ground_vy = 0.2;
+
+        // Act: creep long enough to saturate the bristle spring.
+        for (int i = 0; i < 600; ++i) sim.step(1.0 / 120.0, {}, 0.0, contacts);
+
+        // Assert: packed dirt mu is ~1, so |fy| stays within ~1.1x the load.
+        const auto& w = sim.wheels()[kRearLeft];
+        CHECK(std::fabs(w.fy) <= 1.1 * w.suspension_force);
+    }
+
+    TEST_CASE("static lateral friction is inactive when rolling at speed") {
+        // Arrange: identical cars, one with the static model disabled.
+        VehicleParams off;
+        off.static_stiffness = 0.0;
+        VehicleSim with_static;
+        VehicleSim without_static(off);
+        auto contacts = resting(0.1, 15.0);
+        for (auto& c : contacts) c.ground_vy = 0.3;
+
+        // Act
+        for (int i = 0; i < 120; ++i) {
+            with_static.step(1.0 / 120.0, {}, 15.0, contacts);
+            without_static.step(1.0 / 120.0, {}, 15.0, contacts);
+        }
+
+        // Assert
+        CHECK(with_static.wheels()[kFrontLeft].fy == doctest::Approx(without_static.wheels()[kFrontLeft].fy));
+    }
+
+    TEST_CASE("unpowered vehicle produces no drive torque") {
+        VehicleParams params;
+        params.powered = false;
+        VehicleSim sim(params);
+        DriverInput in;
+        in.throttle = 1.0;
+
+        for (int i = 0; i < 30; ++i) sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
+
+        CHECK(sim.telemetry().drive_torque == 0.0);
+        CHECK(sim.wheels()[kRearLeft].omega == 0.0);
+    }
+
     TEST_CASE("drag grows with the square of speed") {
         VehicleSim sim;
 

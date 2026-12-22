@@ -56,10 +56,11 @@ double Gearbox::overall_ratio() const {
     return params_.forward_ratios[index] * params_.final_drive;
 }
 
-PedalCommand Gearbox::update(double dt, const DriverInput& raw, double forward_speed, double engine_rpm) {
+PedalCommand Gearbox::update(double dt, const DriverInput& raw, double forward_speed, double road_rpm,
+                             bool allow_direction_change) {
     const DriverInput input = sanitize(raw);
     shift_timer_ = std::max(0.0, shift_timer_ - dt);
-    const bool stopped = std::fabs(forward_speed) < params_.reverse_engage_speed;
+    const bool stopped = allow_direction_change && std::fabs(forward_speed) < params_.reverse_engage_speed;
 
     // Direction changes happen only near a standstill.
     if (gear_ > 0 && stopped && input.brake > 0.1 && input.throttle < 0.05) {
@@ -84,10 +85,11 @@ PedalCommand Gearbox::update(double dt, const DriverInput& raw, double forward_s
     if (!shifting()) {
         const double upshift_at = params_.light_throttle_upshift_rpm +
                                   (params_.upshift_rpm - params_.light_throttle_upshift_rpm) * input.throttle;
-        if (gear_ < top && engine_rpm > upshift_at) {
+        const double rpm = std::fabs(road_rpm);
+        if (gear_ < top && rpm > upshift_at) {
             ++gear_;
             shift_timer_ = params_.shift_time;
-        } else if (gear_ > 1 && engine_rpm < params_.downshift_rpm) {
+        } else if (gear_ > 1 && rpm < params_.downshift_rpm) {
             --gear_;
             shift_timer_ = params_.shift_time;
         }
