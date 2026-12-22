@@ -120,6 +120,9 @@ func test_impact_crushes_the_body_mesh_inward() -> void:
 
 	# Act: simulate the signal a nose hit produces.
 	car.impacted.emit(Vector3(0.0, 0.0, -2.7), Vector3(0.0, 0.0, 1.0), 20000.0, 40.0)
+	# Hits are batched; wait for the next mesh rebuild.
+	await tree.create_timer(0.12).timeout
+	await tree.process_frame
 
 	# Assert: the nose moved back (toward +Z).
 	assert_true(_front_most_z(body.mesh) > before + 0.05, "body mesh was not crushed")

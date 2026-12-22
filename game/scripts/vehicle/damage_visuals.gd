@@ -13,15 +13,21 @@ const ZONE_RIGHT := 3
 const ZONE_ENGINE := 4
 const ZONE_RADIATOR := 5
 
-## Meshes (relative to the car) that crumple.
+## Meshes (relative to the car) that crumple and deform.
 @export var crush_nodes: Array[NodePath] = [^"../Body", ^"../Cabin"]
-## Deepest a single vertex can be pushed in from its original spot, metres.
-@export var max_crush := 0.35
+## Bolted-on parts (bumpers, grille, lamps) that bend with the body.
+@export var detail_root: NodePath = ^"../Details"
 ## Hood position for smoke/steam, car local.
 @export var hood_point := Vector3(0.0, 0.45, -1.9)
+## Half the car's length: the crumple zones at each end give more.
+@export var half_length := 2.72
+## Vertices one car may crush per frame; a big hit finishes over a few
+## frames instead of hitching one (Steam Deck budget).
+const VERTEX_BUDGET := 6000
 
 var _car: DHVehicle
-var _meshes: Array[Dictionary] = []  # {instance, mesh, original, current, arrays, to_car}
+var _meshes: Array[Dictionary] = []  # see _make_crushable
+var _next_mesh := 0  # round-robin start, so no mesh starves
 var _smoke: GPUParticles3D
 var _steam: GPUParticles3D
 var _smoke_material: ParticleProcessMaterial
@@ -33,7 +39,13 @@ func _ready() -> void:
 	for path in crush_nodes:
 		var instance := get_node_or_null(path) as MeshInstance3D
 		if instance != null and (instance.mesh is BoxMesh or instance.mesh is ArrayMesh):
-			_meshes.append(_make_crushable(instance))
+			_meshes.append(_make_crushable(instance, false))
+	var details := get_node_or_null(detail_root)
+	if details != null:
+		for node in details.find_children("*", "MeshInstance3D", true, false):
+			var instance := node as MeshInstance3D
+			if instance.mesh is ArrayMesh:
+				_meshes.append(_make_crushable(instance, instance.name == "Lamps"))
 	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 24, 2.2)
 	_smoke_material = _smoke.process_material
 	_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 16, 1.0)
@@ -43,6 +55,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_refresh_effects()
+	_apply_pending()
 
 
 ## Paint colour the grime is blended onto (set by Car).
@@ -54,16 +67,61 @@ func set_base_paint(color: Color) -> void:
 func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, damage: float) -> void:
 	if damage <= 0.0:
 		return
-	var depth := clampf(damage * 0.006, 0.02, 0.25)
-	var radius := clampf(0.5 + impulse / 40000.0, 0.5, 1.4)
 	# The contact normal points into this car; crush along it.
 	var push := local_normal.normalized() if local_normal.length_squared() > 0.01 else -local_point.normalized()
+	# Seeded from the contact so a network client folds the metal the same way.
+	var seed_value := hash(Vector3i(local_point * 100.0))
+	var hit := {
+		"point": local_point,
+		"push": push,
+		"depth": clampf(damage * 0.016, 0.04, 0.5),
+		"radius": clampf(0.45 + impulse / 30000.0, 0.45, 1.5),
+		"seed": seed_value,
+	}
 	for entry in _meshes:
-		_crush(entry, local_point, push, depth, radius)
-	_refresh_paint()
+		(entry.hits as Array).append(hit)
 
 
-func _make_crushable(instance: MeshInstance3D) -> Dictionary:
+## Crushes meshes by their queued hits, within this frame's vertex budget,
+## rebuilding each changed mesh once.
+func _apply_pending() -> void:
+	var budget := VERTEX_BUDGET
+	var changed := false
+	for step in _meshes.size():
+		if budget <= 0:
+			break
+		var index := (_next_mesh + step) % _meshes.size()
+		var entry: Dictionary = _meshes[index]
+		var hits: Array = entry.hits
+		if hits.is_empty():
+			continue
+		var to_mesh: Transform3D = (entry.to_car as Transform3D).affine_inverse()
+		var current: PackedVector3Array = entry.current
+		var colors: PackedColorArray = entry.colors
+		var moved := false
+		for hit in hits:
+			var point: Vector3 = to_mesh * (hit.point as Vector3)
+			var push: Vector3 = (to_mesh.basis * (hit.push as Vector3)).normalized()
+			if entry.lamps:
+				# Lenses in the thick of it shatter and go dark.
+				colors = DHCrush.break_colors(current, colors, point, push, hit.depth, hit.radius, 0.45)
+			var crushed := DHCrush.crush(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
+			if not crushed.is_empty():
+				current = crushed
+				moved = true
+		hits.clear()
+		budget -= current.size()
+		_next_mesh = (index + 1) % _meshes.size()
+		if moved:
+			entry.current = current
+			entry.colors = colors
+			_rebuild(entry)
+			changed = true
+	if changed:
+		_refresh_paint()
+
+
+func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 	var arrays: Array
 	if instance.mesh is ArrayMesh:
 		# Already dense (built by CarBodyBuilder); keeps its vertex colours.
@@ -80,45 +138,48 @@ func _make_crushable(instance: MeshInstance3D) -> Dictionary:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	instance.mesh = mesh
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 	return {
 		"instance": instance,
 		"mesh": mesh,
 		"arrays": arrays,
 		"original": vertices.duplicate(),
 		"current": vertices,
-		"to_car": instance.transform,
+		"colors": colors,
+		"lamps": lamps and not colors.is_empty(),
+		"to_car": _to_car(instance),
+		"hits": [],
 	}
 
 
-func _crush(entry: Dictionary, point: Vector3, push: Vector3, depth: float, radius: float) -> void:
-	var to_car: Transform3D = entry.to_car
-	var to_mesh := to_car.affine_inverse()
-	var local_point := to_mesh * point
-	var local_push := (to_mesh.basis * push).normalized()
-	var original: PackedVector3Array = entry.original
-	var current: PackedVector3Array = entry.current
-	var changed := false
-	for i in current.size():
-		var distance := current[i].distance_to(local_point)
-		if distance >= radius:
-			continue
-		var falloff := 1.0 - distance / radius
-		var moved := current[i] + local_push * depth * falloff * falloff
-		var offset := moved - original[i]
-		if offset.length() > max_crush:
-			moved = original[i] + offset.normalized() * max_crush
-		current[i] = moved
-		changed = true
-	if not changed:
-		return
-	entry.current = current  # packed arrays are copied on assignment
+## The instance's transform relative to the car (it may sit under Details).
+func _to_car(node: Node3D) -> Transform3D:
+	var xf := node.transform
+	var parent := node.get_parent() as Node3D
+	while parent != null and parent != _car:
+		xf = parent.transform * xf
+		parent = parent.get_parent() as Node3D
+	return xf
+
+
+func _rebuild(entry: Dictionary) -> void:
 	var arrays: Array = entry.arrays
+	var current: PackedVector3Array = entry.current
 	arrays[Mesh.ARRAY_VERTEX] = current
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	# Light follows the dents: recompute the shading normals.
+	var normals := DHCrush.normals(current, indices)
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	if arrays[Mesh.ARRAY_TANGENT] != null:
+		arrays[Mesh.ARRAY_TANGENT] = DHCrush.align_tangents(arrays[Mesh.ARRAY_TANGENT], normals)
+	if entry.lamps:
+		arrays[Mesh.ARRAY_COLOR] = entry.colors
 	var mesh: ArrayMesh = entry.mesh
-	var material := (entry.instance as MeshInstance3D).material_override
+	var instance := entry.instance as MeshInstance3D
+	var material := instance.material_override
 	mesh.clear_surfaces()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	(entry.instance as MeshInstance3D).material_override = material
+	instance.material_override = material
 
 
 func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles3D:

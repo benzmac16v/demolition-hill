@@ -7,6 +7,7 @@ add_library(demohill SHARED
     src/hill_rules_node.cpp
     src/snapshot_codec_node.cpp
     src/engine_sound.cpp
+    src/crush_node.cpp
 )
 target_link_libraries(demohill PRIVATE dh_core godot-cpp)
 target_compile_options(demohill PRIVATE ${DH_WARNINGS})

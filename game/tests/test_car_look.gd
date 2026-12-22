@@ -46,6 +46,9 @@ func test_styled_body_crushes_and_keeps_its_panel_colours() -> void:
 
 	# Act: the signal a nose hit produces.
 	car.impacted.emit(hit, Vector3(0.0, 0.0, 1.0), 20000.0, 40.0)
+	# Hits are batched; wait for the next mesh rebuild.
+	await tree.create_timer(0.12).timeout
+	await tree.process_frame
 
 	# Assert: the nose pushed back (toward +Z), colours intact.
 	var arrays := body.mesh.surface_get_arrays(0)
