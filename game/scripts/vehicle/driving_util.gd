@@ -20,6 +20,14 @@ static func steer_toward(car: Node3D, target: Vector3, gain := 2.0) -> float:
 	return clampf(steer, -1.0, 1.0)
 
 
+## Caps the throttle when the target is well off the nose, so a bot turning
+## around (or catching a slide) doesn't floor it into a donut.
+static func heading_throttle_cap(car: Node3D, target: Vector3) -> float:
+	var local := car.global_transform.affine_inverse() * target
+	var angle := absf(rad_to_deg(atan2(local.x, -local.z)))
+	return clampf(1.0 - (angle - 25.0) / 50.0, 0.45, 1.0)
+
+
 ## Simple proportional speed control: returns [throttle, brake].
 static func speed_control(current: float, target: float, gain := 0.35) -> Array[float]:
 	var error := target - current

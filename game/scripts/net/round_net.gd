@@ -18,7 +18,8 @@
 #   holding still, and this avoids prediction sliding it around the deck.
 extends Node
 
-const VERSION := 1
+const VERSION := 2
+const PHASE_WAITING := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
 const SNAPSHOT_INTERVAL := 4        # physics ticks -> 30 Hz at 120 Hz
 const DAMAGE_EVERY := 10            # snapshots
@@ -62,6 +63,7 @@ var inputs_received := 0
 # Host state.
 var _snapshot_count := 0
 var _last_reset := {}            # car id -> msec
+var _ready_peers := {}           # peers that have sent input (round loaded)
 
 
 func setup(round_ref: Node) -> void:
@@ -70,6 +72,15 @@ func setup(round_ref: Node) -> void:
 	if _is_host():
 		for i in round_node.cars.size():
 			round_node.cars[i].impacted.connect(_on_host_impact.bind(i))
+
+
+## Host: every client with a car in this round (and still connected) has
+## loaded it and started sending input.
+func all_clients_ready() -> bool:
+	for spec in round_node.car_specs:
+		if spec.kind == "human" and spec.peer != 1 and Net.roster.has(spec.peer) and not _ready_peers.has(spec.peer):
+			return false
+	return true
 
 
 func request_reset() -> void:
@@ -98,6 +109,7 @@ func _send_snapshots() -> void:
 	var bodies := _encode_bodies()
 	var cars: Array = round_node.cars
 	var common := StreamPeerBuffer.new()
+	common.put_u8(_phase_code())
 	common.put_float(round_node.truck_lap_total())
 	common.put_u8(1 if round_node.is_finished() else 0)
 	common.put_8(round_node.winner())
@@ -129,6 +141,16 @@ func _send_snapshots() -> void:
 		var packet := header.data_array
 		packet.append_array(tail)
 		Net.send_packet(peer, Net.Kind.SNAPSHOT, packet)
+
+
+## WAITING -> 255, RACING -> 0, COUNTDOWN -> remaining tenths (1-254).
+func _phase_code() -> int:
+	match round_node.phase:
+		round_node.Phase.WAITING:
+			return PHASE_WAITING
+		round_node.Phase.COUNTDOWN:
+			return clampi(ceili(round_node.countdown * 10.0), 1, 254)
+	return 0
 
 
 func _encode_bodies() -> PackedByteArray:
@@ -186,6 +208,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 	var brake := buf.get_u8() / 255.0
 	var steer := clampf(buf.get_8() / 127.0, -1.0, 1.0)
 	var flags := buf.get_u8()
+	_ready_peers[from_peer] = true
 	for i in round_node.cars.size():
 		var driver: Node = round_node.cars[i].get_node_or_null("NetInputDriver")
 		if driver == null or driver.peer != from_peer:
@@ -249,10 +272,10 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 	var cars: Array = round_node.cars
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
-	var min_size := 1 + 4 + 2 + 4 + 1 + 1 + 1 + 1 + cars.size() * 2 + 1
+	var min_size := 1 + 4 + 2 + 1 + 4 + 1 + 1 + 1 + 1 + cars.size() * 2 + 1
 	if data.size() < min_size or buf.get_u8() != VERSION:
 		return {}
-	var snap := {"tick": buf.get_u32(), "ack": buf.get_u16(), "truck_lap": buf.get_float()}
+	var snap := {"tick": buf.get_u32(), "ack": buf.get_u16(), "phase": buf.get_u8(), "truck_lap": buf.get_float()}
 	snap.finished = buf.get_u8() != 0
 	snap.winner = buf.get_8()
 	snap.second = buf.get_8()
@@ -284,6 +307,15 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 
 
 func _apply_round_state(snap: Dictionary) -> void:
+	var code: int = snap.phase
+	if code == PHASE_WAITING:
+		round_node.phase = round_node.Phase.WAITING
+	elif code == 0:
+		round_node.phase = round_node.Phase.RACING
+		round_node.countdown = 0.0
+	else:
+		round_node.phase = round_node.Phase.COUNTDOWN
+		round_node.countdown = code / 10.0
 	var rep: Dictionary = round_node.replicated
 	rep.finished = snap.finished
 	rep.winner = snap.winner if snap.winner < round_node.cars.size() else -1

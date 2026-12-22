@@ -63,6 +63,28 @@ func point_at(distance: float, lateral := 0.0) -> Vector3:
 	return Vector3(-cos(b) * r, 0.0, half + sin(b) * r)
 
 
+## Distance along the track from `distance` to the start of the next turn
+## (0 if already in a turn).
+func distance_to_turn(distance: float) -> float:
+	var d := fposmod(distance, lap_length())
+	var turn := PI * turn_radius
+	var segment_starts := [0.0, straight_length, straight_length + turn, 2.0 * straight_length + turn]
+	if d < segment_starts[1]:
+		return segment_starts[1] - d
+	if d < segment_starts[2]:
+		return 0.0
+	if d < segment_starts[3]:
+		return segment_starts[3] - d
+	return 0.0
+
+
+## Fastest sensible speed at `distance`: the turn's grip limit, plus whatever
+## can still be braked away before the next turn.
+func corner_speed_limit(distance: float, lateral := 0.0, grip := 0.75, braking := 6.0) -> float:
+	var turn_speed := sqrt(grip * 9.81 * maxf(turn_radius + lateral, 5.0))
+	return sqrt(turn_speed * turn_speed + 2.0 * braking * distance_to_turn(distance))
+
+
 ## Transform on the centreline facing the direction of travel.
 func transform_at(distance: float, lateral := 0.0) -> Transform3D:
 	var here := point_at(distance, lateral)

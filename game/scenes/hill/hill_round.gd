@@ -13,6 +13,13 @@
 extends Node3D
 
 enum Mode { OFFLINE, HOST, CLIENT }
+## WAITING: network host waits for every client to load (or a timeout).
+## COUNTDOWN: everything held still. RACING: go.
+enum Phase { WAITING, COUNTDOWN, RACING }
+
+const COUNTDOWN_SECONDS := 3.0
+const WAIT_FOR_PLAYERS_SECONDS := 10.0
+const DRIVER_NODES := ["PlayerDriver", "Chaser", "NetInputDriver", "TruckDriver"]
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 const PLAYER_DRIVER := preload("res://scripts/vehicle/player_driver.gd")
@@ -38,10 +45,19 @@ var player_id := 0
 var rules := DHHillRules.new()
 var personality: TruckBehavior.Personality
 var net: Node  # RoundNet in HOST/CLIENT
+var phase := Phase.WAITING
+var countdown := COUNTDOWN_SECONDS
+## Session points before this round, by score key (see Game.score_key).
+var scores_before := {}
+var _waited := 0.0
+var _controls_locked := false
+var _spectate_index := 0
+var _scored := false
 
 ## Replicated scoring (CLIENT), written by RoundNet.
 var replicated := {"finished": false, "winner": -1, "second": -1, "hold": PackedFloat32Array(), "holding": PackedByteArray(), "lapped": PackedByteArray()}
 
+var _bot_rng := RandomNumberGenerator.new()
 var _truck_lap := DHLapProgress.new()
 var _car_laps: Array[DHLapProgress] = []
 
@@ -59,6 +75,7 @@ func _ready() -> void:
 	else:
 		rng.randomize()
 
+	_bot_rng.seed = rng.randi()
 	rig = TruckRig.spawn(self, _track.transform_at(truck_start_distance))
 	personality = TruckBehavior.random_personality(rng)
 	var truck_driver: Node = null
@@ -66,12 +83,14 @@ func _ready() -> void:
 		truck_driver = _attach(rig.truck, TRUCK_DRIVER, "TruckDriver")
 		truck_driver.setup(_track, rng.randi(), personality, rig)
 
+	# Starting grid behind the ramp, up to four abreast. The grid order is
+	# shuffled by the round seed so nobody always starts at the front.
+	var slots := range(car_specs.size())
+	_shuffle(slots, rng)
 	var tail := truck_start_distance - 24.0  # just behind the ramp
 	for i in car_specs.size():
 		var spec: Dictionary = car_specs[i]
-		var lateral := 3.0 if i % 2 == 0 else -3.0
-		var car := _spawn_car(_track.transform_at(tail - 10.0 - 7.0 * i, lateral), spec)
-		_attach_driver(car, spec, i)
+		_attach_driver(_spawn_car(_grid_transform(tail, slots[i]), spec), spec, i)
 
 	if mode == Mode.CLIENT:
 		rig.truck.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
@@ -135,6 +154,8 @@ func _report_and_quit() -> void:
 
 func _apply_config(config: Dictionary) -> void:
 	mode = config.get("mode", Mode.OFFLINE)
+	phase = Phase.COUNTDOWN if mode == Mode.OFFLINE else Phase.WAITING
+	scores_before = config.get("scores", {})
 	if config.has("seed"):
 		round_seed = int(config.seed)
 	var specs: Array = config.get("cars", [])
@@ -150,8 +171,10 @@ func _apply_config(config: Dictionary) -> void:
 			player_id = i
 
 
-func _physics_process(_delta: float) -> void:
-	if mode == Mode.CLIENT:
+func _physics_process(delta: float) -> void:
+	_update_phase(delta)
+	_set_controls_locked(phase != Phase.RACING)
+	if mode == Mode.CLIENT or phase != Phase.RACING:
 		return
 	_truck_lap.update(_track.lap_fraction(rig.front_bumper()))
 	var ids := PackedInt32Array()
@@ -165,11 +188,65 @@ func _physics_process(_delta: float) -> void:
 		totals.append(_car_laps[i].get_total())
 		on_trailer.append(1 if rig.trailer.carries(cars[i]) else 0)
 	rules.update(_truck_lap.get_total(), ids, alive, totals, on_trailer)
+	_feed_bots()
+	if rules.is_finished() and not _scored:
+		_scored = true
+		Game.record_result(self)
+
+
+## Tells each bot how close someone else is to winning, so it can decide to
+## go and knock them off.
+func _feed_bots() -> void:
+	for i in cars.size():
+		var bot := cars[i].get_node_or_null("Chaser")
+		if bot == null:
+			continue
+		var threat := 0.0
+		var threat_car: Car = null
+		for j in cars.size():
+			if j != i and rules.is_holding(j) and rules.get_hold_progress(j) > threat:
+				threat = rules.get_hold_progress(j)
+				threat_car = cars[j]
+		bot.threat = threat
+		bot.threat_car = threat_car
+
+
+func _update_phase(delta: float) -> void:
+	match phase:
+		Phase.WAITING:
+			if mode == Mode.HOST:
+				_waited += delta
+				if net.all_clients_ready() or _waited >= WAIT_FOR_PLAYERS_SECONDS:
+					phase = Phase.COUNTDOWN
+		Phase.COUNTDOWN:
+			if mode != Mode.CLIENT:
+				countdown -= delta
+				if countdown <= 0.0:
+					countdown = 0.0
+					phase = Phase.RACING
+
+
+## Holds every locally driven vehicle still (brakes on) before the start.
+func _set_controls_locked(locked: bool) -> void:
+	if locked == _controls_locked:
+		return
+	_controls_locked = locked
+	var bodies: Array = [rig.truck]
+	bodies.append_array(cars)
+	for body: DHVehicle in bodies:
+		for node_name in DRIVER_NODES:
+			var driver := body.get_node_or_null(node_name)
+			if driver != null:
+				driver.set_physics_process(not locked)
+		if locked:
+			body.set_driver_input(0.0, 1.0, 0.0, true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart_round") and is_finished() and mode != Mode.CLIENT:
 		Game.restart_round()
+	elif not player.is_alive() and (event.is_action_pressed("steer_left") or event.is_action_pressed("steer_right")):
+		_cycle_spectate(-1 if event.is_action_pressed("steer_left") else 1)
 	elif event.is_action_pressed("pause"):
 		Game.return_to_menu()
 
@@ -220,6 +297,29 @@ func personality_name() -> String:
 
 # --- Spawning ---------------------------------------------------------------
 
+const GRID_COLUMNS := 4
+const GRID_LATERAL_SPACING := 3.2
+const GRID_ROW_SPACING := 8.0
+const GRID_GAP := 14.0  # metres between the ramp tail and the front row
+
+
+func _grid_transform(ramp_tail: float, slot: int) -> Transform3D:
+	var row := slot / GRID_COLUMNS
+	var column := slot % GRID_COLUMNS
+	var columns := mini(GRID_COLUMNS, car_specs.size() - row * GRID_COLUMNS)
+	var lateral := (column - (columns - 1) * 0.5) * GRID_LATERAL_SPACING
+	return _track.transform_at(ramp_tail - GRID_GAP - row * GRID_ROW_SPACING, lateral)
+
+
+## Fisher-Yates with the round's generator, so host and replays agree.
+static func _shuffle(items: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(items.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = items[i]
+		items[i] = items[j]
+		items[j] = tmp
+
+
 func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 	var car: Car = SEDAN.instantiate()
 	car.name = "Car%d" % cars.size()
@@ -264,6 +364,7 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 		chaser.trailer = rig.trailer
 		chaser.track = _track
 		chaser.stuck.connect(respawn_car.bind(car))
+		chaser.aggression = _bot_rng.randf_range(0.2, 1.0)
 
 
 func _attach(car: Node, script: Script, node_name: String) -> Node:
@@ -275,8 +376,29 @@ func _attach(car: Node, script: Script, node_name: String) -> Node:
 
 
 func _on_player_destroyed() -> void:
-	# Spectate the action on the trailer.
+	# Spectate the action on the trailer; left/right cycles through the cars.
+	_spectate_index = 0
 	_camera.target = rig.trailer
+
+
+## Spectator targets: the trailer, then every car still running.
+func spectate_targets() -> Array:
+	var targets: Array = [rig.trailer]
+	for car in cars:
+		if car.is_alive():
+			targets.append(car)
+	return targets
+
+
+func spectate_name() -> String:
+	var target: Node = _camera.target
+	return "the trailer" if target == rig.trailer else car_name(cars.find(target))
+
+
+func _cycle_spectate(step: int) -> void:
+	var targets := spectate_targets()
+	_spectate_index = posmod(_spectate_index + step, targets.size())
+	_camera.target = targets[_spectate_index]
 
 
 func _on_reset_requested() -> void:
@@ -299,4 +421,24 @@ func respawn_car(car: Car) -> void:
 	if behind_truck < RIG_LENGTH + 6.0:
 		here = truck_front - RIG_LENGTH - 14.0
 	var lateral := 4.0 if car.get_instance_id() % 2 == 0 else -4.0
+	# Step back along the track until the spot is clear of other bodies, so a
+	# pile-up doesn't respawn cars on top of each other.
+	for attempt in 12:
+		var xform := _track.transform_at(here - attempt * 7.0, lateral if attempt % 2 == 0 else -lateral)
+		if _spot_is_clear(xform, car):
+			car.respawn(xform)
+			return
 	car.respawn(_track.transform_at(here, lateral))
+
+
+func _spot_is_clear(xform: Transform3D, ignore: Car) -> bool:
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.6, 1.4, 5.5)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = xform.translated(Vector3.UP * 1.0)
+	query.exclude = [ignore.get_rid()]
+	for hit in get_world_3d().direct_space_state.intersect_shape(query, 8):
+		if hit.collider is RigidBody3D:
+			return false
+	return true
