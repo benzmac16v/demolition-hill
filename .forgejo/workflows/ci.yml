@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  GODOT_VERSION: 4.8-stable
+
+jobs:
+  linux:
+    # Runner label, not name (same runner setup as the user's other repos).
+    runs-on: docker
+    container:
+      image: node:20-bookworm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build g++ curl unzip ca-certificates
+
+      - name: Build native code
+        run: |
+          cmake --preset linux-debug
+          cmake --build --preset linux-debug -j"$(nproc)"
+
+      - name: Native unit tests
+        run: ctest --preset linux-debug
+
+      - name: Install Godot
+        run: echo "GODOT=$(scripts/install-godot.sh /opt/godot)" >> "$GITHUB_ENV"
+
+      - name: Import project
+        run: $GODOT --headless --path game --import
+
+      - name: GDScript tests
+        run: $GODOT --headless --path game --script res://tests/run_tests.gd
+
+      - name: Physics benchmark (headless)
+        run: >
+          $GODOT --headless --path game res://scenes/benchmark/benchmark.tscn --
+          --cars=16 --seconds=15
+
+  windows-cross:
+    runs-on: docker
+    container:
+      image: node:20-bookworm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install MinGW toolchain
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build mingw-w64 binutils-mingw-w64-x86-64
+          update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+          update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+
+      - name: Build native code
+        run: |
+          cmake --preset windows-cross-release
+          cmake --build --preset windows-cross-release -j"$(nproc)"
+
+      - name: Check DLL exports entry point
+        run: x86_64-w64-mingw32-objdump -p game/bin/*.dll | grep demohill_library_init

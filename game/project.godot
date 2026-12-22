@@ -1,0 +1,34 @@
+; Engine configuration file.
+; SPDX-License-Identifier: GPL-3.0-or-later
+
+config_version=5
+
+[application]
+
+config/name="Demo Hill"
+config/description="Junk cars, a dirt oval, and one trailer to rule them all."
+config/version="0.0.1"
+run/main_scene="res://scenes/main/main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+run/max_fps=0
+
+[autoload]
+
+InputSetup="*res://scripts/autoload/input_setup.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/aspect="expand"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=8
+common/physics_interpolation=true
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

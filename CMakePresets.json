@@ -1,0 +1,63 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "GODOTCPP_SYSTEM_HEADERS": "ON" }
+    },
+    {
+      "name": "linux-debug",
+      "displayName": "Linux dev (debug, dynamic libstdc++)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GODOTCPP_TARGET": "template_debug",
+        "GODOTCPP_USE_STATIC_CPP": "OFF"
+      }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux / Steam Deck release (static libstdc++)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GODOTCPP_TARGET": "template_release",
+        "GODOTCPP_USE_STATIC_CPP": "ON",
+        "DH_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "windows-cross-debug",
+      "displayName": "Windows debug (MinGW cross-compile from Linux)",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64-x86_64.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GODOTCPP_TARGET": "template_debug",
+        "DH_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "windows-cross-release",
+      "displayName": "Windows release (MinGW cross-compile from Linux)",
+      "inherits": "windows-cross-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GODOTCPP_TARGET": "template_release"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "windows-cross-debug", "configurePreset": "windows-cross-debug" },
+    { "name": "windows-cross-release", "configurePreset": "windows-cross-release" }
+  ],
+  "testPresets": [
+    { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true } }
+  ]
+}

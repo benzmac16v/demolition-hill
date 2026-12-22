@@ -1,0 +1,22 @@
+# Build output
+/build/
+game/bin/*.so
+game/bin/*.dll
+game/bin/*.dylib
+game/bin/*.pdb
+game/bin/*.exp
+game/bin/*.lib
+
+# Godot
+game/.godot/
+/export/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Secrets / local env
+.env
+.env.*

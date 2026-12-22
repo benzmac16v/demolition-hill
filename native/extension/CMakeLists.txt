@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Thin Godot binding layer over dh_core. Output lands in game/bin/.
+add_library(demohill SHARED
+    src/register_types.cpp
+    src/lap_progress_node.cpp
+)
+target_link_libraries(demohill PRIVATE dh_core godot-cpp)
+target_compile_options(demohill PRIVATE ${DH_WARNINGS})
+
+get_target_property(GODOTCPP_SUFFIX godot-cpp GODOTCPP_SUFFIX)
+set(DH_OUTPUT_DIR "${PROJECT_SOURCE_DIR}/game/bin")
+
+set_target_properties(demohill PROPERTIES
+    CXX_VISIBILITY_PRESET ${GODOTCPP_SYMBOL_VISIBILITY}
+    POSITION_INDEPENDENT_CODE ON
+    BUILD_RPATH_USE_ORIGIN ON
+    LINK_SEARCH_START_STATIC ON
+    LINK_SEARCH_END_STATIC ON
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${DH_OUTPUT_DIR}>"
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${DH_OUTPUT_DIR}>"
+    PDB_OUTPUT_DIRECTORY "$<1:${DH_OUTPUT_DIR}>"
+    PREFIX "lib"
+    OUTPUT_NAME "demohill${GODOTCPP_SUFFIX}"
+)

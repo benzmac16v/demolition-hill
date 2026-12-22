@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+include(FetchContent)
+FetchContent_Declare(
+    doctest
+    URL https://github.com/doctest/doctest/archive/refs/tags/v2.5.3.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+)
+set(DOCTEST_NO_INSTALL ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(doctest)
+
+add_executable(dh_core_tests test_main.cpp test_lap_progress.cpp)
+target_link_libraries(dh_core_tests PRIVATE dh_core doctest::doctest)
+target_compile_options(dh_core_tests PRIVATE ${DH_WARNINGS})
+add_test(NAME dh_core_tests COMMAND dh_core_tests)
