@@ -26,6 +26,9 @@ var _status: Label
 var _lan_list: ItemList
 var _lobby: VBoxContainer
 var _roster_label: Label
+var _lobby_options: HBoxContainer
+var _lobby_bots: SpinBox
+var _lobby_track: OptionButton
 var _address_panel: VBoxContainer
 var _shown_addresses: Array[Dictionary] = []
 var _address_timer := 0.0
@@ -46,8 +49,12 @@ func _ready() -> void:
 	Net.roster_changed.connect(_refresh_lobby)
 	Net.joined_session.connect(_show_lobby)
 	Net.join_failed.connect(func(reason): _set_status("Couldn't join: %s" % reason))
-	Net.session_ended.connect(func(reason): _set_status("Session ended: %s" % reason))
 	_start_lan_listener()
+	if Net.is_online():
+		_show_lobby()  # back from a round
+	if not Game.notice.is_empty():
+		_set_status(Game.notice)
+		Game.notice = ""
 	_handle_command_line.call_deferred()
 
 
@@ -111,6 +118,8 @@ func _on_join(address := "") -> void:
 	if err != OK:
 		_set_status("Couldn't connect (%s)" % error_string(err))
 		return
+	if DisplayServer.get_name() != "headless":
+		Net.remember_address(JoinAddress.to_type(target, port, Net.DEFAULT_PORT))
 	_set_status("Connecting to %s:%d..." % [target, port])
 
 
@@ -239,6 +248,7 @@ func _build_ui() -> void:
 	_labeled(_main, "Track", _track_option)
 	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.DEFAULT_PORT))
 	_address_edit = _labeled(_main, "Host address", LineEdit.new())
+	_address_edit.text = Net.last_address()
 	_address_edit.placeholder_text = "the address on the host's screen"
 	_address_edit.text_submitted.connect(func(_t): _on_join())
 	_upnp_check = CheckBox.new()
@@ -270,6 +280,19 @@ func _build_ui() -> void:
 	_address_panel = VBoxContainer.new()
 	_lobby.add_child(_address_panel)
 	_lobby.add_child(_roster_label)
+	# The host can change these between rounds without anyone leaving.
+	_lobby_options = HBoxContainer.new()
+	_lobby_options.add_theme_constant_override("separation", 8)
+	_lobby.add_child(_lobby_options)
+	_lobby_bots = _labeled(_lobby_options, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
+	_lobby_bots.value_changed.connect(func(value):
+		Game.bot_count = int(value)
+		_refresh_lobby())
+	_lobby_track = OptionButton.new()
+	for paving_name in OvalTrack.PAVING_NAMES:
+		_lobby_track.add_item(paving_name)
+	_lobby_track.item_selected.connect(func(index): Game.paving = index)
+	_labeled(_lobby_options, "Track", _lobby_track)
 	var lobby_buttons := HBoxContainer.new()
 	_lobby.add_child(lobby_buttons)
 	_start_button = _button(lobby_buttons, "Start round", Game.start_network_round)
@@ -375,6 +398,9 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 func _show_lobby() -> void:
 	_main.visible = false
 	_lobby.visible = true
+	_lobby_options.visible = Net.is_host()
+	_lobby_bots.set_value_no_signal(Game.bot_count)
+	_lobby_track.select(Game.paving)
 	_refresh_lobby()
 	_address_panel.visible = Net.is_host()
 	_address_timer = 0.0
@@ -426,9 +452,10 @@ func _refresh_lobby() -> void:
 	for id in ids:
 		names.append(("%s (host)" if id == 1 else "%s") % Net.roster[id].name)
 	var role := "Hosting" if Net.is_host() else "Joined"
-	_roster_label.text = "%s. Players (%d/%d):\n  %s\n\nBots: %d" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names), Game.bot_count]
+	_roster_label.text = "%s. Players (%d/%d):\n  %s\n\nBots: %d" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names), Game.bot_count] if Net.is_host() \
+		else "%s. Players (%d/%d):\n  %s" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names)]
 	if Net.is_client():
-		_set_status("Waiting for the host to start the round...")
+		_set_status("Waiting for the host. If a round is running, you'll be in the next one.")
 
 
 func _set_status(text: String) -> void:

@@ -38,22 +38,46 @@ func _update_center(delta: float) -> void:
 	_go_time = maxf(_go_time - delta, 0.0)
 	match _round.phase:
 		_round.Phase.WAITING:
-			_center.text = "Waiting for players..."
+			var loading: PackedStringArray = _round.net.still_loading() if _round.mode == _round.Mode.HOST else PackedStringArray()
+			_center.text = "Waiting for %s..." % (", ".join(loading) if not loading.is_empty() else "players")
 			_center.add_theme_font_size_override("font_size", 48)
 		_round.Phase.COUNTDOWN:
 			_center.text = str(ceili(_round.countdown))
 			_center.add_theme_font_size_override("font_size", 96)
 		_:
 			_center.text = "GO!" if _go_time > 0.0 else ""
+	var prompt := ""
+	if _round.net != null and _round.net.is_quiet():
+		prompt = "Connection trouble: waiting for the host..."
 	if _round.leave_armed > 0.0:
-		_center.text = "Press Esc again to leave"
+		prompt = "Press Esc again to take everyone to the lobby" if _round.mode == _round.Mode.HOST else "Press Esc again to leave"
+	elif _round.restart_armed > 0.0:
+		prompt = "Press Enter again to restart the round"
+	if not prompt.is_empty():
+		_center.text = prompt
 		_center.add_theme_font_size_override("font_size", 48)
+
+
+## Ping for a client; for the host, who is waiting to get into a round.
+func _update_connection() -> void:
+	var text := "Truck driver: %s" % _round.personality_name()
+	if _round.mode == _round.Mode.CLIENT:
+		text += "\nPing: %d ms" % roundi(_round.net.ping_ms())
+	elif _round.mode == _round.Mode.HOST:
+		var waiting := PackedStringArray()
+		for id in Net.roster:
+			if not _round.car_specs.any(func(spec): return spec.kind == "human" and spec.peer == id):
+				waiting.append(Net.roster[id].name)
+		if not waiting.is_empty():
+			text += "\n%s waiting to join: press Enter twice to start a new round" % ", ".join(waiting)
+	_truck_label.text = text
 
 
 func _process(delta: float) -> void:
 	if _round == null:
 		return
 	_update_center(delta)
+	_update_connection()
 	var me: int = _round.player_id
 	var riders := PackedStringArray()
 	for id in _round.cars.size():
