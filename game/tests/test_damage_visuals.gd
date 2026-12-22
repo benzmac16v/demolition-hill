@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Crush damage: bodies fold, parts bend with them, lamps break and light
-# follows the dents.
+# Crush damage: bodies fold, parts bend with them, lamps break, light follows
+# the dents and battered wheels lean.
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -107,3 +107,21 @@ func test_dents_recompute_shading_normals() -> void:
 	assert_true(turned > 50, "only %d normals follow the dent" % turned)
 	car.free()
 
+
+func test_battered_wheel_leans() -> void:
+	# Arrange: front-left wheel zone wrecked, everything else whole.
+	var car := _damaged_car()
+	var state := PackedByteArray()
+	state.resize(10)
+	state.fill(100)
+	state[6] = 0
+	car.set_damage_state(state)
+
+	# Act
+	await tree.process_frame
+
+	# Assert: the wheel's axle is no longer level.
+	var wheel := car.get_node("Wheels/FL") as Node3D
+	var axle := wheel.transform.basis.x.normalized()
+	assert_true(absf(axle.y) > 0.08, "wheel axle tilt %.3f" % axle.y)
+	car.free()
