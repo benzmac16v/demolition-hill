@@ -1,20 +1,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Particle effects for one car: clay dust kicked up behind the wheels (more
-# when sliding or spinning), tyre smoke on asphalt, and sparks where metal hits metal. The
-# particles are lit, so dust glows under the tower lamps and fades into the
-# dark between them.
+# Particle effects for one car: clods and spatter flung off the tyres on wet
+# clay (more when sliding or spinning), a little dust off the dry cushion,
+# tyre smoke on asphalt, and sparks where metal hits metal. The particles are
+# lit, so they catch the tower lamps and fade into the dark between them.
 class_name CarEffects
 extends Node3D
 
 const SURFACE_PACKED_DIRT := 1
 const SURFACE_LOOSE_DIRT := 0
+const SURFACE_DAMP := 2
 const SURFACE_ASPHALT := 7
-const DUST_COLOR := Color(0.52, 0.42, 0.33, 0.5)
+## How much mud each kind of clay gives up; the track is watered, so even the
+## packed groove throws plenty.
+const MUDDINESS := {SURFACE_LOOSE_DIRT: 0.4, SURFACE_PACKED_DIRT: 0.7, SURFACE_DAMP: 1.0}
+const WHEELS := 4
+const FRONT_WHEELS := 2
+const DUST_COLOR := Color(0.36, 0.27, 0.2, 0.17)
 const SMOKE_COLOR := Color(0.78, 0.78, 0.8, 0.32)
 
 static var _puff_texture: Texture2D
 static var _dust_mesh: QuadMesh
 static var _spark_mesh: BoxMesh
+static var _clod_mesh: SphereMesh
+static var _spatter_mesh: QuadMesh
+static var _spatter_texture: Texture2D
 
 ## Scales particle counts (Settings lowers it on the Deck preset).
 static var density := 1.0
@@ -22,6 +31,8 @@ static var density := 1.0
 var _car: DHVehicle
 var _dust: GPUParticles3D
 var _sparks: GPUParticles3D
+var _clods: GPUParticles3D
+var _spatter: GPUParticles3D
 var _smoking := false
 
 
@@ -64,6 +75,10 @@ func _ready() -> void:
 		return
 	_dust = _make_dust()
 	add_child(_dust)
+	_clods = _make_mud("Clods", 150, 1.0, _clod_draw_mesh())
+	add_child(_clods)
+	_spatter = _make_mud("Spatter", 100, 0.65, _spatter_draw_mesh())
+	add_child(_spatter)
 	_sparks = _make_sparks()
 	add_child(_sparks)
 	_car.impacted.connect(_on_impacted)
@@ -82,40 +97,64 @@ func _process(delta: float) -> void:
 	if _update_timer > 0.0:
 		return
 	_update_timer = UPDATE_INTERVAL
-	# Dust: speed on dirt, plus a lot more when the tyres slide.
-	var on_dirt := 0
-	var on_asphalt := 0
-	var slide := 0.0
-	for wheel in 4:
-		if _car.is_wheel_in_contact(wheel):
-			var surface := _car.get_wheel_surface(wheel)
-			if surface == SURFACE_PACKED_DIRT or surface == SURFACE_LOOSE_DIRT:
-				on_dirt += 1
-				var slip := _car.get_wheel_slip(wheel)
-				slide = maxf(slide, absf(slip.x) * 0.8 + absf(slip.y) * 2.0)
-			elif surface == SURFACE_ASPHALT:
-				on_asphalt += 1
-				var slip := _car.get_wheel_slip(wheel)
-				slide = maxf(slide, absf(slip.x) * 0.8 + absf(slip.y) * 1.5)
+	var mud := 0.0
+	var dust := 0.0
+	var smoke := 0.0
+	var spin := 0.0
 	var speed := _car.linear_velocity.length()
-	var amount := 0.0
-	if on_dirt > 0:
-		amount = clampf(speed / 22.0, 0.0, 0.7) + clampf(slide, 0.0, 1.0) * 0.6
-		amount *= on_dirt / 4.0
-	elif on_asphalt > 0 and speed > 1.0:
-		# Rubber only smokes when it's really sliding.
-		amount = clampf((slide - 0.35) * 1.4, 0.0, 1.0)
-	if amount > 0.05 and _smoking != (on_dirt == 0):
-		_smoking = on_dirt == 0
+	for wheel in WHEELS:
+		if not _car.is_wheel_in_contact(wheel):
+			continue
+		var slip := _car.get_wheel_slip(wheel)
+		var thrown := thrown_up(_car.get_wheel_surface(wheel), speed, slip)
+		mud += thrown.x / WHEELS
+		dust += thrown.y / WHEELS
+		smoke = maxf(smoke, thrown.z)
+		spin = maxf(spin, absf(slip.x))
+	if mud > 0.05:
+		# Mud leaves the tread at the speed the tread is turning.
+		var tread := clampf(maxf(speed * (1.0 + minf(spin, 1.0)), minf(spin, 1.5) * 6.0), 1.5, 26.0)
+		var back := -1.0 if _car.get_forward_speed() < -0.5 else 1.0
+		_aim_mud(_clods, tread, back, 0.2, 0.75)
+		_aim_mud(_spatter, tread, back, 0.15, 0.7)
+	_run(_clods, mud)
+	_run(_spatter, mud)
+	var haze := maxf(dust, smoke)
+	if haze > 0.05 and _smoking != (smoke > dust):
+		_smoking = smoke > dust
 		(_dust.process_material as ParticleProcessMaterial).color_ramp = _fade(SMOKE_COLOR if _smoking else DUST_COLOR)
-	# Only touch the emitter on real changes: setting emitting re-arms it
-	# every time, which starves the emission.
+	_run(_dust, haze)
+
+
+## What one tyre throws up, each 0-1: (mud, dust, rubber smoke).
+static func thrown_up(surface: int, speed: float, slip: Vector2) -> Vector3:
+	var slide := absf(slip.x) * 0.8 + absf(slip.y) * 1.8
+	if surface == SURFACE_ASPHALT:
+		# Rubber only smokes when it's really sliding.
+		return Vector3(0.0, 0.0, clampf((slide - 0.35) * 1.4, 0.0, 1.0) if speed > 1.0 else 0.0)
+	if not MUDDINESS.has(surface):
+		return Vector3.ZERO
+	var work := clampf(speed / 22.0, 0.0, 0.7) + clampf(slide, 0.0, 1.0) * 0.7
+	var dry := 1.0 if surface == SURFACE_LOOSE_DIRT else 0.0
+	return Vector3(minf(work * MUDDINESS[surface], 1.0), minf(work * dry, 1.0) * 0.6, 0.0)
+
+
+static func _aim_mud(particles: GPUParticles3D, tread: float, back: float, slowest: float, fastest: float) -> void:
+	var process := particles.process_material as ParticleProcessMaterial
+	process.direction = Vector3(0.0, 0.72, back)
+	process.initial_velocity_min = tread * slowest
+	process.initial_velocity_max = tread * fastest
+
+
+## Only touches the emitter on real changes: setting emitting re-arms it every
+## time, which starves the emission.
+static func _run(particles: GPUParticles3D, amount: float) -> void:
 	amount = snappedf(clampf(amount, 0.0, 1.0), 0.1)
-	if not is_equal_approx(_dust.amount_ratio, amount):
-		_dust.amount_ratio = amount
+	if not is_equal_approx(particles.amount_ratio, amount):
+		particles.amount_ratio = amount
 	var want := amount > 0.05
-	if _dust.emitting != want:
-		_dust.emitting = want
+	if particles.emitting != want:
+		particles.emitting = want
 
 
 static func _fade(color: Color) -> GradientTexture1D:
@@ -126,6 +165,135 @@ static func _fade(color: Color) -> GradientTexture1D:
 	var texture := GradientTexture1D.new()
 	texture.gradient = fade
 	return texture
+
+
+## Where mud leaves the car: the trailing half of each tyre, mostly the
+## driven rears.
+func _tyre_points() -> ImageTexture:
+	const COUNT := 48
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var image := Image.create(COUNT, 1, false, Image.FORMAT_RGBF)
+	for i in COUNT:
+		var wheel := i % WHEELS
+		if wheel < FRONT_WHEELS and i % 8 < WHEELS:
+			wheel += FRONT_WHEELS
+		var hub: Vector3 = _car.get_wheel_transform(wheel).origin
+		# Off the back of the tread, clear of the ground it would stick to.
+		var turn := rng.randf_range(0.5, 1.5)
+		var at := hub + Vector3(rng.randf_range(-0.11, 0.11), -cos(turn) * TYRE_RADIUS, sin(turn) * TYRE_RADIUS)
+		image.set_pixel(i, 0, Color(at.x, at.y, at.z))
+	return ImageTexture.create_from_image(image)
+
+
+const TYRE_RADIUS := 0.36
+
+
+func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUParticles3D:
+	var particles := GPUParticles3D.new()
+	particles.name = title
+	particles.amount = maxi(4, int(count * density))
+	particles.lifetime = lifetime
+	particles.randomness = 0.6
+	particles.local_coords = false
+	particles.emitting = false
+	particles.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 10, 24))
+	var process := ParticleProcessMaterial.new()
+	var points := _tyre_points()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	process.emission_point_texture = points
+	process.emission_point_count = points.get_width()
+	process.spread = 24.0
+	process.inherit_velocity_ratio = 1.0
+	process.gravity = Vector3(0.0, -9.8, 0.0)
+	process.angle_min = -180.0
+	process.angle_max = 180.0
+	var shades := Gradient.new()
+	if mesh == _clod_mesh:
+		process.scale_min = 0.25
+		process.scale_max = 1.7
+		shades.set_color(0, Color(0.02, 0.011, 0.006))
+		shades.set_color(1, Color(0.075, 0.04, 0.022))
+		process.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+		particles.collision_base_size = 0.02
+	else:
+		process.scale_min = 0.5
+		process.scale_max = 1.3
+		shades.set_color(0, Color(0.03, 0.016, 0.009, 1.0))
+		shades.set_color(1, Color(0.09, 0.05, 0.028, 0.9))
+		process.damping_min = 0.5
+		process.damping_max = 2.0
+		process.color_ramp = _fade(Color.WHITE)
+		var grow := Curve.new()
+		grow.add_point(Vector2(0.0, 0.3))
+		grow.add_point(Vector2(1.0, 1.0))
+		var grow_texture := CurveTexture.new()
+		grow_texture.curve = grow
+		process.scale_curve = grow_texture
+	var shades_texture := GradientTexture1D.new()
+	shades_texture.gradient = shades
+	process.color_initial_ramp = shades_texture
+	particles.process_material = process
+	particles.draw_pass_1 = mesh
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return particles
+
+
+## A wet lump of clay.
+static func _clod_draw_mesh() -> SphereMesh:
+	if _clod_mesh == null:
+		_clod_mesh = SphereMesh.new()
+		_clod_mesh.radius = 0.03
+		_clod_mesh.height = 0.045
+		_clod_mesh.radial_segments = 7
+		_clod_mesh.rings = 3
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.roughness = 0.45
+		_clod_mesh.material = material
+	return _clod_mesh
+
+
+## A burst of droplets on one card.
+static func _spatter_draw_mesh() -> QuadMesh:
+	if _spatter_mesh == null:
+		_spatter_mesh = QuadMesh.new()
+		_spatter_mesh.size = Vector2(0.8, 0.8)
+		var material := puff_material()
+		material.albedo_texture = spatter_texture()
+		material.metallic_specular = 0.08
+		material.disable_receive_shadows = false
+		material.proximity_fade_distance = 0.15
+		_spatter_mesh.material = material
+	return _spatter_mesh
+
+
+static func spatter_texture() -> Texture2D:
+	if _spatter_texture == null:
+		const SIZE := 128
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11
+		var alpha := PackedFloat32Array()
+		alpha.resize(SIZE * SIZE)
+		for drop in 240:
+			# Thick in the middle, a few big drops among many small ones.
+			var out := Vector2.from_angle(rng.randf() * TAU) * pow(rng.randf(), 0.8) * 0.42
+			var center := (out + Vector2.ONE * 0.5) * SIZE
+			var radius := 0.6 + 2.8 * pow(rng.randf(), 5.0)
+			for y in range(maxi(0, int(center.y - radius - 1)), mini(SIZE, int(center.y + radius + 2))):
+				for x in range(maxi(0, int(center.x - radius - 1)), mini(SIZE, int(center.x + radius + 2))):
+					var edge := radius - Vector2(x, y).distance_to(center) + 0.5
+					alpha[y * SIZE + x] = maxf(alpha[y * SIZE + x], clampf(edge, 0.0, 1.0))
+		var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+		for y in SIZE:
+			for x in SIZE:
+				# A breath of fine spray behind the drops.
+				var d := Vector2(x - SIZE * 0.5, y - SIZE * 0.5).length() / (SIZE * 0.5)
+				var mist := 0.5 * clampf(1.0 - d * 1.1, 0.0, 1.0)
+				image.set_pixel(x, y, Color(1.0, 1.0, 1.0, maxf(alpha[y * SIZE + x], mist)))
+		image.generate_mipmaps()
+		_spatter_texture = ImageTexture.create_from_image(image)
+	return _spatter_texture
 
 
 func _make_dust() -> GPUParticles3D:

@@ -105,6 +105,15 @@ float number_field(vec2 at, vec2 size) {
 	return textureLod(digits, vec2((digit + clamp(fract(cell.x), 0.02, 0.98)) / 10.0, cell.y), 0.0).r;
 }
 
+// Round drops scattered over `p`, one per cell, for `share` of the cells.
+float drops(vec2 p, float share) {
+	vec2 cell = floor(p);
+	vec3 h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9))) + seed) * 43758.5);
+	float size = mix(0.12, 0.42, h.z * h.z);
+	vec2 off = fract(p) - mix(vec2(size), vec2(1.0 - size), h.xy);
+	return step(fract(h.x * 7.7 + h.y), share) * smoothstep(size, size * 0.7, length(off));
+}
+
 float rounded_box(vec2 at, vec2 half_size, float radius) {
 	vec2 q = abs(at) - half_size + radius;
 	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
@@ -404,7 +413,20 @@ void fragment() {
 	float mud_line = -0.62 + dirt_amount * 0.45 + (n2 - 0.5) * 0.35;
 	float mud = smoothstep(mud_line + 0.08, mud_line - 0.08, local_pos.y);
 	float specks = smoothstep(0.7, 0.8, fine + n2 * 0.25) * dirt_amount * (1.0 - smoothstep(-0.2, 0.6, local_pos.y));
-	mud = clamp((mud + specks) * dirt_amount * 1.6, 0.0, 1.0) * (1.0 - window);
+	// Spatter: fans thrown up and back from each wheel, big drops low down and
+	// fine ones reaching the roof.
+	float side_face = smoothstep(0.35, 0.7, abs(local_normal.x));
+	float fan = 0.0;
+	if (arches.w > 0.0) {
+		vec2 behind = vec2(local_pos.z) - arches.xy - vec2(arches.w * 0.8);
+		vec2 reach = exp(-max(behind, vec2(0.0)) * 1.1) * smoothstep(-0.7, 0.0, behind);
+		fan = max(reach.x, reach.y) * (1.0 - smoothstep(-0.35, 0.55, local_pos.y));
+	}
+	float splash = clamp(fan * 1.1 + 0.1 * (1.0 - smoothstep(-0.2, 1.0, local_pos.y)), 0.0, 1.0) * dirt_amount;
+	vec2 flat_at = vec2(local_pos.z * 0.75, abs(local_normal.y) > 0.7 ? local_pos.x : local_pos.y);
+	float spots = max(drops(flat_at * 19.0, splash * 0.5), max(drops(flat_at * 41.0 + 7.3, splash * 0.8), drops(flat_at * 83.0 + 3.1, splash))) * mix(0.5, 1.0, side_face);
+	mud = clamp((mud + specks) * dirt_amount * 1.6 + smoothstep(0.55, 0.95, splash + (fine - 0.5) * 0.7) * side_face, 0.0, 1.0);
+	mud = max(mud, spots * 0.95) * (1.0 - window);
 	vec3 mud_col = texture(mud_albedo, local_pos.zy * 0.6).rgb * vec3(0.62, 0.5, 0.4);
 	albedo = mix(albedo, mud_col, mud);
 
@@ -436,7 +458,9 @@ void fragment() {
 	roughness = mix(roughness, rust_rough, rust);
 	roughness = mix(roughness, mix(0.6, 0.2, chrome_trim), trim);
 	roughness = mix(roughness, 0.9, dust * 0.8);
-	roughness = mix(roughness, 0.95, max(max(mud, window), seam));
+	// Still wet where it is thickest.
+	roughness = mix(roughness, mix(0.95, 0.55, dirt_amount), mud);
+	roughness = mix(roughness, 0.95, max(window, seam));
 	roughness = mix(mix(roughness, 0.2, bright), 0.7, seal);
 
 	ALBEDO = albedo;

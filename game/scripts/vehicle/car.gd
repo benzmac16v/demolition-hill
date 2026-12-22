@@ -11,6 +11,8 @@ const DAMAGE_VISUALS := preload("res://scripts/vehicle/damage_visuals.gd")
 const RIM_TONES := [Color(0.3, 0.3, 0.31), Color(0.05, 0.05, 0.05), Color(0.3, 0.17, 0.1), Color(0.7, 0.7, 0.68)]
 ## Mud gained per metre driven: a full coat after about two laps.
 const DIRT_PER_METRE := 1.0 / 800.0
+## Wet clay sticks faster, by surface; pavement and grass leave cars alone.
+const MUD_RATE := {0: 0.7, 1: 1.0, 2: 2.2}
 
 ## Damage zones (DHVehicle.get_zone_health).
 enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR }
@@ -141,7 +143,8 @@ func _update_grime(delta: float) -> void:
 	var speed := absf(get_forward_speed())
 	if speed < 1.0:
 		return
-	dirt = minf(dirt + speed * delta * DIRT_PER_METRE, 1.0)
+	var rate: float = MUD_RATE.get(get_wheel_surface(0), 0.0) if is_wheel_in_contact(0) else 0.0
+	dirt = minf(dirt + speed * delta * DIRT_PER_METRE * rate, 1.0)
 	_grime_timer -= delta
 	if _grime_timer > 0.0:
 		return
