@@ -200,6 +200,9 @@ func _swing(piece: Dictionary, felt: Vector3, ground: float, delta: float) -> vo
 		piece.spark_in = 0.12
 		if _effects != null and _effects.has_method("drag_sparks"):
 			_effects.drag_sparks(hinge + basis * reach)
+			var audio := _car.get_node_or_null("Audio") as CarAudio
+			if audio != null:
+				audio.drag()
 
 
 ## Lowest point the wheels allow, in car space.
@@ -217,6 +220,9 @@ func _break_off(piece: Dictionary) -> void:
 	var container := _car.get_parent()
 	if container == null or not node.is_inside_tree():
 		return
+	var audio := _car.get_node_or_null("Audio") as CarAudio
+	if audio != null:
+		audio.piece_lost()
 	var body := RigidBody3D.new()
 	body.name = "Debris" + node.name
 	body.collision_layer = DEBRIS_LAYER

@@ -21,6 +21,7 @@ var _heading := Vector3.FORWARD
 func _ready() -> void:
 	# The camera moves in _process with interpolated input, so it does its own smoothing.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	doppler_tracking = DOPPLER_TRACKING_PHYSICS_STEP
 
 
 func _unhandled_input(event: InputEvent) -> void:

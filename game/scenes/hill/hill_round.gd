@@ -120,6 +120,10 @@ func _ready() -> void:
 		add_child(net)
 		net.setup(self)
 
+	var crowd := CrowdAudio.new()
+	crowd.name = "Crowd"
+	add_child(crowd)
+	crowd.setup(self, FairDressing.grandstand_seats(_track))
 	_camera.target = player
 	player.destroyed.connect(_on_player_destroyed)
 	_camera.global_position = player.global_position + Vector3(0, 3, 8)

@@ -284,14 +284,16 @@ func _build_settings_panel() -> void:
 	scale.value_changed.connect(func(value):
 		Settings.render_scale = value
 		_apply_settings())
-	var volume := HSlider.new()
-	volume.max_value = 1.0
-	volume.step = 0.05
-	volume.value = Settings.master_volume
-	volume.value_changed.connect(func(value):
-		Settings.master_volume = value
-		_apply_settings())
-	_labeled(_settings_panel, "Volume", volume)
+	for entry in [["Volume", &"master_volume"], ["Engines", &"engine_volume"],
+			["Crashes and tyres", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
+		var volume := HSlider.new()
+		volume.max_value = 1.0
+		volume.step = 0.05
+		volume.value = Settings.get(entry[1])
+		volume.value_changed.connect(func(value):
+			Settings.set(entry[1], value)
+			_apply_settings())
+		_labeled(_settings_panel, entry[0], volume)
 	var toggles := HBoxContainer.new()
 	var fullscreen := CheckBox.new()
 	fullscreen.text = "Fullscreen"

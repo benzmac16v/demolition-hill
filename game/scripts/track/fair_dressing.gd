@@ -362,6 +362,15 @@ func _build_tyre_stacks() -> void:
 
 # --- Grandstand and crowd -------------------------------------------------------
 
+## Points along the stand (one per third) for the crowd to be heard from.
+static func grandstand_seats(track: OvalTrack) -> Array[Vector3]:
+	var middle := track.straight_length * 1.5 + PI * track.turn_radius
+	var seats: Array[Vector3] = []
+	for i in 3:
+		seats.append(track.point_at(middle + (i - 1) * track.straight_length * 0.25, track.track_width * 0.5 + 7.0) + Vector3.UP * 3.0)
+	return seats
+
+
 func _build_grandstand() -> void:
 	# Along the back straight (segment 3), outside the wall.
 	var straight_start := _track.straight_length + PI * _track.turn_radius

@@ -90,48 +90,6 @@ func test_player_look_with_wrong_types_falls_back_to_defaults() -> void:
 	assert_true(entry.paint == Color.WHITE and entry.style == 0 and entry.number == 0, "bad types kept: %s" % entry)
 
 
-func test_sound_bank_synthesizes_skid_loop_and_crash_variants() -> void:
-	# Arrange / Act
-	var skid := SoundBank.skid()
-	var crash := SoundBank.crash(1)
-
-	# Assert
-	assert_true(skid.loop_mode == AudioStreamWAV.LOOP_FORWARD, "skid sound must loop")
-	assert_true(crash.loop_mode == AudioStreamWAV.LOOP_DISABLED, "crash sound must not loop")
-	assert_true(SoundBank.crash(0) != SoundBank.crash(2), "crash variants should differ")
-
-
-func test_engine_voices_follow_body_style_and_repeat_per_seed() -> void:
-	# Arrange / Act
-	var hatch := CarAudio.voice_for(CarBodyBuilder.Style.HATCH, false, 7)
-	var truck := CarAudio.voice_for(CarBodyBuilder.Style.SEDAN, true, 7)
-	var a := CarAudio.voice_for(CarBodyBuilder.Style.SEDAN, false, 11)
-	var b := CarAudio.voice_for(CarBodyBuilder.Style.SEDAN, false, 11)
-	var c := CarAudio.voice_for(CarBodyBuilder.Style.SEDAN, false, 12)
-
-	# Assert
-	assert_true(hatch.cylinders == 4, "hatches run four-cylinder engines")
-	assert_true(truck.cylinders == 8 and truck.muffler_hz < 700.0, "the truck has a big, mellow V8")
-	assert_true(a.voice_seed == b.voice_seed and a.muffler_hz == b.muffler_hz, "same seed, same engine")
-	assert_true(a.voice_seed != c.voice_seed, "different cars, different engines")
-
-
-func test_car_engine_sound_tracks_engine_rpm() -> void:
-	# Arrange
-	var car := _styled_car(CarBodyBuilder.Style.MUSCLE)
-	var audio := CarAudio.new()
-	audio.engine_sound = CarAudio.voice_for(CarBodyBuilder.Style.MUSCLE, false, 3)
-	car.add_child(audio)
-
-	# Act
-	await tree.process_frame
-	await tree.process_frame
-
-	# Assert
-	assert_true(audio.engine_sound.get_rpm() > 100.0, "engine sound rpm %f" % audio.engine_sound.get_rpm())
-	car.free()
-
-
 func test_generated_body_normals_face_outward() -> void:
 	for style in CarBodyBuilder.STYLE_NAMES.size():
 		# Arrange

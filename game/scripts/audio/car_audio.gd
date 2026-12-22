@@ -1,12 +1,43 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Engine, tyre and crash sounds for one vehicle. The engine is synthesized
-# live (DHEngineSound): exhaust pulses at the firing times of the car's
-# engine, through its own pipe and muffler, so every car sounds different
-# and the exhaust note stays put as the revs climb. Works for simulated cars
-# and for network clients' kinematic copies (rpm is estimated from speed
-# when the vehicle isn't simulating).
+# Everything one vehicle sounds like.
+#
+#   * Engine: synthesized live (DHEngineSound) with this car's own cylinder
+#     count, cam, exhaust and gearing, so a pack is made of distinct cars.
+#   * Tyres: rolling on dirt, sliding, thrown gravel, and steel deck or
+#     concrete underfoot, each a loop driven by speed and slip.
+#   * Impacts: recorded crashes chosen by how hard the hit was, layered with
+#     loose metal and glass, on several players so hits overlap. Contact that
+#     keeps going becomes a scrape instead of a string of bangs.
+#
+# Works for simulated cars and for network clients' kinematic copies, which
+# don't simulate wheels (their revs and slides are estimated from motion).
 class_name CarAudio
 extends Node3D
+
+## Surface ids below this are soft ground; from here up, concrete and the
+## trailer's steel and wood (dh::vehicle::Surface).
+const FIRST_HARD_SURFACE := 4
+## Impulses (N s) where a hit starts to sound like a knock, a crash and a wreck.
+const KNOCK := 1200.0
+const CRASH := 3500.0
+const WRECK := 9000.0
+const IMPACT_VOICES := 4
+## A reported hit this soon after another, and no harder, is the same contact.
+const RUB_SECONDS := 0.3
+## The player's own car carries over the pack.
+const OWN_ENGINE_DB := 3.0
+
+## Exhaust set-ups, from the synth's point of view. Ranges are [low, high].
+const VOICES := {
+	"stock_v8": {"cylinders": 8, "muffler": [700, 900], "rasp": [0.1, 0.2], "pipe": [2.7, 3.1], "bright": [4000, 5000], "body": [110, 135], "lope": [0.1, 0.25], "clatter": [0.1, 0.3], "gearing": [0.9, 1.0]},
+	"open_header_v8": {"cylinders": 8, "muffler": [2000, 2500], "rasp": [0.55, 0.75], "pipe": [1.5, 1.9], "bright": [7000, 8000], "body": [85, 105], "lope": [0.6, 0.9], "clatter": [0.1, 0.3], "gearing": [0.95, 1.08]},
+	"cammed_v8": {"cylinders": 8, "muffler": [1250, 1550], "rasp": [0.4, 0.6], "pipe": [2.1, 2.5], "bright": [6000, 7000], "body": [140, 165], "lope": [0.85, 1.0], "clatter": [0.1, 0.3], "gearing": [0.82, 0.9]},
+	"glasspack_v8": {"cylinders": 8, "muffler": [1000, 1200], "rasp": [0.25, 0.45], "pipe": [3.4, 3.8], "bright": [5000, 6000], "body": [220, 265], "lope": [0.25, 0.45], "clatter": [0.05, 0.15], "gearing": [1.05, 1.15]},
+	"straight_six": {"cylinders": 6, "muffler": [900, 1100], "rasp": [0.15, 0.35], "pipe": [3.0, 3.4], "bright": [4500, 5500], "body": [185, 215], "lope": [0.0, 0.2], "clatter": [0.25, 0.45], "gearing": [1.02, 1.15]},
+	"holed_six": {"cylinders": 6, "muffler": [1800, 2200], "rasp": [0.5, 0.7], "pipe": [2.0, 2.4], "bright": [6500, 7500], "body": [290, 330], "lope": [0.3, 0.5], "clatter": [0.3, 0.5], "gearing": [0.88, 1.0]},
+	"buzzy_four": {"cylinders": 4, "muffler": [1600, 2000], "rasp": [0.5, 0.7], "pipe": [1.4, 1.7], "bright": [7500, 8500], "body": [310, 350], "lope": [0.05, 0.25], "clatter": [0.2, 0.4], "gearing": [1.18, 1.32]},
+	"worn_four": {"cylinders": 4, "muffler": [900, 1100], "rasp": [0.2, 0.4], "pipe": [1.9, 2.3], "bright": [5000, 6000], "body": [240, 280], "lope": [0.4, 0.6], "clatter": [0.7, 0.9], "gearing": [1.0, 1.12]},
+}
 
 ## Volume trim in dB.
 @export var volume_db := 0.0
@@ -16,99 +47,232 @@ var engine_sound: DHEngineSound
 
 var _vehicle: DHVehicle
 var _engine: AudioStreamPlayer3D
-var _skid: AudioStreamPlayer3D
-var _crash: AudioStreamPlayer3D
-var _crash_index := 0
+var _roll: AudioStreamPlayer3D
+var _slide: AudioStreamPlayer3D
+var _gravel: AudioStreamPlayer3D
+var _squeal: AudioStreamPlayer3D
+var _deck: AudioStreamPlayer3D
+var _scrape: AudioStreamPlayer3D
+var _impacts: Array[AudioStreamPlayer3D] = []
+var _next_impact := 0
+var _scraping := 0.0
+var _last_hit_msec := -10000
+var _last_hit_impulse := 0.0
+var _glass_left := 3
 
 
-## A plausible engine for a body style: mostly V8s with tired stock mufflers,
-## some sixes, four-cylinder hatches, loud muscle cars and a big, mellow V8
-## in the tow truck. The same seed always gives the same engine.
+## The set-ups a body style comes with, likeliest first.
+static func voices_for_style(style: int) -> Array:
+	match style:
+		CarBodyBuilder.Style.HATCH:
+			return ["buzzy_four", "worn_four"]
+		CarBodyBuilder.Style.MUSCLE:
+			return ["open_header_v8", "cammed_v8"]
+		CarBodyBuilder.Style.VAN:
+			return ["straight_six", "worn_four", "stock_v8"]
+	return ["stock_v8", "glasspack_v8", "holed_six", "straight_six", "cammed_v8"]
+
+
+## An engine for a body style. The same seed always gives the same engine.
 static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var sound := DHEngineSound.new()
 	sound.voice_seed = rng.randi() & 0x7fffffff
-	sound.cylinders = 8
-	sound.muffler_hz = rng.randf_range(650.0, 1100.0)
-	sound.rasp = rng.randf_range(0.1, 0.45)
-	sound.pipe_length = rng.randf_range(2.4, 3.2)
-	sound.bank_offset_ms = rng.randf_range(0.5, 1.3)
 	if truck:
-		sound.muffler_hz = 600.0
+		# A big, slow-turning diesel-ish V8: deep, muffled, knocking.
+		sound.cylinders = 8
+		sound.muffler_hz = 620.0
 		sound.rasp = 0.1
 		sound.pipe_length = 3.4
-		sound.idle_rpm = 650.0
+		sound.brightness_hz = 4200.0
+		sound.body_hz = 85.0
+		sound.lope = 0.2
+		sound.clatter = 1.0
+		sound.gearing = 0.8
 		return sound
-	match style:
-		CarBodyBuilder.Style.HATCH:
-			sound.cylinders = 4
-			sound.muffler_hz = rng.randf_range(900.0, 1300.0)
-			sound.rasp = rng.randf_range(0.3, 0.6)
-			sound.pipe_length = rng.randf_range(1.8, 2.3)
-		CarBodyBuilder.Style.MUSCLE:
-			sound.muffler_hz = rng.randf_range(1000.0, 1400.0)
-			sound.rasp = rng.randf_range(0.5, 0.8)
-			sound.pipe_length = rng.randf_range(2.0, 2.5)
-			sound.bank_offset_ms = rng.randf_range(1.0, 1.5)
-		CarBodyBuilder.Style.VAN:
-			sound.cylinders = 6 if rng.randf() < 0.5 else 8
-			sound.muffler_hz = rng.randf_range(600.0, 850.0)
-		_:
-			if rng.randf() < 0.3:
-				sound.cylinders = 6
+	var choices := voices_for_style(style)
+	var voice: Dictionary = VOICES[choices[rng.randi() % choices.size()]]
+	sound.cylinders = voice.cylinders
+	sound.muffler_hz = _pick(rng, voice.muffler)
+	sound.rasp = _pick(rng, voice.rasp)
+	sound.pipe_length = _pick(rng, voice.pipe)
+	sound.bank_offset_ms = rng.randf_range(0.6, 1.5)
+	sound.brightness_hz = _pick(rng, voice.bright)
+	sound.body_hz = _pick(rng, voice.body)
+	sound.lope = _pick(rng, voice.lope)
+	sound.clatter = _pick(rng, voice.clatter)
+	sound.gearing = _pick(rng, voice.gearing)
+	sound.redline_rpm = 5000.0 * maxf(sound.gearing, 1.0)
 	return sound
+
+
+static func _pick(rng: RandomNumberGenerator, span: Array) -> float:
+	return rng.randf_range(span[0], span[1])
+
+
+## Which set of recordings a hit of this impulse calls for ("" = too soft).
+static func impact_kind(impulse: float) -> String:
+	if impulse >= WRECK:
+		return "crash_heavy"
+	if impulse >= CRASH:
+		return "crash_medium"
+	return "crash_light" if impulse >= KNOCK else ""
 
 
 func _ready() -> void:
 	_vehicle = get_parent() as DHVehicle
 	if engine_sound == null:
 		engine_sound = voice_for(CarBodyBuilder.Style.SEDAN, false, hash(get_parent().name))
-	_engine = _player(engine_sound, volume_db)
+	_engine = _player(engine_sound, &"Engines", 9.0, 200.0)
+	# Passing cars rise and fall in pitch; the synth turns this into revs.
+	_engine.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_engine.play()
-	_skid = _player(SoundBank.skid(), -80.0)
-	_skid.play()
-	_crash = _player(SoundBank.crash(0), volume_db)
+	_roll = _player(SoundBank.loop("roll_dirt"), &"Effects", 6.0, 80.0)
+	_slide = _player(SoundBank.loop("slide_dirt"), &"Effects", 8.0, 110.0)
+	_gravel = _player(SoundBank.loop("gravel_spray"), &"Effects", 6.0, 80.0)
+	_squeal = _player(SoundBank.loop("squeal"), &"Effects", 8.0, 100.0)
+	_deck = _player(SoundBank.loop("roll_steel"), &"Effects", 7.0, 90.0)
+	_scrape = _player(SoundBank.loop("scrape_metal"), &"Effects", 9.0, 120.0)
+	for i in IMPACT_VOICES:
+		_impacts.append(_player(null, &"Impacts", 14.0, 260.0))
 	_vehicle.impacted.connect(_on_impacted)
 
 
+## The locally watched car sits a little above the rest.
+func _is_followed() -> bool:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return camera != null and camera.get("target") == _vehicle
+
+
 func _process(delta: float) -> void:
+	_update_engine(delta)
+	_update_tyres(delta)
+	_scraping = move_toward(_scraping, 0.0, delta * 3.0)
+	_drive(_scrape, _scraping, -5.0, delta)
+	_scrape.pitch_scale = clampf(0.75 + _vehicle.linear_velocity.length() * 0.025, 0.75, 1.35)
+
+
+func _update_engine(delta: float) -> void:
 	if not _vehicle.is_alive():
 		engine_sound.set_rpm(0.0)
 		_engine.volume_db = move_toward(_engine.volume_db, -80.0, 30.0 * delta)
+		return
+	var trim := volume_db + (OWN_ENGINE_DB if _is_followed() else 0.0)
+	_engine.volume_db = move_toward(_engine.volume_db, trim, 40.0 * delta)
+	var rpm := _vehicle.get_engine_rpm()
+	var throttle: float = _vehicle.get_driver_input()[0]
+	if _vehicle.freeze:
+		rpm = 800.0 + absf(_vehicle.get_forward_speed()) * 140.0
+		throttle = 0.5
+	engine_sound.set_rpm(rpm)
+	engine_sound.set_throttle(throttle)
+	# A battered engine misfires and runs lumpy.
+	engine_sound.set_roughness(1.0 - clampf(_vehicle.get_zone_health(4) / 100.0, 0.0, 1.0))
+
+
+func _update_tyres(delta: float) -> void:
+	var speed := _vehicle.linear_velocity.length()
+	var dirt := 0.0
+	var hard := 0.0
+	var skid := 0.0
+	var spin := 0.0
+	if _vehicle.freeze:
+		# A network copy: no wheel data, but sideways motion is a slide.
+		dirt = 1.0
+		skid = absf(_vehicle.global_basis.x.dot(_vehicle.linear_velocity)) / 6.0
 	else:
-		var rpm := _vehicle.get_engine_rpm()
-		var throttle: float = _vehicle.get_driver_input()[0]
-		if _vehicle.freeze:
-			rpm = 800.0 + absf(_vehicle.get_forward_speed()) * 140.0
-			throttle = 0.5
-		engine_sound.set_rpm(rpm)
-		engine_sound.set_throttle(throttle)
-		# A battered engine misfires and runs lumpy.
-		engine_sound.set_roughness(1.0 - clampf(_vehicle.get_zone_health(4) / 100.0, 0.0, 1.0))
-	var slip := 0.0
-	for i in 4:
-		var s := _vehicle.get_wheel_slip(i)
-		slip = maxf(slip, maxf(absf(s.x) * 0.6, absf(s.y) * 1.5))
-	var target := linear_to_db(clampf((slip - 0.2) * 1.5, 0.0, 1.0)) + volume_db - 6.0
-	_skid.volume_db = move_toward(_skid.volume_db, maxf(target, -80.0), 90.0 * delta)
-	_skid.pitch_scale = clampf(0.8 + absf(_vehicle.get_forward_speed()) * 0.02, 0.8, 1.3)
+		for wheel in 4:
+			if not _vehicle.is_wheel_in_contact(wheel):
+				continue
+			if _vehicle.get_wheel_surface(wheel) < FIRST_HARD_SURFACE:
+				dirt += 0.25
+			else:
+				hard += 0.25
+			var slip := _vehicle.get_wheel_slip(wheel)
+			spin = maxf(spin, absf(slip.x))
+			# Slip angle is meaningless at a crawl.
+			skid = maxf(skid, absf(slip.y) * 2.2 * clampf(speed / 5.0, 0.0, 1.0))
+	var slide := clampf(maxf(skid, spin * 0.8) - 0.15, 0.0, 1.0)
+	var rolling := clampf(speed / 20.0, 0.0, 1.0)
+	_drive(_roll, dirt * rolling, -8.0, delta)
+	_roll.pitch_scale = 0.75 + 0.5 * rolling
+	_drive(_slide, dirt * slide, -5.0, delta)
+	_slide.pitch_scale = 0.8 + 0.4 * rolling
+	_drive(_gravel, dirt * clampf(spin * 0.8 + slide * rolling - 0.2, 0.0, 1.0), -7.0, delta)
+	_drive(_squeal, hard * slide, -8.0, delta)
+	_drive(_deck, hard * clampf(speed / 8.0, 0.0, 1.0), -3.0, delta)
 
 
-func _on_impacted(_point: Vector3, _normal: Vector3, impulse: float, _damage: float) -> void:
-	_crash_index += 1
-	_crash.stream = SoundBank.crash(_crash_index)
-	_crash.volume_db = volume_db + linear_to_db(clampf(impulse / 15000.0, 0.15, 1.0)) + 4.0
-	_crash.pitch_scale = randf_range(0.85, 1.15)
-	_crash.play()
+## Eases a loop towards `level` (0..1 amplitude) and stops it when silent, so
+## a parked car costs nothing to mix.
+func _drive(player: AudioStreamPlayer3D, level: float, trim_db: float, delta: float) -> void:
+	var target := linear_to_db(maxf(level, 0.0001)) + trim_db + volume_db
+	if level < 0.02:
+		target = -60.0
+	# Quick to start, slower to die away.
+	var rate := 260.0 if target > player.volume_db else 90.0
+	player.volume_db = move_toward(player.volume_db, target, rate * delta)
+	if player.volume_db > -50.0:
+		if not player.playing:
+			player.play(randf() * player.stream.get_length())
+	elif player.playing:
+		player.stop()
 
 
-func _player(stream: AudioStream, db: float) -> AudioStreamPlayer3D:
+func _on_impacted(point: Vector3, _normal: Vector3, impulse: float, damage: float) -> void:
+	var now := Time.get_ticks_msec()
+	var same_contact := now - _last_hit_msec < RUB_SECONDS * 1000.0 and impulse < _last_hit_impulse * 1.3
+	_last_hit_msec = now
+	_last_hit_impulse = maxf(impulse, _last_hit_impulse * 0.7) if same_contact else impulse
+	# Grinding along a wall or another car.
+	if _vehicle.linear_velocity.length() > 2.0:
+		_scraping = maxf(_scraping, clampf(impulse / 5000.0, 0.15, 1.0))
+	if same_contact:
+		return
+	var kind := impact_kind(impulse)
+	if kind == "":
+		return
+	var strength := clampf(impulse / WRECK, 0.0, 1.5)
+	_hit(kind, point, lerpf(-4.0, 9.0, sqrt(strength / 1.5)))
+	if kind == "crash_heavy":
+		# Panels crumple a moment after the bang.
+		_hit("crash_medium", point, 1.0)
+	if damage > 8.0 and _glass_left > 0 and impulse > CRASH and randf() < 0.6:
+		_glass_left -= 1
+		_hit("glass", point, 0.0)
+
+
+## A panel or bumper just came off.
+func piece_lost() -> void:
+	_hit("debris", Vector3.ZERO, 0.0)
+
+
+## Something hanging is dragging on the ground.
+func drag() -> void:
+	_scraping = maxf(_scraping, 0.4)
+
+
+func _hit(kind: String, local_point: Vector3, db: float) -> void:
+	var player := _impacts[_next_impact]
+	_next_impact = (_next_impact + 1) % _impacts.size()
+	player.stream = SoundBank.any(kind)
+	player.position = local_point
+	player.volume_db = db + volume_db
+	player.pitch_scale = randf_range(0.88, 1.12)
+	player.play()
+
+
+func _player(stream: AudioStream, bus: StringName, reach: float, max_distance: float) -> AudioStreamPlayer3D:
 	var player := AudioStreamPlayer3D.new()
 	player.stream = stream
-	player.volume_db = db
-	player.unit_size = 8.0
-	player.max_distance = 120.0
-	player.attenuation_filter_cutoff_hz = 6000.0
+	player.bus = bus
+	player.volume_db = volume_db if stream == engine_sound else -60.0
+	player.unit_size = reach
+	player.max_distance = max_distance
+	player.max_db = 9.0
+	# Distance still dulls the top, but close cars keep their bite.
+	player.attenuation_filter_cutoff_hz = 9000.0
+	player.attenuation_filter_db = -18.0
 	add_child(player)
 	return player
