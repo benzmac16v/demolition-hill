@@ -13,6 +13,9 @@ const DISCOVERY_MAGIC := "DEMOHILL1"
 const MAX_LAN_ENTRIES := 16
 
 var _name_edit: LineEdit
+var _paint_button: ColorPickerButton
+var _style_option: OptionButton
+var _number_spin: SpinBox
 var _bots_spin: SpinBox
 var _port_spin: SpinBox
 var _address_edit: LineEdit
@@ -194,6 +197,28 @@ func _build_ui() -> void:
 	_name_edit = _labeled(_main, "Name", LineEdit.new())
 	_name_edit.text = Net.local_name
 	_name_edit.max_length = Net.MAX_NAME_LENGTH
+	_name_edit.text_changed.connect(func(_t): _save_look())
+	var car_row := HBoxContainer.new()
+	car_row.add_theme_constant_override("separation", 8)
+	_paint_button = ColorPickerButton.new()
+	_paint_button.color = Net.local_look.paint
+	_paint_button.edit_alpha = false
+	_paint_button.custom_minimum_size = Vector2(80, 0)
+	_paint_button.color_changed.connect(func(_c): _save_look())
+	car_row.add_child(_paint_button)
+	_style_option = OptionButton.new()
+	for style_name in CarBodyBuilder.STYLE_NAMES:
+		_style_option.add_item(style_name)
+	_style_option.select(Net.local_look.style)
+	_style_option.item_selected.connect(func(_i): _save_look())
+	car_row.add_child(_style_option)
+	var number_label := Label.new()
+	number_label.text = "No."
+	car_row.add_child(number_label)
+	_number_spin = _spin(0, 99, Net.local_look.number)
+	_number_spin.value_changed.connect(func(_v): _save_look())
+	car_row.add_child(_number_spin)
+	_labeled(_main, "Car", car_row)
 	_bots_spin = _labeled(_main, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
 	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.DEFAULT_PORT))
 	_address_edit = _labeled(_main, "Host address", LineEdit.new())
@@ -232,6 +257,13 @@ func _build_ui() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	column.add_child(_status)
 	offline.grab_focus.call_deferred()
+
+
+func _save_look() -> void:
+	Net.local_name = Net.sanitize_name(_name_edit.text)
+	Net.local_look = {"paint": _paint_button.color, "style": _style_option.selected, "number": int(_number_spin.value)}
+	if DisplayServer.get_name() != "headless":
+		Net.save_settings()
 
 
 func _labeled(parent: Node, text: String, control: Control) -> Control:

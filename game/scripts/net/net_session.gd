@@ -29,6 +29,11 @@ var sim_loss_percent := 0.0
 ## peer id -> {"name": String, "paint": Color}
 var roster := {}
 var local_name := "Driver"
+## The local player's car: paint, body style (CarBodyBuilder.Style), number.
+var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7}
+
+const STYLE_COUNT := 6
+const SETTINGS_PATH := "user://settings.cfg"
 
 var _peer: ENetMultiplayerPeer
 var _delayed: Array = []  # [release_msec, from, bytes]
@@ -43,6 +48,7 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(func(): _end("the host left"))
 	(multiplayer as SceneMultiplayer).peer_packet.connect(_on_peer_packet)
 	_rng.randomize()
+	_load_settings()
 	_read_command_line()
 
 
@@ -72,7 +78,7 @@ func host(port := DEFAULT_PORT, player_name := local_name) -> Error:
 		_peer = null
 		return err
 	multiplayer.multiplayer_peer = _peer
-	roster = {1: {"name": local_name, "paint": _paint_for(1)}}
+	roster = {1: _entry(local_name, local_look)}
 	roster_changed.emit()
 	return OK
 
@@ -170,18 +176,18 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-	_rpc_register.rpc_id(1, local_name)
+	_rpc_register.rpc_id(1, local_name, local_look)
 
 
 @rpc("any_peer", "reliable")
-func _rpc_register(player_name: String) -> void:
+func _rpc_register(player_name: String, look: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if roster.size() >= MAX_PLAYERS:
 		_peer.disconnect_peer(id)
 		return
-	roster[id] = {"name": sanitize_name(player_name), "paint": _paint_for(id)}
+	roster[id] = _entry(player_name, look)
 	_broadcast_roster()
 
 
@@ -202,10 +208,7 @@ func _rpc_roster(new_roster: Dictionary) -> void:
 		var entry = new_roster[id]
 		if typeof(id) != TYPE_INT or typeof(entry) != TYPE_DICTIONARY:
 			continue
-		roster[id] = {
-			"name": sanitize_name(str(entry.get("name", ""))),
-			"paint": entry.get("paint", Color.WHITE) if typeof(entry.get("paint")) == TYPE_COLOR else Color.WHITE,
-		}
+		roster[id] = _entry(str(entry.get("name", "")), entry)
 	roster_changed.emit()
 	if first and roster.has(local_id()):
 		joined_session.emit()
@@ -216,9 +219,45 @@ func _rpc_start_round(config: Dictionary) -> void:
 	round_start_requested.emit(config)
 
 
-func _paint_for(id: int) -> Color:
-	var hue := fposmod(float(id) * 0.61803, 1.0)
-	return Color.from_hsv(hue, 0.65, 0.6)
+## A roster entry from untrusted values: name sanitized, paint an opaque
+## colour, style and number in range.
+static func _entry(player_name: String, look) -> Dictionary:
+	var source: Dictionary = look if typeof(look) == TYPE_DICTIONARY else {}
+	var paint = source.get("paint", Color.WHITE)
+	var color: Color = paint if typeof(paint) == TYPE_COLOR else Color.WHITE
+	var style = source.get("style", 0)
+	var number = source.get("number", 0)
+	return {
+		"name": sanitize_name(player_name),
+		"paint": Color(clampf(color.r, 0, 1), clampf(color.g, 0, 1), clampf(color.b, 0, 1)),
+		"style": clampi(style, 0, STYLE_COUNT - 1) if typeof(style) == TYPE_INT else 0,
+		"number": clampi(number, 0, 99) if typeof(number) == TYPE_INT else 0,
+	}
+
+
+## Saves the player's name and car so they're kept between sessions.
+func save_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("player", "name", local_name)
+	config.set_value("player", "paint", local_look.paint)
+	config.set_value("player", "style", local_look.style)
+	config.set_value("player", "number", local_look.number)
+	config.save(SETTINGS_PATH)
+
+
+func _load_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) != OK:
+		local_look.number = _rng.randi_range(1, 99)
+		local_look.style = _rng.randi_range(0, STYLE_COUNT - 1)
+		return
+	local_name = sanitize_name(str(config.get_value("player", "name", local_name)))
+	var entry := _entry(local_name, {
+		"paint": config.get_value("player", "paint", local_look.paint),
+		"style": config.get_value("player", "style", 0),
+		"number": config.get_value("player", "number", 7),
+	})
+	local_look = {"paint": entry.paint, "style": entry.style, "number": entry.number}
 
 
 func _fail(reason: String) -> void:

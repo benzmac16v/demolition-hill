@@ -160,9 +160,10 @@ func _apply_config(config: Dictionary) -> void:
 		round_seed = int(config.seed)
 	var specs: Array = config.get("cars", [])
 	if specs.is_empty():
-		specs = [{"kind": "human", "peer": 1, "name": "You", "paint": Color(0.6, 0.1, 0.07)}]
+		specs = [{"kind": "human", "peer": 1, "name": "You", "paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7}]
 		for i in bot_count:
-			specs.append({"kind": "bot", "peer": 0, "name": "Bot%d" % (i + 1), "paint": BOT_PAINT[i % BOT_PAINT.size()]})
+			specs.append({"kind": "bot", "peer": 0, "name": "Bot%d" % (i + 1), "paint": BOT_PAINT[i % BOT_PAINT.size()],
+				"style": (i + 1) % CarBodyBuilder.STYLE_NAMES.size(), "number": 10 + i})
 	car_specs = specs.slice(0, MAX_CARS)
 	var local_peer: int = Net.local_id() if mode != Mode.OFFLINE else 1
 	player_id = 0
@@ -239,7 +240,8 @@ func _set_controls_locked(locked: bool) -> void:
 			if driver != null:
 				driver.set_physics_process(not locked)
 		if locked:
-			body.set_driver_input(0.0, 1.0, 0.0, true)
+			# Handbrake only: holding the foot brake at a stop selects reverse.
+			body.set_driver_input(0.0, 0.0, 0.0, true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -324,6 +326,8 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 	var car: Car = SEDAN.instantiate()
 	car.name = "Car%d" % cars.size()
 	car.paint = spec.get("paint", Color.WHITE)
+	car.body_style = int(spec.get("style", 0))
+	car.number = int(spec.get("number", 0))
 	car.transform = xform.translated(Vector3.UP * 0.8)
 	if mode == Mode.CLIENT:
 		car.damage_enabled = false  # the host owns damage
