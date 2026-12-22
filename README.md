@@ -28,9 +28,9 @@ cmake --build --preset linux-debug -j
 ctest --preset linux-debug
 
 # Run the game / tests
+scripts/import-project.sh            # first time only (see script for why)
 godot --path game
-godot --headless --path game --import
-godot --headless --path game --script res://tests/run_tests.gd
+godot --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
 ```
 
 Windows DLLs cross-compile from Linux with MinGW-w64:

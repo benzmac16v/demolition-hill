@@ -12,7 +12,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 curl -fsSL -o "$work/$ZIP" "$BASE/$ZIP"
 curl -fsSL -o "$work/SHA512-SUMS.txt" "$BASE/SHA512-SUMS.txt"
-(cd "$work" && grep " $ZIP\$" SHA512-SUMS.txt | sha512sum -c -)
+(cd "$work" && grep " $ZIP\$" SHA512-SUMS.txt | sha512sum -c - >&2)
 
 mkdir -p "$DEST"
 unzip -oq "$work/$ZIP" -d "$DEST"

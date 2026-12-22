@@ -37,10 +37,10 @@ jobs:
         run: echo "GODOT=$(scripts/install-godot.sh /opt/godot)" >> "$GITHUB_ENV"
 
       - name: Import project
-        run: $GODOT --headless --path game --import
+        run: scripts/import-project.sh "$GODOT"
 
       - name: GDScript tests
-        run: $GODOT --headless --path game --script res://tests/run_tests.gd
+        run: $GODOT --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
 
       - name: Physics benchmark (headless)
         run: >
