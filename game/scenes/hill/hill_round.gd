@@ -30,6 +30,7 @@ const ROUND_NET := preload("res://scripts/net/round_net.gd")
 const BOT_PAINT := [Color(0.15, 0.25, 0.45), Color(0.5, 0.45, 0.2), Color(0.2, 0.35, 0.2), Color(0.45, 0.2, 0.35)]
 const PERSONALITY_NAMES := ["calm", "twitchy", "lead-foot"]
 const MAX_CARS := 16
+const LEAVE_CONFIRM_SECONDS := 2.5
 
 @export var bot_count := 3
 @export var truck_start_distance := 75.0
@@ -47,6 +48,8 @@ var personality: TruckBehavior.Personality
 var net: Node  # RoundNet in HOST/CLIENT
 var phase := Phase.WAITING
 var countdown := COUNTDOWN_SECONDS
+## Seconds left to press Esc again and leave; 0 when not armed.
+var leave_armed := 0.0
 ## Session points before this round, by score key (see Game.score_key).
 var scores_before := {}
 var _waited := 0.0
@@ -246,13 +249,21 @@ func _set_controls_locked(locked: bool) -> void:
 			body.set_driver_input(0.0, 0.0, 0.0, true)
 
 
+func _process(delta: float) -> void:
+	leave_armed = maxf(leave_armed - delta, 0.0)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart_round") and is_finished() and mode != Mode.CLIENT:
 		Game.restart_round()
 	elif not player.is_alive() and (event.is_action_pressed("steer_left") or event.is_action_pressed("steer_right")):
 		_cycle_spectate(-1 if event.is_action_pressed("steer_left") else 1)
 	elif event.is_action_pressed("pause"):
-		Game.return_to_menu()
+		# Rounds can't pause (online), so leaving takes a second press.
+		if leave_armed > 0.0:
+			Game.return_to_menu()
+		else:
+			leave_armed = LEAVE_CONFIRM_SECONDS
 
 
 # --- Scoring accessors (work in every mode) -------------------------------

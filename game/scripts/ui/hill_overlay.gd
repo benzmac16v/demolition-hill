@@ -45,6 +45,9 @@ func _update_center(delta: float) -> void:
 			_center.add_theme_font_size_override("font_size", 96)
 		_:
 			_center.text = "GO!" if _go_time > 0.0 else ""
+	if _round.leave_armed > 0.0:
+		_center.text = "Press Esc again to leave"
+		_center.add_theme_font_size_override("font_size", 48)
 
 
 func _process(delta: float) -> void:

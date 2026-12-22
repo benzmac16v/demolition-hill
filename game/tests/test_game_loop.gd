@@ -163,3 +163,31 @@ func test_respawn_avoids_an_occupied_spot() -> void:
 	# Assert
 	var gap: float = mover.global_position.distance_to(blocker.global_position)
 	assert_true(gap > 3.0, "respawned %.2f m from another car" % gap)
+
+
+func test_first_escape_arms_leaving_instead_of_quitting() -> void:
+	# Arrange
+	var round_node := _offline_round()
+	await physics_frames(2)
+	var escape := InputEventAction.new()
+	escape.action = "pause"
+	escape.pressed = true
+
+	# Act
+	round_node._unhandled_input(escape)
+
+	# Assert: still in the round, with the confirm window open.
+	assert_true(round_node.is_inside_tree(), "first Esc left the round")
+	assert_true(round_node.leave_armed > 0.0, "first Esc didn't arm leaving")
+
+
+func test_leave_confirm_expires() -> void:
+	# Arrange
+	var round_node := _offline_round()
+	round_node.leave_armed = 0.1
+
+	# Act
+	await physics_frames(30)
+
+	# Assert
+	assert_true(round_node.leave_armed == 0.0, "confirm window never closed")

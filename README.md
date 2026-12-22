@@ -36,7 +36,7 @@ win. Everyone else is trying to knock you off.
 | Reset car | R | Y |
 | Camera | C | Back |
 | Next round (host) | Enter | X |
-| Leave to menu | Esc | Start |
+| Leave to menu (press twice) | Esc | Start |
 | Spectate: switch car | A / D | Left stick |
 
 ## Building
