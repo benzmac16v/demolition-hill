@@ -19,7 +19,14 @@ func _run() -> void:
 	for file in DirAccess.get_files_at(TEST_DIR):
 		if not (file.begins_with("test_") and file.ends_with(".gd")):
 			continue
-		var suite: Object = load(TEST_DIR + file).new()
+		var script := load(TEST_DIR + file) as GDScript
+		if script == null or not script.can_instantiate():
+			# A suite that doesn't parse must fail the run, not hang it.
+			failures += 1
+			count += 1
+			print("  FAIL %s (script failed to load)" % file)
+			continue
+		var suite: Object = script.new()
 		suite.set("tree", self)
 		for method in suite.get_method_list():
 			var name: String = method["name"]
