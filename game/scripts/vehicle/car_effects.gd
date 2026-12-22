@@ -67,8 +67,9 @@ func _ready() -> void:
 
 
 const UPDATE_INTERVAL := 1.0 / 20.0
-# Staggered so the cars don't all update on the same frame.
-var _update_timer := randf() * UPDATE_INTERVAL
+# Staggered so the cars don't all update on the same frame (from the
+# instance id, so effects never draw from the gameplay RNG).
+var _update_timer := fposmod(get_instance_id() * 0.618034, 1.0) * UPDATE_INTERVAL
 
 
 func _process(delta: float) -> void:

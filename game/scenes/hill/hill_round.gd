@@ -382,6 +382,7 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 		chaser.track = _track
 		chaser.stuck.connect(respawn_car.bind(car))
 		chaser.aggression = _bot_rng.randf_range(0.2, 1.0)
+		chaser.charge_side = 1.0 if _bot_rng.randf() < 0.5 else -1.0
 
 
 func _attach(car: Node, script: Script, node_name: String) -> Node:

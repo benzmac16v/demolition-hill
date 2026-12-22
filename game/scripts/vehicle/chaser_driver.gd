@@ -31,7 +31,9 @@ var aggression := 0.5
 var threat := 0.0
 ## The rider with that hold progress (null if nobody else is holding).
 var threat_car: DHVehicle
-var _charge_side := 1.0 if randf() < 0.5 else -1.0
+## Which flank this bot rams a rider from (+1 right, -1 left); set by the
+## round from its seeded bot RNG so rounds replay from their seed.
+var charge_side := 1.0
 ## Current decision, for debugging and tests.
 var state := ""
 var _stuck_for := 0.0
@@ -66,7 +68,7 @@ func _physics_process(delta: float) -> void:
 		if _charging() and _car_ahead_on_deck(local):
 			# Aboard behind the leader: keep shoving instead of parking.
 			state = "shove"
-			var aim := tr * Vector3(0.5 * _charge_side, 0.0, local.z - 5.0)
+			var aim := tr * Vector3(0.5 * charge_side, 0.0, local.z - 5.0)
 			_car.set_driver_input(1.0, 0.0, DrivingUtil.steer_toward(_car, aim, 1.5), false)
 			return
 		state = "ride"
@@ -97,7 +99,7 @@ func _physics_process(delta: float) -> void:
 		state = "charge" if _charging() else "attack"
 		# A charging bot aims off-centre to clip the rider's rear corner and
 		# spin them off the side; a boarding bot keeps to the centreline.
-		var offset := (0.6 * _charge_side) if _charging() else 0.0
+		var offset := (0.6 * charge_side) if _charging() else 0.0
 		target = tr * Vector3(offset, 0.0, local.z - 6.0)
 		desired = truck_speed + ramp_attack_margin + (4.0 * aggression if _charging() else 0.0)
 	elif behind and gap < merge_distance:
@@ -130,7 +132,7 @@ func _flank_attack(local: Vector3, tr: Transform3D, truck_speed: float) -> bool:
 	var half_width := trailer.deck_width * 0.5
 	if local.z > trailer.deck_length * 0.5 + trailer.ramp_length + 14.0:
 		return false  # still well behind: the normal approach brings us up
-	var side := signf(local.x) if absf(local.x) > 0.5 else _charge_side
+	var side := signf(local.x) if absf(local.x) > 0.5 else charge_side
 	var level := absf(local.z - rider.z) < 1.8
 	var target: Vector3
 	var desired: float
