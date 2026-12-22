@@ -2,21 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dfhvs033rngtt"
-path.s3tc="res://.godot/imported/orh.jpg-60cdeeae576bc777fac97ac18a146019.s3tc.ctex"
+uid="uid://q542gfjhtkdf"
+path="res://.godot/imported/normal.jpg-5ca0f94c1d977a56c8367fbdedd6d4d6.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/ground103/orh.jpg"
-dest_files=["res://.godot/imported/orh.jpg-60cdeeae576bc777fac97ac18a146019.s3tc.ctex"]
+source_file="res://assets/textures/muddytracks/normal.jpg"
+dest_files=["res://.godot/imported/normal.jpg-5ca0f94c1d977a56c8367fbdedd6d4d6.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -25,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

@@ -6,7 +6,6 @@ Default license for original contributions: CC-BY-SA 4.0.
 | Path | Author | Source | License |
 | --- | --- | --- | --- |
 | `game/assets/sky/kloppenheim_02_4k.hdr` | Greg Zaal | [Poly Haven: Kloppenheim 02](https://polyhaven.com/a/kloppenheim_02) | CC0 1.0 |
-| `game/assets/textures/ground103/` | ambientCG | [Ground103](https://ambientcg.com/a/Ground103) | CC0 1.0 |
 | `game/assets/textures/ground112/` | ambientCG | [Ground112](https://ambientcg.com/a/Ground112) | CC0 1.0 |
 | `game/assets/textures/grass004/` | ambientCG | [Grass004](https://ambientcg.com/a/Grass004) | CC0 1.0 |
 | `game/assets/textures/ground037/` | ambientCG | [Ground037](https://ambientcg.com/a/Ground037) | CC0 1.0 |
@@ -15,6 +14,8 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/gravel043/` | ambientCG | [Gravel043](https://ambientcg.com/a/Gravel043) | CC0 1.0 |
 | `game/assets/textures/diamondplate008c/` | ambientCG | [DiamondPlate008C](https://ambientcg.com/a/DiamondPlate008C) | CC0 1.0 |
 | `game/assets/textures/planks023a/` | ambientCG | [Planks023A](https://ambientcg.com/a/Planks023A) | CC0 1.0 |
+| `game/assets/textures/muddytracks/` (`tread.jpg` aside) | Poly Haven | [Muddy Tracks](https://polyhaven.com/a/muddy_tracks) | CC0 1.0 |
+| `game/assets/textures/muddytracks/tread.jpg` | Poly Haven | [Aerial Mud 1](https://polyhaven.com/a/aerial_mud_1) | CC0 1.0 |
 | `game/assets/textures/numbers/digits.png` | Drawn from Noto Sans Condensed Black (The Noto Project Authors) | [Noto Fonts](https://github.com/notofonts/latin-greek-cyrillic) | Font: SIL OFL 1.1; image: CC-BY-SA 4.0 |
 | `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
 

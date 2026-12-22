@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Clay oval: a dark, packed and slightly damp groove where the cars run, a
-// loose dry cushion toward the walls, and tyre marks that build up through
-// the round (wear_map, painted by TrackWear). Ruts and blade marks run along
-// the lap, damp patches are left by the water truck, and the start line is
-// chalked straight onto the clay.
+// Clay oval, watered before the show: a dark rutted groove where the cars
+// run, printed with tyre treads, a loose drier cushion toward the walls, and
+// tyre marks that build up through the round (wear_map, painted by
+// TrackWear). Water stands in the low spots where the truck went heavy, and
+// the start line is chalked straight onto the clay.
 //
 // UV.x is the lateral position across the track (0 inner wall, 1 outer),
 // UV.y the distance along the lap as a fraction (0-1).
@@ -18,15 +18,20 @@ uniform sampler2D groove_orh : hint_default_white, filter_linear_mipmap_anisotro
 uniform sampler2D loose_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D loose_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D loose_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+// Tread prints: normal x, normal y, height, running along V.
+uniform sampler2D tread_prints : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 // R: rubbered-in tyre tracks, G: freshly scuffed dirt.
 uniform sampler2D wear_map : hint_default_black, filter_linear, repeat_enable;
 
 uniform float tile_size = 3.2;
+uniform float mud_tile = 2.6;
+uniform float tread_tile = 7.0;
 uniform float groove_center = 0.38;
 uniform float groove_width = 0.32;
-uniform float wetness : hint_range(0.0, 1.0) = 0.45;
+uniform float wetness : hint_range(0.0, 1.0) = 0.62;
 uniform vec3 clay_tint : source_color = vec3(0.8, 0.68, 0.58);
+uniform vec3 mud_tint = vec3(1.25, 1.2, 1.25);
 uniform float normal_strength = 1.3;
 uniform float lap_length = 401.0;
 uniform float track_width = 18.0;
@@ -42,6 +47,33 @@ float rut_height(float across, float along) {
 	return smoothstep(0.3, 0.7, deep) * 0.7 + fine * 0.3;
 }
 
+// The rutted clay, laid along the lap. Like sample_layer, but the second
+// sample keeps its direction so every rut still follows the racing line.
+Layer sample_ruts(vec2 metres, float tile, float mask) {
+	float turns = round(lap_length / tile);
+	vec2 uv = vec2(metres.x / tile, metres.y / lap_length * turns);
+	vec2 uv2 = vec2(0.43 - metres.x / tile * 0.77, metres.y / lap_length * round(turns * 0.77) + 0.31);
+	vec2 dx = dFdx(uv);
+	vec2 dy = dFdy(uv);
+	float w = smoothstep(0.4, 0.6, mask) * step(0.5, dh_terrain_detail);
+	if (w < 0.01) {
+		return _fetch(groove_albedo, groove_normal, groove_orh, uv, dx, dy);
+	}
+	const vec2 FLIP = vec2(-0.77, 0.77);
+	Layer b = _fetch(groove_albedo, groove_normal, groove_orh, uv2, dx * FLIP, dy * FLIP);
+	b.normal.x = 1.0 - b.normal.x;  // mirrored across the track
+	if (w > 0.99) {
+		return b;
+	}
+	Layer a = _fetch(groove_albedo, groove_normal, groove_orh, uv, dx, dy);
+	a.albedo = mix(a.albedo, b.albedo, w);
+	a.normal = mix(a.normal, b.normal, w);
+	a.ao = mix(a.ao, b.ao, w);
+	a.roughness = mix(a.roughness, b.roughness, w);
+	a.height = mix(a.height, b.height, w);
+	return a;
+}
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -53,7 +85,10 @@ void fragment() {
 	float macro = texture(macro_noise, world_pos.xz * 0.011).r;
 	float detail = texture(macro_noise, world_pos.xz * 0.07 + vec2(0.3, 0.7)).r;
 
-	Layer packed = sample_layer(groove_albedo, groove_normal, groove_orh, wuv, detail);
+	float across = UV.x * track_width;
+	float along = UV.y * lap_length;
+	Layer packed = sample_ruts(vec2(across, along), mud_tile, detail);
+	packed.albedo = mix(vec3(dot(packed.albedo, vec3(0.3, 0.6, 0.1))), packed.albedo, 0.72) * mud_tint;
 	Layer loose = sample_layer(loose_albedo, loose_normal, loose_orh, wuv * 1.4 + vec2(0.17, 0.41), detail);
 
 	vec2 wear = texture(wear_map, UV).rg;
@@ -65,8 +100,6 @@ void fragment() {
 	Layer l = blend_layers(loose, packed, groove, 0.18);
 
 	// Ruts: only near enough to read, and flattened where it's piled loose.
-	float across = UV.x * track_width;
-	float along = UV.y * lap_length;
 	float near = smoothstep(70.0, 25.0, length(VERTEX)) * (1.0 - cushion) * rut_strength;
 	float rut = 0.5;
 	float slope = 0.0;
@@ -77,22 +110,35 @@ void fragment() {
 
 	// Packed clay holds moisture: darker and with a soft sheen. The water
 	// truck leaves some stretches wetter, and it collects in the ruts.
-	float damp = groove * wetness * mix(0.55, 1.0, macro);
+	float damp = groove * wetness * mix(0.6, 1.0, macro);
 	float patchy = texture(macro_noise, vec2(across * 0.035, along * 0.012) + 0.21).r;
 	float wet = smoothstep(0.56, 0.7, patchy + (0.5 - rut) * 0.22 * near) * (1.0 - cushion);
 	damp = clamp(damp + wet * 0.55, 0.0, 1.0);
-	vec3 albedo = l.albedo * clay_tint * mix(0.85, 1.12, macro);
-	albedo *= mix(1.0, 0.5, damp);
-	float roughness = mix(l.roughness, 0.55, damp * 0.7);
+	vec3 albedo = l.albedo * mix(clay_tint, vec3(1.0), groove) * mix(0.85, 1.12, macro);
+
+	// Tyre treads pressed into the clay, clearest where it's wet and driven.
+	vec3 prints = vec3(0.5);
+	float printed = 0.0;
+	float print_near = smoothstep(26.0, 9.0, length(VERTEX)) * groove;
+	if (print_near > 0.01) {
+		prints = texture(tread_prints, vec2(across / tread_tile, UV.y * round(lap_length / tread_tile))).rgb;
+		printed = print_near * mix(0.35, 0.9, max(wet, wear.r)) * smoothstep(0.3, 0.62, detail + wear.r * 0.4);
+		l.height = mix(l.height, prints.z, printed * 0.45);
+	}
+
+	albedo *= mix(1.0, 0.52, damp);
+	float roughness = mix(l.roughness, 0.42, damp * 0.75);
 	// Loose crumbs catch the light on the ridges; the bottoms stay dark.
 	albedo *= mix(1.0, mix(0.72, 1.18, rut), near);
 	// Standing water only in the low spots of the wet stretches.
-	float pooled = wet * smoothstep(0.55, 0.3, l.height) * smoothstep(0.62, 0.35, mix(0.5, rut, near));
-	roughness = mix(roughness, 0.16, pooled * 0.8);
+	float level = wet * 0.62 - (mix(0.5, rut, near) - 0.5) * 0.7;
+	float pooled = wet * smoothstep(level + 0.06, level - 0.1, l.height);
+	albedo *= mix(1.0, 0.55, pooled);
+	roughness = mix(roughness, 0.07, pooled);
 	// Rubber and compaction darken the racing lines; fresh scuffs are lighter.
 	albedo *= 1.0 - wear.r * 0.32;
 	albedo = mix(albedo, albedo * 1.25, wear.g * (1.0 - groove));
-	roughness = mix(roughness, 0.5, wear.r * 0.4);
+	roughness = mix(roughness, 0.5, wear.r * 0.4 * (1.0 - pooled));
 
 	// Start line: two rows of chalk squares, scuffed away where cars run.
 	float from_line = along - lap_length * step(0.5, UV.y);
@@ -111,8 +157,13 @@ void fragment() {
 	AO = l.ao;
 	AO_LIGHT_AFFECT = 0.35;
 	// Lean the normal away from the rut's slope (tangent x runs across).
-	NORMAL_MAP = vec3(clamp(l.normal.x - slope * 0.09 * near, 0.0, 1.0), l.normal.yz);
-	NORMAL_MAP_DEPTH = normal_strength * mix(1.0, 0.6, damp);
+	vec3 normal = l.normal;
+	normal.xy += (prints.xy - 0.5) * printed * 1.1;
+	normal.x -= slope * 0.09 * near;
+	// Still water lies flat over whatever is under it.
+	normal.xy = mix(normal.xy, vec2(0.5), pooled * 0.94);
+	NORMAL_MAP = clamp(normal, 0.0, 1.0);
+	NORMAL_MAP_DEPTH = normal_strength;
 	// Dry clay is all but matt: only the damp parts shine.
-	SPECULAR = mix(0.16, 0.42, max(damp * 0.45, pooled));
+	SPECULAR = mix(0.16, 0.5, max(damp * 0.6, pooled));
 }

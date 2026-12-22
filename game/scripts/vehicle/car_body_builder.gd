@@ -901,7 +901,7 @@ static func paint_material() -> ShaderMaterial:
 		_paint_material.set_shader_parameter("rust_albedo", load(textures + "rust009/albedo.jpg"))
 		_paint_material.set_shader_parameter("rust_normal", load(textures + "rust009/normal.jpg"))
 		_paint_material.set_shader_parameter("rust_orh", load(textures + "rust009/orh.jpg"))
-		_paint_material.set_shader_parameter("mud_albedo", load(textures + "ground103/albedo.jpg"))
+		_paint_material.set_shader_parameter("mud_albedo", load(textures + "muddytracks/albedo.jpg"))
 		_paint_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		_paint_material.set_shader_parameter("digits", load(textures + "numbers/digits.png"))
 	return _paint_material
@@ -927,7 +927,7 @@ static func dress_wheels(car: Node3D, rim_color: Color) -> void:
 	if _tire_material == null:
 		_tire_material = ShaderMaterial.new()
 		_tire_material.shader = TIRE_SHADER
-		_tire_material.set_shader_parameter("mud_albedo", load("res://assets/textures/ground103/albedo.jpg"))
+		_tire_material.set_shader_parameter("mud_albedo", load("res://assets/textures/muddytracks/albedo.jpg"))
 	for wheel in WHEEL_NAMES:
 		var tire := car.get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
 		if tire == null:

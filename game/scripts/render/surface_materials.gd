@@ -45,7 +45,8 @@ static func _layer(material: ShaderMaterial, prefix: String, set_name: String) -
 static func track(wear_map: Texture2D = null) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = TRACK_SHADER
-	_layer(material, "groove_", "ground103")
+	_layer(material, "groove_", "muddytracks")
+	material.set_shader_parameter("tread_prints", load(TEXTURES + "muddytracks/tread.jpg"))
 	_layer(material, "loose_", "ground112")
 	material.set_shader_parameter("macro_noise", macro_noise())
 	if wear_map != null:
@@ -109,7 +110,7 @@ static func wall() -> ShaderMaterial:
 		material.set_shader_parameter("albedo_tex", load(TEXTURES + "concrete034/albedo.jpg"))
 		material.set_shader_parameter("normal_tex", load(TEXTURES + "concrete034/normal.jpg"))
 		material.set_shader_parameter("orh_tex", load(TEXTURES + "concrete034/orh.jpg"))
-		material.set_shader_parameter("mud_albedo", load(TEXTURES + "ground103/albedo.jpg"))
+		material.set_shader_parameter("mud_albedo", load(TEXTURES + "muddytracks/albedo.jpg"))
 		material.set_shader_parameter("macro_noise", macro_noise())
 		_cache["wall"] = material
 	return _cache["wall"]
