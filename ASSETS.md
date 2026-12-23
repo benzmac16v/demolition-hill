@@ -26,6 +26,15 @@ ambient occlusion, roughness and displacement maps into `albedo.jpg`,
 `normal.jpg` and `orh.jpg` (R = AO, G = roughness, B = height), at 2K for the
 ground layers and 1K for the rest. Large binaries are stored with Git LFS.
 
+## Fonts
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/fonts/AlfaSlabOne-Regular.ttf` | The Alfa Slab One Project Authors | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/alfaslabone) | SIL OFL 1.1 |
+| `game/assets/fonts/BarlowCondensed-*.ttf` | The Barlow Project Authors | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) | SIL OFL 1.1 |
+
+The licence texts sit beside the fonts and go out with every download.
+
 ## Sounds
 
 Everything in `game/assets/audio/` (crashes, tyres, scrapes, glass, crowd,
@@ -91,4 +100,3 @@ Everything else is generated at runtime by GPL-3.0 code in this repository:
 | Surface, car paint and tyre shaders | `game/shaders/` |
 | Dust, sparks, smoke puffs, chain-link fence pattern | `game/scripts/vehicle/car_effects.gd`, `game/scripts/track/fair_dressing.gd` |
 | Engine sounds (synthesized live) | `native/core/src/audio/engine_synth.cpp` |
-| Font | Godot's built-in default font (MIT, part of the engine) |

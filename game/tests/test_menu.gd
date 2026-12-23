@@ -10,7 +10,7 @@ func test_settings_last_row_scrolls_into_view_on_a_deck_screen() -> void:
 	spawn(screen)
 	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
 	screen.add_child(menu)
-	menu._settings_panel.visible = true
+	menu._open("settings")
 	for i in 3:
 		await tree.process_frame
 	var boxes: Array[Node] = menu._settings_panel.find_children("*", "CheckBox", true, false)
@@ -24,3 +24,17 @@ func test_settings_last_row_scrolls_into_view_on_a_deck_screen() -> void:
 	# Assert
 	var bottom: float = last.get_global_rect().end.y
 	assert_true(bottom <= 800.0 and last.get_global_rect().position.y >= 0.0, "last row ends at %d of 800" % bottom)
+
+
+func test_every_page_opens_alone_with_something_in_focus() -> void:
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	spawn(menu)
+	await tree.process_frame
+
+	for page in ["play", "host", "join", "garage", "settings", "home"]:
+		menu._open(page)
+		await tree.process_frame
+		var shown: Array = menu._pages.keys().filter(func(key): return menu._pages[key][0].visible)
+		assert_true(shown == [page], "opening %s showed %s" % [page, shown])
+		var focused := menu.get_viewport().gui_get_focus_owner()
+		assert_true(focused != null and focused.is_visible_in_tree(), "nothing to press on %s" % page)

@@ -14,12 +14,18 @@ signal session_ended(reason: String)
 signal packet_received(from_peer: int, kind: int, data: PackedByteArray)
 signal round_start_requested(config: Dictionary)
 signal lobby_requested  # the host took everyone back to the lobby
+signal lobby_info_changed  # what the host has picked for the next round
+signal chat_received(from_name: String, text: String)
 
 enum Kind { SNAPSHOT = 1, INPUT = 2, EVENT = 3 }
 
 const DEFAULT_PORT := 27015
 const MAX_PLAYERS := 16
 const MAX_NAME_LENGTH := 20
+const MAX_CHAT_LENGTH := 160
+## Messages one player may send in CHAT_WINDOW_MS; the rest are dropped.
+const CHAT_BURST := 5
+const CHAT_WINDOW_MS := 5000
 const CHANNEL_SNAPSHOT := 1
 const CHANNEL_INPUT := 2
 ## Joining gives up after this long, connected or not.
@@ -35,8 +41,12 @@ var sim_jitter_ms := 0
 ## The port of the last game hosted, kept for the lobby between rounds.
 var host_port := DEFAULT_PORT
 
-## peer id -> {"name": String, "paint": Color}
+## peer id -> {"name", "paint", "style", "number", "ready"}
 var roster := {}
+## The host's picks for the next round, for clients to show. Untrusted: read
+## each value through a check.
+var lobby_info := {}
+var _chat_times := {}  # peer id -> times of recent messages
 var local_name := "Driver"
 ## The local player's car: paint, body style (CarBodyBuilder.Style), number.
 var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7}
@@ -121,6 +131,8 @@ func leave() -> void:
 	_joining = 0.0
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	roster.clear()
+	lobby_info = {}
+	_chat_times.clear()
 	_delayed.clear()
 
 
@@ -129,8 +141,9 @@ func start_round(config: Dictionary) -> void:
 	if not is_host():
 		return
 	for id in roster:
-		if id != 1:
-			_rpc_start_round.rpc_id(id, config)
+		roster[id].ready = false  # asked again after the round
+	for id in _guests():
+		_rpc_start_round.rpc_id(id, config)
 	_rpc_start_round(config)
 
 
@@ -138,10 +151,56 @@ func start_round(config: Dictionary) -> void:
 func return_to_lobby() -> void:
 	if not is_host():
 		return
-	for id in roster:
-		if id != 1:
-			_rpc_lobby.rpc_id(id)
+	for id in _guests():
+		_rpc_lobby.rpc_id(id)
 	lobby_requested.emit()
+
+
+## Anyone, in the lobby: sends this player's new name-plate and car round.
+func update_look() -> void:
+	if is_host():
+		_change_entry(1, _entry(roster[1].name, local_look))
+	elif is_client():
+		_rpc_update_look.rpc_id(1, local_look)
+
+
+func set_ready(ready_now: bool) -> void:
+	if is_host():
+		_set_ready(1, ready_now)
+	elif is_client():
+		_rpc_ready.rpc_id(1, ready_now)
+
+
+## How many players other than the host have said they're ready.
+func ready_count() -> int:
+	return roster.keys().filter(func(id): return id != 1 and roster[id].ready).size()
+
+
+func send_chat(text: String) -> void:
+	var clean := sanitize_chat(text)
+	if clean.is_empty():
+		return
+	if is_host():
+		_pass_on_chat(1, clean)
+	elif is_client():
+		_rpc_say.rpc_id(1, clean)
+
+
+## Host: shows everyone what's picked for the next round.
+func share_lobby_info(info: Dictionary) -> void:
+	if not is_host() or info == lobby_info:
+		return
+	lobby_info = info
+	for id in _guests():
+		_rpc_lobby_info.rpc_id(id, info)
+	lobby_info_changed.emit()
+
+
+func kick(id: int) -> void:
+	if is_host() and id != 1 and roster.has(id):
+		_refuse(id, "the host removed you from the game")
+		roster.erase(id)
+		_broadcast_roster()
 
 
 func send_packet(to_peer: int, kind: Kind, data: PackedByteArray, reliable := false) -> void:
@@ -162,6 +221,18 @@ static func sanitize_name(raw: String) -> String:
 			clean += c
 	clean = clean.substr(0, MAX_NAME_LENGTH).strip_edges()
 	return clean if not clean.is_empty() else "Driver"
+
+
+## Chat text from anywhere: one line, no control characters, not too long.
+static func sanitize_chat(raw: String) -> String:
+	var clean := ""
+	for c in raw.substr(0, MAX_CHAT_LENGTH * 2):
+		var code := c.unicode_at(0)
+		# Also drops the marks that flip or hide text (U+200B-F, U+202A-E, U+2066-9).
+		if code >= 32 and code != 127 and not (code >= 0x200B and code <= 0x200F) \
+				and not (code >= 0x2028 and code <= 0x202E) and not (code >= 0x2060 and code <= 0x2069):
+			clean += c
+	return clean.strip_edges().substr(0, MAX_CHAT_LENGTH)
 
 
 func _process(delta: float) -> void:
@@ -216,6 +287,7 @@ func _be_patient_with(id: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	_chat_times.erase(id)
 	if multiplayer.is_server() and roster.erase(id):
 		_broadcast_roster()
 
@@ -240,6 +312,70 @@ func _rpc_register(hello: Dictionary) -> void:
 		return
 	roster[id] = _entry(_unique_name(str(hello.get("name", "")), id), hello.get("look"))
 	_broadcast_roster()
+	if not lobby_info.is_empty():
+		_rpc_lobby_info.rpc_id(id, lobby_info)
+
+
+## A client changed cars: its name stays as the host gave it.
+@rpc("any_peer", "reliable")
+func _rpc_update_look(look: Dictionary) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if multiplayer.is_server() and roster.has(id):
+		_change_entry(id, _entry(roster[id].name, look))
+
+
+func _change_entry(id: int, entry: Dictionary) -> void:
+	entry.ready = roster[id].ready
+	if entry != roster[id]:
+		roster[id] = entry
+		_broadcast_roster()
+
+
+@rpc("any_peer", "reliable")
+func _rpc_ready(ready_now: bool) -> void:
+	if multiplayer.is_server():
+		_set_ready(multiplayer.get_remote_sender_id(), ready_now)
+
+
+func _set_ready(id: int, ready_now: bool) -> void:
+	if roster.has(id) and roster[id].ready != ready_now:
+		roster[id].ready = ready_now
+		_broadcast_roster()
+
+
+@rpc("any_peer", "reliable")
+func _rpc_say(text: String) -> void:
+	if multiplayer.is_server():
+		_pass_on_chat(multiplayer.get_remote_sender_id(), sanitize_chat(text))
+
+
+func _pass_on_chat(id: int, text: String) -> void:
+	if not roster.has(id) or text.is_empty() or not _may_chat(id, Time.get_ticks_msec()):
+		return
+	for other in _guests():
+		_rpc_chat.rpc_id(other, roster[id].name, text)
+	chat_received.emit(roster[id].name, text)
+
+
+func _may_chat(id: int, now: int) -> bool:
+	var recent: Array = _chat_times.get(id, []).filter(func(t): return now - t < CHAT_WINDOW_MS)
+	if recent.size() < CHAT_BURST:
+		recent.append(now)
+		_chat_times[id] = recent
+		return true
+	_chat_times[id] = recent
+	return false
+
+
+@rpc("authority", "reliable")
+func _rpc_chat(from_name: String, text: String) -> void:
+	chat_received.emit(sanitize_name(from_name), sanitize_chat(text))
+
+
+@rpc("authority", "reliable")
+func _rpc_lobby_info(info: Dictionary) -> void:
+	lobby_info = info
+	lobby_info_changed.emit()
 
 
 func _refuse(id: int, reason: String) -> void:
@@ -267,12 +403,17 @@ func _unique_name(wanted: String, id: int) -> String:
 	return candidate
 
 
+## Registered players at the other end of a live connection.
+func _guests() -> Array:
+	var connected := multiplayer.get_peers()
+	return roster.keys().filter(func(id): return id != 1 and id in connected)
+
+
 func _broadcast_roster() -> void:
 	# Only registered peers; a peer that connected but hasn't sent its name
 	# yet gets the roster once it registers.
-	for id in roster:
-		if id != 1:
-			_rpc_roster.rpc_id(id, roster)
+	for id in _guests():
+		_rpc_roster.rpc_id(id, roster)
 	roster_changed.emit()
 
 
@@ -314,6 +455,7 @@ static func _entry(player_name: String, look) -> Dictionary:
 		"paint": Color(clampf(color.r, 0, 1), clampf(color.g, 0, 1), clampf(color.b, 0, 1)),
 		"style": clampi(style, 0, STYLE_COUNT - 1) if typeof(style) == TYPE_INT else 0,
 		"number": clampi(number, 0, 99) if typeof(number) == TYPE_INT else 0,
+		"ready": typeof(source.get("ready")) == TYPE_BOOL and source.ready,
 	}
 
 

@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The settings page of the menu. Changes take effect, and are saved, at once.
+class_name SettingsPage
+extends VBoxContainer
+
+## Something the player should be told.
+signal note(text: String)
+
+
+func _init() -> void:
+	var quality := OptionButton.new()
+	for quality_name in Settings.QUALITY_NAMES:
+		quality.add_item(quality_name)
+	quality.select(Settings.quality)
+	_row("Quality", quality)
+	var scale := HSlider.new()
+	scale.min_value = 0.5
+	scale.max_value = 1.0
+	scale.step = 0.05
+	scale.value = Settings.render_scale
+	_row("Render scale", scale)
+	var rays := CheckBox.new()
+	rays.text = "Ray tracing"
+	rays.button_pressed = Settings.ray_tracing
+	rays.disabled = Settings.quality != Settings.Quality.HIGH or not RayLighting.is_supported()
+	rays.tooltip_text = "Real reflections and bounced light. Needs High quality." if RayLighting.is_supported() \
+		else "Your graphics card or its driver can't do this."
+	rays.toggled.connect(func(on):
+		Settings.ray_tracing = on
+		_apply())
+	quality.item_selected.connect(func(index):
+		Settings.set_quality(index)
+		rays.disabled = index != Settings.Quality.HIGH or not RayLighting.is_supported()
+		scale.set_value_no_signal(Settings.render_scale)
+		_apply())
+	scale.value_changed.connect(func(value):
+		Settings.render_scale = value
+		_apply())
+	var gearbox := OptionButton.new()
+	gearbox.add_item("Automatic")
+	gearbox.add_item("Manual (E / Q, or RB / LB)")
+	gearbox.select(1 if Settings.manual_gearbox else 0)
+	gearbox.item_selected.connect(func(index):
+		Settings.manual_gearbox = index == 1
+		_apply())
+	_row("Transmission", gearbox)
+	for entry in [["Volume", &"master_volume"], ["Your engine", &"engine_volume"], ["Other engines", &"pack_volume"],
+			["Crashes and tyres", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
+		var volume := HSlider.new()
+		volume.max_value = 1.0
+		volume.step = 0.05
+		volume.value = Settings.get(entry[1])
+		volume.value_changed.connect(func(value):
+			Settings.set(entry[1], value)
+			_apply())
+		_row(entry[0], volume)
+	var toggles := HBoxContainer.new()
+	var fullscreen := CheckBox.new()
+	fullscreen.text = "Fullscreen"
+	fullscreen.button_pressed = Settings.fullscreen
+	fullscreen.toggled.connect(func(on):
+		Settings.fullscreen = on
+		_apply())
+	toggles.add_child(fullscreen)
+	var vsync := CheckBox.new()
+	vsync.text = "VSync"
+	vsync.button_pressed = Settings.vsync
+	vsync.toggled.connect(func(on):
+		Settings.vsync = on
+		_apply())
+	toggles.add_child(vsync)
+	toggles.add_child(rays)
+	var hdr := CheckBox.new()
+	hdr.text = "HDR"
+	hdr.button_pressed = Settings.hdr
+	var offer := Settings.hdr_offer()
+	hdr.disabled = offer == Settings.HdrOffer.NO and not Settings.hdr  # always possible to turn off
+	hdr.tooltip_text = "Brighter lights on an HDR monitor." if offer != Settings.HdrOffer.NO \
+		else "Needs an HDR monitor, with HDR switched on in the system's display settings."
+	hdr.toggled.connect(func(on):
+		Settings.hdr = on
+		_apply()
+		if on and offer == Settings.HdrOffer.AFTER_RESTART:
+			note.emit("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings."))
+	toggles.add_child(hdr)
+	add_child(toggles)
+
+
+func _row(text: String, control: Control) -> void:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = text
+	label.custom_minimum_size = Vector2(190, 0)
+	row.add_child(label)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+	add_child(row)
+
+
+func _apply() -> void:
+	Settings.apply()
+	Settings.save()

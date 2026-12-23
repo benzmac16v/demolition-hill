@@ -12,7 +12,6 @@ extends Control
 const DISCOVERY_PORT := 27016
 const DISCOVERY_MAGIC := "DEMOHILL1"
 const MAX_LAN_ENTRIES := 16
-const ADDRESS_REFRESH_SECONDS := 2.0
 
 ## What the host picks for a round: a Game property, and its choices.
 const HILL_ROUND := preload("res://scenes/hill/hill_round.gd")
@@ -21,6 +20,12 @@ const ROUND_OPTIONS := [
 	{"setting": "layout", "label": "Track", "names": RaceTrack.CIRCUIT_NAMES},
 	{"setting": "paving", "label": "Surface", "names": RaceTrack.PAVING_NAMES},
 ]
+
+const PANEL_WIDTH := 640.0
+## A parked car needs no more, and the fans can rest.
+const MENU_FPS := 60
+## The page is laid out for a screen this big and scaled to fit others.
+const DESIGN := Vector2(1600.0, 1000.0)
 
 var _name_edit: LineEdit
 var _paint_button: ColorPickerButton
@@ -36,16 +41,15 @@ var _address_edit: LineEdit
 var _upnp_check: CheckBox
 var _status: Label
 var _lan_list: ItemList
-var _lobby: VBoxContainer
-var _roster_label: Label
-var _lobby_options: HBoxContainer
-var _lobby_bots: SpinBox
-var _address_panel: VBoxContainer
-var _shown_addresses: Array[Dictionary] = []
-var _address_timer := 0.0
-var _start_button: Button
-var _main: VBoxContainer
-var _settings_panel: VBoxContainer
+var _lobby: LobbyPanel
+var _settings_panel: SettingsPage
+var _stage: MenuStage
+var _title: Control
+var _version_row: Control
+## Page name -> [panel to show, control that gets the focus].
+var _pages := {}
+var _page := ""
+var _nav_buttons := {}
 
 var _autostart_players := 0
 var _broadcaster: PacketPeerUDP
@@ -56,16 +60,25 @@ var _upnp_thread: Thread
 
 
 func _ready() -> void:
+	theme = FairTheme.get_theme()
 	_build_ui()
-	Net.roster_changed.connect(_refresh_lobby)
+	Net.roster_changed.connect(_refresh_stage)
 	Net.joined_session.connect(_show_lobby)
 	Net.join_failed.connect(func(reason): _set_status("Couldn't join: %s" % reason))
 	_start_lan_listener()
 	if Net.is_online():
 		_show_lobby()  # back from a round
+	else:
+		_open("home")
 	if not Game.notice.is_empty():
 		_set_status(Game.notice)
 		Game.notice = ""
+	if DisplayServer.get_name() != "headless":
+		Engine.max_fps = MENU_FPS
+		get_window().size_changed.connect(_fit_window)
+		_fit_window()
+		# The words first, then the fairground behind them.
+		get_tree().process_frame.connect(_build_stage, CONNECT_ONE_SHOT)
 	_handle_command_line.call_deferred()
 
 
@@ -76,16 +89,31 @@ func _exit_tree() -> void:
 		_listener.close()
 	if _broadcaster != null:
 		_broadcaster.close()
+	if DisplayServer.get_name() != "headless":
+		get_window().content_scale_factor = 1.0
+		Engine.max_fps = Settings.max_fps
+
+
+func _fit_window() -> void:
+	var size := Vector2(get_window().size)
+	get_window().content_scale_factor = clampf(minf(size.x / DESIGN.x, size.y / DESIGN.y), 0.5, 4.0)
+
+
+func _build_stage() -> void:
+	_stage = MenuStage.new()
+	add_child(_stage)
+	_refresh_stage()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and _page != "home" and _page != "lobby":
+		_open("home")
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
 	_poll_lan()
 	if Net.is_host():
-		# A VPN can come up after hosting starts.
-		_address_timer -= delta
-		if _address_timer <= 0.0:
-			_address_timer = ADDRESS_REFRESH_SECONDS
-			_refresh_addresses()
 		_broadcast_timer -= delta
 		if _broadcast_timer <= 0.0:
 			_broadcast_timer = 1.0
@@ -136,8 +164,7 @@ func _on_join(address := "") -> void:
 
 func _on_leave() -> void:
 	Net.leave()
-	_lobby.visible = false
-	_main.visible = true
+	_open("home")
 	_set_status("")
 
 
@@ -200,9 +227,11 @@ func _poll_lan() -> void:
 # --- UI -----------------------------------------------------------------------
 
 func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color(0.11, 0.09, 0.07)
+	var bg := TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.texture = _shade()
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	# With the settings open it's taller than a Steam Deck's screen.
 	var scroll := ScrollContainer.new()
@@ -211,122 +240,86 @@ func _build_ui() -> void:
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(center)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 56)
+	for side in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 30)
+	scroll.add_child(margin)
 	var column := VBoxContainer.new()
-	column.custom_minimum_size = Vector2(560, 0)
-	column.add_theme_constant_override("separation", 10)
-	center.add_child(column)
-
-	var title := Label.new()
-	title.text = "DEMO HILL"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 64)
-	column.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "King of the hill demolition derby"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(subtitle)
+	column.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
+	column.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_theme_constant_override("separation", 14)
+	margin.add_child(column)
+	_build_title(column)
 	_build_update_row(column)
+	_build_home(column)
+	_build_play(column)
+	_build_host(column)
+	_build_join(column)
+	_build_garage(column)
 
-	_main = VBoxContainer.new()
-	_main.add_theme_constant_override("separation", 8)
-	column.add_child(_main)
-	_name_edit = _labeled(_main, "Name", LineEdit.new())
-	_name_edit.text = Net.local_name
-	_name_edit.max_length = Net.MAX_NAME_LENGTH
-	_name_edit.text_changed.connect(func(_t): _save_look())
-	var car_row := HBoxContainer.new()
-	car_row.add_theme_constant_override("separation", 8)
-	_paint_button = ColorPickerButton.new()
-	_paint_button.color = Net.local_look.paint
-	_paint_button.edit_alpha = false
-	_paint_button.custom_minimum_size = Vector2(80, 0)
-	_paint_button.color_changed.connect(func(_c): _save_look())
-	car_row.add_child(_paint_button)
-	_style_option = OptionButton.new()
-	for style_name in CarBodyBuilder.STYLE_NAMES:
-		_style_option.add_item(style_name)
-	_style_option.select(Net.local_look.style)
-	_style_option.item_selected.connect(func(_i):
-		_save_look()
-		_show_car_facts())
-	car_row.add_child(_style_option)
-	var number_label := Label.new()
-	number_label.text = "No."
-	car_row.add_child(number_label)
-	_number_spin = _spin(0, 99, Net.local_look.number)
-	_number_spin.value_changed.connect(func(_v): _save_look())
-	car_row.add_child(_number_spin)
-	_labeled(_main, "Car", car_row)
-	_build_car_facts(_main)
-	_bots_spin = _labeled(_main, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
-	_round_options(_main, false)
-	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.host_port))
-	_address_edit = _labeled(_main, "Host address", LineEdit.new())
-	_address_edit.text = Net.last_address()
-	_address_edit.placeholder_text = "the address on the host's screen"
-	_address_edit.text_submitted.connect(func(_t): _on_join())
-	_upnp_check = CheckBox.new()
-	_upnp_check.text = "Open the port with UPnP when hosting"
-	_main.add_child(_upnp_check)
+	_settings_panel = SettingsPage.new()
+	_settings_panel.note.connect(_set_status)
+	_page_panel(column, "settings", "Settings").add_child(_settings_panel)
 
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 8)
-	_main.add_child(buttons)
-	var offline := _button(buttons, "Play offline", _on_offline)
-	_button(buttons, "Host game", _on_host)
-	_button(buttons, "Join", func(): _on_join())
-	_button(buttons, "Settings", func(): _settings_panel.visible = not _settings_panel.visible)
-	_button(buttons, "Quit", func(): get_tree().quit())
-	_build_settings_panel()
-	var lan_title := Label.new()
-	lan_title.text = "Games on your network"
-	_main.add_child(lan_title)
-	_lan_list = ItemList.new()
-	_lan_list.custom_minimum_size = Vector2(0, 110)
-	_lan_list.item_activated.connect(func(index): _on_join(str(_lan_list.get_item_metadata(index))))
-	_main.add_child(_lan_list)
-
-	_lobby = VBoxContainer.new()
-	_lobby.visible = false
-	_lobby.add_theme_constant_override("separation", 8)
+	_lobby = LobbyPanel.new()
+	_lobby.setup(self)
+	_lobby.leave_pressed.connect(_on_leave)
+	_lobby.note.connect(_set_status)
 	column.add_child(_lobby)
-	_roster_label = Label.new()
-	_address_panel = VBoxContainer.new()
-	_lobby.add_child(_address_panel)
-	_lobby.add_child(_roster_label)
-	# The host can change these between rounds without anyone leaving.
-	_lobby_options = HBoxContainer.new()
-	_lobby_options.add_theme_constant_override("separation", 8)
-	_lobby.add_child(_lobby_options)
-	_lobby_bots = _labeled(_lobby_options, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
-	_lobby_bots.value_changed.connect(func(value):
-		Game.bot_count = int(value)
-		_refresh_lobby())
-	_round_options(_lobby_options, true)
-	var lobby_buttons := HBoxContainer.new()
-	_lobby.add_child(lobby_buttons)
-	_start_button = _button(lobby_buttons, "Start round", Game.start_network_round)
-	_button(lobby_buttons, "Leave", _on_leave)
+	_pages["lobby"] = [_lobby, _lobby.first_control]
 
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_status.add_theme_color_override("font_color", FairTheme.MUSTARD)
+	_status.add_theme_color_override("font_outline_color", Color.BLACK)
+	_status.add_theme_constant_override("outline_size", 6)
 	column.add_child(_status)
-	offline.grab_focus.call_deferred()
+
+
+## Dark down the left, clear on the right, so words read over the picture.
+static func _shade() -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.32, 0.62])
+	gradient.colors = PackedColorArray([Color(0.03, 0.025, 0.02, 0.92), Color(0.03, 0.025, 0.02, 0.6), Color(0.03, 0.025, 0.02, 0.0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	return texture
+
+
+func _build_title(column: VBoxContainer) -> void:
+	var block := VBoxContainer.new()
+	block.add_theme_constant_override("separation", -10)
+	column.add_child(block)
+	_title = block
+	var title := Label.new()
+	title.text = "DEMO HILL"
+	title.add_theme_font_override("font", FairTheme.SLAB)
+	title.add_theme_font_size_override("font_size", 104)
+	title.add_theme_color_override("font_color", FairTheme.CREAM)
+	title.add_theme_color_override("font_shadow_color", FairTheme.RED)
+	title.add_theme_constant_override("shadow_offset_x", 5)
+	title.add_theme_constant_override("shadow_offset_y", 5)
+	block.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "KING OF THE HILL DEMOLITION DERBY"
+	subtitle.theme_type_variation = &"Strong"
+	subtitle.add_theme_font_size_override("font_size", 33)
+	subtitle.add_theme_color_override("font_color", FairTheme.MUSTARD)
+	block.add_child(subtitle)
 
 
 ## The version, and a button to get the next one when there is one.
 func _build_update_row(column: VBoxContainer) -> void:
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	column.add_child(row)
+	_version_row = row
 	var label := Label.new()
+	label.theme_type_variation = &"Small"
 	label.text = "Version %s" % Net.version()
-	label.modulate.a = 0.7
 	row.add_child(label)
 	if not Updater.can_update() or Net.is_online():
 		return
@@ -348,94 +341,141 @@ func _build_update_row(column: VBoxContainer) -> void:
 	updater.check()
 
 
-func _build_settings_panel() -> void:
-	_settings_panel = VBoxContainer.new()
-	_settings_panel.visible = false
-	_main.add_child(_settings_panel)
-	var quality := OptionButton.new()
-	for quality_name in Settings.QUALITY_NAMES:
-		quality.add_item(quality_name)
-	quality.select(Settings.quality)
-	_labeled(_settings_panel, "Quality", quality)
-	var scale := HSlider.new()
-	scale.min_value = 0.5
-	scale.max_value = 1.0
-	scale.step = 0.05
-	scale.value = Settings.render_scale
-	_labeled(_settings_panel, "Render scale", scale)
-	var rays := CheckBox.new()
-	rays.text = "Ray tracing"
-	rays.button_pressed = Settings.ray_tracing
-	rays.disabled = Settings.quality != Settings.Quality.HIGH or not RayLighting.is_supported()
-	rays.tooltip_text = "Real reflections and bounced light. Needs High quality." if RayLighting.is_supported() \
-		else "Your graphics card or its driver can't do this."
-	rays.toggled.connect(func(on):
-		Settings.ray_tracing = on
-		_apply_settings())
-	quality.item_selected.connect(func(index):
-		Settings.set_quality(index)
-		rays.disabled = index != Settings.Quality.HIGH or not RayLighting.is_supported()
-		scale.set_value_no_signal(Settings.render_scale)
-		_apply_settings())
-	scale.value_changed.connect(func(value):
-		Settings.render_scale = value
-		_apply_settings())
-	var gearbox := OptionButton.new()
-	gearbox.add_item("Automatic")
-	gearbox.add_item("Manual (E / Q, or RB / LB)")
-	gearbox.select(1 if Settings.manual_gearbox else 0)
-	gearbox.item_selected.connect(func(index):
-		Settings.manual_gearbox = index == 1
-		_apply_settings())
-	_labeled(_settings_panel, "Transmission", gearbox)
-	for entry in [["Volume", &"master_volume"], ["Your engine", &"engine_volume"], ["Other engines", &"pack_volume"],
-			["Crashes and tyres", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
-		var volume := HSlider.new()
-		volume.max_value = 1.0
-		volume.step = 0.05
-		volume.value = Settings.get(entry[1])
-		volume.value_changed.connect(func(value):
-			Settings.set(entry[1], value)
-			_apply_settings())
-		_labeled(_settings_panel, entry[0], volume)
-	var toggles := HBoxContainer.new()
-	var fullscreen := CheckBox.new()
-	fullscreen.text = "Fullscreen"
-	fullscreen.button_pressed = Settings.fullscreen
-	fullscreen.toggled.connect(func(on):
-		Settings.fullscreen = on
-		_apply_settings())
-	toggles.add_child(fullscreen)
-	var vsync := CheckBox.new()
-	vsync.text = "VSync"
-	vsync.button_pressed = Settings.vsync
-	vsync.toggled.connect(func(on):
-		Settings.vsync = on
-		_apply_settings())
-	toggles.add_child(vsync)
-	toggles.add_child(rays)
-	var hdr := CheckBox.new()
-	hdr.text = "HDR"
-	hdr.button_pressed = Settings.hdr
-	var offer := Settings.hdr_offer()
-	hdr.disabled = offer == Settings.HdrOffer.NO and not Settings.hdr  # always possible to turn off
-	hdr.tooltip_text = "Brighter lights on an HDR monitor." if offer != Settings.HdrOffer.NO \
-		else "Needs an HDR monitor, with HDR switched on in the system's display settings."
-	hdr.toggled.connect(func(on):
-		Settings.hdr = on
-		_apply_settings()
-		if on and offer == Settings.HdrOffer.AFTER_RESTART:
-			_set_status("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings."))
-	toggles.add_child(hdr)
-	_settings_panel.add_child(toggles)
+func _build_home(column: VBoxContainer) -> void:
+	var home := VBoxContainer.new()
+	home.add_theme_constant_override("separation", 6)
+	column.add_child(home)
+	for item in [["play", "Play offline"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["settings", "Settings"]]:
+		_nav_buttons[item[0]] = _nav(home, item[1], _open.bind(item[0]))
+	_nav(home, "Quit", func(): get_tree().quit())
+	_pages["home"] = [home, _nav_buttons.play]
+
+
+func _nav(parent: Node, text: String, action: Callable) -> Button:
+	var button := _button(parent, text, action)
+	button.theme_type_variation = &"Nav"
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.custom_minimum_size = Vector2(430, 0)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	button.mouse_entered.connect(button.grab_focus)
+	return button
+
+
+func _build_play(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "play", "Play offline")
+	_bots_spin = _labeled(page, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
+	_round_options(page)
+	_pages.play[1] = _go(page, "Start your engines", _on_offline)
+
+
+func _build_host(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "host", "Host a game")
+	_say(page, "Friends on your network or VPN can join. You pick the event in the lobby, once they're in.")
+	_port_spin = _labeled(page, "Port", _spin(1024, 65535, Net.host_port))
+	_upnp_check = CheckBox.new()
+	_upnp_check.text = "Open the port on my router (UPnP)"
+	page.add_child(_upnp_check)
+	_pages.host[1] = _go(page, "Open the lobby", _on_host)
+
+
+func _build_join(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "join", "Join a game")
+	_say(page, "Games on your network. Pick one, or type the address on the host's screen.")
+	_lan_list = ItemList.new()
+	_lan_list.custom_minimum_size = Vector2(0, 150)
+	_lan_list.item_activated.connect(func(index): _on_join(str(_lan_list.get_item_metadata(index))))
+	_lan_list.item_clicked.connect(func(index, _at, _button_index): _address_edit.text = str(_lan_list.get_item_metadata(index)))
+	page.add_child(_lan_list)
+	_address_edit = _labeled(page, "Address", LineEdit.new())
+	_address_edit.text = Net.last_address()
+	_address_edit.placeholder_text = "192.168.1.20"
+	_address_edit.text_submitted.connect(func(_t): _on_join())
+	_go(page, "Join", func(): _on_join())
+	_pages.join[1] = _address_edit
+
+
+func _build_garage(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "garage", "Your car")
+	_name_edit = _labeled(page, "Driver", LineEdit.new())
+	_name_edit.text = Net.local_name
+	_name_edit.max_length = Net.MAX_NAME_LENGTH
+	_name_edit.text_changed.connect(func(_t): _save_look())
+	_style_option = OptionButton.new()
+	for style_name in CarBodyBuilder.STYLE_NAMES:
+		_style_option.add_item(style_name)
+	_style_option.select(Net.local_look.style)
+	_style_option.item_selected.connect(func(_i):
+		_save_look()
+		_show_car_facts())
+	_labeled(page, "Body", _style_option)
+	_paint_button = ColorPickerButton.new()
+	_paint_button.color = Net.local_look.paint
+	_paint_button.edit_alpha = false
+	_paint_button.custom_minimum_size = Vector2(80, 38)
+	_paint_button.color_changed.connect(func(_c): _save_look())
+	_labeled(page, "Paint", _paint_button)
+	_number_spin = _labeled(page, "Number", _spin(0, 99, Net.local_look.number))
+	_number_spin.value_changed.connect(func(_v): _save_look())
+	_build_car_facts(page)
+	_pages.garage[1] = _style_option
+
+
+## A framed page with a heading and a way back. Returns its column.
+func _page_panel(column: VBoxContainer, page_name: String, heading: String) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.visible = false
+	column.add_child(panel)
+	var inside := VBoxContainer.new()
+	inside.add_theme_constant_override("separation", 12)
+	panel.add_child(inside)
+	var top := HBoxContainer.new()
+	inside.add_child(top)
+	var label := Label.new()
+	label.text = heading
+	label.theme_type_variation = &"Heading"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(label)
+	var back := _button(top, "Back", _open.bind("home"))
+	_pages[page_name] = [panel, back]
+	return inside
+
+
+func _open(page: String) -> void:
+	var from := _page
+	_page = page
+	for key in _pages:
+		(_pages[key][0] as Control).visible = key == page
+	_title.visible = page != "lobby"
+	_version_row.visible = page != "lobby"
+	var focus: Control = _pages[page][1]
+	if page == "home" and _nav_buttons.has(from):
+		focus = _nav_buttons[from]  # back where the player left off
+	if focus.is_visible_in_tree():
+		focus.grab_focus()
+	_refresh_stage()
+
+
+## The car behind the menu, or everyone's in the lobby.
+func _refresh_stage() -> void:
+	if _stage == null:
+		return
+	var entries: Array[Dictionary] = []
+	if _page == "lobby":
+		var ids := Net.roster.keys()
+		ids.sort()
+		for id in ids:
+			entries.append(Net.roster[id].duplicate())
+	if entries.is_empty():
+		entries.append(Net.local_look.duplicate())
+	_stage.show_cars(entries)
 
 
 ## What the chosen car is like: a line about it and four bars.
 func _build_car_facts(parent: Node) -> void:
-	_car_about = _labeled(parent, "", Label.new())
+	_car_about = _say(parent, "")
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("h_separation", 14)
 	for rating in CarSpecs.ratings(0):
 		var label := Label.new()
 		label.text = rating
@@ -443,21 +483,12 @@ func _build_car_facts(parent: Node) -> void:
 		var bar := ProgressBar.new()
 		bar.max_value = 1.0
 		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(110, 10)
+		bar.custom_minimum_size = Vector2(190, 12)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.add_theme_stylebox_override("background", _flat(Color(0.25, 0.23, 0.2)))
-		bar.add_theme_stylebox_override("fill", _flat(Color(0.9, 0.55, 0.15)))
 		grid.add_child(bar)
 		_car_bars[rating] = bar
-	_labeled(parent, "", grid)
+	parent.add_child(grid)
 	_show_car_facts()
-
-
-static func _flat(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(3)
-	return box
 
 
 func _show_car_facts() -> void:
@@ -467,31 +498,43 @@ func _show_car_facts() -> void:
 		_car_bars[rating].value = ratings[rating]
 
 
-func _apply_settings() -> void:
-	Settings.apply()
-	Settings.save()
-
-
 func _save_look() -> void:
 	Net.local_name = Net.sanitize_name(_name_edit.text)
 	Net.local_look = {"paint": _paint_button.color, "style": _style_option.selected, "number": int(_number_spin.value)}
 	if DisplayServer.get_name() != "headless":
 		Net.save_settings()
+	_refresh_stage()
 
 
-func _labeled(parent: Node, text: String, control: Control) -> Control:
+func _say(parent: Node, text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.theme_type_variation = &"Small"
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	parent.add_child(label)
+	return label
+
+
+func _go(parent: Node, text: String, action: Callable) -> Button:
+	var button := _button(parent, text, action)
+	button.theme_type_variation = &"Go"
+	return button
+
+
+static func _labeled(parent: Node, text: String, control: Control, label_width := 150.0) -> Control:
 	var row := HBoxContainer.new()
 	var label := Label.new()
 	label.text = text
-	label.custom_minimum_size = Vector2(140, 0)
+	label.custom_minimum_size = Vector2(label_width, 0)
 	row.add_child(label)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(row)
 	return control
 
 
-func _spin(min_value: int, max_value: int, value: int) -> SpinBox:
+static func _spin(min_value: int, max_value: int, value: int) -> SpinBox:
 	var spin := SpinBox.new()
 	spin.min_value = min_value
 	spin.max_value = max_value
@@ -501,23 +544,20 @@ func _spin(min_value: int, max_value: int, value: int) -> SpinBox:
 
 
 ## A list for each of ROUND_OPTIONS.
-func _round_options(parent: Node, short: bool) -> void:
+func _round_options(parent: Node, label_width := 150.0) -> void:
 	for option in ROUND_OPTIONS:
 		var list := OptionButton.new()
 		for choice in option.names:
 			list.add_item(choice)
 		list.item_selected.connect(func(index):
 			Game.set(option.setting, index)
-			_refresh_round_options())
-		if short:
-			parent.add_child(list)
-		else:
-			_labeled(parent, option.label, list)
+			refresh_round_options())
+		_labeled(parent, option.label, list, label_width)
 		_round_lists.append([list, option.setting])
-	_refresh_round_options()
+	refresh_round_options()
 
 
-func _refresh_round_options() -> void:
+func refresh_round_options() -> void:
 	for entry in _round_lists:
 		(entry[0] as OptionButton).select(Game.get(entry[1]))
 		# The derby has its own arena.
@@ -525,7 +565,7 @@ func _refresh_round_options() -> void:
 			(entry[0] as OptionButton).disabled = Game.contest == HILL_ROUND.Contest.DERBY
 
 
-func _button(parent: Node, text: String, action: Callable) -> Button:
+static func _button(parent: Node, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.pressed.connect(action)
@@ -534,65 +574,8 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 
 
 func _show_lobby() -> void:
-	_main.visible = false
-	_lobby.visible = true
-	_lobby_options.visible = Net.is_host()
-	_lobby_bots.set_value_no_signal(Game.bot_count)
-	_refresh_round_options()
-	_refresh_lobby()
-	_address_panel.visible = Net.is_host()
-	_address_timer = 0.0
-	_start_button.visible = Net.is_host()
-	if _start_button.visible:
-		_start_button.grab_focus()
-
-
-## Tells the host what friends should type, with a copy button for each.
-func _refresh_addresses() -> void:
-	var found := JoinAddress.find()
-	if found == _shown_addresses and _address_panel.get_child_count() > 0:
-		return  # leave the buttons alone so focus isn't lost
-	_shown_addresses = found
-	for child in _address_panel.get_children():
-		child.free()
-	var heading := Label.new()
-	_address_panel.add_child(heading)
-	if found.is_empty():
-		heading.text = "No network found. Connect to your network or VPN and the address to share will appear here."
-		heading.autowrap_mode = TextServer.AUTOWRAP_WORD
-		return
-	heading.text = "Friends join by typing this into \"Host address\":"
-	for entry in found:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		_address_panel.add_child(row)
-		var to_type := JoinAddress.to_type(entry.address, int(_port_spin.value), Net.DEFAULT_PORT)
-		var address := Label.new()
-		address.text = to_type
-		address.add_theme_font_size_override("font_size", 34 if entry == found[0] else 20)
-		row.add_child(address)
-		var network := Label.new()
-		network.text = ("VPN (%s)" if entry.vpn else "Home network (%s)") % entry.network
-		network.modulate.a = 0.7
-		network.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(network)
-		_button(row, "Copy", func():
-			DisplayServer.clipboard_set(to_type)
-			_set_status("Copied %s" % to_type))
-	if not _start_button.has_focus():
-		_start_button.grab_focus()
-
-
-func _refresh_lobby() -> void:
-	var names := PackedStringArray()
-	var ids := Net.roster.keys()
-	ids.sort()
-	for id in ids:
-		names.append(("%s (host)" if id == 1 else "%s") % Net.roster[id].name)
-	var role := "Hosting" if Net.is_host() else "Joined"
-	_roster_label.text = "%s. Players (%d/%d):\n  %s" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names)]
-	if Net.is_client():
-		_set_status("Waiting for the host. If a round is running, you'll be in the next one.")
+	_lobby.enter()
+	_open("lobby")
 
 
 func _set_status(text: String) -> void:
@@ -619,7 +602,7 @@ func _handle_command_line() -> void:
 				var index: int = option.names.map(func(n): return n.to_lower().begins_with(wanted)).find(true)
 				if index >= 0 and not wanted.is_empty():
 					Game.set(option.setting, index)
-					_refresh_round_options()
+					refresh_round_options()
 		if arg.begins_with("--port="):
 			_port_spin.value = clampi(int(arg.get_slice("=", 1)), 1024, 65535)
 		elif arg.begins_with("--bots="):

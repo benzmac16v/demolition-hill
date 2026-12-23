@@ -39,6 +39,7 @@ var crowd_volume := 1.0
 
 
 func _ready() -> void:
+	ThemeDB.fallback_font = FairTheme.BOLD  # everything outside the menu too
 	_build_buses()
 	_load()
 	if needs_wayland(hdr, DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"), OS.get_environment(RESTARTED)):
