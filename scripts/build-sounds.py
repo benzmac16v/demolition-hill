@@ -110,6 +110,29 @@ def grain_loop(x, seconds, rms, grain=0.28, overlap=5, low=40.0, high=16000.0):
     return rms_level(y, rms)
 
 
+def smear(x, seconds, window=0.7):
+    """Keep a crowd's colour and lose its words.
+
+    Each output frame has the spectrum of a stretch of the recording but
+    random phases, so nothing shorter than the window survives: no syllables,
+    no single voices, only the roar. Wraps round, so it loops.
+    """
+    n, size = int(seconds * RATE), int(window * RATE) // 2 * 2
+    hop = size // 4
+    frames = int(np.ceil(n / hop))
+    n = frames * hop
+    y = np.zeros(n)
+    w = np.hanning(size + 1)[:size]
+    for i in range(frames):
+        start = int((len(x) - size) * i / frames)
+        magnitude = np.abs(np.fft.rfft(x[start:start + size] * w))
+        # Average neighbouring bins: a held vowel is a comb of thin lines.
+        magnitude = np.convolve(magnitude, np.ones(31) / 31, "same")
+        turned = np.fft.irfft(magnitude * np.exp(2j * np.pi * rng.random(len(magnitude))), size)
+        y[(i * hop + np.arange(size)) % n] += turned * w
+    return y
+
+
 def road_noise(seconds, rms):
     """Tyres on asphalt: pink-ish noise with the bump near 900 Hz where tread
     and texture meet, and the 210 Hz ring of the air inside the tyre."""
@@ -182,19 +205,21 @@ def main():
         # Suspension: the thud of a slammed door or hood without its ring.
         save(out, f"clunk_{i + 1}", one_shot(load(src, sound, start), length, thump=0.6, thump_hz=70 + 9 * i, high=900.0))
 
-    # Crowd.
-    save_ogg(out, "crowd_murmur", loop(load(src, 634880, 3.0), 22.0, 0.16, fade=2.0, low=120.0, even=False))
-    save_ogg(out, "crowd_excited", loop(load(src, 480765, 1.0), 22.0, 0.2, fade=2.0, low=100.0, even=False))
+    # Crowd: heard across a track, never understood.
+    save_ogg(out, "crowd_murmur", rms_level(smear(bandpass(load(src, 706497, 1.0), 160.0, 2200.0), 24.0), 0.16))
+    save_ogg(out, "crowd_excited", rms_level(smear(bandpass(load(src, 480765, 1.0), 180.0, 3500.0), 24.0, 0.5), 0.2))
     cheers = [(397434, 0.0, 9.0), (449915, 2.4, 9.0), (139972, 0.0, 6.8), (182571, 0.4, 6.0)]
     for i, (sound, start, length) in enumerate(cheers):
-        x = load(src, sound, start, start + length)
-        x = bandpass(x, 100.0, 15000.0)
+        x = bandpass(load(src, sound, start, start + length), 160.0, 4000.0)
+        # A short window keeps the swell of the cheer but no single shout.
+        x = smear(x, len(x) / RATE, 0.2)
         n = int(0.25 * RATE)
         x[:n] *= np.linspace(0, 1, n)
         x[-6 * n:] *= np.linspace(1, 0, 6 * n) ** 1.5
         save_ogg(out, f"crowd_cheer_{i + 1}", rms_level(x, 0.2))
     for i, (sound, start, length) in enumerate([(324898, 0.6, 2.8), (635110, 0.0, 1.2)]):
-        save(out, f"crowd_gasp_{i + 1}", rms_level(one_shot(load(src, sound, start), length, low=120.0), 0.18))
+        x = one_shot(load(src, sound, start), length, low=160.0, high=3500.0)
+        save(out, f"crowd_gasp_{i + 1}", rms_level(smear(x, len(x) / RATE, 0.12), 0.18))
     save(out, "horn", rms_level(one_shot(load(src, 131930, 0.3), 1.9), 0.25))
 
 

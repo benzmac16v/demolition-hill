@@ -211,6 +211,12 @@ func test_followed_engine_leads_and_far_cars_are_turned_down() -> void:
 	camera.free()
 
 
+func test_crowd_sits_far_below_the_followed_engine() -> void:
+	var trim: Dictionary = tree.root.get_node("Settings").BUS_TRIM
+
+	assert_true(trim[&"Crowd"] <= trim[&"Engines"] - 12.0, "the crowd is mixed at %.0f dB" % trim[&"Crowd"])
+
+
 func test_slides_grow_with_the_speed_the_rubber_is_dragged() -> void:
 	assert_true(CarAudio.slide_level(0.0) == 0.0, "a rolling tyre doesn't slide")
 	assert_true(CarAudio.slide_level(2.0) < CarAudio.slide_level(6.0), "faster should be louder")

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The grandstand: a murmur that swells as the race heats up, and reactions
+# The grandstand, heard from the far side of the engines: a low roar that
+# swells as the race heats up, with no voices to pick out, and reactions
 # to big hits, cars boarding or being knocked off the trailer, wrecks and
 # the win. It only reads the round's public state, so it works the same for
 # a host, a client and an offline game. The people you see cheer with it.
@@ -54,8 +55,8 @@ func _process(delta: float) -> void:
 	excitement = move_toward(excitement, _tension(), delta / CALM_SECONDS)
 	Spectators.set_excitement(excitement)
 	for i in _murmur.size():
-		_murmur[i].volume_db = lerpf(2.0, -3.0, excitement)
-		_excited[i].volume_db = linear_to_db(maxf(excitement, 0.001)) + 5.0
+		_murmur[i].volume_db = lerpf(-4.0, -8.0, excitement)
+		_excited[i].volume_db = linear_to_db(maxf(excitement, 0.001)) - 1.0
 
 
 ## How much there is to shout about right now, reactions aside.
@@ -112,7 +113,7 @@ func react(kind: String, strength: float, force := false) -> void:
 	var voice := _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
 	voice.stream = SoundBank.any(kind)
-	voice.volume_db = lerpf(3.0, 9.0, strength)
+	voice.volume_db = lerpf(-3.0, 4.0, strength)
 	voice.pitch_scale = randf_range(0.94, 1.05)
 	voice.play()
 
@@ -125,7 +126,7 @@ func _player(stream: AudioStream, at: Vector3) -> AudioStreamPlayer3D:
 	player.unit_size = 22.0
 	player.max_distance = 600.0
 	player.max_db = 12.0
-	player.attenuation_filter_cutoff_hz = 7000.0
+	player.attenuation_filter_cutoff_hz = 3500.0
 	player.attenuation_filter_db = -10.0
 	add_child(player)
 	player.global_position = at

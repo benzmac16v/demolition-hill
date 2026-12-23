@@ -15,7 +15,7 @@ const PATH := "user://settings.cfg"
 const RESTARTED := "DEMO_HILL_RESTARTED"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
 ## master limiter steps in.
-const BUS_TRIM := {&"Engines": 0.0, &"Pack": -7.0, &"Effects": -6.0, &"Mechanical": -6.0, &"Impacts": -2.0, &"Crowd": -6.0}
+const BUS_TRIM := {&"Engines": 0.0, &"Pack": -7.0, &"Effects": -6.0, &"Mechanical": -6.0, &"Impacts": -2.0, &"Crowd": -14.0}
 
 var quality := Quality.HIGH
 var fullscreen := false
