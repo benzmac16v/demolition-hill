@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The main menu on small screens.
+extends "res://tests/test_base.gd"
+
+
+func test_settings_last_row_scrolls_into_view_on_a_deck_screen() -> void:
+	# Arrange: the menu at 1280x800 with the settings open.
+	var screen := SubViewport.new()
+	screen.size = Vector2i(1280, 800)
+	spawn(screen)
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	screen.add_child(menu)
+	menu._settings_panel.visible = true
+	for i in 3:
+		await tree.process_frame
+	var boxes: Array[Node] = menu._settings_panel.find_children("*", "CheckBox", true, false)
+	var last: CheckBox = boxes[-1]
+
+	# Act: reach it the way a gamepad does.
+	last.grab_focus()
+	for i in 3:
+		await tree.process_frame
+
+	# Assert
+	var bottom: float = last.get_global_rect().end.y
+	assert_true(bottom <= 800.0 and last.get_global_rect().position.y >= 0.0, "last row ends at %d of 800" % bottom)
