@@ -444,10 +444,12 @@ void DHVehicle::physics_tick(double delta) {
         if (!ws.in_contact) {
             continue;
         }
-        const Vector3 force = up * static_cast<real_t>(out.suspension_force) +
-                              wheel_fwd[idx] * static_cast<real_t>(out.fx) +
-                              wheel_side[idx] * static_cast<real_t>(out.fy);
-        apply_force(force, ws.contact_point - xf.origin);
+        const Vector3 side = wheel_side[idx] * static_cast<real_t>(out.fy);
+        const Vector3 along = wheel_fwd[idx] * static_cast<real_t>(out.fx);
+        const Vector3 arm = ws.contact_point - xf.origin;
+        apply_force(up * static_cast<real_t>(out.suspension_force) + along, arm);
+        apply_force(side, arm + up * static_cast<real_t>(out.side_force_height));
+        const Vector3 force = up * static_cast<real_t>(out.ground_load) + along + side;
         // Newton's third law for dynamic ground (other cars, the trailer).
         if (RigidBody3D* other = Object::cast_to<RigidBody3D>(ground[idx])) {
             other->apply_force(-force, ws.contact_point - other->get_global_position());
@@ -511,7 +513,7 @@ bool DHVehicle::is_wheel_in_contact(int wheel) const {
 
 double DHVehicle::get_wheel_load(int wheel) const {
     ERR_FAIL_COND_V(!valid_wheel(wheel), 0.0);
-    return sim_.wheels()[static_cast<std::size_t>(wheel)].suspension_force;
+    return sim_.wheels()[static_cast<std::size_t>(wheel)].ground_load;
 }
 
 Vector2 DHVehicle::get_wheel_slip(int wheel) const {
@@ -558,6 +560,12 @@ void DHVehicle::rebuild_sim() {
     if (wheel_shape_.is_valid()) {
         wheel_shape_->set_radius(static_cast<real_t>(params_.wheel_radius));
     }
+}
+
+void DHVehicle::set_tire_model(int model) {
+    ERR_FAIL_COND(model < 0 || model > static_cast<int>(vehicle::TireModel::Measured));
+    params_.tire.model = static_cast<vehicle::TireModel>(model);
+    rebuild_sim();
 }
 
 void DHVehicle::set_powered(bool powered) {
@@ -618,6 +626,12 @@ DH_PLAIN(brake_torque_rear, params_.max_brake_torque_rear, 0.0, 20000.0)
 DH_PLAIN(handbrake_torque, params_.handbrake_torque, 0.0, 20000.0)
 DH_DEGREES(max_steer_deg, params_.steering.max_angle, 1.0, 60.0)
 DH_PLAIN(drag_area, params_.drag_area, 0.0, 10.0)
+DH_PLAIN(front_roll_center, params_.front_roll_center, 0.0, 1.0)
+DH_PLAIN(rear_roll_center, params_.rear_roll_center, 0.0, 1.0)
+DH_PLAIN(front_roll_steer, params_.front_roll_steer, -1.0, 1.0)
+DH_PLAIN(rear_roll_steer, params_.rear_roll_steer, -1.0, 1.0)
+DH_PLAIN(cornering_stiffness, params_.tire.cornering_stiffness, 1.0, 60.0)
+DH_PLAIN(relaxation_length, params_.relaxation_length, 0.0, 3.0)
 
 #undef DH_PLAIN
 #undef DH_DEGREES
@@ -659,11 +673,21 @@ void DHVehicle::_bind_methods() {
     DH_BIND(rebound_damping)
     DH_BIND(front_anti_roll)
     DH_BIND(rear_anti_roll)
+    DH_BIND(front_roll_center)
+    DH_BIND(rear_roll_center)
+    DH_BIND(front_roll_steer)
+    DH_BIND(rear_roll_steer)
     ADD_GROUP("Tires", "");
     DH_BIND(grip_scale)
     DH_BIND(peak_slip_ratio)
     DH_BIND(peak_slip_angle_deg)
     DH_BIND(sliding_grip)
+    DH_BIND(cornering_stiffness)
+    DH_BIND(relaxation_length)
+    ClassDB::bind_method(D_METHOD("set_tire_model", "model"), &DHVehicle::set_tire_model);
+    ClassDB::bind_method(D_METHOD("get_tire_model"), &DHVehicle::get_tire_model);
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "tire_model", PROPERTY_HINT_ENUM, "Simple,Measured"),
+                 "set_tire_model", "get_tire_model");
     ADD_GROUP("Drivetrain", "");
     DH_BIND(engine_torque_scale)
     DH_BIND(converter_multiplier)

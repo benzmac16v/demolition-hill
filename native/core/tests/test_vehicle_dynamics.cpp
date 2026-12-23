@@ -250,6 +250,28 @@ TEST_SUITE("vehicle sim") {
         CHECK(first < 0.5 * settled);
     }
 
+    TEST_CASE("roll centres move weight between the tires without touching the springs") {
+        // Arrange: sliding to the right, so the ground pushes the car left.
+        VehicleParams linked;
+        linked.front_roll_center = linked.rear_roll_center = 0.3;
+        VehicleSim sim(linked);
+        auto contacts = resting(0.1, 15.0);
+        for (auto& c : contacts) c.ground_vy = 1.0;
+
+        // Act
+        for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, {}, 15.0, contacts);
+
+        // Assert
+        const auto& w = sim.wheels();
+        CHECK(w[kFrontLeft].suspension_force == doctest::Approx(w[kFrontRight].suspension_force));
+        const bool pushed_left = w[kFrontLeft].fy > 0.0;
+        const int outside = pushed_left ? kFrontRight : kFrontLeft;
+        const int inside = pushed_left ? kFrontLeft : kFrontRight;
+        CHECK(w[outside].ground_load > w[inside].ground_load + 200.0);
+        CHECK(w[outside].ground_load + w[inside].ground_load ==
+              doctest::Approx(w[outside].suspension_force + w[inside].suspension_force));
+    }
+
     TEST_CASE("static lateral friction is inactive when rolling at speed") {
         // Arrange: identical cars, one with the static model disabled.
         VehicleParams off;

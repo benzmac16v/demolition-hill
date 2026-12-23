@@ -112,8 +112,19 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     // Steering.
     const double steer_input = std::clamp(input.steer + modifiers_.steer_offset, -1.0, 1.0);
     const double centre = steering_.update(dt, steer_input, forward_speed, rear_slide(contacts));
-    const WheelAngles angles =
+    WheelAngles angles =
         ackermann_angles(centre, params_.wheelbase, params_.track_width, params_.steering.ackermann);
+    // Turning left squashes the right springs; understeer is then the front
+    // wheels easing to the right, out of the turn.
+    const auto lean = [&](int left, int right) {
+        const WheelContact& l = contacts[static_cast<std::size_t>(left)];
+        const WheelContact& r = contacts[static_cast<std::size_t>(right)];
+        return l.in_contact && r.in_contact ? (r.compression - l.compression) / params_.track_width : 0.0;
+    };
+    const double front_turn = params_.front_roll_steer * lean(kFrontLeft, kFrontRight);
+    const double rear_turn = -params_.rear_roll_steer * lean(kRearLeft, kRearRight);
+    angles.left += front_turn;
+    angles.right += front_turn;
 
     // Suspension loads, with anti-roll transfer per axle.
     std::array<double, kWheelCount> load{};
@@ -134,6 +145,20 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     };
     apply_anti_roll(kFrontLeft, kFrontRight, params_.front_anti_roll);
     apply_anti_roll(kRearLeft, kRearRight, params_.rear_anti_roll);
+    const std::array<double, kWheelCount> spring = load;
+    // The links' share of the weight shift, from last tick's side force.
+    const auto shift = [&](std::size_t l, std::size_t r, double height) {
+        if (height <= 0.0 || !contacts[l].in_contact || !contacts[r].in_contact) {
+            return;
+        }
+        // Side force is + to the left, and shifts the weight right.
+        double moved = -(wheels_[l].fy + wheels_[r].fy) * height / params_.track_width;
+        moved = std::clamp(moved, -load[l], load[r]);
+        load[l] += moved;
+        load[r] -= moved;
+    };
+    shift(kFrontLeft, kFrontRight, params_.front_roll_center);
+    shift(kRearLeft, kRearRight, params_.rear_roll_center);
 
     // Engine speed from the driven (rear) wheels, through the converter.
     const double rear_omega = 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
@@ -220,14 +245,16 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
 
     for (std::size_t i = 0; i < kWheelCount; ++i) {
         WheelOutput& out = wheels_[i];
-        out.suspension_force = load[i];
+        out.suspension_force = spring[i];
+        out.ground_load = load[i];
+        out.side_force_height = i < kRearLeft ? params_.front_roll_center : params_.rear_roll_center;
         out.fx = accum[i].fx / params_.substeps;
         out.fy = accum[i].fy / params_.substeps;
         out.fy = blend_static_lateral(i, contacts[i], loads[i], dt, out.fy);
         out.omega = omega_[i];
         out.slip_ratio = results[i].slip_ratio;
         out.slip_angle = slip_angle(contacts[i].ground_vx, contacts[i].ground_vy);
-        out.steer_angle = i == kFrontLeft ? angles.left : (i == kFrontRight ? angles.right : 0.0);
+        out.steer_angle = i == kFrontLeft ? angles.left : (i == kFrontRight ? angles.right : rear_turn);
     }
 
     telemetry_.engine_rpm = engine_rpm;

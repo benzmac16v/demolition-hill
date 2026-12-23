@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -95,6 +96,47 @@ TEST_SUITE("tire") {
     TEST_CASE("loose dirt keeps pulling when the wheel spins, pavement lets go") {
         CHECK(kept_when_spinning(Surface::LooseDirt) > 0.93);
         CHECK(kept_when_spinning(Surface::Concrete) < 0.90);
+    }
+
+    // Hopkins 2009 (Virginia Tech), figs 4.12-4.13: a P215/60R16 on a road
+    // rig, read off the plots. Loads and forces in pounds.
+    double cornering_slope(Surface s, double pounds) {
+        TireParams t;
+        t.model = TireModel::Measured;
+        constexpr double kDegree = 3.14159265 / 180.0;
+        return -tire_forces(t, pounds * 4.448, named(s), 0.0, kDegree).fy / 4.448;
+    }
+
+    TEST_CASE("measured tire turns in as softly on loose ground as the test rig found") {
+        CHECK(cornering_slope(Surface::PackedDirt, 1290.0) == doctest::Approx(180.0).epsilon(0.35));
+        CHECK(cornering_slope(Surface::LooseDirt, 1260.0) == doctest::Approx(171.0).epsilon(0.35));
+        CHECK(cornering_slope(Surface::LooseDirt, 1100.0) < 0.75 * cornering_slope(Surface::Asphalt, 1100.0));
+    }
+
+    TEST_CASE("measured tire peaks at the ground's grip and slides at its sliding share") {
+        TireParams t;
+        t.model = TireModel::Measured;
+        const SurfaceGrip g = named(Surface::Asphalt);
+        double peak = 0.0;
+        for (double slip = 0.0; slip < 1.0; slip += 0.002) {
+            peak = std::max(peak, tire_forces(t, kLoad, g, slip, 0.0).fx);
+        }
+        CHECK(peak == doctest::Approx(g.mu * kLoad).epsilon(0.01));
+        CHECK(tire_forces(t, kLoad, g, 5.0, 0.0).fx == doctest::Approx(g.mu * g.sliding * kLoad).epsilon(0.01));
+    }
+
+    TEST_CASE("measured tire never exceeds the friction circle and never pushes along the slip") {
+        TireParams t;
+        t.model = TireModel::Measured;
+        const SurfaceGrip g = named(Surface::Asphalt);
+        for (double sr = -1.5; sr <= 1.5; sr += 0.1) {
+            for (double sa = -1.4; sa <= 1.4; sa += 0.1) {
+                const TireForces f = tire_forces(t, kLoad, g, sr, sa);
+                CHECK(std::hypot(f.fx, f.fy) <= g.mu * kLoad * 1.0001);
+                CHECK(f.fx * sr >= -1e-9);
+                CHECK(f.fy * sa <= 1e-9);
+            }
+        }
     }
 
     TEST_CASE("sliding sideways through loose dirt plows up more than friction alone") {

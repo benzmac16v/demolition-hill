@@ -21,19 +21,19 @@ double mix(double a, double b, double t) {
 SurfaceGrip surface_grip(int surface) {
     switch (static_cast<Surface>(surface)) {
         //                                mu   slide scale plow  rolling
-        case Surface::LooseDirt: return {0.60, 0.95, 2.0, 0.12, 0.045};
-        case Surface::PackedDirt: return {0.72, 0.92, 1.5, 0.04, 0.022};
-        case Surface::Mud: return {0.45, 0.88, 2.4, 0.15, 0.090};
-        case Surface::Grass: return {0.50, 0.82, 1.6, 0.06, 0.050};
-        case Surface::Concrete: return {0.85, 0.86, 1.0, 0.0, 0.013};
-        case Surface::Steel: return {0.50, 0.80, 1.0, 0.0, 0.012};
-        case Surface::Wood: return {0.65, 0.85, 1.1, 0.0, 0.015};
-        case Surface::Asphalt: return {0.85, 0.88, 1.0, 0.0, 0.012};
+        case Surface::LooseDirt: return {0.60, 0.95, 2.0, 0.12, 0.045, 0.6, 0.06};
+        case Surface::PackedDirt: return {0.72, 0.92, 1.5, 0.04, 0.022, 0.69, 0.02};
+        case Surface::Mud: return {0.45, 0.88, 2.4, 0.15, 0.090, 0.35, 0.02};
+        case Surface::Grass: return {0.50, 0.82, 1.6, 0.06, 0.050, 0.5, 0.04};
+        case Surface::Concrete: return {0.85, 0.86, 1.0, 0.0, 0.013, 1, 0.14};
+        case Surface::Steel: return {0.50, 0.80, 1.0, 0.0, 0.012, 0.9, 0.12};
+        case Surface::Wood: return {0.65, 0.85, 1.1, 0.0, 0.015, 0.9, 0.1};
+        case Surface::Asphalt: return {0.85, 0.88, 1.0, 0.0, 0.012, 1, 0.14};
         // Real packed snow is about 0.3 and ice 0.1, which is no fun at all: these
         // are sharp-lugged tires in the cold.
-        case Surface::PackedSnow: return {0.50, 0.92, 1.7, 0.05, 0.025};
-        case Surface::LooseSnow: return {0.44, 0.95, 2.2, 0.16, 0.055};
-        case Surface::Ice: return {0.24, 0.85, 1.0, 0.0, 0.012};
+        case Surface::PackedSnow: return {0.50, 0.92, 1.7, 0.05, 0.025, 0.45, 0.04};
+        case Surface::LooseSnow: return {0.44, 0.95, 2.2, 0.16, 0.055, 0.3, 0.02};
+        case Surface::Ice: return {0.24, 0.85, 1.0, 0.0, 0.012, 0.5, 0.04};
         case Surface::Count: break;
     }
     return surface_grip(static_cast<int>(Surface::LooseDirt));
@@ -42,7 +42,8 @@ SurfaceGrip surface_grip(int surface) {
 SurfaceGrip blend_grip(const SurfaceGrip& a, const SurfaceGrip& b, double blend) {
     const double t = std::clamp(blend, 0.0, 1.0);
     return {mix(a.mu, b.mu, t), mix(a.sliding, b.sliding, t), mix(a.slip_scale, b.slip_scale, t),
-            mix(a.plow, b.plow, t), mix(a.rolling_resistance, b.rolling_resistance, t)};
+            mix(a.plow, b.plow, t), mix(a.rolling_resistance, b.rolling_resistance, t),
+            mix(a.bite, b.bite, t), mix(a.load_sensitivity, b.load_sensitivity, t)};
 }
 
 GroundKind clay_ground() {
