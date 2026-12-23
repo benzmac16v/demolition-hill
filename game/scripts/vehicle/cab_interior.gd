@@ -156,7 +156,8 @@ func _build_shell(truck: bool, rng: RandomNumberGenerator) -> void:
 		# Bracing where the door card used to be, and a padded sill.
 		_box(Vector3(0.03, 0.05, length * 0.9), Vector3(x - side * 0.02, ground + wall * 0.45, mid), bare)
 		_box(Vector3(0.03, wall * 0.8, 0.06), Vector3(x - side * 0.02, ground + wall * 0.5, mid - length * 0.2), bare)
-		_box(Vector3(0.12, 0.035, length + 0.1), Vector3(x + side * 0.03, deck + 0.012, mid), black)
+		# It stops short of the windscreen pillar, which leans back over it.
+		_box(Vector3(0.12, 0.035, length - 0.15), Vector3(x + side * 0.03, deck + 0.012, mid + 0.125), black)
 	# What's left of the parcel shelf or load floor.
 	var shelf: float = layout.back - 0.16 - rear
 	if shelf > 0.05:
@@ -166,12 +167,7 @@ func _build_shell(truck: bool, rng: RandomNumberGenerator) -> void:
 	var face: float = hip.z - 0.63
 	var dash_front: float = layout.cowl + 0.14
 	var depth := maxf(face - dash_front, 0.1)
-	# The windscreen curves back toward the pillars, so the top does too.
-	var pad := Color(0.05, 0.047, 0.043, 0.08)
-	var ends := maxf(depth - 0.2, 0.08)
-	_box(Vector3(half * 1.2, 0.07, depth), Vector3(0.0, layout.dash, face - depth * 0.5), pad)
-	for side in [-1.0, 1.0]:
-		_box(Vector3(half * 0.4 - 0.03, 0.07, ends), Vector3(side * (half * 0.8 - 0.015), layout.dash, face - ends * 0.5), pad)
+	_box(Vector3(half * 2.0 - 0.06, 0.07, depth), Vector3(0.0, layout.dash, face - depth * 0.5), Color(0.05, 0.047, 0.043, 0.08))
 	_box(Vector3(half * 2.0 - 0.06, 0.2, 0.07), Vector3(0.0, deck - 0.1, face - 0.05), Color(0.085, 0.078, 0.07, 0.06))
 	_box(Vector3(0.4, 0.13, 0.09), Vector3(hip.x, deck + 0.02, face), black)
 	for k in 3:
