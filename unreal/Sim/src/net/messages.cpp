@@ -36,7 +36,7 @@ public:
     // Only real numbers.
     double f32() {
         const float v = read<float>([&](auto& out) { return in_.f32(out); });
-        return check(std::isfinite(v)) ? static_cast<double>(v) : 0.0;
+        return expect(std::isfinite(v)) ? static_cast<double>(v) : 0.0;
     }
     Vec3 vec3() {
         const double x = f32();
@@ -45,7 +45,7 @@ public:
     }
     std::string text() {
         std::string out(u8(), '\0');
-        if (!check(out.size() <= kMaxText)) {
+        if (!expect(out.size() <= kMaxText)) {
             return {};
         }
         for (char& c : out) {
@@ -53,7 +53,7 @@ public:
         }
         return out;
     }
-    bool check(bool good) { return ok_ = ok_ && good; }
+    bool expect(bool good) { return ok_ = ok_ && good; }
     bool ok() const { return ok_; }
     std::size_t left() const { return in_.remaining(); }
     // Nothing went wrong and nothing is left over.
@@ -63,7 +63,7 @@ private:
     template <typename T, typename Read>
     T read(Read&& get) {
         T v{};
-        return check(ok_ && get(v)) ? v : T{};
+        return expect(ok_ && get(v)) ? v : T{};
     }
 
     dh::net::ByteReader in_;
@@ -173,12 +173,12 @@ std::optional<RoundConfig> parse_start(const Bytes& data) {
     Reader in(data);
     RoundConfig config;
     config.mode = RoundConfig::Mode::Client;
-    in.check(in.u8() == kProtocolVersion);
+    in.expect(in.u8() == kProtocolVersion);
     config.round_id = in.u8();
     const int contest = in.u8();
     const int layout = in.u8();
     const int paving = in.u8();
-    in.check(contest < static_cast<int>(Contest::Count) && layout < static_cast<int>(Layout::Count) &&
+    in.expect(contest < static_cast<int>(Contest::Count) && layout < static_cast<int>(Layout::Count) &&
              paving < static_cast<int>(Paving::Count));
     config.contest = clean_choice<Contest>(contest);
     config.layout = clean_choice<Layout>(layout);
@@ -186,12 +186,12 @@ std::optional<RoundConfig> parse_start(const Bytes& data) {
     config.seed = in.u32();
     config.local_peer = static_cast<int>(in.u32() & 0x7FFFFFFFU);
     const int cars = in.u8();
-    in.check(cars >= 1 && cars <= kMaxCars);
+    in.expect(cars >= 1 && cars <= kMaxCars);
     bool ours = false;
     for (int i = 0; i < cars && in.ok(); ++i) {
         CarSpec car;
         const int kind = in.u8();
-        in.check(kind <= 1);
+        in.expect(kind <= 1);
         car.human = kind == 1;
         car.peer = static_cast<int>(in.u32() & 0x7FFFFFFFU);
         car.name = clean_name(in.text());
@@ -199,14 +199,47 @@ std::optional<RoundConfig> parse_start(const Bytes& data) {
         ours = ours || (car.human && car.peer == config.local_peer);
         config.cars.push_back(car);
     }
-    in.check(ours);  // a round without a car for us isn't one we can play
+    in.expect(ours);  // a round without a car for us isn't one we can play
     const int scores = in.u8();
-    in.check(scores <= kMaxScoreEntries);
+    in.expect(scores <= kMaxScoreEntries);
     for (int i = 0; i < scores && in.ok(); ++i) {
         const std::string key = in.text();
         config.scores[key] = std::min<int>(in.u16(), kMaxScore);
     }
     return in.done() ? std::optional(config) : std::nullopt;
+}
+
+// --- The lobby -------------------------------------------------------------------
+
+Bytes write(const LobbyInfo& lobby) {
+    ByteWriter out;
+    out.u8(kProtocolVersion);
+    out.u8(static_cast<std::uint8_t>(lobby.contest));
+    out.u8(static_cast<std::uint8_t>(lobby.layout));
+    out.u8(static_cast<std::uint8_t>(lobby.paving));
+    out.u8(static_cast<std::uint8_t>(std::clamp(lobby.bots, 0, kMaxCars)));
+    const std::size_t players = std::min(lobby.players.size(), static_cast<std::size_t>(kMaxPlayers));
+    out.u8(static_cast<std::uint8_t>(players));
+    for (std::size_t i = 0; i < players; ++i) {
+        put_text(out, lobby.players[i]);
+    }
+    return out.bytes();
+}
+
+std::optional<LobbyInfo> parse_lobby(const Bytes& data) {
+    Reader in(data);
+    in.expect(in.u8() == kProtocolVersion);
+    LobbyInfo lobby;
+    lobby.contest = clean_choice<Contest>(in.u8());
+    lobby.layout = clean_choice<Layout>(in.u8(), kCircuitCount);
+    lobby.paving = clean_choice<Paving>(in.u8());
+    lobby.bots = std::min<int>(in.u8(), kMaxCars);
+    const int players = in.u8();
+    in.expect(players <= kMaxPlayers);
+    for (int i = 0; i < players && in.ok(); ++i) {
+        lobby.players.push_back(clean_name(in.text()));
+    }
+    return in.done() ? std::optional(lobby) : std::nullopt;
 }
 
 // --- Inputs --------------------------------------------------------------------
@@ -225,7 +258,7 @@ Bytes write_input(std::uint8_t round_id, const RemoteInput& input) {
 
 std::optional<RemoteInput> parse_input(const Bytes& data, std::uint8_t round_id) {
     Reader in(data);
-    in.check(in.u8() == round_id);
+    in.expect(in.u8() == round_id);
     RemoteInput input;
     input.sequence = in.u16();
     input.throttle = in.unit();
@@ -253,10 +286,10 @@ Bytes write_impact(std::uint8_t round_id, const Round::CarImpact& impact) {
 
 std::optional<Round::CarImpact> parse_impact(const Bytes& data, std::uint8_t round_id, int car_count) {
     Reader in(data);
-    in.check(in.u8() == round_id);
+    in.expect(in.u8() == round_id);
     Round::CarImpact out;
     out.car = in.u8();
-    in.check(out.car < car_count);
+    in.expect(out.car < car_count);
     const Vec3 point = in.vec3();
     out.impact.point = point * std::min(1.0, kFarthestImpact / std::max(point.length(), 1e-6));
     out.impact.normal = in.vec3().normalized();
@@ -305,8 +338,8 @@ Bytes write(const Snapshot& s, std::uint8_t round_id) {
 
 std::optional<Snapshot> parse_snapshot(const Bytes& data, std::uint8_t round_id, int car_count, int body_count) {
     Reader in(data);
-    in.check(in.u8() == kProtocolVersion);
-    in.check(in.u8() == round_id);
+    in.expect(in.u8() == kProtocolVersion);
+    in.expect(in.u8() == round_id);
     Snapshot s;
     s.tick = in.u32();
     s.acknowledged = in.u16();
@@ -317,8 +350,8 @@ std::optional<Snapshot> parse_snapshot(const Bytes& data, std::uint8_t round_id,
     s.result.finished = in.u8() != 0;
     s.result.winner = in.i8();
     s.result.second = in.i8();
-    in.check(s.result.winner >= -1 && s.result.winner < car_count && s.result.second >= -1 && s.result.second < car_count);
-    if (!in.check(in.u8() == car_count)) {
+    in.expect(s.result.winner >= -1 && s.result.winner < car_count && s.result.second >= -1 && s.result.second < car_count);
+    if (!in.expect(in.u8() == car_count)) {
         return std::nullopt;
     }
     std::vector<int> at_place(static_cast<std::size_t>(car_count), -1);
@@ -333,7 +366,7 @@ std::optional<Snapshot> parse_snapshot(const Bytes& data, std::uint8_t round_id,
         s.alive.push_back((bits & kAlive) != 0);
         s.on_trailer.push_back((bits & kOnTrailer) != 0);
         const std::uint8_t place = in.u8();
-        if (place != kNoPlace && in.check(place < car_count)) {
+        if (place != kNoPlace && in.expect(place < car_count)) {
             at_place[place] = id;
         }
     }

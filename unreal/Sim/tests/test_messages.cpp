@@ -112,6 +112,34 @@ TEST_CASE("a round start that makes no sense is refused") {
     CHECK_FALSE(parse_start(write_start(nobody)));
 }
 
+TEST_CASE("the lobby arrives with names cleaned and choices in range") {
+    LobbyInfo sent;
+    sent.contest = Contest::Derby;
+    sent.layout = Layout::Arena;  // not one a host can choose
+    sent.paving = Paving::Snow;
+    sent.bots = 200;
+    sent.players = {"Ann", "Bo\a"};
+
+    const auto got = parse_lobby(write(sent));
+
+    REQUIRE(got);
+    CHECK(got->contest == Contest::Derby);
+    CHECK(got->layout == Layout::Oval);
+    CHECK(got->paving == Paving::Snow);
+    CHECK(got->bots == kMaxCars);
+    CHECK(got->players == std::vector<std::string>{"Ann", "Bo"});
+}
+
+TEST_CASE("the biggest honest packets fit the limit") {
+    RoundConfig start = a_start();
+    start.cars.assign(kMaxCars, {true, 7, std::string(80, 'x'), {}});
+    for (int i = 0; i < 100; ++i) {
+        start.scores["p:" + std::string(78, 'x') + std::to_string(i)] = i;
+    }
+
+    CHECK(write_start(start).size() < kMaxPacket);
+}
+
 TEST_CASE("an input arrives as it was sent") {
     const auto got = parse_input(write_input(5, {4660, 1.0, 0.5, -1.0, true, true, -1}), 5);
 
@@ -206,6 +234,7 @@ TEST_CASE("a snapshot of another field is refused") {
 TEST_CASE("messages cut short or too long are refused") {
     CHECK(accepted_when_damaged(write(JoinRequest{"1", "A", {}}), [](const Bytes& b) { return parse_join(b).has_value(); }) == 0);
     CHECK(accepted_when_damaged(write_start(a_start()), [](const Bytes& b) { return parse_start(b).has_value(); }) == 0);
+    CHECK(accepted_when_damaged(write(LobbyInfo{}), [](const Bytes& b) { return parse_lobby(b).has_value(); }) == 0);
     CHECK(accepted_when_damaged(write_input(5, {}), [](const Bytes& b) { return parse_input(b, 5).has_value(); }) == 0);
     CHECK(accepted_when_damaged(write_impact(5, {}), [](const Bytes& b) { return parse_impact(b, 5, 2).has_value(); }) == 0);
     CHECK(accepted_when_damaged(write(a_snapshot(true), 5),

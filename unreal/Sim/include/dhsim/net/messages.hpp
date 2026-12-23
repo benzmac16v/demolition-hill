@@ -35,6 +35,18 @@ std::optional<JoinRequest> parse_join(const Bytes& data);
 Bytes write_start(const RoundConfig& config);
 std::optional<RoundConfig> parse_start(const Bytes& data);
 
+// Host to each client: we're in the lobby (so any round is over), this is who
+// is here and what comes next. Reliable.
+struct LobbyInfo {
+    Contest contest = Contest::Hill;
+    Layout layout = Layout::Oval;
+    Paving paving = Paving::Dirt;
+    int bots = 0;
+    std::vector<std::string> players;
+};
+Bytes write(const LobbyInfo& lobby);
+std::optional<LobbyInfo> parse_lobby(const Bytes& data);
+
 // Client to host, 60 a second. Unreliable: the next one replaces it.
 Bytes write_input(std::uint8_t round_id, const RemoteInput& input);
 std::optional<RemoteInput> parse_input(const Bytes& data, std::uint8_t round_id);
@@ -60,7 +72,9 @@ Bytes write(const Snapshot& snapshot, std::uint8_t round_id);
 // `car_count` and `body_count`: how many our round has.
 std::optional<Snapshot> parse_snapshot(const Bytes& data, std::uint8_t round_id, int car_count, int body_count);
 
-// Which packet it is, for sending them all through one door.
-enum class Packet : std::uint8_t { Join, Start, Input, Impact, Snapshot };
+// Which packet it is, for sending them all through one door. No honest packet
+// is bigger than kMaxPacket bytes.
+constexpr std::size_t kMaxPacket = 8192;
+enum class Packet : std::uint8_t { Join, Lobby, Start, Input, Impact, Snapshot, Count };
 
 }  // namespace dh::game

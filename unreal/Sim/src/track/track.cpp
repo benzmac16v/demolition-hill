@@ -311,11 +311,11 @@ std::vector<Triangle> Track::embankment() const {
         if (std::fabs(path_->bank(d0)) < kLevel && std::fabs(path_->bank(d1)) < kLevel) {
             continue;
         }
-        for (const auto& [near, far] : strips) {
+        for (const auto& [inner, outer] : strips) {
             if (path_->bank(d0) + path_->bank(d1) > 0.0) {
-                add_quad(out, d0, d1, near, far);
+                add_quad(out, d0, d1, inner, outer);
             } else {
-                add_quad(out, d0, d1, -far, -near);
+                add_quad(out, d0, d1, -outer, -inner);
             }
         }
     }

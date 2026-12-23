@@ -71,14 +71,14 @@ bool matches(const std::string& name, const std::array<std::string_view, N>& fra
 
 std::vector<JoinAddress> pick_join_addresses(const std::vector<NetworkInterface>& interfaces) {
     std::vector<JoinAddress> found;
-    for (const NetworkInterface& interface : interfaces) {
-        const std::string label = interface.friendly.empty() ? interface.name : interface.friendly;
+    for (const NetworkInterface& network : interfaces) {
+        const std::string label = network.friendly.empty() ? network.name : network.friendly;
         const std::string a = lowered(label);
-        const std::string b = lowered(interface.name);
+        const std::string b = lowered(network.name);
         if (matches(a, kHiddenNames) || matches(b, kHiddenNames)) {
             continue;
         }
-        for (const std::string& address : interface.addresses) {
+        for (const std::string& address : network.addresses) {
             const auto ip = parse_ipv4(address);
             if (ip && reachable(*ip)) {
                 found.push_back({address, label, matches(a, kVpnNames) || matches(b, kVpnNames) || is_tailscale(*ip)});
