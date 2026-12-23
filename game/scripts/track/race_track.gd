@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A circuit between concrete walls: an oval, a figure 8, a road course, or an
-# open arena, in clay or asphalt. The shape is a DHTrackPath (straights
+# open arena, in clay, asphalt or snow. The shape is a DHTrackPath (straights
 # and arcs, banked in the turns); everything else, from the walls to the
 # grandstand, is placed by asking it. Rebuilt on load, never saved into the
 # scene.
@@ -17,16 +17,16 @@ const EMBANKMENT_WIDTH := 8.0
 ## The start line stands clear of the last turn's banking.
 const RUN_UP := 22.0
 
-enum Paving { DIRT, PAVED }
-const PAVING_NAMES := ["Dirt", "Paved"]
+enum Paving { DIRT, PAVED, SNOW }
+const PAVING_NAMES := ["Dirt", "Paved", "Snow (Christmas)"]
 enum Layout { OVAL, FIGURE_EIGHT, ROAD, ARENA }
 const LAYOUT_NAMES := ["Oval", "Figure 8", "Road course", "Arena"]
 ## The ones with a lap to drive.
 const CIRCUIT_NAMES := ["Oval", "Figure 8", "Road course"]
 ## Drivers plan their speed for clay: how the others compare.
-const GRIP_FACTORS := [1.0, 1.18]
+const GRIP_FACTORS := [1.0, 1.18, 0.7]
 ## How steeply the oval's turns are banked, and how much of that each layout gets.
-const BANKING_DEGREES := [9.0, 12.0]
+const BANKING_DEGREES := [9.0, 12.0, 6.0]
 const BANKING_SHARE := [1.0, 0.7, 0.45, 0.0]
 
 @export var paving := Paving.DIRT:
@@ -59,6 +59,8 @@ var path := DHTrackPath.new()
 var racing_line: Path3D
 ## Tyre marks painted into a texture the track shader reads.
 var wear: TrackWear
+## Where the wall segments stand: a 1 m box scaled to each one's length.
+var wall_places: Array[Transform3D] = []
 var _rebuild_pending := false
 ## Instance id -> where on the lap it was last seen.
 var _last_along := {}
@@ -289,6 +291,7 @@ func _rebuild() -> void:
 	_shape_path()
 	_rebuild_pending = false
 	_last_along.clear()
+	wall_places.clear()
 	for child in get_children():
 		child.free()
 	wear = TrackWear.new()
@@ -325,7 +328,7 @@ func _build_ground() -> void:
 	var visual := MeshInstance3D.new()
 	visual.name = "Fairground"
 	visual.mesh = mesh
-	visual.material_override = SurfaceMaterials.fairground()
+	visual.material_override = SurfaceMaterials.fairground(paving == Paving.SNOW)
 	body.add_child(visual)
 	add_child(body)
 	if BANKING_SHARE[layout] > 0.0:
@@ -375,7 +378,7 @@ func _build_banking(body: StaticBody3D) -> void:
 	var visual := MeshInstance3D.new()
 	visual.name = "Embankment"
 	visual.mesh = slope.commit()
-	visual.material_override = SurfaceMaterials.embankment()
+	visual.material_override = SurfaceMaterials.embankment(paving == Paving.SNOW)
 	body.add_child(visual)
 
 
@@ -427,6 +430,8 @@ func _build_track_surface() -> void:
 	match paving:
 		Paving.PAVED:
 			material = SurfaceMaterials.asphalt(wear.texture())
+		Paving.SNOW:
+			material = SurfaceMaterials.snow_track(wear.texture())
 		_:
 			material = SurfaceMaterials.track(wear.texture())
 	material.set_shader_parameter("lap_length", lap_length())
@@ -473,6 +478,7 @@ func _build_walls(lateral: float, wall_name: String) -> void:
 		collider.transform = xform
 		body.add_child(collider)
 		places.append(xform.scaled_local(Vector3(1.0, 1.0, seg_len)))
+	wall_places.append_array(places)
 	var box := BoxMesh.new()
 	box.size = Vector3(wall_thickness, tall, 1.0)
 	var multimesh := MultiMesh.new()

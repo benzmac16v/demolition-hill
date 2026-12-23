@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tells the physics where the grip is: the same packed groove, loose cushion
-# and damp patches that shaders/track_dirt.gdshader draws. Keep the numbers
-# here in step with that shader.
+# and damp patches that shaders/track_dirt.gdshader draws, or the ice in
+# track_snow.gdshader. Keep the numbers here in step with those shaders.
 class_name TrackGround
 extends RefCounted
 
@@ -19,6 +19,8 @@ static func build(track: RaceTrack) -> DHGroundMap:
 	if track.paving == RaceTrack.Paving.PAVED:
 		ground.set_kind(DHGroundMap.PAVED)
 		return ground
+	if track.paving == RaceTrack.Paving.SNOW:
+		ground.set_kind(DHGroundMap.SNOW)  # the damp patches have frozen
 	var groove := track.groove()
 	ground.set_groove(
 		(groove.x - 0.5) * width,

@@ -6,6 +6,7 @@ extends RefCounted
 
 const TEXTURES := "res://assets/textures/"
 const TRACK_SHADER := preload("res://shaders/track_dirt.gdshader")
+const SNOW_SHADER := preload("res://shaders/track_snow.gdshader")
 const ASPHALT_SHADER := preload("res://shaders/track_asphalt.gdshader")
 const GROUND_SHADER := preload("res://shaders/terrain_ground.gdshader")
 const WALL_SHADER := preload("res://shaders/wall_concrete.gdshader")
@@ -84,8 +85,28 @@ static func asphalt(wear_map: Texture2D = null) -> ShaderMaterial:
 	return material
 
 
-## Fairground outside the oval: gravel with patches of trampled grass.
-static func fairground() -> ShaderMaterial:
+## The same track under snow.
+static func snow_track(wear_map: Texture2D = null) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SNOW_SHADER
+	_layer(material, "packed_", "snow006")
+	_layer(material, "loose_", "snow010a")
+	material.set_shader_parameter("tread_prints", load(TEXTURES + "muddytracks/tread.jpg"))
+	material.set_shader_parameter("macro_noise", macro_noise())
+	if wear_map != null:
+		material.set_shader_parameter("wear_map", wear_map)
+	return material
+
+
+static func fresh_snow() -> StandardMaterial3D:
+	return pbr("snow010a", 0.0, 0.5, Color(0.8, 0.85, 0.92))
+
+
+## Ground outside the track: gravel with patches of trampled grass, or snow
+## with some of it trodden down.
+static func fairground(snow := false) -> ShaderMaterial:
+	if snow:
+		return _snowfield()
 	if not _cache.has("fairground"):
 		var material := ShaderMaterial.new()
 		material.shader = GROUND_SHADER
@@ -101,6 +122,23 @@ static func fairground() -> ShaderMaterial:
 		material.set_shader_parameter("tint", Color(0.85, 0.82, 0.78))
 		_cache["fairground"] = material
 	return _cache["fairground"]
+
+
+static func _snowfield() -> ShaderMaterial:
+	if not _cache.has("snowfield"):
+		var material := ShaderMaterial.new()
+		material.shader = GROUND_SHADER
+		_layer(material, "a_", "snow010a")
+		_layer(material, "b_", "snow006")
+		material.set_shader_parameter("macro_noise", macro_noise())
+		material.set_shader_parameter("a_tile", 3.5)
+		material.set_shader_parameter("b_tile", 4.0)
+		material.set_shader_parameter("b_amount", 0.18)
+		material.set_shader_parameter("a_roughness", Vector2(0.8, 1.0))
+		material.set_shader_parameter("b_roughness", Vector2(0.7, 0.95))
+		material.set_shader_parameter("tint", Color(0.76, 0.785, 0.83))
+		_cache["snowfield"] = material
+	return _cache["snowfield"]
 
 
 ## Infield grass, worn to dirt toward the track (needs UV.x = 1 at the edge).
@@ -123,8 +161,8 @@ static func infield() -> ShaderMaterial:
 
 
 ## The back of a banked turn: rough grass, not worn.
-static func embankment() -> StandardMaterial3D:
-	return pbr("grass004", 0.0, 0.4, Color(0.62, 0.68, 0.58))
+static func embankment(snow := false) -> StandardMaterial3D:
+	return fresh_snow() if snow else pbr("grass004", 0.0, 0.4, Color(0.62, 0.68, 0.58))
 
 
 static func wall() -> ShaderMaterial:

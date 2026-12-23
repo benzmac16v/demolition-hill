@@ -57,7 +57,28 @@ func _ready() -> void:
 	_build_grandstand()
 	_build_booths()
 	_build_ferris_wheel()
+	if _snowy():
+		_build_christmas()
 	_build_reflections()
+
+
+func _snowy() -> bool:
+	return _track.paving == RaceTrack.Paving.SNOW
+
+
+func _build_christmas() -> void:
+	var christmas := ChristmasDressing.new()
+	christmas.name = "Christmas"
+	add_child(christmas)
+	# Dimmer than the summer ones, or red and green both burn out to white.
+	_bulb_material.set_shader_parameter("brightness", 2.0)
+	christmas.build(_track, _bulb_material, _light_budget() >= 16)
+	for booth in find_children("Booth*", "Node3D", false, false):
+		christmas.add_slab(booth, Vector3(4.3, 0.16, 3.2), Transform3D(Basis.IDENTITY, Vector3(0.0, 2.68, 0.1)))
+	var stand := _track.stand()
+	var along: Vector3 = (stand.back as Vector3).cross(Vector3.UP)
+	christmas.add_slab(christmas, Vector3(STAND_TIERS * 1.2 + 2.1, 0.18, stand.length + 2.1), Transform3D(
+		Basis.looking_at(along, Vector3.UP), stand.front + stand.back * STAND_TIERS * 0.6 + Vector3.UP * (_seat_height(STAND_TIERS) + 3.64)))
 
 
 func _process(delta: float) -> void:
@@ -91,7 +112,7 @@ func _set_night() -> void:
 		env.fog_density = 0.0035
 		env.fog_sky_affect = 0.15
 		env.fog_aerial_perspective = 0.5
-		var ground := SurfaceMaterials.fairground()
+		var ground := SurfaceMaterials.fairground(_snowy())
 		ground.set_shader_parameter("horizon_panorama", SKY_HDRI)
 		ground.set_shader_parameter("horizon_energy", SKY_ENERGY)
 		ground.set_shader_parameter("fog_color", env.fog_light_color)
@@ -183,9 +204,9 @@ func _build_infield() -> void:
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Infield"
 	mesh.mesh = st.commit()
-	mesh.material_override = SurfaceMaterials.infield()
+	mesh.material_override = SurfaceMaterials.fairground(true) if _snowy() else SurfaceMaterials.infield()
 	add_child(mesh)
-	if _light_budget() >= 16:  # not on the Low and Deck presets
+	if _light_budget() >= 16 and not _snowy():  # not on the Low and Deck presets
 		var grass := InfieldGrass.new()
 		grass.name = "Grass"
 		add_child(grass)
@@ -281,7 +302,9 @@ func _build_string_lights() -> void:
 	# Festoon bulbs on a wire along the top rail of the catch fence, sagging
 	# between the posts.
 	var top := _track.wall_height + FENCE_HEIGHT - 0.05
-	var colors := [Color(1, 0.3, 0.2), Color(1, 0.78, 0.35), Color(0.35, 0.9, 0.4), Color(0.35, 0.55, 1.0), Color(1, 0.5, 0.85)]
+	var colors: Array[Color] = [Color(1, 0.3, 0.2), Color(1, 0.78, 0.35), Color(0.35, 0.9, 0.4), Color(0.35, 0.55, 1.0), Color(1, 0.5, 0.85)]
+	if _snowy():
+		colors = ChristmasDressing.LIGHTS
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.045
 	sphere.height = 0.1
@@ -487,6 +510,7 @@ func _seat_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first
 
 
 const STAND_LIGHTS := 5
+const STAND_TIERS := 6
 
 
 ## Points along the stand (one per third) for the crowd to be heard from.
@@ -500,7 +524,7 @@ static func grandstand_seats(track: RaceTrack) -> Array[Vector3]:
 
 
 func _build_grandstand() -> void:
-	var tiers := 6
+	var tiers := STAND_TIERS
 	var first := 0.0
 	var root := Node3D.new()
 	root.name = "Grandstand"
@@ -638,7 +662,7 @@ func _build_ferris_wheel() -> void:
 	for i in rim_bulbs:
 		var a := TAU * i / rim_bulbs
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(cos(a), sin(a), 0) * radius))
-		multimesh.set_instance_color(i, Color.from_hsv(float(i) / rim_bulbs, 0.8, 1.0))
+		multimesh.set_instance_color(i, ChristmasDressing.LIGHTS[(i / 6) % 2] if _snowy() else Color.from_hsv(float(i) / rim_bulbs, 0.8, 1.0))
 	for i in spokes * 2:
 		# Gondolas: bigger warm lights at the end of each spoke.
 		var a := TAU * i / (spokes * 2)

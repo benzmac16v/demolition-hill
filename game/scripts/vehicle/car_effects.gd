@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Particle effects for one car: clods and spatter flung off the tyres on wet
 # clay (more when sliding or spinning), a little dust off the dry cushion,
-# tyre smoke on asphalt, and sparks where metal hits metal. The particles are
+# powder off the snow, tyre smoke on asphalt, and sparks where metal hits metal. The particles are
 # lit, so they catch the tower lamps and fade into the dark between them.
 class_name CarEffects
 extends Node3D
@@ -10,6 +10,8 @@ const SURFACE_PACKED_DIRT := 1
 const SURFACE_LOOSE_DIRT := 0
 const SURFACE_DAMP := 2
 const SURFACE_ASPHALT := 7
+## How much each kind of snow gives up.
+const POWDER := {8: 0.55, 9: 1.0}
 ## How much mud each kind of clay gives up; the track is watered, so even the
 ## packed groove throws plenty.
 const MUDDINESS := {SURFACE_LOOSE_DIRT: 0.4, SURFACE_PACKED_DIRT: 0.85, SURFACE_DAMP: 1.0}
@@ -20,6 +22,7 @@ const FRONT_WHEELS := 2
 const FASTEST_THROW := 17.0
 const DUST_COLOR := Color(0.36, 0.27, 0.2, 0.17)
 const SMOKE_COLOR := Color(0.78, 0.78, 0.8, 0.32)
+const SNOW_COLOR := Color(0.8, 0.86, 0.95, 0.42)
 
 static var _puff_texture: Texture2D
 static var _dust_mesh: QuadMesh
@@ -36,7 +39,8 @@ var _dust: GPUParticles3D
 var _sparks: GPUParticles3D
 var _clods: GPUParticles3D
 var _spatter: GPUParticles3D
-var _smoking := false
+## What the haze behind the car is made of just now.
+var _haze_color := DUST_COLOR
 
 
 ## Soft, lumpy round puff used by dust and smoke.
@@ -104,12 +108,15 @@ func _process(delta: float) -> void:
 	var dust := 0.0
 	var smoke := 0.0
 	var spin := 0.0
+	var snowy := false
 	var speed := _car.linear_velocity.length()
 	for wheel in WHEELS:
 		if not _car.is_wheel_in_contact(wheel):
 			continue
 		var slip := _car.get_wheel_slip(wheel)
-		var thrown := thrown_up(_car.get_wheel_surface(wheel), speed, slip)
+		var surface := _car.get_wheel_surface(wheel)
+		snowy = snowy or POWDER.has(surface)
+		var thrown := thrown_up(surface, speed, slip)
 		mud += thrown.x / WHEELS
 		dust += thrown.y / WHEELS
 		smoke = maxf(smoke, thrown.z)
@@ -123,21 +130,24 @@ func _process(delta: float) -> void:
 	_run(_clods, mud)
 	_run(_spatter, mud)
 	var haze := maxf(dust, smoke)
-	if haze > 0.05 and _smoking != (smoke > dust):
-		_smoking = smoke > dust
-		(_dust.process_material as ParticleProcessMaterial).color_ramp = _fade(SMOKE_COLOR if _smoking else DUST_COLOR)
+	var color := SMOKE_COLOR if smoke > dust else (SNOW_COLOR if snowy else DUST_COLOR)
+	if haze > 0.05 and _haze_color != color:
+		_haze_color = color
+		(_dust.process_material as ParticleProcessMaterial).color_ramp = _fade(color)
 	_run(_dust, haze)
 
 
-## What one tyre throws up, each 0-1: (mud, dust, rubber smoke).
+## What one tyre throws up, each 0-1: (mud, dust or powder, rubber smoke).
 static func thrown_up(surface: int, speed: float, slip: Vector2) -> Vector3:
 	var slide := absf(slip.x) * 0.8 + absf(slip.y) * 1.8
 	if surface == SURFACE_ASPHALT:
 		# Rubber only smokes when it's really sliding.
 		return Vector3(0.0, 0.0, clampf((slide - 0.35) * 1.4, 0.0, 1.0) if speed > 1.0 else 0.0)
+	var work := clampf(speed / 22.0, 0.0, 0.7) + clampf(slide, 0.0, 1.0) * 0.7
+	if POWDER.has(surface):
+		return Vector3(0.0, minf(work * POWDER[surface], 1.0), 0.0)
 	if not MUDDINESS.has(surface):
 		return Vector3.ZERO
-	var work := clampf(speed / 22.0, 0.0, 0.7) + clampf(slide, 0.0, 1.0) * 0.7
 	var dry := 1.0 if surface == SURFACE_LOOSE_DIRT else 0.0
 	return Vector3(minf(work * MUDDINESS[surface], 1.0), minf(work * dry, 1.0) * 0.6, 0.0)
 

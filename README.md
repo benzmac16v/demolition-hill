@@ -21,8 +21,9 @@ win. Everyone else is trying to knock you off.
   over the internet, put everyone on one VPN such as Tailscale or ZeroTier.
   Up to 16 players; bots fill the empty slots.
 - The host picks the **track** (oval, figure 8 or road course) and its
-  **surface** (dirt or paved). Turns are banked: steepest on the paved oval,
-  gentlest on the road course.
+  **surface** (dirt, paved or snow). Turns are banked: steepest on the paved
+  oval, gentlest on the road course. Snow is the Christmas fair: packed snow
+  on the racing line, drifts at the walls and patches of bare ice.
 - Pick your paint, body style and number in the menu. **Settings** has
   quality presets (a Steam Deck preset is chosen automatically on a Deck),
   render scale, fullscreen, vsync and volume.

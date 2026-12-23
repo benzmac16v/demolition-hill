@@ -36,7 +36,9 @@ func setup(track_node: RaceTrack, seed_value: int, personality: TruckBehavior.Pe
 	track = track_node
 	rig = rig_value
 	var max_lateral := track.track_width * 0.5 - 4.0
-	behavior = TruckBehavior.new(seed_value, personality, base_speed, max_lateral)
+	# On snow the cars chasing it can't go as fast either.
+	var pace := minf(0.5 + 0.5 * RaceTrack.GRIP_FACTORS[track.paving], 1.0)
+	behavior = TruckBehavior.new(seed_value, personality, base_speed * pace, max_lateral)
 
 
 func _physics_process(delta: float) -> void:

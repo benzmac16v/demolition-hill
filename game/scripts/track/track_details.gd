@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Small things that make the track look raced on: dirt plowed up against the
-# walls, clods thrown to the edges, signs painted on the concrete, a start
+# Small things that make the track look raced on: dirt (or snow) plowed up against
+# the walls, clods thrown to the edges, signs painted on the concrete, a start
 # gantry and hay bales. All visual (no collision, so handling is untouched)
 # and batched: a handful of draw calls in total.
 @tool
@@ -27,12 +27,13 @@ var _rng := RandomNumberGenerator.new()
 func build(track: RaceTrack) -> void:
 	_track = track
 	_rng.seed = 41
-	if track.paving == RaceTrack.Paving.DIRT:
+	if track.paving != RaceTrack.Paving.PAVED:
 		var half := track.track_width * 0.5
+		var snow := track.paving == RaceTrack.Paving.SNOW
 		var dirt := (track.get_node("TrackSurface") as MeshInstance3D).material_override
-		_add_mesh("OuterBerm", _berm(half, -1.0, 0.26, 1.5), dirt)
+		_add_mesh("OuterBerm", _berm(half, -1.0, 0.34 if snow else 0.26, 1.5), dirt)
 		if track.layout != RaceTrack.Layout.ARENA:
-			_add_mesh("InnerBerm", _berm(-half, 1.0, 0.17, 1.0), dirt)
+			_add_mesh("InnerBerm", _berm(-half, 1.0, 0.26 if snow else 0.17, 1.0), dirt)
 		_build_clods()
 	_build_signs()
 	if _has_start_line():
@@ -94,7 +95,8 @@ func _build_clods() -> void:
 	mesh.height = 0.8
 	mesh.radial_segments = 6
 	mesh.rings = 3
-	var material := SurfaceMaterials.pbr("ground112", 0.0, 0.9, Color(0.78, 0.66, 0.56))
+	var material := SurfaceMaterials.fresh_snow() if _track.paving == RaceTrack.Paving.SNOW \
+		else SurfaceMaterials.pbr("ground112", 0.0, 0.9, Color(0.78, 0.66, 0.56))
 	var half := _track.track_width * 0.5
 	var sector := _track.lap_length() / CLOD_SECTORS
 	for s in CLOD_SECTORS:

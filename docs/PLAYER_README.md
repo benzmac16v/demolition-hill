@@ -16,8 +16,9 @@ Tailscale. If Windows asks about the firewall, allow access.
 Everyone in a game needs the same version. If that fails, download the newest
 version from https://github.com/benzmac16v/demo-hill/releases/latest
 
-**Tracks:** the host picks an oval, a figure 8 or a road course, in dirt or
-paved.
+**Tracks:** the host picks an oval, a figure 8 or a road course, in dirt,
+paved or snow. Snow is the Christmas level: brake early and keep off the dark
+patches, which are ice.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
