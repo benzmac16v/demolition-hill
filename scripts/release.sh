@@ -7,6 +7,9 @@
 # The version is committed and tagged here; pushing the source is up to you:
 # git push --follow-tags.
 #
+# A version like 0.3.0-beta.1 is published as a pre-release, which the updater
+# doesn't offer to anyone.
+#
 # usage: [BUILD_ONLY=1] scripts/release.sh VERSION [notes]      e.g. 0.2.1 "Fixes the start"
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
@@ -18,8 +21,8 @@ WORK=${XDG_CACHE_HOME:-$HOME/.cache}/demohill-release   # kept: rebuilds are qui
 IMAGE=localhost/demohill-release
 cd "$(dirname "$0")/.."
 
-if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "the version has to look like 0.2.1" >&2; exit 1
+if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+    echo "the version has to look like 0.2.1 or 0.2.1-beta.1" >&2; exit 1
 fi
 if [[ -n $(git status --porcelain) ]]; then
     echo "commit or put away your changes first" >&2; exit 1
@@ -52,6 +55,9 @@ if [[ ${BUILD_ONLY:-} == 1 ]]; then
     echo "built dist/demo-hill-$VERSION-*.zip; not published"; exit 0
 fi
 
+# Betas are only for those who fetch them: the updater looks at the latest
+# full release.
+if [[ $VERSION == *-beta.* ]]; then KIND=--prerelease; else KIND=--latest; fi
 git tag -a "v$VERSION" -m "Demo Hill $VERSION"
-gh release create "v$VERSION" --repo "$REPO" --title "Demo Hill $VERSION" --notes "$NOTES" --latest \
+gh release create "v$VERSION" --repo "$REPO" --title "Demo Hill $VERSION" --notes "$NOTES" "$KIND" \
     "dist/demo-hill-$VERSION-linux.zip" "dist/demo-hill-$VERSION-windows.zip"
