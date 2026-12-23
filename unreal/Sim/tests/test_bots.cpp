@@ -172,7 +172,7 @@ TEST_CASE("a bot drives up the ramp onto the moving trailer") {
 
 TEST_CASE("the truck's speed stays within bounds for every personality") {
     for (const Personality p : kPersonalities) {
-        for (const std::uint64_t seed : {1, 2, 3}) {
+        for (const std::uint64_t seed : {1U, 2U, 3U}) {
             const Tour t = simulate(seed, p);
             CHECK(t.low >= 11.0 * TruckBehavior::kMinSpeedFactor - 1e-6);
             CHECK(t.high <= 11.0 * TruckBehavior::kMaxSpeedFactor + 1e-6);

@@ -301,3 +301,27 @@ TEST_CASE("an empty or crowded entry list still makes a round") {
 
     CHECK(Round(a_round(Contest::Derby, 30)).car_count() == kMaxCars);
 }
+
+TEST_CASE("a jammed rig is straightened out where it stands, riders and all") {
+    Round round(a_round(Contest::Hill, 0));
+    round.player().place({{0.0, 0.8, 0.0}, {}});
+    play(round, 5.0);
+    Rig& rig = *round.rig();
+    round.player().place(rig.trailer().transform() * Transform{{0.0, 1.0, 0.0}, {}});
+    round.world().set_velocity(round.player().body(), rig.trailer().velocity(), {});
+    play(round, 0.5);
+    REQUIRE(rig.carries(round.player()));
+    const double before = round.track().locate(rig.truck().position()).along;
+
+    // Nothing can shift it for longer than the driver has patience.
+    round.world().set_kinematic(rig.truck().body(), true);
+    round.world().set_velocity(rig.truck().body(), {}, {});
+    round.take_jumps();
+    play(round, 7.0);
+
+    CHECK(round.truck_driver()->recoveries() == 1);
+    CHECK(round.take_jumps().size() == round.bodies().size());
+    CHECK(std::fabs(to_degrees(rig.hitch_angle())) < 90.0);
+    CHECK(std::fabs(wrapped_difference(round.track().locate(rig.truck().position()).along, before, round.track().lap_length())) < 5.0);
+    CHECK(rig.is_over_deck(round.player().position()));
+}

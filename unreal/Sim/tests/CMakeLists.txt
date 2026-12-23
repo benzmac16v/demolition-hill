@@ -15,3 +15,7 @@ foreach(source ${test_sources})
     target_compile_options(${name} PRIVATE ${DH_WARNINGS})
     add_test(NAME ${name} COMMAND ${name})
 endforeach()
+
+add_executable(bench_round bench_round.cpp)
+target_link_libraries(bench_round PRIVATE dh_game)
+target_compile_options(bench_round PRIVATE ${DH_WARNINGS})
