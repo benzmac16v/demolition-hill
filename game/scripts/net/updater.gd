@@ -119,15 +119,16 @@ func _restart() -> void:
 
 
 ## True if version `a` ("1.2.3", with or without a leading v) is after `b`.
+## "1.2.3-beta.1" comes before "1.2.3".
 static func is_newer(a: String, b: String) -> bool:
-	var left := a.trim_prefix("v").split(".")
-	var right := b.trim_prefix("v").split(".")
+	var left := a.trim_prefix("v").get_slice("-", 0).split(".")
+	var right := b.trim_prefix("v").get_slice("-", 0).split(".")
 	for i in maxi(left.size(), right.size()):
 		var l := int(left[i]) if i < left.size() else 0
 		var r := int(right[i]) if i < right.size() else 0
 		if l != r:
 			return l > r
-	return false
+	return b.contains("-") and not a.contains("-")
 
 
 ## The download for this system from GitHub's release description, as

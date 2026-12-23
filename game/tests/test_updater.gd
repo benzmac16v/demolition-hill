@@ -38,6 +38,12 @@ func test_versions_compare_as_numbers() -> void:
 	assert_true(not Updater.is_newer("0.1.9", "0.2.0"), "0.1.9 is before 0.2.0")
 
 
+func test_finished_version_is_newer_than_its_beta() -> void:
+	assert_true(Updater.is_newer("0.5.0", "0.5.0-beta.1"), "beta players would never get 0.5.0")
+	assert_true(not Updater.is_newer("0.4.0", "0.5.0-beta.1"), "0.4.0 offered to a 0.5.0 beta")
+	assert_true(not Updater.is_newer("0.5.0-beta.1", "0.5.0"), "a beta offered over the finished version")
+
+
 func test_release_picks_the_download_for_this_system() -> void:
 	# Act
 	var asset := Updater.pick_asset(_release(), "Linux")
