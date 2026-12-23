@@ -38,3 +38,26 @@ func test_every_page_opens_alone_with_something_in_focus() -> void:
 		assert_true(shown == [page], "opening %s showed %s" % [page, shown])
 		var focused := menu.get_viewport().gui_get_focus_owner()
 		assert_true(focused != null and focused.is_visible_in_tree(), "nothing to press on %s" % page)
+
+
+func test_menu_opening_under_a_still_mouse_keeps_play_selected() -> void:
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	spawn(menu)
+	var quit: Button = menu._pages.home[0].get_children().filter(func(c): return c is Button and c.text == "Quit")[0]
+
+	quit.mouse_entered.emit()  # the layout moved it under the pointer
+	await tree.process_frame
+
+	assert_true(menu._nav_buttons.play.has_focus(), "%s is selected" % menu.get_viewport().gui_get_focus_owner())
+
+
+func test_moving_the_mouse_over_a_menu_button_selects_it() -> void:
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	spawn(menu)
+	await tree.process_frame
+	var moved := InputEventMouseMotion.new()
+	moved.relative = Vector2(3.0, 0.0)
+
+	menu._nav_buttons.garage.gui_input.emit(moved)
+
+	assert_true(menu._nav_buttons.garage.has_focus(), "hovering didn't select it")

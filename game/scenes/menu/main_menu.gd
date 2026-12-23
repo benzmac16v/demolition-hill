@@ -357,7 +357,11 @@ func _nav(parent: Node, text: String, action: Callable) -> Button:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.custom_minimum_size = Vector2(430, 0)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	button.mouse_entered.connect(button.grab_focus)
+	# Only a mouse that moves: one lying still would pick whatever the layout
+	# slides under it as the menu opens.
+	button.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseMotion and event.relative != Vector2.ZERO and not button.has_focus():
+			button.grab_focus())
 	return button
 
 
