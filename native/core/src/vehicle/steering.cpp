@@ -5,18 +5,32 @@
 #include <cmath>
 
 namespace dh::vehicle {
+namespace {
+
+constexpr double kSlideDeadband = 0.05;  // rad; ordinary cornering, not a skid
+
+}  // namespace
 
 double Steering::max_angle_at(double speed) const {
     return params_.max_angle / (1.0 + std::fabs(speed) / params_.speed_reference);
 }
 
-double Steering::update(double dt, double input, double speed) {
+double Steering::update(double dt, double input, double speed, double slide) {
     const double target = std::clamp(input, -1.0, 1.0);
     const bool centring = std::fabs(target) < std::fabs(position_) && target * position_ >= 0.0;
-    const double rate = centring ? params_.return_rate : params_.rate;
+    // Steering right corrects a slide to the right.
+    const bool countering = target * slide > 0.0 && std::fabs(slide) > kSlideDeadband;
+    const double rate = countering ? params_.counter_rate : (centring ? params_.return_rate : params_.rate);
     const double max_step = rate * dt;
     position_ += std::clamp(target - position_, -max_step, max_step);
-    angle_ = position_ * max_angle_at(speed);
+    double lock = max_angle_at(speed);
+    if (position_ * slide > 0.0) {
+        // Grows with the slide and shrinks as the car straightens, so holding
+        // full lock doesn't throw the car into a slide the other way.
+        lock = std::max(lock, std::min(std::fabs(slide) + params_.counter_margin * std::min(1.0, std::fabs(slide) / kSlideDeadband),
+                                       std::max(params_.counter_max_angle, lock)));
+    }
+    angle_ = position_ * lock;
     return angle_;
 }
 

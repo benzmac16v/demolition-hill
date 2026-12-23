@@ -12,6 +12,9 @@ namespace {
 
 constexpr double kRadPerSecToRpm = 60.0 / (2.0 * 3.14159265358979323846);
 constexpr double kAirDensity = 1.225;
+constexpr double kSlideMinSpeed = 2.0;       // m/s; below this there's no skid to steer into
+constexpr double kSpinReferenceSpeed = 6.0;  // m/s; wheelspin allowed at a crawl is based on this
+constexpr double kSpinFadeSpeed = 3.0;       // m/s of extra spin over which the engine eases off fully
 constexpr double kCrawlResponse = 26.0;  // m^2/s^2; relaxation is at its real length above ~5 m/s
 
 }  // namespace
@@ -69,6 +72,27 @@ void VehicleSim::reset() {
     telemetry_ = {};
 }
 
+double VehicleSim::rear_slide(const std::array<WheelContact, kWheelCount>& contacts) const {
+    const WheelContact& l = contacts[kRearLeft];
+    const WheelContact& r = contacts[kRearRight];
+    const double vx = 0.5 * (l.ground_vx + r.ground_vx);
+    if (!l.in_contact || !r.in_contact || vx < kSlideMinSpeed) {
+        return 0.0;  // in the air, crawling, or travelling backward
+    }
+    return std::atan2(0.5 * (l.ground_vy + r.ground_vy), vx);
+}
+
+double VehicleSim::wheelspin_factor(double pedal, double rear_omega,
+                                    const std::array<WheelContact, kWheelCount>& contacts) const {
+    if (params_.wheelspin_limit <= 0.0) {
+        return 1.0;
+    }
+    const double road = 0.5 * (contacts[kRearLeft].ground_vx + contacts[kRearRight].ground_vx);
+    const double spin = std::fabs(rear_omega * params_.wheel_radius) - std::fabs(road);
+    const double allowed = params_.wheelspin_limit * pedal * std::max(std::fabs(road), kSpinReferenceSpeed);
+    return std::clamp(1.0 - (spin - allowed) / kSpinFadeSpeed, 0.0, 1.0);
+}
+
 double VehicleSim::drag_force(double speed) const {
     return 0.5 * kAirDensity * params_.drag_area * speed * speed;
 }
@@ -82,7 +106,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
 
     // Steering.
     const double steer_input = std::clamp(input.steer + modifiers_.steer_offset, -1.0, 1.0);
-    const double centre = steering_.update(dt, steer_input, forward_speed);
+    const double centre = steering_.update(dt, steer_input, forward_speed, rear_slide(contacts));
     const WheelAngles angles =
         ackermann_angles(centre, params_.wheelbase, params_.track_width, params_.steering.ackermann);
 
@@ -120,13 +144,19 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
 
     double engine_out = 0.0;
     if (!gearbox_.shifting() && engine_rpm < params_.engine.redline_rpm) {
-        engine_out = engine_torque(params_.engine, engine_rpm) * pedals.drive *
-                     converter_multiplier(params_.engine, coupled_now);
+        // Pull is looked up at the stall speed at least, so it rises evenly
+        // with the pedal. (free_rpm rises with the pedal too; using it here
+        // would count the pedal twice.)
+        const double pull_rpm = std::max(std::fabs(coupled_now), params_.engine.stall_rpm);
+        engine_out = engine_torque(params_.engine, pull_rpm) * pedals.drive *
+                     converter_multiplier(params_.engine, coupled_now) *
+                     wheelspin_factor(pedals.drive, rear_omega, contacts);
     }
-    if (pedals.drive < 0.05) {
-        // Closed throttle: engine braking opposes the wheels' direction.
-        engine_out -= params_.engine.engine_brake_torque * std::clamp(std::fabs(coupled_now) / 3000.0, 0.0, 1.0);
-    }
+    // Closed throttle: engine braking opposes the wheels' direction, fading
+    // out as the throttle opens.
+    const double closed = 1.0 - std::clamp(pedals.drive / std::max(params_.engine.engine_brake_fade, 1e-6), 0.0, 1.0);
+    engine_out -= params_.engine.engine_brake_torque * closed *
+                  std::clamp(std::fabs(coupled_now) / 3000.0, 0.0, 1.0);
     engine_out *= std::clamp(modifiers_.engine_power, 0.0, 1.0);
     const double axle_torque = (gearbox_.shifting() || !params_.powered)
                                    ? 0.0

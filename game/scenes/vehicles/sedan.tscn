@@ -43,6 +43,12 @@ physics_material_override = SubResource("body_material")
 center_of_mass_mode = 1
 center_of_mass = Vector3(0, -0.15, 0)
 continuous_cd = true
+front_anti_roll = 11000.0
+rear_anti_roll = 9000.0
+grip_scale = 1.18
+converter_multiplier = 1.5
+engine_brake_torque = 120.0
+wheelspin_limit = 0.2
 
 [node name="LowerCollider" type="CollisionShape3D" parent="."]
 shape = SubResource("lower_shape")

@@ -282,6 +282,60 @@ TEST_SUITE("steering") {
         CHECK(steering.max_angle_at(22.0) == doctest::Approx(steering.max_angle_at(0.0) * 0.5));
     }
 
+    TEST_CASE("steering into a skid gives enough lock to point along the slide") {
+        Steering steering;
+        const double slide = 0.45;
+        double angle = 0.0;
+
+        for (int i = 0; i < 60; ++i) angle = steering.update(kDt, 1.0, 20.0, slide);
+
+        CHECK(angle > slide);
+        CHECK(angle > steering.max_angle_at(20.0) * 1.3);
+    }
+
+    TEST_CASE("steering out of a skid gets no extra lock") {
+        Steering steering;
+        double angle = 0.0;
+
+        for (int i = 0; i < 60; ++i) angle = steering.update(kDt, -1.0, 20.0, 0.45);
+
+        CHECK(angle == doctest::Approx(-steering.max_angle_at(20.0)));
+    }
+
+    TEST_CASE("extra lock fades out smoothly as the slide ends") {
+        Steering steering;
+        double before = 0.0;
+        for (int i = 0; i < 60; ++i) before = steering.update(kDt, 1.0, 20.0, 0.45);
+
+        double biggest_jump = 0.0;
+        for (double slide = 0.45; slide > -0.1; slide -= 0.005) {
+            const double angle = steering.update(kDt, 1.0, 20.0, slide);
+            biggest_jump = std::max(biggest_jump, std::fabs(angle - before));
+            before = angle;
+        }
+
+        CHECK(biggest_jump < 0.01);
+    }
+
+    TEST_CASE("the wheel swaps sides faster when catching a skid") {
+        Steering calm;
+        Steering skidding;
+        for (int i = 0; i < 60; ++i) {
+            calm.update(kDt, -1.0, 15.0);
+            skidding.update(kDt, -1.0, 15.0);
+        }
+
+        double normal = 0.0;
+        double catching = 0.0;
+        for (int i = 0; i < 40; ++i) {
+            normal = calm.update(kDt, 1.0, 15.0);
+            catching = skidding.update(kDt, 1.0, 15.0, 0.3);
+        }
+
+        CHECK(normal <= 0.01);
+        CHECK(catching > 0.25);
+    }
+
     TEST_CASE("inner wheel turns more than the outer wheel") {
         const WheelAngles right = ackermann_angles(0.4, 3.0, 1.6, 1.0);
         const WheelAngles left = ackermann_angles(-0.4, 3.0, 1.6, 1.0);

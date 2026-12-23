@@ -8,6 +8,11 @@ struct SteeringParams {
     double rate = 3.0;              // full-lock fractions per second the wheel can turn
     double return_rate = 4.0;       // faster self-centring when input is released
     double speed_reference = 22.0;  // m/s; max angle halves at this speed
+    // Steering into a skid: hands move faster, and the wheels may turn far
+    // enough to point along the slide plus this much, whatever the speed.
+    double counter_rate = 7.0;
+    double counter_margin = 0.14;   // rad (~8 degrees)
+    double counter_max_angle = 0.70;  // rad (~40 degrees)
     double ackermann = 0.6;         // 0 = parallel steer, 1 = full Ackermann geometry
 };
 
@@ -21,8 +26,10 @@ public:
     explicit Steering(const SteeringParams& params = {}) : params_(params) {}
 
     // input: -1..1 (sanitized by caller). speed: m/s magnitude.
+    // slide: rad, how far the car's tail travels sideways of its nose,
+    // positive = toward the right.
     // Returns the centre steer angle in radians (positive = right).
-    double update(double dt, double input, double speed);
+    double update(double dt, double input, double speed, double slide = 0.0);
 
     double angle() const { return angle_; }
     double max_angle_at(double speed) const;

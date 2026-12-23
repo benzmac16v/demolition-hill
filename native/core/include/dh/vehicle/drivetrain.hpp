@@ -21,6 +21,7 @@ struct EngineParams {
     double stall_rpm = 2200.0;          // torque converter stall speed
     double converter_multiplier = 1.7;  // torque multiplication at stall
     double engine_brake_torque = 60.0;  // N*m drag with throttle closed
+    double engine_brake_fade = 0.15;    // throttle opening where that drag is gone
     double torque_scale = 1.0;          // tuning multiplier on the whole curve
 };
 

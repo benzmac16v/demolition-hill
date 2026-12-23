@@ -55,6 +55,19 @@ How cars work in Demo Hill, and which settings to change when tuning.
   instead of chattering.
 - **Tire lag:** side force builds over about half a metre of travel
   (`relaxation_length`) instead of instantly, which softens turn-in.
+- **Pedal to pull:** drive torque is proportional to the pedal. It used to be
+  looked up at an engine speed that also rose with the pedal, which counted
+  it twice and left most of the pull for the end of the trigger.
+- **Wheelspin limit:** past the grip limit the engine eases off so the drive
+  wheels outrun the road by at most about `wheelspin_limit` × pedal, plus a
+  little. The last part of the pedal sets how far the tail steps out instead
+  of how fast the car spins round. Cars use 0.2; the truck has none.
+- **Catching a slide:** steering the way the tail is sliding turns the wheel
+  faster and allows enough lock to point the front wheels along the slide,
+  plus about 8 degrees, whatever the speed. That extra lock shrinks as the
+  car straightens, so holding the stick over doesn't flick it the other way.
+- **Lifting off:** engine braking (which fades out over the first 15% of the
+  pedal) loads the front tires and tightens the line.
 - **No engine damping:** Godot slows every body by 10% of its speed a second
   by default. `DHVehicle` turns that off; it was a hidden 0.1 g brake.
 
@@ -88,6 +101,9 @@ The paved track (`OvalTrack.paving`) is asphalt from wall to wall, which makes
 it the cleaner place to test handling and bots: run with `--track=paved`.
 **If you change the look in the shader, change `track_ground.gd` too.**
 
+Cars then multiply all of it by `grip_scale` 1.18 (truck and trailer 1.4):
+more than real tires give, because playtesters wanted cars that feel planted.
+
 ## Tuning knobs (Inspector on any `DHVehicle`)
 
 | Group | Property | Feel |
@@ -96,6 +112,9 @@ it the cleaner place to test handling and bots: run with `--track=paved`.
 | Tires | `peak_slip_angle_deg` | Larger = lazier, more progressive turn-in. |
 | Tires | `sliding_grip` | Multiplies what each surface keeps when sliding. Lower = snappier breakaway and harder to catch slides. |
 | Drivetrain | `engine_torque_scale` | Straight-line punch. |
+| Drivetrain | `wheelspin_limit` | How far full throttle can push the tail out. Higher = wilder; 0 = no limit. |
+| Drivetrain | `converter_multiplier` | Extra pull from a standstill. |
+| Drivetrain | `engine_brake_torque` | How much lifting off slows the car and tucks the nose in. |
 | Drivetrain | `locked_differential` | Welded diff (derby classic): more push mid-corner, both rear tires always drive. |
 | Drivetrain | `handbrake_torque` | How hard the handbrake rotates the car. |
 | Suspension | `spring_rate`, dampers | Body float vs. twitchiness. Soft 70s springs are about 1.5 Hz. |

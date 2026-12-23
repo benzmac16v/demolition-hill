@@ -124,3 +124,81 @@ func test_throttle_wakes_a_sleeping_car() -> void:
 
 	# Assert
 	assert_true(car.get_forward_speed() > 3.0, "sleeping car ignored throttle, v=%.2f" % car.get_forward_speed())
+
+
+func _rolling_car(speed: float) -> DHVehicle:
+	var car := _car_at()
+	await physics_frames(TICKS_PER_SECOND / 2)
+	car.linear_velocity = Vector3(0.0, 0.0, -speed)
+	await _drive(car, 0.25, 0.25, 0.0, 0.0)
+	return car
+
+
+## Degrees the car travels sideways of its nose, + = to the right.
+func _slide(car: DHVehicle) -> float:
+	var v := car.global_basis.inverse() * car.linear_velocity
+	return rad_to_deg(atan2(v.x, -v.z))
+
+
+func test_full_throttle_in_a_turn_slides_without_spinning() -> void:
+	# Regression: two-thirds throttle in a turn used to spin the car right round.
+	var car: DHVehicle = await _rolling_car(10.0)
+	await _drive(car, 1.0, 0.3, 0.0, 0.6)
+
+	var widest := 0.0
+	for i in 2 * TICKS_PER_SECOND:
+		car.set_driver_input(1.0, 0.0, 0.6, false)
+		await tree.physics_frame
+		widest = maxf(widest, absf(_slide(car)))
+
+	assert_true(widest > 15.0, "full throttle should still push the tail out, got %.0f degrees" % widest)
+	assert_true(widest < 60.0, "full throttle spun the car: %.0f degrees" % widest)
+
+
+func test_lifting_off_in_a_turn_tightens_the_line() -> void:
+	var car: DHVehicle = await _rolling_car(14.0)
+	await _drive(car, 1.2, 0.45, 0.0, 1.0)
+	var on_throttle := await _curvature(car, 0.45)
+
+	await _drive(car, 0.5, 0.0, 0.0, 1.0)
+	var lifted := await _curvature(car, 0.0)
+
+	assert_true(lifted > on_throttle * 1.1, "curvature %.4f on the throttle, %.4f off it" % [on_throttle, lifted])
+
+
+## How tightly the car's path bends (1/m), over a quarter of a second.
+func _curvature(car: DHVehicle, throttle: float) -> float:
+	var from := car.linear_velocity
+	await _drive(car, 0.25, throttle, 0.0, 1.0)
+	var to := car.linear_velocity
+	return absf(Vector2(from.x, from.z).angle_to(Vector2(to.x, to.z))) / (0.25 * to.length())
+
+
+func _throw_into_a_slide(correct: bool) -> Array:
+	var car: DHVehicle = await _rolling_car(14.0)
+	await _drive(car, 0.6, 0.4, 0.0, 0.4)
+	car.angular_velocity.y = -1.2
+	await _drive(car, 0.25, 0.4, 0.0, 0.4)
+	var widest := 0.0
+	var other_way := 0.0
+	for i in 4 * TICKS_PER_SECOND:
+		var slide := _slide(car)
+		car.set_driver_input(0.15, 0.0, clampf(slide / 18.0, -1.0, 1.0) if correct else 0.4, false)
+		await tree.physics_frame
+		widest = maxf(widest, -slide)
+		other_way = maxf(other_way, slide)
+	return [widest, other_way, absf(_slide(car))]
+
+
+func test_steering_into_a_skid_catches_it() -> void:
+	var caught: Array = await _throw_into_a_slide(true)
+
+	assert_true(caught[0] > 20.0, "that was no skid: %.0f degrees" % caught[0])
+	assert_true(caught[0] < 50.0 and caught[2] < 8.0, "slide went to %.0f and ended at %.0f degrees" % [caught[0], caught[2]])
+	assert_true(caught[1] < 15.0, "snapped %.0f degrees the other way" % caught[1])
+
+
+func test_ignoring_a_skid_lets_it_grow() -> void:
+	var ignored: Array = await _throw_into_a_slide(false)
+
+	assert_true(ignored[0] > 50.0, "an uncorrected skid only reached %.0f degrees" % ignored[0])

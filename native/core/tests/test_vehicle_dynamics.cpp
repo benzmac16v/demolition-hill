@@ -299,6 +299,55 @@ TEST_SUITE("vehicle sim") {
         CHECK(sim.wheels()[kFrontLeft].steer_angle > 0.0);
     }
 
+    TEST_CASE("drive torque rises evenly with the pedal from a standstill") {
+        const auto torque_at = [&](double pedal) {
+            VehicleSim sim;
+            DriverInput in;
+            in.throttle = pedal;
+            sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
+            return sim.telemetry().drive_torque;
+        };
+
+        const double full = torque_at(1.0);
+
+        CHECK(torque_at(0.25) == doctest::Approx(0.25 * full).epsilon(0.02));
+        CHECK(torque_at(0.5) == doctest::Approx(0.5 * full).epsilon(0.02));
+        CHECK(torque_at(0.75) == doctest::Approx(0.75 * full).epsilon(0.02));
+    }
+
+    TEST_CASE("the wheelspin limit keeps the drive wheels near road speed") {
+        const auto spin_with = [&](double limit) {
+            VehicleParams p;
+            p.wheelspin_limit = limit;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.throttle = 1.0;
+            auto contacts = resting(0.05, 8.0);  // light on its springs
+            for (auto& c : contacts) c.ground = surface_grip(static_cast<int>(Surface::Mud));
+            for (int i = 0; i < 240; ++i) sim.step(1.0 / 120.0, in, 8.0, contacts);
+            return sim.wheels()[kRearLeft].omega * p.wheel_radius - 8.0;
+        };
+
+        CHECK(spin_with(0.0) > 8.0);
+        CHECK(spin_with(0.2) > 0.5);  // it can still break loose
+        CHECK(spin_with(0.2) < 4.7);
+    }
+
+    TEST_CASE("engine braking fades out as the throttle opens") {
+        const auto torque_at = [&](double pedal) {
+            VehicleSim sim;
+            DriverInput in;
+            for (int i = 0; i < 240; ++i) sim.step(1.0 / 120.0, in, 12.0, resting(0.1, 12.0));
+            in.throttle = pedal;
+            sim.step(1.0 / 120.0, in, 12.0, resting(0.1, 12.0));
+            return sim.telemetry().drive_torque;
+        };
+
+        CHECK(torque_at(0.0) < 0.0);
+        CHECK(torque_at(0.05) > torque_at(0.0));
+        CHECK(torque_at(0.16) > 0.0);
+    }
+
     TEST_CASE("unpowered vehicle produces no drive torque") {
         VehicleParams params;
         params.powered = false;

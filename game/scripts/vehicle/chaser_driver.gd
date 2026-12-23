@@ -331,7 +331,7 @@ func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
 ## the loose dirt than in the packed groove.
 func _corner_limit(here: float, lane: float) -> float:
 	var lateral := track.track_coords(track.to_local(_car.global_position)).y
-	var grip := lerpf(0.5, 0.38, smoothstep(1.0, 4.5, maxf(lateral, lane)))
+	var grip := lerpf(0.58, 0.45, smoothstep(1.0, 4.5, maxf(lateral, lane)))
 	return track.corner_speed_limit(here, lane, grip, 4.0)
 
 

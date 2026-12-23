@@ -33,6 +33,10 @@ struct VehicleParams {
     GearboxParams gearbox;
     SteeringParams steering;
     Differential differential = Differential::Open;
+    // How far the drive wheels may outrun the road at full throttle, as a
+    // share of road speed; the engine eases off beyond it, like a driver
+    // feathering the pedal. Less throttle allows less. 0 = no limit.
+    double wheelspin_limit = 0.0;
     double max_brake_torque_front = 2200.0;  // N*m per wheel
     double max_brake_torque_rear = 1300.0;   // N*m per wheel
     double handbrake_torque = 3000.0;        // N*m per rear wheel
@@ -110,6 +114,12 @@ public:
 private:
     double blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load, double dt,
                                 double dynamic_fy);
+
+    // Angle the rear axle travels sideways of the nose, + = to the right.
+    double rear_slide(const std::array<WheelContact, kWheelCount>& contacts) const;
+    // Share of engine torque let through, 0..1 (see wheelspin_limit).
+    double wheelspin_factor(double pedal, double rear_omega,
+                            const std::array<WheelContact, kWheelCount>& contacts) const;
 
     double relax_side_slip(std::size_t i, const WheelContact& contact, double dt);
 
