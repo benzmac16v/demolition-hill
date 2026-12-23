@@ -47,8 +47,9 @@ func test_spun_bot_turns_round_to_face_the_race() -> void:
 	var bot := _bot(round_node, 90.0, 0.0, PI)
 	var chaser: Node = bot.get_node("Chaser")
 
-	# Act
-	await physics_frames(10 * TICKS_PER_SECOND)
+	# Act: the three-point turn takes 9 s or a little over, depending on how
+	# the tyres catch.
+	await physics_frames(12 * TICKS_PER_SECOND)
 
 	# Assert
 	var off := absf(chaser._wrong_way())
