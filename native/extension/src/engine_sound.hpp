@@ -40,27 +40,39 @@ public:
     void set_roughness(double roughness) { roughness_.store(static_cast<float>(roughness)); }
     double get_roughness() const { return roughness_.load(); }
 
+    // Gear whine for the followed car: tooth-mesh frequency and level 0..1.
+    void set_whine(double hz, double level) {
+        whine_hz_.store(static_cast<float>(hz));
+        whine_.store(static_cast<float>(level));
+    }
+    double get_whine_hz() const { return whine_hz_.load(); }
+    double get_whine_level() const { return whine_.load(); }
+
     void set_cylinders(int value) { voice_.cylinders = value; }
     int get_cylinders() const { return voice_.cylinders; }
     void set_voice_seed(int value) { voice_.seed = static_cast<std::uint32_t>(value); }
     int get_voice_seed() const { return static_cast<int>(voice_.seed); }
+    void set_header_length(double value) { voice_.header_length_m = value; }
+    double get_header_length() const { return voice_.header_length_m; }
     void set_pipe_length(double value) { voice_.pipe_length_m = value; }
     double get_pipe_length() const { return voice_.pipe_length_m; }
+    void set_muffler_length(double value) { voice_.muffler_length_m = value; }
+    double get_muffler_length() const { return voice_.muffler_length_m; }
+    void set_muffler_ratio(double value) { voice_.muffler_ratio = value; }
+    double get_muffler_ratio() const { return voice_.muffler_ratio; }
     void set_muffler_hz(double value) { voice_.muffler_hz = value; }
     double get_muffler_hz() const { return voice_.muffler_hz; }
-    void set_rasp(double value) { voice_.rasp = value; }
-    double get_rasp() const { return voice_.rasp; }
-    void set_bank_offset_ms(double value) { voice_.bank_offset_ms = value; }
-    double get_bank_offset_ms() const { return voice_.bank_offset_ms; }
+    void set_tail_length(double value) { voice_.tail_length_m = value; }
+    double get_tail_length() const { return voice_.tail_length_m; }
+    void set_leak(double value) { voice_.leak = value; }
+    double get_leak() const { return voice_.leak; }
+    void set_intake(double value) { voice_.intake = value; }
+    double get_intake() const { return voice_.intake; }
     void set_idle_rpm(double value) { voice_.idle_rpm = value; }
     double get_idle_rpm() const { return voice_.idle_rpm; }
     void set_redline_rpm(double value) { voice_.redline_rpm = value; }
     double get_redline_rpm() const { return voice_.redline_rpm; }
 
-    void set_brightness_hz(double value) { voice_.brightness_hz = value; }
-    double get_brightness_hz() const { return voice_.brightness_hz; }
-    void set_body_hz(double value) { voice_.body_hz = value; }
-    double get_body_hz() const { return voice_.body_hz; }
     void set_lope(double value) { voice_.lope = value; }
     double get_lope() const { return voice_.lope; }
     void set_clatter(double value) { voice_.clatter = value; }
@@ -81,6 +93,8 @@ private:
     std::atomic<float> rpm_{0.0f};
     std::atomic<float> throttle_{0.0f};
     std::atomic<float> roughness_{0.0f};
+    std::atomic<float> whine_hz_{0.0f};
+    std::atomic<float> whine_{0.0f};
 };
 
 class DHEngineSoundPlayback : public godot::AudioStreamPlayback {

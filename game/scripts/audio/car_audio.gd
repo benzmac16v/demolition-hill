@@ -35,16 +35,18 @@ const OWN_ENGINE_DB := 3.0
 const PACK_RANK_DB: Array[float] = [0.0, -3.0, -8.0, -14.0]
 const RANK_SECONDS := 0.2
 
-## Exhaust set-ups, from the synth's point of view. Ranges are [low, high].
+## Engines and exhausts, as [low, high] ranges: pipe lengths in metres, the
+## muffler's width over the pipe's (1 = none), the treble its packing passes
+## in Hz, and 0 to 1 for rust holes, cam and clatter.
 const VOICES := {
-	"stock_v8": {"cylinders": 8, "muffler": [700, 900], "rasp": [0.1, 0.2], "pipe": [2.7, 3.1], "bright": [4000, 5000], "body": [110, 135], "lope": [0.1, 0.25], "clatter": [0.1, 0.3], "gearing": [0.9, 1.0]},
-	"open_header_v8": {"cylinders": 8, "muffler": [2000, 2500], "rasp": [0.55, 0.75], "pipe": [1.5, 1.9], "bright": [7000, 8000], "body": [85, 105], "lope": [0.6, 0.9], "clatter": [0.1, 0.3], "gearing": [0.95, 1.08]},
-	"cammed_v8": {"cylinders": 8, "muffler": [1250, 1550], "rasp": [0.4, 0.6], "pipe": [2.1, 2.5], "bright": [6000, 7000], "body": [140, 165], "lope": [0.85, 1.0], "clatter": [0.1, 0.3], "gearing": [0.82, 0.9]},
-	"glasspack_v8": {"cylinders": 8, "muffler": [1000, 1200], "rasp": [0.25, 0.45], "pipe": [3.4, 3.8], "bright": [5000, 6000], "body": [220, 265], "lope": [0.25, 0.45], "clatter": [0.05, 0.15], "gearing": [1.05, 1.15]},
-	"straight_six": {"cylinders": 6, "muffler": [900, 1100], "rasp": [0.15, 0.35], "pipe": [3.0, 3.4], "bright": [4500, 5500], "body": [185, 215], "lope": [0.0, 0.2], "clatter": [0.25, 0.45], "gearing": [1.02, 1.15]},
-	"holed_six": {"cylinders": 6, "muffler": [1800, 2200], "rasp": [0.5, 0.7], "pipe": [2.0, 2.4], "bright": [6500, 7500], "body": [290, 330], "lope": [0.3, 0.5], "clatter": [0.3, 0.5], "gearing": [0.88, 1.0]},
-	"buzzy_four": {"cylinders": 4, "muffler": [1600, 2000], "rasp": [0.5, 0.7], "pipe": [1.4, 1.7], "bright": [7500, 8500], "body": [310, 350], "lope": [0.05, 0.25], "clatter": [0.2, 0.4], "gearing": [1.18, 1.32]},
-	"worn_four": {"cylinders": 4, "muffler": [900, 1100], "rasp": [0.2, 0.4], "pipe": [1.9, 2.3], "bright": [5000, 6000], "body": [240, 280], "lope": [0.4, 0.6], "clatter": [0.7, 0.9], "gearing": [1.0, 1.12]},
+	"stock_v8": {"cylinders": 8, "header": [0.5, 0.6], "pipe": [1.5, 1.9], "muffler": [4, 6], "packing": [500, 700], "tail": [1.0, 1.4], "leak": [0.02, 0.06], "lope": [0.1, 0.25], "clatter": [0.1, 0.3], "gearing": [0.9, 1.0]},
+	"open_header_v8": {"cylinders": 8, "header": [0.6, 0.85], "pipe": [0.7, 1.1], "muffler": [1, 1.2], "packing": [5000, 7000], "tail": [0.25, 0.4], "leak": [0.1, 0.2], "lope": [0.5, 0.8], "clatter": [0.1, 0.3], "gearing": [0.95, 1.08]},
+	"cammed_v8": {"cylinders": 8, "header": [0.5, 0.65], "pipe": [1.2, 1.6], "muffler": [2.4, 3.4], "packing": [1500, 2100], "tail": [0.5, 0.9], "leak": [0.05, 0.15], "lope": [0.85, 1.0], "clatter": [0.1, 0.3], "gearing": [0.82, 0.9]},
+	"glasspack_v8": {"cylinders": 8, "header": [0.5, 0.6], "pipe": [1.8, 2.2], "muffler": [1.4, 1.8], "packing": [800, 1100], "tail": [1.4, 1.9], "leak": [0.02, 0.08], "lope": [0.25, 0.45], "clatter": [0.05, 0.15], "gearing": [1.05, 1.15]},
+	"straight_six": {"cylinders": 6, "header": [0.6, 0.8], "pipe": [1.8, 2.3], "muffler": [3.5, 5], "packing": [600, 800], "tail": [1.0, 1.4], "leak": [0.03, 0.08], "lope": [0, 0.2], "clatter": [0.25, 0.45], "gearing": [1.02, 1.15]},
+	"holed_six": {"cylinders": 6, "header": [0.5, 0.7], "pipe": [1.3, 1.7], "muffler": [2, 3], "packing": [1300, 1800], "tail": [0.5, 0.8], "leak": [0.4, 0.6], "lope": [0.3, 0.5], "clatter": [0.3, 0.5], "gearing": [0.88, 1.0]},
+	"buzzy_four": {"cylinders": 4, "header": [0.4, 0.5], "pipe": [1.1, 1.5], "muffler": [1.5, 2.1], "packing": [1900, 2500], "tail": [0.4, 0.7], "leak": [0.1, 0.2], "lope": [0.05, 0.25], "clatter": [0.2, 0.4], "gearing": [1.18, 1.32]},
+	"worn_four": {"cylinders": 4, "header": [0.4, 0.55], "pipe": [1.5, 1.9], "muffler": [3.5, 4.5], "packing": [800, 1100], "tail": [0.9, 1.3], "leak": [0.15, 0.3], "lope": [0.4, 0.6], "clatter": [0.7, 0.9], "gearing": [1.0, 1.12]},
 }
 
 ## Volume trim in dB.
@@ -94,11 +96,11 @@ static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound
 	if truck:
 		# A big, slow-turning diesel-ish V8: deep, muffled, knocking.
 		sound.cylinders = 8
-		sound.muffler_hz = 620.0
-		sound.rasp = 0.1
-		sound.pipe_length = 3.4
-		sound.brightness_hz = 4200.0
-		sound.body_hz = 85.0
+		sound.header_length = 0.8
+		sound.pipe_length = 2.6
+		sound.muffler_ratio = 6.0
+		sound.muffler_hz = 450.0
+		sound.tail_length = 1.6
 		sound.lope = 0.2
 		sound.clatter = 1.0
 		sound.gearing = 0.8
@@ -106,12 +108,13 @@ static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound
 	var choices := voices_for_style(style)
 	var voice: Dictionary = VOICES[choices[rng.randi() % choices.size()]]
 	sound.cylinders = voice.cylinders
-	sound.muffler_hz = _pick(rng, voice.muffler)
-	sound.rasp = _pick(rng, voice.rasp)
+	sound.header_length = _pick(rng, voice.header)
 	sound.pipe_length = _pick(rng, voice.pipe)
-	sound.bank_offset_ms = rng.randf_range(0.6, 1.5)
-	sound.brightness_hz = _pick(rng, voice.bright)
-	sound.body_hz = _pick(rng, voice.body)
+	sound.muffler_ratio = _pick(rng, voice.muffler)
+	sound.muffler_hz = _pick(rng, voice.packing)
+	sound.tail_length = _pick(rng, voice.tail)
+	sound.leak = _pick(rng, voice.leak)
+	sound.intake = rng.randf_range(0.2, 0.5)
 	sound.lope = _pick(rng, voice.lope)
 	sound.clatter = _pick(rng, voice.clatter)
 	sound.gearing = _pick(rng, voice.gearing)

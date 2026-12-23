@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Development tool: renders a scripted drive through EngineSynth to a WAV
 // file, for listening and for comparing spectra with real recordings.
-//   dh_engine_render out.wav [cylinders] [muffler_hz] [rasp] [pipe_m] [seed] [brightness_hz] [body_hz] [lope] [clatter] [gearing]
+//   dh_engine_render out.wav [name=value ...], names as in EngineVoice, plus
+//   gearing, roughness and rpm + throttle (a steady ten seconds instead).
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "dh/audio/engine_synth.hpp"
@@ -48,30 +52,47 @@ void write_wav(const char* path, const std::vector<float>& samples, int rate) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: %s out.wav [cylinders] [muffler_hz] [rasp] [pipe_m] [seed] [brightness_hz] [body_hz] [lope] [clatter] [gearing]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s out.wav [name=value ...]\n", argv[0]);
         return 2;
     }
+    std::map<std::string, double> given;
+    for (int i = 2; i < argc; ++i) {
+        const std::string word = argv[i];
+        const auto equals = word.find('=');
+        if (equals != std::string::npos) {
+            given[word.substr(0, equals)] = std::atof(word.c_str() + equals + 1);
+        }
+    }
+    auto value = [&](const char* name, double otherwise) { return given.count(name) != 0 ? given[name] : otherwise; };
     dh::EngineVoice voice;
-    if (argc > 2) voice.cylinders = std::atoi(argv[2]);
-    if (argc > 3) voice.muffler_hz = std::atof(argv[3]);
-    if (argc > 4) voice.rasp = std::atof(argv[4]);
-    if (argc > 5) voice.pipe_length_m = std::atof(argv[5]);
-    if (argc > 6) voice.seed = static_cast<std::uint32_t>(std::atoi(argv[6]));
-    if (argc > 7) voice.brightness_hz = std::atof(argv[7]);
-    if (argc > 8) voice.body_hz = std::atof(argv[8]);
-    if (argc > 9) voice.lope = std::atof(argv[9]);
-    if (argc > 10) voice.clatter = std::atof(argv[10]);
-    const double gearing = argc > 11 ? std::atof(argv[11]) : 1.0;
-    voice.redline_rpm *= gearing;
+    voice.cylinders = static_cast<int>(value("cylinders", voice.cylinders));
+    voice.seed = static_cast<std::uint32_t>(value("seed", voice.seed));
+    voice.header_length_m = value("header_length", voice.header_length_m);
+    voice.pipe_length_m = value("pipe_length", voice.pipe_length_m);
+    voice.muffler_length_m = value("muffler_length", voice.muffler_length_m);
+    voice.muffler_ratio = value("muffler_ratio", voice.muffler_ratio);
+    voice.muffler_hz = value("muffler_hz", voice.muffler_hz);
+    voice.tail_length_m = value("tail_length", voice.tail_length_m);
+    voice.leak = value("leak", voice.leak);
+    voice.lope = value("lope", voice.lope);
+    voice.clatter = value("clatter", voice.clatter);
+    voice.intake = value("intake", voice.intake);
+    const double gearing = value("gearing", 1.0);
+    voice.redline_rpm = value("redline_rpm", voice.redline_rpm * gearing);
     const int rate = 44100;
     dh::EngineSynth synth(voice, rate);
     // Idle, two blips, a full-throttle pull, lift off, cruise.
-    const Step script[] = {
+    std::vector<Step> script = {
         {3.0, 700, 700, 0.0},   {0.35, 700, 2600, 1.0},  {0.9, 2600, 750, 0.0},
         {0.35, 750, 3200, 1.0}, {1.2, 3200, 720, 0.0},   {1.0, 720, 720, 0.0},
         {4.0, 900, 4800, 1.0},  {2.0, 4800, 1800, 0.0},  {3.0, 2200, 2400, 0.35},
     };
+    if (given.count("rpm") != 0) {
+        script = {{10.0, given["rpm"], given["rpm"], value("throttle", 0.0)}};
+    }
+    synth.set_roughness(value("roughness", 0.0));
     std::vector<float> out;
+    const auto began = std::chrono::steady_clock::now();
     const int block = 256;
     float buf[block];
     for (const Step& s : script) {
@@ -84,6 +105,8 @@ int main(int argc, char** argv) {
             out.insert(out.end(), buf, buf + block);
         }
     }
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - began;
+    std::printf("%s: %.2f%% of a core\n", argv[1], 100.0 * took.count() * rate / static_cast<double>(out.size()));
     write_wav(argv[1], out, rate);
     return 0;
 }

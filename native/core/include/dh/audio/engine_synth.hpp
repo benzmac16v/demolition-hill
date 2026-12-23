@@ -1,35 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Real-time engine sound synthesis, physically informed.
+// Real-time engine sound from a small gas-flow model.
 //
-// A four-stroke engine's sound is a train of exhaust pulses, one per firing,
-// shaped by the exhaust system. So instead of pitch-shifting a recording
-// (which drags the exhaust's fixed resonances up with the rpm and sounds
-// like a swarm of insects), this generates the pulses themselves at the
-// firing times of a real crank layout and runs them through a model of the
-// headers, pipe and muffler whose resonances stay put:
+// What you hear from an exhaust is gas let out of a cylinder in bursts and
+// bounced around by the plumbing, so that is what this computes:
 //
-//   * Pulses follow the firing order. A cross-plane V8 fires each bank at
-//     uneven 90/180/270/180 degree gaps; when the two banks reach the
-//     tailpipe at slightly different times the merged train is uneven too,
-//     which puts energy into half engine orders: the V8 "burble".
-//   * Every combustion differs a little (amplitude and timing jitter, more at
-//     idle), and a damaged engine misfires.
-//   * Each pulse opens with a sharp pressure front (the exhaust valve
-//     cracking open) and blows down over a fixed crank angle, so pulses are
-//     separate putts at idle and merge into a growl at high rpm.
-//   * Valvetrain tick: old pushrod engines clatter, audibly so at idle.
-//   * The pipe is a damped waveguide (a delay line with an inverting, lossy
-//     open-end reflection), then a resonant low-pass muffler. A rusted-out
-//     muffler lets rasp through.
-//   * The tailpipe radiates the rate of change of the gas flow, which tilts
-//     the spectrum up (a mostly differentiating filter).
-//   * Intake roar on throttle, and crackle on the overrun.
+//   * Each cylinder holds the pressure left when its exhaust valve opens. On
+//     the throttle that is several atmospheres and it bursts out; with the
+//     throttle shut it is below atmospheric and the cylinder sucks back
+//     first, which is why an engine on the overrun sounds hollow.
+//   * Every cylinder has its own header pipe, joined at a collector. A
+//     cross-plane V8 has two, and each gets its four pulses unevenly spaced.
+//     The near tailpipe is louder than the far one, so that unevenness is
+//     heard as rumble below the firing note.
+//   * Pipes are delay lines carrying waves both ways; joints, the muffler's
+//     chamber and the open end reflect part of each wave. Strong pressure
+//     travels faster, so fronts steepen and a hard-worked engine turns brassy.
+//   * The open end radiates mostly the rate of change of flow, plus the hiss
+//     of the jet. Induction, combustion knock and valve gear are added.
 //
-// Mono output in [-1, 1]. No allocation after construction, so render() is
-// safe to call on an audio thread.
+// Tuned against recordings of real V8s; see docs/AUDIO.md. Runs at half the
+// output rate, as engines have next to nothing above 10 kHz. Mono output in
+// [-1, 1]. No allocation after construction, so render() is safe on an audio
+// thread.
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -37,18 +33,20 @@ namespace dh {
 
 // One engine's fixed character. Different values make different cars.
 struct EngineVoice {
-    int cylinders = 8;            // 4, 6 or 8 (8 = cross-plane V8, 6 = inline six)
-    std::uint32_t seed = 1;       // per-engine cylinder imbalance and jitter
-    double pipe_length_m = 2.6;   // header-to-tailpipe length: sets the pipe resonance
-    double muffler_hz = 900.0;    // muffler low-pass corner (stock ~700, gutted ~1400)
-    double rasp = 0.25;           // 0..1: broadband leak through a holed muffler
-    double bank_offset_ms = 0.9;  // arrival-time difference between the two banks (V8)
+    int cylinders = 8;               // 4, 6 or 8 (8 = cross-plane V8, 6 = inline six)
+    std::uint32_t seed = 1;          // per-engine cylinder imbalance and jitter
+    double header_length_m = 0.55;   // from valve to collector
+    double pipe_length_m = 1.6;      // from collector to muffler
+    double muffler_length_m = 0.45;
+    double muffler_ratio = 5.0;      // muffler area over pipe area; 1 = no muffler
+    double muffler_hz = 600.0;       // how much treble its packing lets through
+    double tail_length_m = 1.1;      // from muffler to open end
+    double leak = 0.03;              // 0..1: rust holes ahead of the muffler
     double idle_rpm = 700.0;
     double redline_rpm = 5000.0;
-    double brightness_hz = 5500.0;  // top-end corner: how crisp the exhaust is up close
-    double body_hz = 0.0;         // boom of the muffler shell and tailpipe; 0 picks one from the seed
-    double lope = 0.2;            // 0..1: big-cam idle, uneven cylinders and hunting revs
-    double clatter = 0.15;        // 0..1: valvetrain and injector knock (diesels, worn lifters)
+    double lope = 0.2;               // 0..1: big-cam idle, uneven and hunting
+    double clatter = 0.15;           // 0..1: valve gear and combustion knock
+    double intake = 0.3;             // 0..1: how open the induction is
 };
 
 class EngineSynth {
@@ -56,70 +54,101 @@ public:
     EngineSynth(const EngineVoice& voice, double sample_rate);
 
     // Targets; the synth glides toward them so control-rate updates don't
-    // click. throttle 0..1. roughness 0..1 raises misfires and jitter
-    // (damage). A stopped engine (rpm below ~100) falls silent.
+    // click. throttle 0..1. roughness 0..1 is damage: misfires, then dead
+    // cylinders, and a holed exhaust. Below about 100 rpm the engine is
+    // stopped; from running it winds down over a second.
     void set_rpm(double rpm) { target_rpm_ = rpm; }
     void set_throttle(double throttle) { target_throttle_ = throttle; }
     void set_roughness(double roughness) { roughness_ = roughness; }
+    // Gear whine: tooth-mesh frequency and level 0..1.
+    void set_whine(double hz, double level) {
+        target_whine_hz_ = hz;
+        target_whine_ = level;
+    }
 
     void render(float* out, int frames);
 
-    double sample_rate() const { return sample_rate_; }
+    double sample_rate() const { return output_rate_; }
 
 private:
-    struct Pulse {
-        double age = 1e9;     // seconds since it fired
-        double attack = 0.0004;  // valve-opening pressure front, seconds
-        double decay = 0.004;    // blowdown, seconds (a fixed crank angle)
-        double amp = 0.0;
-        double noise = 0.0;  // share of combustion noise riding on it
+    // A stretch of pipe: a delay line for waves going one way.
+    class Pipe {
+    public:
+        void init(double delay_samples);
+        double read() const { return at(delay_); }
+        // Read with strong pressure arriving early.
+        double read_steepened(double amount) const;
+        void write(double pressure);
+
+    private:
+        double at(double delay) const;
+        std::vector<float> buffer_;
+        int write_ = 0;
+        double delay_ = 2.0;
     };
-    struct Biquad {
-        double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-        double z1 = 0, z2 = 0;
+    struct OnePole {
+        double state = 0.0, k = 1.0;
+        void init(double hz, double rate);
+        double process(double x) { return state += (x - state) * k; }
+    };
+    struct Resonator {
+        double b0 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
+        void init(double hz, double q, double rate);
         double process(double x);
     };
+    struct Cylinder {
+        double phase = 0.0;  // when it fires, as a share of the cycle
+        double gain = 1.0;
+        double pressure = 0.0;  // atmospheres above ambient
+        double charge = 0.0;    // how much it burned, 0..1
+        double arriving = 0.0;  // wave reaching the collector this sample
+        int bank = 0;
+        bool fired = false;
+        bool opened = true;
+        Pipe down, up;
+        OnePole loss;
+    };
+    struct Bank {
+        Pipe pipe_down, pipe_up, muffler_down, muffler_up, tail_down, tail_up, air;
+        OnePole wall, packing_a, packing_b, tail_wall, open_end;
+        double last_flow = 0.0;
+        double pop = 0.0;  // fuel lighting in the pipe on the overrun
+    };
 
-    void fire(int cylinder, double extra_delay);
     double noise();
     double gauss();
-    static Biquad lowpass(double hz, double q, double sample_rate);
-    static Biquad bandpass(double hz, double q, double sample_rate);
-    static Biquad highpass(double hz, double q, double sample_rate);
+    void fire(Cylinder& cylinder, std::size_t index, double idle);
+    double exhaust_valve(Cylinder& cylinder, int degree, double degrees_per_second, double arriving_back);
+    double exhaust(Bank& bank, std::size_t bank_index);
+    double step();
 
     EngineVoice voice_;
-    double sample_rate_;
+    double output_rate_;
+    double rate_;  // the model's own rate
     std::uint64_t rng_;
 
     double target_rpm_ = 0.0, rpm_ = 0.0;
     double target_throttle_ = 0.0, throttle_ = 0.0;
     double roughness_ = 0.0;
+    double target_whine_hz_ = 0.0, whine_hz_ = 0.0;
+    double target_whine_ = 0.0, whine_ = 0.0, whine_phase_ = 0.0;
 
-    // Engine cycle position (0..1 per two crank revolutions) and the firing
-    // schedule within it.
-    double cycle_ = 0.0;
-    int next_event_ = 0;
-    std::vector<double> event_phase_;  // cycle fraction of each firing
-    std::vector<int> event_cylinder_;
-    std::vector<double> event_bank_delay_;  // extra arrival delay (s) per firing
-    std::vector<double> cylinder_gain_;
-    double jitter_phase_ = 0.0;  // timing jitter of the pending event (cycle fraction)
+    double cycle_ = 0.0;  // 0..1 over two crank turns
+    double lope_phase_ = 0.0;
+    std::vector<Cylinder> cylinders_;
+    std::array<Bank, 2> banks_;
+    std::size_t bank_count_ = 1;
 
-    // Live pulses; a pulse's negative age is its bank arrival delay.
-    std::array<Pulse, 16> pulses_{};
-    int pulse_cursor_ = 0;
-
-    // Exhaust: waveguide delay line, then muffler and radiation filters.
-    std::vector<double> pipe_;
-    int pipe_write_ = 0;
-    double pipe_delay_ = 1.0;  // samples, fractional
-    double reflect_lp_ = 0.0;
-    Biquad muffler_a_, muffler_b_, body_, rasp_band_, intake_band_, tick_band_, dc_block_, air_;
-    double tick_ = 0.0;  // valvetrain tick envelope
-    double radiated_prev_ = 0.0;
-    double noise_lp_ = 0.0;
-    double crackle_ = 0.0;  // envelope of an overrun pop
-    double lope_phase_ = 0.0;  // slow idle hunting, cycles
+    OnePole jet_, air_noise_, dc_a_, dc_b_, top_;
+    Resonator plenum_, runner_;
+    std::array<Resonator, 3> block_;
+    double knock_ = 0.0, tick_ = 0.0;
+    double k_rpm_ = 0.0, k_stop_ = 0.0, k_throttle_ = 0.0, k_level_ = 0.0;
+    double knock_decay_ = 0.0, tick_decay_ = 0.0, pop_decay_ = 0.0;
+    double level_ = 0.0, gain_ = 1.0;
+    int level_countdown_ = 0;
+    double last_ = 0.0, now_ = 0.0;
+    bool half_ = false;
 };
 
 }  // namespace dh

@@ -61,8 +61,9 @@ TEST_SUITE("EngineSynth") {
     TEST_CASE("full-throttle pull to redline stays finite and within full scale") {
         // Arrange
         dh::EngineVoice voice;
-        voice.muffler_hz = 2600.0;
-        voice.rasp = 1.0;
+        voice.muffler_ratio = 1.0;
+        voice.muffler_hz = 6000.0;
+        voice.leak = 1.0;
         dh::EngineSynth synth(voice, kRate);
         std::vector<float> block(512);
         bool bounded = true;
@@ -126,45 +127,119 @@ TEST_SUITE("EngineSynth") {
         CHECK(firing > between * 4.0);
     }
 
-    TEST_CASE("the bank arrival offset adds half-order rumble") {
-        // Arrange: same engine with and without the bank offset.
-        dh::EngineVoice even;
-        even.bank_offset_ms = 0.0;
-        dh::EngineVoice offset;
-        offset.bank_offset_ms = 1.2;
+    TEST_CASE("a V8 rumbles below its firing note and a six doesn't") {
+        // Arrange: both fire 100 times a second.
+        dh::EngineVoice eight;
+        dh::EngineVoice six;
+        six.cylinders = 6;
 
-        // Act: the half orders either side of the firing frequency (engine
-        // orders 3.5 and 4.5), relative to firing (order 4).
-        const auto e = steady(even, 1500.0, 0.6, 3.0);
-        const auto o = steady(offset, 1500.0, 0.6, 3.0);
-        auto sidebands = [](const std::vector<float>& x) {
-            return (band_power(x, 87.5) + band_power(x, 112.5)) / band_power(x, 100.0);
+        // Act: orders 1.5 to 3.5 of the V8 come from each bank firing unevenly.
+        // The six fires evenly into one pipe.
+        const auto v8 = steady(eight, 1500.0, 0.6, 3.0);
+        const auto i6 = steady(six, 2000.0, 0.6, 3.0);
+        auto below = [](const std::vector<float>& x, double order_hz, int from, int to) {
+            double sum = 0.0;
+            for (int half = from; half <= to; ++half) {
+                sum += band_power(x, order_hz * half);
+            }
+            return sum / band_power(x, 100.0);
         };
-        const double even_ratio = sidebands(e);
-        const double offset_ratio = sidebands(o);
 
         // Assert
-        CHECK(offset_ratio > even_ratio * 1.5);
+        CHECK(below(v8, 12.5, 3, 7) > below(i6, 100.0 / 6.0, 2, 5) * 2.0);
     }
 
-    TEST_CASE("a brighter voice carries more treble") {
-        // Arrange
-        dh::EngineVoice dull;
-        dull.brightness_hz = 2500.0;
-        dh::EngineVoice bright;
-        bright.brightness_hz = 9000.0;
-
-        // Act: share of the signal left after differencing is a treble measure.
-        auto treble = [](const std::vector<float>& x) {
-            std::vector<float> d(x.size() - 1);
-            for (std::size_t i = 0; i + 1 < x.size(); ++i) {
-                d[i] = x[i + 1] - x[i];
+    TEST_CASE("most of a V8's power is below 500 Hz, as in recordings") {
+        // Arrange / Act
+        for (const double rpm : {750.0, 2200.0, 3800.0}) {
+            const auto x = steady(dh::EngineVoice{}, rpm, rpm / 3800.0, 1.0);
+            double low = 0.0, high = 0.0;
+            for (double hz = 25.0; hz < 5000.0; hz += 5.0) {
+                (hz < 500.0 ? low : high) += power_at(x, hz);
             }
-            return rms(d) / rms(x);
+
+            // Assert
+            CHECK(low > high * 2.0);
+        }
+    }
+
+    TEST_CASE("a wrecked engine loses cylinders and limps") {
+        // Arrange: a six, whose healthy firing is even.
+        dh::EngineVoice six;
+        six.cylinders = 6;
+        dh::EngineSynth synth(six, kRate);
+        synth.set_rpm(2000.0);
+        synth.set_throttle(0.6);
+        synth.set_roughness(1.0);
+        std::vector<float> limping(static_cast<std::size_t>(kRate * 3.0));
+
+        // Act: missing beats show up at the first few half orders.
+        synth.render(limping.data(), static_cast<int>(limping.size()));
+        const auto healthy = steady(six, 2000.0, 0.6, 3.0);
+        auto limp = [](const std::vector<float>& x) {
+            return (band_power(x, 33.3) + band_power(x, 50.0)) / band_power(x, 100.0);
         };
 
         // Assert
-        CHECK(treble(steady(bright, 2500.0, 0.8, 1.0)) > treble(steady(dull, 2500.0, 0.8, 1.0)) * 1.1);
+        CHECK(limp(limping) > limp(healthy) * 1.5);
+    }
+
+    TEST_CASE("a killed engine winds down instead of stopping dead") {
+        // Arrange
+        dh::EngineSynth synth(dh::EngineVoice{}, kRate);
+        std::vector<float> second(static_cast<std::size_t>(kRate));
+        synth.set_rpm(2500.0);
+        synth.set_throttle(0.5);
+        synth.render(second.data(), static_cast<int>(second.size()));
+
+        // Act
+        synth.set_rpm(0.0);
+        std::vector<float> tenth(static_cast<std::size_t>(kRate * 0.3));
+        synth.render(tenth.data(), static_cast<int>(tenth.size()));
+        const double just_after = rms(tenth);
+        for (int i = 0; i < 4; ++i) {
+            synth.render(second.data(), static_cast<int>(second.size()));
+        }
+
+        // Assert
+        CHECK(just_after > 0.01);
+        CHECK(rms(second) < 1e-3);
+    }
+
+    TEST_CASE("gear whine sounds at the pitch it is given") {
+        // Arrange
+        dh::EngineSynth synth(dh::EngineVoice{}, kRate);
+        synth.set_rpm(1500.0);
+        synth.set_whine(777.0, 1.0);
+        std::vector<float> x(static_cast<std::size_t>(kRate * 2.0));
+
+        // Act
+        synth.render(x.data(), static_cast<int>(x.size()));
+        synth.render(x.data(), static_cast<int>(x.size()));
+
+        // Assert
+        CHECK(power_at(x, 777.0) > power_at(x, 730.0) * 100.0);
+    }
+
+    TEST_CASE("an open pipe carries more treble than a muffled one") {
+        // Arrange
+        dh::EngineVoice dull;
+        dull.muffler_hz = 400.0;
+        dh::EngineVoice bright;
+        bright.muffler_ratio = 1.0;
+        bright.muffler_hz = 6000.0;
+
+        // Act: the share of power between 1 and 4 kHz.
+        auto treble = [](const std::vector<float>& x) {
+            double low = 0.0, high = 0.0;
+            for (double hz = 25.0; hz < 4000.0; hz += 5.0) {
+                (hz < 1000.0 ? low : high) += power_at(x, hz);
+            }
+            return high / low;
+        };
+
+        // Assert
+        CHECK(treble(steady(bright, 2500.0, 0.8, 1.0)) > treble(steady(dull, 2500.0, 0.8, 1.0)) * 1.5);
     }
 
     TEST_CASE("a lopey cam makes the idle uneven") {

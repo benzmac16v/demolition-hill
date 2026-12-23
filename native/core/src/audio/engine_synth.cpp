@@ -8,129 +8,190 @@ namespace dh {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
-// Speed of sound in hot exhaust gas, m/s.
-constexpr double kExhaustSoundSpeed = 480.0;
-// Open-pipe-end reflection: inverted and lossy.
-constexpr double kPipeReflection = -0.5;
-// Overall level, set so a gutted V8 at redline and full throttle peaks just
-// under the soft clipper (see tools/engine_render).
-constexpr double kOutputGain = 4.0;
-// Tailpipe radiation filter: 1 would be a pure differentiator.
-constexpr double kRadiation = 0.985;
+constexpr double kTau = 6.28318530717958647692;
+// Speed of sound in the gas, which cools on its way out, m/s.
+constexpr double kHeaderSound = 590.0;
+constexpr double kPipeSound = 520.0;
+constexpr double kTailSound = 460.0;
 
-// Firing orders, as (cylinder, bank) in firing sequence. Cylinder numbers
-// only matter for per-cylinder imbalance.
-struct Firing {
-    int cylinder;
-    int bank;
+// Crank degrees after a cylinder fires, over the 720 of a full cycle.
+constexpr int kCycleDegrees = 720;
+constexpr int kExhaustOpens = 135;
+constexpr double kExhaustSpan = 245.0;
+constexpr double kIntakeOpens = 345.0;
+constexpr double kIntakeSpan = 245.0;
+constexpr double kCompressionRatio = 8.5;
+
+// Flow through the valve: how much, how fast the cylinder empties, and the
+// header's resistance to it.
+constexpr double kValveFlow = 1.35;
+constexpr double kBlowdown = 1500.0;
+constexpr double kHeaderImpedance = 0.42;
+constexpr double kCollectorArea = 1.9;  // relative to one header
+// How early a one-atmosphere wave arrives, as a share of the pipe.
+constexpr double kHeaderSteepening = 0.16;
+constexpr double kPipeSteepening = 0.10;
+
+// The far tailpipe of a V8, on the other side of the car.
+constexpr double kFarSide = 0.5;
+constexpr double kFarSideSeconds = 0.0016;
+
+constexpr double kJet = 0.12;
+constexpr double kBlock = 0.045;
+// Real engines get some 25 dB louder from idle to a full-throttle pull. The
+// slow leveller halves that, so idle can be heard and redline doesn't deafen.
+constexpr double kLevelReference = 0.004;
+constexpr double kOutputGain = 3.0;
+constexpr int kLevelInterval = 32;
+
+// Which bank fires, in firing order (GM: 1-8-4-3-6-5-7-2, odd on the left):
+// each bank gets its pulses 90, 180, 270 and 180 degrees apart.
+constexpr std::array<int, 8> kV8Banks = {0, 1, 1, 0, 1, 0, 0, 1};
+
+struct CycleTables {
+    std::array<double, kCycleDegrees + 1> volume{};   // share of the largest
+    std::array<double, kCycleDegrees + 1> growth{};   // of volume, per radian
+    std::array<double, kCycleDegrees + 1> exhaust{};  // valve lift 0..1
+    std::array<double, kCycleDegrees + 1> intake{};
+
+    CycleTables() {
+        const double clearance = 1.0 / (kCompressionRatio - 1.0);
+        for (std::size_t d = 0; d < volume.size(); ++d) {
+            const double degrees = static_cast<double>(d);
+            const double angle = degrees * kTau / 360.0;
+            volume[d] = (clearance + 0.5 * (1.0 - std::cos(angle))) / (clearance + 1.0);
+            growth[d] = 0.5 * std::sin(angle) / (clearance + 1.0);
+            exhaust[d] = lift((degrees - kExhaustOpens) / kExhaustSpan);
+            intake[d] = lift((degrees - kIntakeOpens) / kIntakeSpan);
+        }
+    }
+    static double lift(double share) { return share > 0.0 && share < 1.0 ? std::sin(0.5 * kTau * share) : 0.0; }
 };
-// Cross-plane V8, GM numbering (odd cylinders left bank): 1-8-4-3-6-5-7-2.
-// Each bank fires at 90/180/270/180 degree gaps.
-constexpr Firing kV8[] = {{1, 0}, {8, 1}, {4, 1}, {3, 0}, {6, 1}, {5, 0}, {7, 0}, {2, 1}};
-constexpr Firing kI6[] = {{1, 0}, {5, 0}, {3, 0}, {6, 0}, {2, 0}, {4, 0}};
-constexpr Firing kI4[] = {{1, 0}, {3, 0}, {4, 0}, {2, 0}};
 
-double smoothing(double seconds, double sample_rate) {
-    return 1.0 - std::exp(-1.0 / (seconds * sample_rate));
+const CycleTables& tables() {
+    static const CycleTables shared;
+    return shared;
 }
+
+double glide(double seconds, double rate) { return 1.0 - std::exp(-1.0 / (seconds * rate)); }
+double decay(double seconds, double rate) { return std::exp(-1.0 / (seconds * rate)); }
 
 }  // namespace
 
-double EngineSynth::Biquad::process(double x) {
+void EngineSynth::Pipe::init(double delay_samples) {
+    delay_ = std::max(2.0, delay_samples);
+    buffer_.assign(static_cast<std::size_t>(delay_) + 4, 0.0f);
+    write_ = 0;
+}
+
+double EngineSynth::Pipe::at(double delay) const {
+    const int size = static_cast<int>(buffer_.size());
+    double position = static_cast<double>(write_) - delay;
+    if (position < 0.0) {
+        position += size;
+    }
+    const int i = std::min(static_cast<int>(position), size - 1);
+    const double share = position - i;
+    const double a = buffer_[static_cast<std::size_t>(i)];
+    const double b = buffer_[static_cast<std::size_t>(i + 1 == size ? 0 : i + 1)];
+    return a + (b - a) * share;
+}
+
+double EngineSynth::Pipe::read_steepened(double amount) const {
+    const double pressure = at(delay_);
+    const double early = amount * pressure * delay_;
+    if (std::fabs(early) < 0.02) {
+        return pressure;  // too weak to matter, and most of the time it is
+    }
+    return at(std::clamp(delay_ - early, 1.5, delay_ + 1.9));
+}
+
+void EngineSynth::Pipe::write(double pressure) {
+    buffer_[static_cast<std::size_t>(write_)] = static_cast<float>(pressure);
+    if (++write_ == static_cast<int>(buffer_.size())) {
+        write_ = 0;
+    }
+}
+
+void EngineSynth::OnePole::init(double hz, double rate) { k = 1.0 - std::exp(-kTau * hz / rate); }
+
+// RBJ audio-EQ-cookbook band-pass.
+void EngineSynth::Resonator::init(double hz, double q, double rate) {
+    const double w = kTau * std::min(hz, rate * 0.45) / rate;
+    const double alpha = std::sin(w) / (2.0 * q);
+    const double a0 = 1.0 + alpha;
+    b0 = alpha / a0;
+    a1 = -2.0 * std::cos(w) / a0;
+    a2 = (1.0 - alpha) / a0;
+}
+
+double EngineSynth::Resonator::process(double x) {
     const double y = b0 * x + z1;
-    z1 = b1 * x - a1 * y + z2;
-    z2 = b2 * x - a2 * y;
+    z1 = -a1 * y + z2;
+    z2 = -b0 * x - a2 * y;
     return y;
 }
 
-// RBJ audio-EQ-cookbook filters.
-EngineSynth::Biquad EngineSynth::lowpass(double hz, double q, double sample_rate) {
-    const double w = 2.0 * kPi * std::min(hz, sample_rate * 0.45) / sample_rate;
-    const double alpha = std::sin(w) / (2.0 * q);
-    const double c = std::cos(w);
-    const double a0 = 1.0 + alpha;
-    Biquad f;
-    f.b0 = (1.0 - c) * 0.5 / a0;
-    f.b1 = (1.0 - c) / a0;
-    f.b2 = f.b0;
-    f.a1 = -2.0 * c / a0;
-    f.a2 = (1.0 - alpha) / a0;
-    return f;
-}
-
-EngineSynth::Biquad EngineSynth::bandpass(double hz, double q, double sample_rate) {
-    const double w = 2.0 * kPi * std::min(hz, sample_rate * 0.45) / sample_rate;
-    const double alpha = std::sin(w) / (2.0 * q);
-    const double c = std::cos(w);
-    const double a0 = 1.0 + alpha;
-    Biquad f;
-    f.b0 = alpha / a0;
-    f.b1 = 0.0;
-    f.b2 = -alpha / a0;
-    f.a1 = -2.0 * c / a0;
-    f.a2 = (1.0 - alpha) / a0;
-    return f;
-}
-
-EngineSynth::Biquad EngineSynth::highpass(double hz, double q, double sample_rate) {
-    const double w = 2.0 * kPi * hz / sample_rate;
-    const double alpha = std::sin(w) / (2.0 * q);
-    const double c = std::cos(w);
-    const double a0 = 1.0 + alpha;
-    Biquad f;
-    f.b0 = (1.0 + c) * 0.5 / a0;
-    f.b1 = -(1.0 + c) / a0;
-    f.b2 = f.b0;
-    f.a1 = -2.0 * c / a0;
-    f.a2 = (1.0 - alpha) / a0;
-    return f;
-}
-
 EngineSynth::EngineSynth(const EngineVoice& voice, double sample_rate)
-    : voice_(voice), sample_rate_(sample_rate > 1000.0 ? sample_rate : 44100.0) {
+    : voice_(voice), output_rate_(sample_rate > 1000.0 ? sample_rate : 44100.0), rate_(output_rate_ * 0.5) {
     rng_ = 0x9E3779B97F4A7C15ULL ^ (static_cast<std::uint64_t>(voice.seed) * 0xBF58476D1CE4E5B9ULL);
     if (rng_ == 0) {
         rng_ = 1;
     }
-    const Firing* order = kV8;
-    int count = 8;
-    if (voice_.cylinders == 6) {
-        order = kI6;
-        count = 6;
-    } else if (voice_.cylinders == 4) {
-        order = kI4;
-        count = 4;
+    if (voice_.cylinders != 4 && voice_.cylinders != 6) {
+        voice_.cylinders = 8;
     }
-    voice_.cylinders = count;
-    // Two banks reach the merge at different times; within a bank the header
-    // runners differ a little too.
-    const double bank_delay = std::max(0.0, voice_.bank_offset_ms) * 0.001;
-    cylinder_gain_.assign(9, 1.0);
-    for (int i = 0; i < count; ++i) {
-        event_phase_.push_back(static_cast<double>(i) / count);
-        event_cylinder_.push_back(order[i].cylinder);
-        event_bank_delay_.push_back(order[i].bank == 1 ? bank_delay : 0.0);
+    voice_.muffler_ratio = std::max(1.0, voice_.muffler_ratio);
+    bank_count_ = voice_.cylinders == 8 ? 2 : 1;
+    cylinders_.resize(static_cast<std::size_t>(voice_.cylinders));
+    for (std::size_t i = 0; i < cylinders_.size(); ++i) {
+        Cylinder& c = cylinders_[i];
+        c.phase = static_cast<double>(i) / voice_.cylinders;
+        c.bank = voice_.cylinders == 8 ? kV8Banks[i] : 0;
+        c.gain = std::clamp(1.0 + (0.03 + 0.10 * voice_.lope) * gauss(), 0.6, 1.35);
+        // Header pipes are never all the same length.
+        const double seconds = std::max(0.1, voice_.header_length_m) * (1.0 + 0.13 * noise()) / kHeaderSound;
+        c.down.init(seconds * rate_);
+        c.up.init(seconds * rate_);
+        c.loss.init(6000.0, rate_);
     }
-    for (int c = 1; c <= 8; ++c) {
-        cylinder_gain_[c] = std::clamp(1.0 + (0.1 + 0.22 * voice_.lope) * gauss(), 0.45, 1.5);
+    for (std::size_t i = 0; i < bank_count_; ++i) {
+        Bank& b = banks_[i];
+        const double side = i == 0 ? 0.96 : 1.04;
+        const double pipe = std::max(0.1, voice_.pipe_length_m) * side / kPipeSound * rate_;
+        const double chamber = std::max(0.05, voice_.muffler_length_m) / kTailSound * rate_;
+        const double tail = std::max(0.1, voice_.tail_length_m) * side / kTailSound * rate_;
+        b.pipe_down.init(pipe);
+        b.pipe_up.init(pipe);
+        b.muffler_down.init(chamber);
+        b.muffler_up.init(chamber);
+        b.tail_down.init(tail);
+        b.tail_up.init(tail);
+        b.air.init(kFarSideSeconds * rate_);
+        b.wall.init(5000.0, rate_);
+        b.tail_wall.init(5000.0, rate_);
+        b.packing_a.init(voice_.muffler_hz, rate_);
+        b.packing_b.init(voice_.muffler_hz * 1.5, rate_);
+        b.open_end.init(2600.0, rate_);
     }
-
-    const double pipe_seconds = 2.0 * std::max(0.5, voice_.pipe_length_m) / kExhaustSoundSpeed;
-    pipe_delay_ = pipe_seconds * sample_rate_;
-    pipe_.assign(static_cast<std::size_t>(pipe_delay_) + 4, 0.0);
-
-    muffler_a_ = lowpass(voice_.muffler_hz, 0.71, sample_rate_);
-    muffler_b_ = lowpass(voice_.muffler_hz, 0.9, sample_rate_);
-    // The muffler shell and tailpipe add a broad boom a few hundred hertz up.
-    const double body_hz = voice_.body_hz > 0.0 ? voice_.body_hz : 110.0 + 160.0 * std::fmod(voice_.seed * 0.618, 1.0);
-    body_ = bandpass(body_hz, 1.6, sample_rate_);
-    rasp_band_ = bandpass(std::max(750.0, voice_.muffler_hz * 1.3), 0.8, sample_rate_);
-    // Rounds off the very top; distance adds its own loss in the game.
-    air_ = lowpass(voice_.brightness_hz, 0.71, sample_rate_);
-    intake_band_ = bandpass(480.0, 1.2, sample_rate_);
-    tick_band_ = bandpass(2600.0, 1.4, sample_rate_);
-    dc_block_ = highpass(28.0, 0.71, sample_rate_);
+    jet_.init(3500.0, rate_);
+    air_noise_.init(5000.0, rate_);
+    dc_a_.init(24.0, rate_);
+    dc_b_.init(24.0, rate_);
+    top_.init(9000.0, rate_);
+    plenum_.init(95.0, 1.1, rate_);
+    runner_.init(330.0, 1.3, rate_);
+    block_[0].init(410.0, 3.0, rate_);
+    block_[1].init(1150.0, 4.0, rate_);
+    block_[2].init(2700.0, 3.0, rate_);
+    k_rpm_ = glide(0.035, rate_);
+    k_stop_ = glide(0.45, rate_);
+    k_throttle_ = glide(0.05, rate_);
+    k_level_ = glide(0.18, rate_ / kLevelInterval);
+    knock_decay_ = decay(0.0001, rate_);
+    tick_decay_ = decay(0.0003, rate_);
+    pop_decay_ = decay(0.0025, rate_);
+    tables();  // built now, not on the audio thread
 }
 
 double EngineSynth::noise() {
@@ -142,135 +203,199 @@ double EngineSynth::noise() {
     return static_cast<double>(r >> 11) * (2.0 / 9007199254740992.0) - 1.0;
 }
 
-double EngineSynth::gauss() {
-    return (noise() + noise() + noise()) * 0.577;
+double EngineSynth::gauss() { return (noise() + noise() + noise()) * 0.577; }
+
+// Decides how much a cylinder burns this time round.
+void EngineSynth::fire(Cylinder& c, std::size_t index, double idle) {
+    const double closed = 0.10 + 0.17 * idle;  // what gets past a shut throttle
+    double charge = closed + (1.0 - closed) * std::pow(throttle_, 0.8);
+    const double unevenness = 0.035 + (0.07 + 0.16 * voice_.lope) * idle + 0.2 * roughness_;
+    charge *= c.gain * std::max(0.1, 1.0 + unevenness * gauss());
+    const double misfire = 0.001 + 0.02 * voice_.lope * idle + 0.10 * roughness_ * roughness_;
+    // A battered engine loses up to three cylinders for good: a steady limp.
+    const bool dead = index < 3 && roughness_ > 0.45 + 0.18 * static_cast<double>(index);
+    if (dead || noise() * 0.5 + 0.5 < misfire || target_rpm_ < 100.0) {
+        charge *= 0.12;
+    }
+    c.charge = charge;
+    knock_ += (0.25 + 0.75 * charge) * (0.35 + 1.6 * voice_.clatter);
+    const bool overrun = throttle_ < 0.05 && rpm_ > voice_.idle_rpm * 2.2;
+    if (overrun && noise() * 0.5 + 0.5 < 0.006 * (0.3 + 4.0 * voice_.leak)) {
+        banks_[static_cast<std::size_t>(c.bank)].pop = 1.0;
+    }
 }
 
-void EngineSynth::fire(int cylinder, double extra_delay) {
-    const double load = throttle_;
-    const bool overrun = load < 0.06 && rpm_ > voice_.idle_rpm * 2.2;
-    // Idle and light load are lumpy; at speed the combustion evens out.
-    const double idle_share = std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 1500.0, 0.0, 1.0);
-    const double jitter = 0.06 + (0.12 + 0.2 * voice_.lope) * idle_share + 0.2 * roughness_;
-    double amp = cylinder_gain_[cylinder] * (overrun ? 0.2 : 0.3 + 0.7 * load);
-    amp *= std::max(0.2, 1.0 + jitter * gauss());
-    const double misfire_chance = 0.002 + 0.09 * roughness_ * roughness_;
-    if (noise() * 0.5 + 0.5 < misfire_chance) {
-        amp *= 0.08;
+// Flow out of a cylinder into its header.
+double EngineSynth::exhaust_valve(Cylinder& c, int degree, double degrees_per_second, double arriving_back) {
+    const CycleTables& t = tables();
+    const auto d = static_cast<std::size_t>(degree);
+    if (!c.opened && degree >= kExhaustOpens) {
+        c.opened = true;
+        c.pressure = c.charge * 5.2 - 0.85;
     }
-    if (overrun && noise() * 0.5 + 0.5 < 0.005 * (0.4 + voice_.rasp)) {
-        crackle_ = 1.0;
+    const double lift = t.exhaust[d];
+    if (lift <= 0.0) {
+        return 0.0;
     }
-    Pulse& p = pulses_[static_cast<std::size_t>(pulse_cursor_)];
-    p.age = -extra_delay;
-    // The valve cracks open in a fraction of a millisecond; blowdown lasts
-    // about 30 crank degrees.
-    p.attack = 0.00025 + 0.12 / std::max(rpm_, 100.0);
-    p.decay = std::clamp(5.0 / std::max(rpm_, 100.0), 0.0009, 0.009);
-    p.amp = amp;
-    p.noise = 0.3 + 0.2 * idle_share + 0.1 * load;
-    tick_ = std::max(tick_, 0.5 + 0.5 * (noise() * 0.5 + 0.5));
-    pulse_cursor_ = (pulse_cursor_ + 1) % static_cast<int>(pulses_.size());
-    // Timing jitter for the next firing, as a fraction of the firing gap.
-    jitter_phase_ = (0.01 + (0.03 + 0.05 * voice_.lope) * idle_share + 0.04 * roughness_) * gauss();
+    // Orifice flow, solved together with the pressure it raises in the pipe.
+    const double drop = c.pressure - 2.0 * arriving_back;
+    const double conductance = kValveFlow * lift / std::sqrt(std::fabs(drop) + 0.12);
+    const double flow = drop * conductance / (1.0 + kHeaderImpedance * conductance);
+    const double dt = 1.0 / rate_;
+    c.pressure -= kBlowdown * flow / t.volume[d] * dt;
+    c.pressure -= 1.3 * (c.pressure + 1.0) * t.growth[d] / t.volume[d] * degrees_per_second * kTau / 360.0 * dt;
+    c.pressure = std::clamp(c.pressure, -0.95, 8.0);
+    return flow * (1.0 + (c.charge > 0.3 ? 0.22 : 0.10) * noise());
+}
+
+// From the collector to the open air: returns what the tailpipe radiates.
+double EngineSynth::exhaust(Bank& b, std::size_t bank_index) {
+    const int bank = static_cast<int>(bank_index);
+    const double count = static_cast<double>(cylinders_.size() / bank_count_);
+    // Collector: headers and pipe share one pressure.
+    double arriving = 0.0;
+    for (const Cylinder& c : cylinders_) {
+        if (c.bank == bank) {
+            arriving += c.arriving;
+        }
+    }
+    const double back = b.pipe_up.read();
+    const double joint = 2.0 * (arriving + kCollectorArea * back) / (count + kCollectorArea);
+    for (Cylinder& c : cylinders_) {
+        if (c.bank == bank) {
+            c.up.write(joint - c.arriving);
+        }
+    }
+    double pop = 0.0;
+    if (b.pop > 1e-3) {
+        pop = 0.45 * b.pop * (0.6 + 0.4 * noise());
+        b.pop *= pop_decay_;
+    }
+    b.pipe_down.write((joint - back) * 0.985 + pop);
+
+    // Into the wider muffler and out again; each step in area reflects.
+    const double step_in = (1.0 - voice_.muffler_ratio) / (1.0 + voice_.muffler_ratio);
+    const double at_muffler = b.wall.process(b.pipe_down.read_steepened(kPipeSteepening));
+    const double muffler_back = b.muffler_up.read();
+    const double inlet = at_muffler * (1.0 + step_in) + muffler_back * (1.0 - step_in);
+    b.pipe_up.write((inlet - at_muffler) * 0.96);
+    b.muffler_down.write(inlet - muffler_back);
+    const double through = b.packing_b.process(b.packing_a.process(b.muffler_down.read()));
+    const double tail_back = b.tail_up.read();
+    const double outlet = through * (1.0 - step_in) + tail_back * (1.0 + step_in);
+    b.muffler_up.write((outlet - through) * 0.9);
+    b.tail_down.write(outlet - tail_back);
+
+    // The open end sends most of the wave back upside down.
+    const double at_end = b.tail_wall.process(b.tail_down.read());
+    const double reflected = -0.93 * b.open_end.process(at_end);
+    b.tail_up.write(reflected);
+    const double flow = at_end - reflected;
+    const double radiated = (flow - b.last_flow) * rate_ / 2600.0;
+    b.last_flow = flow;
+    const double jet = jet_.process(noise()) * std::min(1.5, flow * flow + 0.25 * std::fabs(flow)) * kJet;
+    const double leak = (voice_.leak + 0.4 * roughness_) * at_muffler * 0.5;
+    const double sound = 0.5 * radiated + 0.4 * flow + jet + leak;
+    b.air.write(sound);
+    return bank_index == 0 ? sound : kFarSide * b.air.read();
+}
+
+double EngineSynth::step() {
+    const CycleTables& t = tables();
+    const double dt = 1.0 / rate_;
+    const bool stopping = target_rpm_ < 100.0;
+    rpm_ += (std::clamp(target_rpm_, 0.0, voice_.redline_rpm * 1.15) - rpm_) * (stopping ? k_stop_ : k_rpm_);
+    throttle_ += (std::clamp(target_throttle_, 0.0, 1.0) - throttle_) * k_throttle_;
+    const bool turning = rpm_ > 100.0;
+    const double idle = std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 1300.0, 0.0, 1.0);
+    if (turning) {
+        // A big cam can't hold a steady idle: the revs hunt up and down.
+        lope_phase_ += 1.7 * dt;
+        lope_phase_ -= std::floor(lope_phase_);
+        cycle_ += rpm_ * (1.0 + 0.12 * voice_.lope * idle * std::sin(kTau * lope_phase_)) / 120.0 * dt;
+        cycle_ -= std::floor(cycle_);
+    }
+
+    double suction = 0.0;
+    for (std::size_t i = 0; i < cylinders_.size(); ++i) {
+        Cylinder& c = cylinders_[i];
+        double phase = cycle_ - c.phase;
+        if (phase < 0.0) {
+            phase += 1.0;
+        }
+        const int degree = std::min(static_cast<int>(phase * kCycleDegrees), kCycleDegrees);
+        double flow = 0.0;
+        const double back = c.up.read();
+        if (turning) {
+            if (degree >= 90) {
+                c.fired = false;
+            } else if (!c.fired) {
+                c.fired = true;
+                c.opened = false;
+                fire(c, i, idle);
+                // Valves closing elsewhere in the cycle land about here too.
+                tick_ = std::max(tick_, 0.4 + 0.6 * std::fabs(noise()));
+            }
+            flow = exhaust_valve(c, degree, rpm_ * 6.0, back);
+            suction += t.intake[static_cast<std::size_t>(degree)] * (0.25 + 0.75 * c.charge);
+        }
+        c.down.write(c.loss.process(back) * 0.97 + kHeaderImpedance * flow);
+        c.arriving = c.down.read_steepened(kHeaderSteepening);
+    }
+
+    double y = 0.0;
+    for (std::size_t i = 0; i < bank_count_; ++i) {
+        y += exhaust(banks_[i], i);
+    }
+
+    // Induction: the gulps, coloured by plenum and runners, and their hiss.
+    const double hiss = air_noise_.process(noise());
+    const double rev_share = rpm_ / voice_.redline_rpm;
+    const double gulp = suction * (0.15 + 0.85 * throttle_) * rev_share;
+    y += voice_.intake * (0.7 * plenum_.process(gulp) + 0.6 * runner_.process(gulp * (0.6 + 0.8 * hiss)) +
+                          0.04 * hiss * gulp * throttle_);
+
+    // Combustion and valve gear ring the block.
+    const double strike = knock_ * (0.5 + 0.5 * hiss) + tick_ * hiss * (0.25 + voice_.clatter);
+    y += kBlock * (0.6 * block_[0].process(strike) + 0.55 * block_[1].process(strike) +
+                   0.6 * block_[2].process(strike + tick_ * hiss));
+    knock_ *= knock_decay_;
+    tick_ *= tick_decay_;
+
+    y -= dc_a_.process(y);
+    y -= dc_b_.process(y);
+    y = top_.process(y);
+
+    if (--level_countdown_ <= 0) {
+        level_countdown_ = kLevelInterval;
+        const double wanted = std::pow((level_ + 3e-7) / kLevelReference, -0.25);
+        gain_ += (wanted - gain_) * k_level_;
+    }
+    level_ += (y * y - level_) * k_level_ / kLevelInterval;
+    // Without an engine turning there is nothing to level but filter tails.
+    y *= gain_ * kOutputGain * std::clamp((rpm_ - 100.0) / 150.0, 0.0, 1.0);
+
+    whine_ += (target_whine_ - whine_) * k_throttle_;
+    if (whine_ > 1e-4) {
+        whine_hz_ += (target_whine_hz_ - whine_hz_) * k_rpm_;
+        whine_phase_ += whine_hz_ * dt;
+        whine_phase_ -= std::floor(whine_phase_);
+        const double tooth = kTau * whine_phase_;
+        y += 0.06 * whine_ * (std::sin(tooth) + 0.45 * std::sin(2.0 * tooth + 0.7) + 0.2 * std::sin(3.0 * tooth));
+    }
+    return std::tanh(y);
 }
 
 void EngineSynth::render(float* out, int frames) {
-    const double dt = 1.0 / sample_rate_;
-    const double k_rpm = smoothing(0.035, sample_rate_);
-    const double k_throttle = smoothing(0.05, sample_rate_);
-    const int count = voice_.cylinders;
-    const int pipe_size = static_cast<int>(pipe_.size());
-    for (int n = 0; n < frames; ++n) {
-        rpm_ += (std::clamp(target_rpm_, 0.0, voice_.redline_rpm * 1.15) - rpm_) * k_rpm;
-        throttle_ += (std::clamp(target_throttle_, 0.0, 1.0) - throttle_) * k_throttle;
-        const bool running = rpm_ > 100.0;
-
-        // Advance the crank; fire each cylinder as its slot (plus jitter)
-        // passes. One engine cycle is two crank revolutions.
-        if (running) {
-            // A big cam can't hold a steady idle: the revs hunt up and down.
-            lope_phase_ += 1.7 * dt;
-            lope_phase_ -= std::floor(lope_phase_);
-            const double near_idle = std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 900.0, 0.0, 1.0);
-            const double hunt = 1.0 + 0.14 * voice_.lope * near_idle * std::sin(2.0 * kPi * lope_phase_);
-            cycle_ += rpm_ * hunt / 120.0 * dt;
-            const double slot = cycle_ * count;
-            const double next = static_cast<double>(next_event_) + jitter_phase_;
-            if (slot >= next) {
-                const int i = next_event_ % count;
-                fire(event_cylinder_[static_cast<std::size_t>(i)], event_bank_delay_[static_cast<std::size_t>(i)]);
-                ++next_event_;
-                if (next_event_ >= count * 1024) {
-                    // Keep the counters small; cycle_ and next_event_ shift together.
-                    next_event_ -= count * 1024;
-                    cycle_ -= 1024.0;
-                }
-            }
+    for (int i = 0; i < frames; ++i) {
+        if (!half_) {
+            last_ = now_;
+            now_ = step();
+            out[i] = static_cast<float>(0.5 * (last_ + now_));
+        } else {
+            out[i] = static_cast<float>(now_);
         }
-
-        // Sum the live pulses (gamma-shaped blowdown, with combustion noise).
-        double source = 0.0;
-        double envelope = 0.0;
-        for (Pulse& p : pulses_) {
-            if (p.amp == 0.0) {
-                continue;
-            }
-            p.age += dt;
-            if (p.age < 0.0) {
-                continue;
-            }
-            if (p.age > p.decay * 9.0) {
-                p.amp = 0.0;
-                continue;
-            }
-            const double shape = p.amp * (1.0 - std::exp(-p.age / p.attack)) * std::exp(-p.age / p.decay);
-            envelope += shape;
-            source += shape * (1.0 - p.noise + p.noise * noise());
-        }
-
-        // Pipe: delay line with a lossy, inverted open-end reflection.
-        const double read_pos = static_cast<double>(pipe_write_) - pipe_delay_;
-        double rp = read_pos < 0.0 ? read_pos + pipe_size : read_pos;
-        const int i0 = static_cast<int>(rp);
-        const double frac = rp - i0;
-        const double delayed = pipe_[static_cast<std::size_t>(i0 % pipe_size)] * (1.0 - frac) +
-                               pipe_[static_cast<std::size_t>((i0 + 1) % pipe_size)] * frac;
-        reflect_lp_ += (delayed - reflect_lp_) * 0.45;
-        const double in_pipe = source + kPipeReflection * reflect_lp_;
-        pipe_[static_cast<std::size_t>(pipe_write_)] = in_pipe;
-        pipe_write_ = (pipe_write_ + 1) % pipe_size;
-
-        // Muffler with its shell boom and leaks, then radiation from the open
-        // tailpipe (mostly d/dt).
-        double muffled = muffler_b_.process(muffler_a_.process(in_pipe));
-        muffled += 0.9 * body_.process(muffled);
-        muffled += voice_.rasp * 0.2 * rasp_band_.process(in_pipe);
-        double y = (muffled - kRadiation * radiated_prev_) * 6.0;
-        radiated_prev_ = muffled;
-
-        // Intake roar under load, breathing with the firing pulses.
-        const double rpm_share = std::clamp(rpm_ / voice_.redline_rpm, 0.0, 1.2);
-        noise_lp_ += (noise() - noise_lp_) * 0.5;
-        y += intake_band_.process(noise_lp_) * throttle_ * rpm_share * (0.03 + 0.12 * envelope);
-
-        // Valvetrain tick, one per firing, brighter than everything else.
-        if (tick_ > 0.001) {
-            y += tick_band_.process(noise()) * tick_ * (0.02 + 0.03 * rpm_share) * (0.6 + 6.0 * voice_.clatter) * (1.0 + 1.5 * (1.0 - std::min(1.0, rpm_share * 4.0)));
-            tick_ *= 0.9;
-        }
-
-        // Overrun crackle: a short, bright burst.
-        if (crackle_ > 0.001) {
-            y += crackle_ * 0.5 * noise();
-            crackle_ *= 0.9965;
-        }
-
-        // Exhaust notes fall away steeply towards idle; lift the bottom so a
-        // waiting grid still rumbles.
-        const double idle_lift = 1.0 + 0.9 * std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 1800.0, 0.0, 1.0);
-        y = air_.process(dc_block_.process(y)) * kOutputGain * idle_lift;
-        out[n] = static_cast<float>(std::tanh(y));
+        half_ = !half_;
     }
 }
 
