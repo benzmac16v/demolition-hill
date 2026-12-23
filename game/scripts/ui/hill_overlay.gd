@@ -93,7 +93,7 @@ func _process(delta: float) -> void:
 		_hold.visible = true
 		_hold.value = _round.hold_progress(me) * 100.0
 	elif _round.is_lapped(me):
-		_status.text = "LAPPED: pass the truck to get back on the lead lap"
+		_status.text = "LAPPED: pass the truck!"
 		_hold.visible = false
 	else:
 		_status.text = "Get on the trailer!"

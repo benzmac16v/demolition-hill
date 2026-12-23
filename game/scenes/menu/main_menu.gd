@@ -247,7 +247,7 @@ func _build_ui() -> void:
 	_track_option.select(Game.paving)
 	_track_option.item_selected.connect(func(index): Game.paving = index)
 	_labeled(_main, "Track", _track_option)
-	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.DEFAULT_PORT))
+	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.host_port))
 	_address_edit = _labeled(_main, "Host address", LineEdit.new())
 	_address_edit.text = Net.last_address()
 	_address_edit.placeholder_text = "the address on the host's screen"
@@ -483,8 +483,7 @@ func _refresh_lobby() -> void:
 	for id in ids:
 		names.append(("%s (host)" if id == 1 else "%s") % Net.roster[id].name)
 	var role := "Hosting" if Net.is_host() else "Joined"
-	_roster_label.text = "%s. Players (%d/%d):\n  %s\n\nBots: %d" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names), Game.bot_count] if Net.is_host() \
-		else "%s. Players (%d/%d):\n  %s" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names)]
+	_roster_label.text = "%s. Players (%d/%d):\n  %s" % [role, ids.size(), Net.MAX_PLAYERS, "\n  ".join(names)]
 	if Net.is_client():
 		_set_status("Waiting for the host. If a round is running, you'll be in the next one.")
 

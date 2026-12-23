@@ -32,6 +32,8 @@ const SILENCE_MS := 25000
 var sim_lag_ms := 0
 var sim_loss_percent := 0.0
 var sim_jitter_ms := 0
+## The port of the last game hosted, kept for the lobby between rounds.
+var host_port := DEFAULT_PORT
 
 ## peer id -> {"name": String, "paint": Color}
 var roster := {}
@@ -86,6 +88,7 @@ func host(port := DEFAULT_PORT, player_name := local_name) -> Error:
 		_peer = null
 		return err
 	multiplayer.multiplayer_peer = _peer
+	host_port = port
 	roster = {1: _entry(local_name, local_look)}
 	roster_changed.emit()
 	return OK
