@@ -47,6 +47,7 @@ func _ready() -> void:
 	for path in WHEEL_NODES:
 		_wheels.append(get_node(path) as Node3D)
 	if body_style >= 0:
+		CarSpecs.apply(self, body_style)
 		CarBodyBuilder.build(self, body_style, number, hash(name) ^ number)
 	elif truck_body:
 		CarBodyBuilder.build_pickup(self, hash(name))

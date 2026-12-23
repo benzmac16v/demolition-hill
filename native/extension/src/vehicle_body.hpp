@@ -130,6 +130,10 @@ public:
     // Crushable metal round the rigid collider (see dh::damage::Crumple and
     // vehicle_crumple.cpp). The collision shapes must then cover only the core.
     void set_crumple_zones(bool enabled);
+    // How much crushing and hitting the body takes, against a plain sedan.
+    // Setting it makes the body whole again.
+    void set_body_strength(double strength);
+    double get_body_strength() const { return body_strength_; }
     bool get_crumple_zones() const { return crumple_zones_; }
     // Faces: 0 front, 1 rear, 2 left, 3 right.
     double get_crushed_share(int face) const;
@@ -250,6 +254,7 @@ private:
 
     bool crumple_zones_ = false;
     damage::Crumple crumple_;
+    double body_strength_ = 1.0;
     std::vector<Crash> crashes_;
     std::vector<CrumplePush> pushes_;  // scratch
     godot::Ref<godot::BoxShape3D> crumple_shape_;

@@ -735,6 +735,9 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_crumple_zones", "enabled"), &DHVehicle::set_crumple_zones);
     ClassDB::bind_method(D_METHOD("get_crumple_zones"), &DHVehicle::get_crumple_zones);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "crumple_zones"), "set_crumple_zones", "get_crumple_zones");
+    ClassDB::bind_method(D_METHOD("set_body_strength", "strength"), &DHVehicle::set_body_strength);
+    ClassDB::bind_method(D_METHOD("get_body_strength"), &DHVehicle::get_body_strength);
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "body_strength"), "set_body_strength", "get_body_strength");
     ClassDB::bind_method(D_METHOD("get_crushed_share", "face"), &DHVehicle::get_crushed_share);
     ClassDB::bind_method(D_METHOD("get_dent", "face", "along"), &DHVehicle::get_dent);
     ADD_SIGNAL(MethodInfo("impacted", PropertyInfo(Variant::VECTOR3, "local_point"),

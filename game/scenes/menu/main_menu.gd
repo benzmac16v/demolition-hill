@@ -25,6 +25,8 @@ const ROUND_OPTIONS := [
 var _name_edit: LineEdit
 var _paint_button: ColorPickerButton
 var _style_option: OptionButton
+var _car_about: Label
+var _car_bars := {}
 var _number_spin: SpinBox
 var _bots_spin: SpinBox
 ## [list, Game property] for every list of ROUND_OPTIONS on the page.
@@ -248,7 +250,9 @@ func _build_ui() -> void:
 	for style_name in CarBodyBuilder.STYLE_NAMES:
 		_style_option.add_item(style_name)
 	_style_option.select(Net.local_look.style)
-	_style_option.item_selected.connect(func(_i): _save_look())
+	_style_option.item_selected.connect(func(_i):
+		_save_look()
+		_show_car_facts())
 	car_row.add_child(_style_option)
 	var number_label := Label.new()
 	number_label.text = "No."
@@ -257,6 +261,7 @@ func _build_ui() -> void:
 	_number_spin.value_changed.connect(func(_v): _save_look())
 	car_row.add_child(_number_spin)
 	_labeled(_main, "Car", car_row)
+	_build_car_facts(_main)
 	_bots_spin = _labeled(_main, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
 	_round_options(_main, false)
 	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.host_port))
@@ -423,6 +428,43 @@ func _build_settings_panel() -> void:
 			_set_status("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings."))
 	toggles.add_child(hdr)
 	_settings_panel.add_child(toggles)
+
+
+## What the chosen car is like: a line about it and four bars.
+func _build_car_facts(parent: Node) -> void:
+	_car_about = _labeled(parent, "", Label.new())
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	for rating in CarSpecs.ratings(0):
+		var label := Label.new()
+		label.text = rating
+		grid.add_child(label)
+		var bar := ProgressBar.new()
+		bar.max_value = 1.0
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(110, 10)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.add_theme_stylebox_override("background", _flat(Color(0.25, 0.23, 0.2)))
+		bar.add_theme_stylebox_override("fill", _flat(Color(0.9, 0.55, 0.15)))
+		grid.add_child(bar)
+		_car_bars[rating] = bar
+	_labeled(parent, "", grid)
+	_show_car_facts()
+
+
+static func _flat(color: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(3)
+	return box
+
+
+func _show_car_facts() -> void:
+	_car_about.text = CarSpecs.of(_style_option.selected).about
+	var ratings := CarSpecs.ratings(_style_option.selected)
+	for rating in ratings:
+		_car_bars[rating].value = ratings[rating]
 
 
 func _apply_settings() -> void:

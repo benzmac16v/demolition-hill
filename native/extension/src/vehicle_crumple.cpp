@@ -57,6 +57,20 @@ void DHVehicle::set_crumple_zones(bool enabled) {
     crumple_zones_ = enabled;
 }
 
+void DHVehicle::set_body_strength(double strength) {
+    ERR_FAIL_COND(!std::isfinite(strength) || strength < 0.1 || strength > 10.0);
+    body_strength_ = strength;
+    damage::DamageParams hurt;
+    hurt.damage_per_impulse /= strength;
+    damage_ = damage::DamageModel(hurt);
+    damage::CrumpleParams metal;
+    for (damage::CrumpleLaw* law : {&metal.front, &metal.rear, &metal.side}) {
+        law->yield_force *= strength;
+        law->stiffness *= strength;
+    }
+    crumple_ = damage::Crumple(metal);
+}
+
 double DHVehicle::get_crushed_share(int face) const {
     ERR_FAIL_INDEX_V(face, damage::kFaceCount, 0.0);
     return crumple_.crushed_share(face);

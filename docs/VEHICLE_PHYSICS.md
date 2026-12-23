@@ -127,6 +127,24 @@ it the cleaner place to test handling and bots: run with `--paving=paved`.
 Cars then multiply all of it by `grip_scale` 1.18 (truck and trailer 1.4):
 more than real tires give, because playtesters wanted cars that feel planted.
 
+## The six cars
+
+`car_specs.gd` describes each body style against the sedan, which is the bare
+scene. Measured on flat ground, asphalt unless noted:
+
+| Car | Weight | 0-60 mph | Cornering | 90% of turn rate | Body | Character |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sedan | 1900 kg | 8.9 s | 0.85 g | 0.38 s | 1.0 | Steady |
+| Coupe | 1720 kg | 7.8 s | 0.88 g | 0.34 s | 0.92 | A tidier sedan |
+| Wagon | 2100 kg | 10.2 s | 0.81 g | 0.52 s | 1.15 | Tail-heavy; swings when you lift |
+| Hatch | 1300 kg | 9.2 s | 0.93 g | 0.30 s | 0.8 | Nimble and fragile |
+| Van | 2300 kg | 9.9 s | 0.77 g | 0.38 s | 1.2 | Tall, heavy, tough |
+| Muscle | 1800 kg | 6.9 s | 0.88 g | 0.35 s | 0.95 | Power, and a loose tail |
+
+*Body* (`body_strength`) scales both how hard the metal is to fold and how
+little health a hit costs. Colliders, wheelbase and track are the same for
+all, so every car fits the ramp and trailer.
+
 ## Tuning knobs (Inspector on any `DHVehicle`)
 
 | Group | Property | Feel |
