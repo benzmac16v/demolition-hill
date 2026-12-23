@@ -31,6 +31,8 @@ struct SurfaceGrip {
     double plow;                // extra side force from shoving loose ground aside, per unit
                                 // of load, once the tire travels sideways
     double rolling_resistance;  // coefficient of rolling resistance
+    double bite = 1.0;          // how sharply force builds at small slip, against asphalt
+    double load_sensitivity = 0.12;  // grip coefficient lost per extra nominal load
 };
 
 // Grip table for a surface. Unknown values fall back to loose dirt.

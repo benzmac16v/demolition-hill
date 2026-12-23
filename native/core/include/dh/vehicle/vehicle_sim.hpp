@@ -27,6 +27,15 @@ struct VehicleParams {
     SuspensionParams suspension;
     double front_anti_roll = 15000.0;  // N/m
     double rear_anti_roll = 8000.0;    // N/m
+    // Where each axle's links pass side force to the body, above the ground.
+    // That share of the weight shifts at once, through the links; only the
+    // rest leans on the springs. 0 = everything goes through the springs.
+    double front_roll_center = 0.0;  // m
+    double rear_roll_center = 0.0;   // m; a live axle on leaf springs sits high
+    // How far body roll turns each axle, rad per rad, both toward understeer
+    // (includes the front wheels leaning over with the body).
+    double front_roll_steer = 0.0;
+    double rear_roll_steer = 0.0;
     TireParams tire;
     double grip_scale = 1.0;  // tuning multiplier on every surface's friction
     EngineParams engine;
@@ -65,7 +74,9 @@ struct WheelContact {
 };
 
 struct WheelOutput {
-    double suspension_force = 0.0;  // N along the chassis up axis
+    double suspension_force = 0.0;  // N along the chassis up axis, on the body
+    double ground_load = 0.0;       // N the tire presses on the ground with
+    double side_force_height = 0.0; // m above the ground where side force meets the body
     double fx = 0.0;                // N along rolling direction
     double fy = 0.0;                // N along lateral axis
     double steer_angle = 0.0;       // rad, positive = right

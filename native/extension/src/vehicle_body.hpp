@@ -101,7 +101,15 @@ public:
     DH_PARAM(handbrake_torque)
     DH_PARAM(max_steer_deg)
     DH_PARAM(drag_area)
+    DH_PARAM(front_roll_center)
+    DH_PARAM(rear_roll_center)
+    DH_PARAM(front_roll_steer)
+    DH_PARAM(rear_roll_steer)
+    DH_PARAM(cornering_stiffness)
+    DH_PARAM(relaxation_length)
 #undef DH_PARAM
+    void set_tire_model(int model);
+    int get_tire_model() const { return static_cast<int>(params_.tire.model); }
     void set_powered(bool powered);
     bool get_powered() const { return params_.powered; }
     void set_locked_differential(bool locked);

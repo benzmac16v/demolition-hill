@@ -20,7 +20,8 @@ WheelResult evaluate_wheel(const TireParams& tire, const WheelLoad& load, double
     r.omega = omega;
     r.slip_ratio = slip_ratio(omega, load.radius, load.ground_vx);
     r.slip_angle = slip_angle(load.ground_vx, load.ground_vy);
-    r.forces = tire_forces(tire, load.normal_load, load.ground, r.slip_ratio, r.slip_angle);
+    const double sliding = std::hypot(omega * load.radius - load.ground_vx, load.ground_vy);
+    r.forces = tire_forces(tire, load.normal_load, load.ground, r.slip_ratio, r.slip_angle, sliding);
     return r;
 }
 
