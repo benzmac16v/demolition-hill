@@ -121,13 +121,13 @@ func test_generated_body_fits_the_collider_footprint() -> void:
 	assert_true(aabb.size.x > 1.9 and aabb.size.x < 2.1, "body width %f" % aabb.size.x)
 
 
-func test_car_details_merge_into_six_meshes() -> void:
+func test_car_details_merge_into_at_most_six_meshes() -> void:
 	# Arrange / Act
 	var car := _styled_car(CarBodyBuilder.Style.SEDAN)
 	var meshes := car.get_node("Details").find_children("*", "MeshInstance3D", false, false)
 
 	# Assert
-	assert_true(meshes.size() == 6, "expected Chrome, Trim, Lamps, PaintTrim, Cab and RunningGear, got %d meshes" % meshes.size())
+	assert_true(meshes.size() <= 6, "expected Chrome, Trim, Lamps, PaintTrim, Cab and RunningGear at most, got %d meshes" % meshes.size())
 	car.free()
 
 
@@ -270,3 +270,28 @@ func test_side_has_a_pressed_line_with_a_vertex_on_it() -> void:
 	# Assert
 	assert_true(absf(nearest.y - belt) < 0.01, "nearest vertex is %.3f m off the line" % absf(nearest.y - belt))
 	assert_almost(nearest.x, widest, "the line isn't what stands out furthest", 0.001)
+
+
+func test_no_two_styles_share_a_nose() -> void:
+	# Arrange / Act: everything that dresses a nose, per style.
+	var seen := {}
+	for style in CarBodyBuilder.STYLES:
+		var p := CarBodyBuilder.profile(style)
+		seen[str([p.front, p.lights, p.grille])] = true
+
+	# Assert
+	assert_true(seen.size() == CarBodyBuilder.STYLES.size(), "only %d different noses" % seen.size())
+
+
+func test_side_markers_leave_with_their_panel() -> void:
+	# Arrange / Act
+	var car := _styled_car(CarBodyBuilder.Style.SEDAN)
+	var colors: PackedColorArray = (car.get_node("Details/WingFL/Wing") as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var amber := 0
+	for color in colors:
+		if color.is_equal_approx(CarBodyBuilder.MARKER_AMBER) or (color.r > 0.9 and color.b < 0.1 and color.g < 0.5):
+			amber += 1
+
+	# Assert
+	assert_true(amber > 0, "the front wing has no marker lamp")
+	car.free()

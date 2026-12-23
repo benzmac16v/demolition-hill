@@ -22,7 +22,10 @@ const BOTTOM := [[-2.72, -0.3], [-2.45, -0.45], [-1.9, -0.54], [1.9, -0.54], [2.
 ## Per style: centreline `top` curve of hood, deck and trunk ([z, y], front
 ## is -Z), the cabin, door seams as fractions of the cabin's base length
 ## [front door front, B seam (<0 none), last door rear], whether it has a
-## trunk lid, lamp and grille types. Shared shape values are in COMMON.
+## trunk lid, lamp and grille types. `front` is how the nose is dressed:
+## `frame` round the lamps ("chrome", "paint" or none), `fill` for one black
+## panel from lamp to lamp, `split` for a painted bar down the middle.
+## `guards` stand on the bumpers. Shared shape values are in COMMON.
 const COMMON := {
 	"length": 5.44, "half_width": 0.99, "bottom": BOTTOM, "plan_radius": 0.18,
 	"shoulder": 0.07, "crown": 0.03, "tumble": 0.045, "tuck": 0.07, "flare": 0.022,
@@ -32,37 +35,43 @@ const STYLES := {
 		"top": [[-2.72, 0.2], [-2.55, 0.24], [-1.9, 0.27], [-1.05, 0.31], [-0.95, 0.35], [1.55, 0.35], [1.65, 0.33], [2.5, 0.31], [2.72, 0.26]],
 		"cabin": {"length": 2.5, "z": 0.3, "height": 0.62, "front_rake": 0.55, "rear_rake": 0.45, "roof_inset": 0.16},
 		"doors": [0.02, 0.5, 0.93], "trunk": true, "lights": "round2", "grille": "bars", "tail": "wide",
-		"nose_lean": 0.05, "bow": 0.05, "line": 0.66,
+		"nose_lean": 0.05, "bow": 0.05, "line": 0.66, "plan_radius": 0.09,
+		"front": {"frame": "chrome", "fill": true}, "guards": true,
 	},
 	Style.COUPE: {
 		"top": [[-2.72, 0.19], [-2.5, 0.23], [-1.5, 0.27], [-0.75, 0.31], [-0.65, 0.35], [1.65, 0.35], [1.75, 0.32], [2.55, 0.3], [2.72, 0.25]],
 		"cabin": {"length": 2.3, "z": 0.5, "height": 0.56, "front_rake": 0.7, "rear_rake": 0.75, "roof_inset": 0.2},
 		"doors": [0.02, -1.0, 0.72], "trunk": true, "lights": "round1", "grille": "mesh", "tail": "round",
-		"nose_lean": 0.14, "bow": 0.1, "line": 0.58,
+		"nose_lean": 0.14, "bow": 0.1, "line": 0.58, "plan_radius": 0.16,
+		"front": {},
 	},
 	Style.WAGON: {
 		"top": [[-2.72, 0.2], [-2.55, 0.24], [-1.9, 0.27], [-1.1, 0.31], [-1.0, 0.35], [2.55, 0.35], [2.72, 0.32]],
 		"cabin": {"length": 3.5, "z": 0.75, "height": 0.64, "front_rake": 0.55, "rear_rake": 0.08, "roof_inset": 0.14},
 		"doors": [0.02, 0.36, 0.66], "trunk": false, "lights": "rect", "grille": "bars", "tail": "tall",
-		"nose_lean": 0.03, "bow": 0.06, "line": 0.72,
+		"nose_lean": 0.03, "bow": 0.06, "line": 0.72, "plan_radius": 0.1,
+		"front": {"frame": "chrome", "corners": true}, "guards": true,
 	},
 	Style.HATCH: {
 		"top": [[-2.72, 0.2], [-2.5, 0.24], [-1.4, 0.28], [-0.7, 0.31], [-0.6, 0.35], [2.4, 0.35], [2.72, 0.31]],
 		"cabin": {"length": 3.0, "z": 0.9, "height": 0.66, "front_rake": 0.6, "rear_rake": 0.55, "roof_inset": 0.16},
 		"doors": [0.02, -1.0, 0.55], "trunk": false, "lights": "rect", "grille": "slots", "tail": "wide",
-		"nose_lean": 0.1, "bow": 0.04, "line": 0.7,
+		"nose_lean": 0.1, "bow": 0.04, "line": 0.7, "plan_radius": 0.11,
+		"front": {"frame": "paint", "fill": true, "corners": true},
 	},
 	Style.VAN: {
 		"top": [[-2.72, 0.22], [-2.5, 0.27], [-1.75, 0.32], [-1.65, 0.35], [2.72, 0.35]],
 		"cabin": {"length": 4.2, "z": 0.45, "height": 0.95, "front_rake": 0.9, "rear_rake": 0.05, "roof_inset": 0.1},
 		"doors": [0.02, -1.0, 0.28], "trunk": false, "lights": "round1", "grille": "bars", "fender": 0.015, "bulge": 0.0, "tail_taper": 0.02, "tail": "tall",
-		"nose_lean": 0.02, "bow": 0.05, "line": 0.5,
+		"nose_lean": 0.02, "bow": 0.05, "line": 0.5, "plan_radius": 0.14,
+		"front": {}, "guards": true,
 	},
 	Style.MUSCLE: {
 		"top": [[-2.72, 0.18], [-2.5, 0.23], [-1.3, 0.28], [-0.6, 0.31], [-0.5, 0.35], [1.7, 0.35], [1.8, 0.33], [2.6, 0.33], [2.72, 0.3]],
 		"cabin": {"length": 2.2, "z": 0.6, "height": 0.5, "front_rake": 0.7, "rear_rake": 0.6, "roof_inset": 0.2},
 		"doors": [0.02, -1.0, 0.75], "trunk": true, "lights": "round1", "grille": "mesh", "flare": 0.04, "scoop": true, "bulge": 0.04, "fender": 0.045, "tail": "strip",
-		"nose_lean": 0.16, "bow": 0.06, "line": 0.55, "crease": 0.022,
+		"nose_lean": 0.16, "bow": 0.06, "line": 0.55, "crease": 0.028, "plan_radius": 0.1,
+		"front": {"frame": "paint", "fill": true, "split": true},
 	},
 }
 ## The tow truck: tall flat hood, cab, and a long flat deck under the bed.
@@ -88,6 +97,9 @@ const PANEL_SHADER := preload("res://shaders/car_panel.gdshader")
 const PANEL_SHADER_LITE := preload("res://shaders/car_panel_lite.gdshader")
 const TIRE_SHADER := preload("res://shaders/car_tire.gdshader")
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
+## Side marker lamps, coded as primer: their own colour whatever the paint.
+const MARKER_AMBER := Color(1.0, 0.42, 0.04, 0.66)
+const MARKER_RED := Color(0.95, 0.05, 0.03, 0.66)
 const CHROME := Color(0.78, 0.78, 0.8)
 
 static var _paint_material: ShaderMaterial
@@ -318,10 +330,12 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 		# Amber turn lamps in the front bumper ends.
 		front_parts.box(front_parts.lamps, Vector3(0.12, 0.05, 0.02), Vector3(side * (face - 0.1), front_bottom - 0.03, nose - 0.105), Color(1.0, 0.5, 0.08, 0.15))
 	var grille_height := minf(0.2, (front_top - front_bottom) * 0.55)
-	_grille(parts, p.grille, grille_half, lamp_y, grille_height, at_nose.call(0.0, lamp_y).z)
-	# A painted surround stands proud of the lamps and grille, so they sit in
-	# a recess; the same round the tail lamps.
-	_surround(parts, at_nose, -1.0, face + 0.035, lamp_y, grille_height * 0.5 + 0.035, _panel_color(p, 0))
+	_grille(parts, p.grille, at_nose, grille_half, lamp_y, grille_height)
+	_dress_nose(parts, p, at_nose, face, lamp_y, grille_height)
+	if p.get("guards", false):
+		for side in [-1.0, 1.0]:
+			_bumper_guard(front_parts, chrome, Vector3(side * 0.36, front_y + 0.01, nose - 0.1), bumper_height, bumper_color)
+			_bumper_guard(rear_parts, chrome, Vector3(side * 0.42, rear_y + 0.01, tail + 0.1), bumper_height, bumper_color)
 	# Rear: tail lamps, reversing lamps, a blank plate.
 	var tail_y := (rear_top + rear_bottom) * 0.5 + 0.03
 	for side in [-1.0, 1.0]:
@@ -329,8 +343,11 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 			parts.box(parts.lamps, Vector3(0.12, 0.3, 0.025), Vector3(side * (tail_face + 0.05), CarShape._curve(p.top, tail) + 0.2, tail + 0.012), Color(0.8, 0.04, 0.03, 0.35))
 		else:
 			_tail_lamps(parts, p.get("tail", "wide"), at_tail, side, tail_face, tail_y)
-	if not truck:
-		_surround(parts, at_tail, 1.0, tail_face + 0.03, tail_y, 0.095, _panel_color(p, 5))
+	if not truck and p.get("tail") != "tall":
+		# The frame stands proud of the lamps, so they sit in a recess.
+		_surround(parts, at_tail, 1.0, tail_face + 0.03, tail_y, 0.095, p.get("front", {}).get("frame", "paint") == "chrome", _panel_color(p, 5))
+	# The lock for the trunk or tailgate.
+	parts.cylinder_z(parts.chrome, 0.016, 0.02, at_tail.call(0.0, rear_top - 0.03) + Vector3(0.0, 0.0, 0.008), CHROME, 10)
 	parts.box(parts.dark, Vector3(0.32, 0.16, 0.012), at_tail.call(0.0, rear_bottom + 0.1) + Vector3(0.0, 0.0, 0.008), Color(0.75, 0.74, 0.68))
 	if arch.w > 0.0 and truck:
 		_add_arch_lips(parts, p, arch, [arch.x, arch.y], [-1.0, 1.0])
@@ -353,6 +370,8 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 		var y := CarShape._curve(p.top, z) - 0.13
 		for side in [-1.0, 1.0]:
 			parts.box(parts.chrome, Vector3(0.025, 0.028, 0.14), Vector3(side * (half_width * 0.993 + 0.008), y, z), CHROME)
+			# A lock under each handle.
+			parts.box(parts.chrome, Vector3(0.02, 0.02, 0.02), Vector3(side * (CarShape.side_x(p, z + 0.04, y - 0.05, arch) + 0.001), y - 0.05, z + 0.04), CHROME)
 	# Exhaust out the back: the tailpipe sags and drags, then falls off.
 	var pipe_y := rear_bottom - 0.08
 	var exhaust := _piece(pieces, "Exhaust", Car.Zone.REAR, Vector3(0.55, pipe_y, tail - 0.23), Vector3(0.0, 0.0, 0.3), Vector3.RIGHT, 62.0, 25.0, 1.0)
@@ -603,6 +622,11 @@ static func _add_wing(details: Node3D, index: int, skin: ArrayMesh, p: Dictionar
 	_add_arch_lips(extras, p, arch, [axle], [side])
 	# Vertex alpha 0 is the paint shader's flat black.
 	_liner(extras, extras.paint, side, arch.z, axle, arch.w, p.half_width, WINDOW_TINT)
+	# Side marker lamps, amber in front and red behind. They are paint, so they
+	# leave with the panel and cost no draw call.
+	var marker_z: float = signf(axle) * (p.length * 0.5 - 0.3)
+	var marker := Vector3(side * (CarShape.side_x(p, marker_z, 0.04, arch) + 0.002), 0.04, marker_z)
+	extras.box(extras.paint, Vector3(0.016, 0.045, 0.13), marker, MARKER_AMBER if index < 2 else MARKER_RED)
 	var node := Node3D.new()
 	node.name = "Wing" + WHEEL_NAMES[index]
 	details.add_child(node)
@@ -731,18 +755,52 @@ static func _commit_pieces(details: Node3D, pieces: Dictionary) -> void:
 			node.set_meta("loose_" + key, meta[key])
 
 
-## A body-coloured lip round the lamps across one end of the car. `face_at`
-## gives the skin at (x, y); `end` is -1 for the nose.
-static func _surround(parts: CarParts, face_at: Callable, end: float, half: float, y: float, half_height: float, paint: Color) -> void:
+## A strip across one end of the car that follows the bow of its face.
+## `face_at` gives the skin at (x, y); `out` stands it off (- toward the nose).
+static func _strip(parts: CarParts, st: SurfaceTool, face_at: Callable, half: float, y: float, height: float, depth: float, out: float, color: Color) -> void:
 	var steps := 6
+	for i in steps:
+		var from: Vector3 = face_at.call(lerpf(-half, half, float(i) / steps), y)
+		var to: Vector3 = face_at.call(lerpf(-half, half, float(i + 1) / steps), y)
+		parts.bar(st, from + Vector3(0, 0, out), to + Vector3(0, 0, out), height, depth, color)
+
+
+## A lip round the lamps across one end of the car (`end` is -1 for the
+## nose), in chrome or in the panel's paint.
+static func _surround(parts: CarParts, face_at: Callable, end: float, half: float, y: float, half_height: float, chrome: bool, paint: Color) -> void:
+	var st := parts.chrome if chrome else parts.paint
+	var color := CHROME if chrome else paint
+	var width := 0.014 if chrome else 0.022
 	for dy in [-half_height, half_height]:
-		for i in steps:
-			var from: Vector3 = face_at.call(lerpf(-half, half, float(i) / steps), y + dy)
-			var to: Vector3 = face_at.call(lerpf(-half, half, float(i + 1) / steps), y + dy)
-			parts.bar(parts.paint, from + Vector3(0, 0, end * 0.012), to + Vector3(0, 0, end * 0.012), 0.022, 0.05, paint)
+		_strip(parts, st, face_at, half, y + dy, width, 0.05, end * 0.012, color)
 	for side in [-1.0, 1.0]:
 		var at: Vector3 = face_at.call(side * half, y)
-		parts.box(parts.paint, Vector3(0.025, half_height * 2.0 + 0.022, 0.05), at + Vector3(0, 0, end * 0.012), paint)
+		parts.box(st, Vector3(width, half_height * 2.0 + width, 0.05), at + Vector3(0, 0, end * 0.012), color)
+
+
+## What makes one nose look unlike another: see `front` in STYLES.
+static func _dress_nose(parts: CarParts, p: Dictionary, at_nose: Callable, face: float, y: float, height: float) -> void:
+	var front: Dictionary = p.get("front", {"frame": "paint"})
+	var paint := _panel_color(p, 0)
+	var half := face + 0.035
+	if front.get("fill", false):
+		_strip(parts, parts.dark, at_nose, half, y, height + 0.07, 0.01, -0.004, Color(0.018, 0.018, 0.018))
+	if front.has("frame"):
+		_surround(parts, at_nose, -1.0, half, y, height * 0.5 + 0.035, front.frame == "chrome", paint)
+	if front.get("split", false):
+		parts.box(parts.paint, Vector3(0.09, height + 0.07, 0.05), at_nose.call(0.0, y) + Vector3(0, 0, -0.018), paint)
+	if front.get("corners", false):
+		# Amber lamps outboard of the headlights.
+		for side in [-1.0, 1.0]:
+			parts.box(parts.lamps, Vector3(0.05, 0.12, 0.025), at_nose.call(side * (face - 0.005), y) + Vector3(0, 0, -0.015), Color(1.0, 0.45, 0.06, 0.05))
+	# A plain badge on the lip of the hood.
+	parts.box(parts.chrome, Vector3(0.12, 0.022, 0.014), at_nose.call(0.0, y + height * 0.5 + 0.062) + Vector3(0, 0, -0.006), CHROME)
+
+
+## An upright on a bumper, with a rubber face.
+static func _bumper_guard(parts: CarParts, chrome: bool, at: Vector3, height: float, color: Color) -> void:
+	parts.box(parts.chrome if chrome else parts.dark, Vector3(0.05, height + 0.06, 0.07), at, color)
+	parts.box(parts.dark, Vector3(0.026, height + 0.02, 0.012), at + Vector3(0.0, 0.0, signf(at.z) * 0.037), Color(0.02, 0.02, 0.02))
 
 
 ## Body-coloured lips round the wheel arches at `axles` on `sides`.
@@ -856,25 +914,24 @@ static func _round_lamp(parts: CarParts, at: Vector3, radius: float, lens: Color
 	parts.ring_z(parts.chrome, radius, radius + 0.018, at + Vector3(0.0, 0.0, -0.02), CHROME)
 
 
-static func _grille(parts: CarParts, kind: String, half_width: float, y: float, height: float, nose: float) -> void:
-	var z := nose - 0.012
-	match kind:
-		"slots":
-			for dy in [-0.045, 0.045]:
-				parts.box(parts.dark, Vector3(half_width * 2.0, 0.05, 0.025), Vector3(0.0, y + dy, z), Color(0.02, 0.02, 0.02))
-		_:
-			parts.box(parts.dark, Vector3(half_width * 2.0, height, 0.025), Vector3(0.0, y, z), Color(0.02, 0.02, 0.02))
-			# Chrome surround.
-			for dy in [-height * 0.5, height * 0.5]:
-				parts.box(parts.chrome, Vector3(half_width * 2.0 + 0.03, 0.018, 0.02), Vector3(0.0, y + dy, z - 0.012), CHROME)
-			for dx in [-half_width, half_width]:
-				parts.box(parts.chrome, Vector3(0.018, height, 0.02), Vector3(dx, y, z - 0.012), CHROME)
-			if kind == "bars":
-				for k in range(1, 4):
-					parts.box(parts.chrome, Vector3(half_width * 2.0, 0.012, 0.015), Vector3(0.0, y - height * 0.5 + height * k / 4.0, z - 0.01), CHROME)
-			else:
-				for k in range(1, 10):
-					parts.box(parts.dark, Vector3(0.01, height, 0.02), Vector3(-half_width + half_width * 2.0 * k / 10.0, y, z - 0.01), Color(0.06, 0.06, 0.06))
+static func _grille(parts: CarParts, kind: String, at_nose: Callable, half_width: float, y: float, height: float) -> void:
+	var black := Color(0.02, 0.02, 0.02)
+	if kind == "slots":
+		for dy in [-0.045, 0.045]:
+			_strip(parts, parts.dark, at_nose, half_width, y + dy, 0.05, 0.025, -0.012, black)
+		return
+	_strip(parts, parts.dark, at_nose, half_width, y, height, 0.025, -0.012, black)
+	# Chrome surround.
+	for dy in [-height * 0.5, height * 0.5]:
+		_strip(parts, parts.chrome, at_nose, half_width + 0.015, y + dy, 0.018, 0.02, -0.024, CHROME)
+	for dx in [-half_width, half_width]:
+		parts.box(parts.chrome, Vector3(0.018, height, 0.02), at_nose.call(dx, y) + Vector3(0, 0, -0.024), CHROME)
+	if kind == "bars":
+		for k in range(1, 6):
+			_strip(parts, parts.chrome, at_nose, half_width, y - height * 0.5 + height * k / 6.0, 0.007, 0.015, -0.022, CHROME)
+	else:
+		for k in range(1, 18):
+			parts.box(parts.dark, Vector3(0.008, height, 0.02), at_nose.call(-half_width + half_width * 2.0 * k / 18.0, y) + Vector3(0, 0, -0.022), Color(0.09, 0.09, 0.09))
 
 
 ## Dark inner wheel well: a half tube facing the wheel, closed on the

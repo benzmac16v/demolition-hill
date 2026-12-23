@@ -16,9 +16,9 @@ const CABIN_STATIONS := 18
 ## Distances from each end (m) sampled densely to round the nose and tail.
 const END_STEPS := [0.0, 0.012, 0.045, 0.1, 0.17, 0.25]
 const BODY_SPACING := 0.1
-## Columns across the nose and tail faces.
 ## How far inside the body's sides the hood and trunk gaps run.
 const LID_INSET := 0.17
+## Columns across the nose and tail faces.
 const CAP_COLUMNS := 10
 ## How far along the body (m) the bow and lean of an end fade out.
 const END_REACH := 0.6
@@ -29,8 +29,12 @@ const BOTTOM_ROUND := 0.45
 ## Pressed lines in the metal: how far a crease stands out (m) and how fast
 ## it fades to either side. Vertices crowd round each one (CREASE_CROWD times
 ## as dense) so it stays crisp without a finer mesh.
-const CREASE := 0.016
+const CREASE := 0.022
 const CREASE_FADE := 0.05
+## The side line is a shelf: the metal swells out slowly up to it, then tucks
+## back in within a few centimetres, so the top edge catches the light.
+const LINE_BELOW := 0.16
+const LINE_ABOVE := 0.045
 const CREASE_CROWD := 4.0
 ## Where the hood's raised middle ends (m either side of the centreline).
 const HOOD_LINE := 0.34
@@ -232,7 +236,8 @@ static func _body_section(half_width: float, bottom: float, top: float, p: Dicti
 		var v := dense[i]
 		var low := clampf((bottom + 0.2 - v.y) / 0.2, 0.0, 1.0)
 		var high := clampf((v.y - (top - 0.25)) / 0.25, 0.0, 1.0)
-		var line := exp(-absf(v.y - belt) / CREASE_FADE) if i > 8 else 0.0
+		var rise := v.y - belt
+		var line := exp(-rise / LINE_ABOVE if rise > 0.0 else rise / LINE_BELOW) if i > 8 else 0.0
 		v.x *= 1.0 - tuck * low * low - tumble * high * high
 		v.x += crease * line
 		var roof := clampf((v.y - (top - shoulder)) / maxf(shoulder, 0.01), 0.0, 1.0)
