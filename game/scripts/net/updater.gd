@@ -70,6 +70,8 @@ func download_and_install() -> void:
 	_new_request()
 	_http.download_file = DOWNLOAD_PATH
 	_http.body_size_limit = MAX_DOWNLOAD
+	# One piece is read per frame: the usual 64 KB would cap it at 4 MB/s.
+	_http.download_chunk_size = 1 << 20
 	_http.request_completed.connect(_on_downloaded)
 	_downloading = _http.request(_asset.url, _headers()) == OK
 	if not _downloading:
