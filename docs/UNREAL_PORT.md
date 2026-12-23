@@ -234,7 +234,8 @@ Results so far, on the development PC:
 - One 120 Hz step with 16 cars takes 0.28 ms on average in king of the hill
   (99% under 0.34 ms), of the 8.3 ms there are at 120 fps.
 - The car follows the Godot game's within 9 cm over a 9.5 second test drive,
-  and a head-on crash gives the same damage (33,250 against 33,252 N s).
+  and a head-on crash gives the same damage (123.0) from nearly the same
+  impulse (33,250 against 33,252 N s).
 - Joined at 100 ms and 2% loss, a player's own car is 4 mm off on average and
   23 mm at worst. Host and client ran on one machine there, so their physics
   agree exactly; over the internet between different PCs, expect more.

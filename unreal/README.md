@@ -80,7 +80,7 @@ The likeliest mistakes, in the order they'd show up:
 1. Names in the build files that changed in 5.9.
 2. **Surfaces visible only from the wrong side.** The code assumes Unreal's
    front faces go counter-clockwise after the axes are converted. If the
-   track is invisible from above, swap two indices per triangle in both places
+   track is invisible from above, swap two indices per triangle in all three places
    that fill `Triangles` in `DhMesh.cpp`.
 3. `net.MaxRepArraySize` in `DefaultEngine.ini`: if starting a round with 16
    cars drops the players, that setting isn't taken.
