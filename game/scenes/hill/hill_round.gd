@@ -76,6 +76,7 @@ var _controls_locked := false
 var _spectate_index := 0
 var _spectating := false
 var _scored := false
+var _rays: RayLighting
 
 ## Replicated scoring (CLIENT), written by RoundNet.
 var replicated := {"finished": false, "winner": -1, "second": -1, "hold": PackedFloat32Array(), "holding": PackedByteArray(), "lapped": PackedByteArray(),
@@ -152,6 +153,8 @@ func _ready() -> void:
 	_hud.track = _track
 	_hud.set_laps({Contest.HILL: 0, Contest.RACE: race.laps, Contest.DERBY: -1}[contest])
 	_overlay.setup(self)
+	if Settings.ray_traced():
+		_rays = RayLighting.attach(self, $WorldEnvironment)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--report-after="):
 			get_tree().create_timer(clampf(float(arg.get_slice("=", 1)), 1.0, 600.0)).timeout.connect(_report_and_quit)

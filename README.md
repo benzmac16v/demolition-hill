@@ -28,7 +28,10 @@ classic last-car-running demo derby too.
   on the racing line, drifts at the walls and patches of bare ice.
 - Pick your paint, body style and number in the menu. **Settings** has
   quality presets (a Steam Deck preset is chosen automatically on a Deck),
-  render scale, fullscreen, vsync and volume.
+  render scale, fullscreen, vsync and volume. On High there's also **ray
+  tracing** (off to begin with): real reflections in paint, chrome and
+  puddles, and light bouncing off the ground. It needs a graphics card and
+  driver with Vulkan ray tracing, and costs about a third of the frame rate.
 - **King of the hill:** a car counts as on the trailer when at least two wheels are
   on it and its middle is over the deck. Stay on for one full lap of the
   truck to win. A second car still aboard when the winner finishes takes

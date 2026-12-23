@@ -21,6 +21,9 @@ var vsync := true
 ## 3D render scale (FSR 1 upscales below 1.0).
 var render_scale := 1.0
 var max_fps := 0
+## Reflections and bounced light traced by the graphics card (RayLighting).
+## Only means something where ray_traced() says so.
+var ray_tracing := false
 ## Shift gears yourself instead of leaving it to the automatic.
 var manual_gearbox := false
 var master_volume := 0.8
@@ -58,6 +61,12 @@ func set_quality(value: Quality) -> void:
 			max_fps = 0
 
 
+## Whether rounds should be lit by ray tracing: asked for, on the High preset,
+## and the graphics card can.
+func ray_traced() -> bool:
+	return ray_tracing and quality == Quality.HIGH and RayLighting.is_supported()
+
+
 ## Applies everything that isn't per-scene (window, viewport, audio).
 func apply() -> void:
 	# Dust and smoke overdraw is the costliest effect at handheld resolutions.
@@ -72,8 +81,10 @@ func apply() -> void:
 	var viewport := get_viewport()
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if render_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
-	viewport.msaa_3d = Viewport.MSAA_2X if quality == Quality.HIGH else Viewport.MSAA_DISABLED
-	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_FXAA
+	var multisampled := quality == Quality.HIGH and not ray_traced()  # rays start from single samples
+	viewport.msaa_3d = Viewport.MSAA_2X if multisampled else Viewport.MSAA_DISABLED
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if multisampled \
+		else (Viewport.SCREEN_SPACE_AA_SMAA if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_FXAA)
 	var shadow_size := 4096 if quality == Quality.HIGH else 2048
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, quality == Quality.HIGH)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
@@ -195,6 +206,7 @@ func save() -> void:
 	config.set_value("graphics", "vsync", vsync)
 	config.set_value("graphics", "render_scale", render_scale)
 	config.set_value("graphics", "max_fps", max_fps)
+	config.set_value("graphics", "ray_tracing", ray_tracing)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
@@ -216,6 +228,7 @@ func _load() -> void:
 	vsync = bool(config.get_value("graphics", "vsync", true))
 	render_scale = clampf(float(config.get_value("graphics", "render_scale", 1.0)), 0.5, 1.0)
 	max_fps = clampi(int(config.get_value("graphics", "max_fps", 0)), 0, 360)
+	ray_tracing = bool(config.get_value("graphics", "ray_tracing", false))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)
 	engine_volume = clampf(float(config.get_value("audio", "engine_volume", 1.0)), 0.0, 1.0)

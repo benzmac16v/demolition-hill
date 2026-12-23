@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Ray traced lighting: what the rays are told about the scene, and when the
+# option applies. Tests run without a graphics card, so the rays themselves
+# are checked by eye.
+extends "res://tests/test_base.gd"
+
+const SETTINGS := preload("res://scripts/autoload/settings.gd")
+
+
+func _no_texture(_texture: Texture2D) -> Color:
+	return Color.WHITE
+
+
+func test_pack_keeps_indices_and_mean_color_of_each_triangle() -> void:
+	# Arrange
+	var corners := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3(1, 0, 1)])
+	var colors := PackedColorArray([Color.RED, Color.RED, Color.RED, Color.RED])
+
+	# Act
+	var packed := DHRayMesh.pack(corners, PackedInt32Array([0, 1, 2, 1, 3, 2]), colors, false)
+
+	# Assert
+	assert_true((packed[0] as PackedByteArray).to_int32_array() == PackedInt32Array([0, 1, 2, 1, 3, 2]), "indices changed")
+	assert_true((packed[1] as PackedByteArray).size() == 16, "want 8 bytes a triangle")
+	assert_true((packed[1] as PackedByteArray).slice(4, 8) == PackedByteArray([255, 0, 0, 255]), "wrong colour")
+
+
+func test_pack_normal_points_where_godot_draws_the_front() -> void:
+	# Arrange: clockwise seen from above is a front face up here.
+	var corners := PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 1)])
+
+	# Act
+	var bytes: PackedByteArray = DHRayMesh.pack(corners, PackedInt32Array(), PackedColorArray(), false)[1]
+
+	# Assert: straight up is (0, 1) on the octahedron.
+	assert_true(bytes.decode_s16(0) == 0 and bytes.decode_s16(2) == 32767, "normal is %d, %d" % [bytes.decode_s16(0), bytes.decode_s16(2)])
+
+
+func test_pack_drops_window_openings_and_bad_indices() -> void:
+	# Arrange
+	var corners := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3.ZERO, Vector3.RIGHT, Vector3.BACK])
+	var clear := Color(1, 1, 1, 0)
+	var colors := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, clear, clear, clear])
+
+	# Act
+	var packed := DHRayMesh.pack(corners, PackedInt32Array([0, 1, 2, 3, 4, 5, 0, 1, 99]), colors, true)
+
+	# Assert
+	assert_true((packed[0] as PackedByteArray).to_int32_array() == PackedInt32Array([0, 1, 2]), "kept the wrong triangles")
+
+
+func test_mask_solid_glass_and_chain_link_differ() -> void:
+	# Arrange
+	var solid := StandardMaterial3D.new()
+	var glass := StandardMaterial3D.new()
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var fence := StandardMaterial3D.new()
+	fence.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+
+	# Assert
+	assert_true(RayScene.mask_of(solid) == RayScene.SOLID, "solid things should stop rays")
+	assert_true(RayScene.mask_of(glass) == 0, "glass should be left out")
+	assert_true(RayScene.mask_of(fence) == RayScene.SCREEN, "rays should go through chain-link")
+
+
+func test_look_of_car_paint_uses_the_cars_own_color() -> void:
+	# Arrange
+	var car := MeshInstance3D.new()
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/car_paint.gdshader")
+	car.material_override = material
+	car.set_instance_shader_parameter("paint", Color(0.0, 0.0, 1.0))
+
+	# Act
+	var look := RayScene.look_of(car, material, _no_texture)
+
+	# Assert
+	assert_true((look.color as Color).b > 0.9 and (look.color as Color).r < 0.1, "blue car looks %s" % look.color)
+	car.free()
+
+
+func test_look_of_lamp_glows_with_its_energy() -> void:
+	# Arrange
+	var lamp := MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	material.emission_enabled = true
+	material.emission = Color.WHITE
+	material.emission_energy_multiplier = 6.0
+
+	# Act
+	var look := RayScene.look_of(lamp, material, _no_texture)
+
+	# Assert
+	assert_true(is_equal_approx((look.glow as Color).g, 6.0), "glow is %s" % look.glow)
+	lamp.free()
+
+
+func test_ray_tracing_is_off_by_default_and_without_a_capable_card() -> void:
+	# Arrange
+	var settings := SETTINGS.new()
+	settings.set_quality(SETTINGS.Quality.HIGH)
+	var by_default: bool = settings.ray_tracing
+
+	# Act
+	settings.ray_tracing = true
+
+	# Assert: tests have no graphics card, so asking for it must not be enough.
+	assert_true(not by_default, "on by default")
+	assert_true(settings.ray_traced() == RayLighting.is_supported(), "should follow the card")
+	settings.free()
+
+
+func test_ray_tracing_stays_off_below_the_high_preset() -> void:
+	# Arrange
+	var settings := SETTINGS.new()
+	settings.ray_tracing = true
+
+	# Act
+	settings.set_quality(SETTINGS.Quality.MEDIUM)
+
+	# Assert
+	assert_true(not settings.ray_traced(), "on at Medium")
+	settings.free()

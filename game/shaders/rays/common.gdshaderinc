@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Shared by the ray traced lighting passes. These are GLSL compute shaders,
+// not Godot ones: ray_lighting.gd joins the files and compiles them on cards
+// that can trace rays. (.gdshaderinc so that they're exported as text.)
+#version 460
+#extension GL_EXT_ray_query : enable
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const float PI = 3.14159265;
+const int MAX_LIGHTS = 32;
+
+struct Light {
+	vec4 place; // xyz where, w range
+	vec4 beam;  // xyz direction, w cosine of the cone's edge
+	vec4 color; // rgb brightness, w distance falloff
+};
+
+layout(set = 0, binding = 0, std430) restrict readonly buffer Frame {
+	mat4 to_world; // from view space
+	mat4 to_view;
+	vec4 lens;     // projection: x scale, y scale, x shift, y shift
+	vec4 depth;    // projection: z scale, z shift; frame number; light count
+	vec4 sky;      // panorama brightness, ambient multiplier, fog density
+	Light lights[MAX_LIGHTS];
+} frame;
+
+// Metres in front of the camera (the depth buffer runs from 1 near to 0 far).
+float distance_ahead(float raw) {
+	return frame.depth.y / (raw + frame.depth.x);
+}
+
+// (The engine's projection already has the picture's top at uv.y = 0.)
+vec3 view_position(vec2 uv, float ahead) {
+	return vec3((uv * 2.0 - 1.0 + frame.lens.zw) / frame.lens.xy * ahead, -ahead);
+}
+
+vec3 unpack_normal(vec4 texel) {
+	return normalize(texel.xyz * 2.0 - 1.0);
+}
+
+float unpack_roughness(vec4 texel) {
+	float r = texel.w > 0.5 ? 1.0 - texel.w : texel.w; // moving things are flagged by the top half
+	return clamp(r * (255.0 / 127.0), 0.0, 1.0);
+}
+
+float luminance(vec3 c) {
+	return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// How strongly a surface this rough gets reflections of its own.
+float mirror_share(float roughness) {
+	return 1.0 - smoothstep(0.35, 0.6, roughness);
+}
+
+// One bad value would spread with every pass and never leave the averages.
+vec3 sound(vec3 c) {
+	return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : c;
+}

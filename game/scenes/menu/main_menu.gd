@@ -350,8 +350,18 @@ func _build_settings_panel() -> void:
 	scale.step = 0.05
 	scale.value = Settings.render_scale
 	_labeled(_settings_panel, "Render scale", scale)
+	var rays := CheckBox.new()
+	rays.text = "Ray tracing"
+	rays.button_pressed = Settings.ray_tracing
+	rays.disabled = Settings.quality != Settings.Quality.HIGH or not RayLighting.is_supported()
+	rays.tooltip_text = "Real reflections and bounced light. Needs High quality." if RayLighting.is_supported() \
+		else "Your graphics card or its driver can't do this."
+	rays.toggled.connect(func(on):
+		Settings.ray_tracing = on
+		_apply_settings())
 	quality.item_selected.connect(func(index):
 		Settings.set_quality(index)
+		rays.disabled = index != Settings.Quality.HIGH or not RayLighting.is_supported()
 		scale.set_value_no_signal(Settings.render_scale)
 		_apply_settings())
 	scale.value_changed.connect(func(value):
@@ -390,6 +400,7 @@ func _build_settings_panel() -> void:
 		Settings.vsync = on
 		_apply_settings())
 	toggles.add_child(vsync)
+	toggles.add_child(rays)
 	_settings_panel.add_child(toggles)
 
 

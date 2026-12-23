@@ -10,6 +10,7 @@
 #include "engine_sound.hpp"
 #include "hill_rules_node.hpp"
 #include "ground_map.hpp"
+#include "ray_mesh_node.hpp"
 #include "snapshot_codec_node.hpp"
 #include "track_path_node.hpp"
 #include "vehicle_body.hpp"
@@ -29,6 +30,7 @@ void initialize_demohill(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(dh::DHHillRules);
     GDREGISTER_CLASS(dh::DHSnapshotCodec);
     GDREGISTER_CLASS(dh::DHCrush);
+    GDREGISTER_CLASS(dh::DHRayMesh);
     GDREGISTER_CLASS(dh::DHEngineSound);
     GDREGISTER_CLASS(dh::DHEngineSoundPlayback);
 }
