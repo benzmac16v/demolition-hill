@@ -11,6 +11,8 @@ enum Quality { LOW, MEDIUM, HIGH, DECK }
 
 const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck"]
 const PATH := "user://settings.cfg"
+## Set for the copy of the game that _restart_on_wayland() starts.
+const RESTARTED := "DEMO_HILL_RESTARTED"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
 ## master limiter steps in.
 const BUS_TRIM := {&"Engines": 0.0, &"Pack": -13.0, &"Effects": -8.0, &"Impacts": -2.0, &"Crowd": -6.0}
@@ -24,6 +26,9 @@ var max_fps := 0
 ## Reflections and bounced light traced by the graphics card (RayLighting).
 ## Only means something where ray_traced() says so.
 var ray_tracing := false
+## Lamps, sparks and the moon brighter than the menu's white, on a monitor
+## that can show it. See hdr_offer().
+var hdr := false
 ## Shift gears yourself instead of leaving it to the automatic.
 var manual_gearbox := false
 var master_volume := 0.8
@@ -36,6 +41,9 @@ var crowd_volume := 1.0
 func _ready() -> void:
 	_build_buses()
 	_load()
+	if needs_wayland(hdr, DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"), OS.get_environment(RESTARTED)):
+		_restart_on_wayland()
+		return
 	apply()
 
 
@@ -67,6 +75,38 @@ func ray_traced() -> bool:
 	return ray_tracing and quality == Quality.HIGH and RayLighting.is_supported()
 
 
+## What the HDR setting can do here.
+enum HdrOffer { NO, AFTER_RESTART, YES }
+
+
+func hdr_offer() -> HdrOffer:
+	if DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT):
+		return HdrOffer.YES if DisplayServer.window_is_hdr_output_supported() else HdrOffer.NO
+	if needs_wayland(true, DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"), OS.get_environment(RESTARTED)):
+		return HdrOffer.AFTER_RESTART
+	return HdrOffer.NO
+
+
+## On Linux only Wayland windows can be HDR, and Godot opens X11 ones unless
+## told otherwise at launch. `restarted` stops a second try when Wayland
+## didn't work out.
+static func needs_wayland(wanted: bool, display_driver: String, wayland_display: String, restarted: String) -> bool:
+	return wanted and display_driver == "X11" and not wayland_display.is_empty() and restarted.is_empty()
+
+
+func _restart_on_wayland() -> void:
+	OS.set_environment(RESTARTED, "1")
+	var arguments := PackedStringArray(["--display-driver", "wayland"])
+	if OS.has_feature("editor"):  # run from source: the engine keeps --path to itself
+		arguments.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	arguments.append_array(OS.get_cmdline_args())
+	if not OS.get_cmdline_user_args().is_empty():
+		arguments.append("--")
+		arguments.append_array(OS.get_cmdline_user_args())
+	OS.set_restart_on_exit(true, arguments)
+	get_tree().quit()
+
+
 ## Applies everything that isn't per-scene (window, viewport, audio).
 func apply() -> void:
 	# Dust and smoke overdraw is the costliest effect at handheld resolutions.
@@ -79,6 +119,11 @@ func apply() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = max_fps
 	var viewport := get_viewport()
+	# The engine drops back to a normal picture by itself while the monitor
+	# isn't in HDR mode, and follows it when that changes.
+	viewport.use_hdr_2d = hdr
+	get_window().hdr_output_requested = hdr and DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT)
+	print_verbose("Display: %s, HDR %s" % [DisplayServer.get_name(), "asked for" if hdr else "off"])
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if render_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
 	var multisampled := quality == Quality.HIGH and not ray_traced()  # rays start from single samples
@@ -207,6 +252,7 @@ func save() -> void:
 	config.set_value("graphics", "render_scale", render_scale)
 	config.set_value("graphics", "max_fps", max_fps)
 	config.set_value("graphics", "ray_tracing", ray_tracing)
+	config.set_value("graphics", "hdr", hdr)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
@@ -229,6 +275,7 @@ func _load() -> void:
 	render_scale = clampf(float(config.get_value("graphics", "render_scale", 1.0)), 0.5, 1.0)
 	max_fps = clampi(int(config.get_value("graphics", "max_fps", 0)), 0, 360)
 	ray_tracing = bool(config.get_value("graphics", "ray_tracing", false))
+	hdr = bool(config.get_value("graphics", "hdr", false))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)
 	engine_volume = clampf(float(config.get_value("audio", "engine_volume", 1.0)), 0.0, 1.0)

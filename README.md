@@ -32,6 +32,10 @@ classic last-car-running demo derby too.
   tracing** (off to begin with): real reflections in paint, chrome and
   puddles, and light bouncing off the ground. It needs a graphics card and
   driver with Vulkan ray tracing, and costs about a third of the frame rate.
+  **HDR** (also off to begin with) makes lamps, sparks and the moon brighter
+  than the menu's white on an HDR monitor. Switch HDR on in the system's
+  display settings first. On Linux it needs a Wayland desktop, and starts the
+  next time you open the game.
 - **King of the hill:** a car counts as on the trailer when at least two wheels are
   on it and its middle is over the deck. Stay on for one full lap of the
   truck to win. A second car still aboard when the winner finishes takes

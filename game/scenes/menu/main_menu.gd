@@ -409,6 +409,19 @@ func _build_settings_panel() -> void:
 		_apply_settings())
 	toggles.add_child(vsync)
 	toggles.add_child(rays)
+	var hdr := CheckBox.new()
+	hdr.text = "HDR"
+	hdr.button_pressed = Settings.hdr
+	var offer := Settings.hdr_offer()
+	hdr.disabled = offer == Settings.HdrOffer.NO and not Settings.hdr  # always possible to turn off
+	hdr.tooltip_text = "Brighter lights on an HDR monitor." if offer != Settings.HdrOffer.NO \
+		else "Needs an HDR monitor, with HDR switched on in the system's display settings."
+	hdr.toggled.connect(func(on):
+		Settings.hdr = on
+		_apply_settings()
+		if on and offer == Settings.HdrOffer.AFTER_RESTART:
+			_set_status("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings."))
+	toggles.add_child(hdr)
 	_settings_panel.add_child(toggles)
 
 

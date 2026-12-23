@@ -46,3 +46,25 @@ func test_environment_effects_follow_the_preset() -> void:
 	# Assert
 	assert_true(not env.ssao_enabled and not env.glow_enabled, "low preset kept costly effects")
 	settings.free()
+
+
+func test_needs_wayland_only_for_an_x11_window_on_a_wayland_desktop() -> void:
+	assert_true(SETTINGS.needs_wayland(true, "X11", "wayland-0", ""), "HDR can't work without the restart")
+	assert_true(not SETTINGS.needs_wayland(false, "X11", "wayland-0", ""), "restarted with HDR off")
+	assert_true(not SETTINGS.needs_wayland(true, "X11", "", ""), "restarted without a Wayland desktop")
+	assert_true(not SETTINGS.needs_wayland(true, "Wayland", "wayland-0", ""), "restarted from Wayland")
+	assert_true(not SETTINGS.needs_wayland(true, "Windows", "", ""), "restarted on Windows")
+
+
+func test_needs_wayland_gives_up_after_one_restart() -> void:
+	assert_true(not SETTINGS.needs_wayland(true, "X11", "wayland-0", "1"), "would restart forever")
+
+
+func test_hdr_is_off_by_default_and_not_offered_without_a_screen() -> void:
+	# Arrange
+	var settings := SETTINGS.new()
+
+	# Assert
+	assert_true(not settings.hdr, "on by default")
+	assert_true(settings.hdr_offer() == SETTINGS.HdrOffer.NO, "offered on a headless run")
+	settings.free()
