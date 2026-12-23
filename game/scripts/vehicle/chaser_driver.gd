@@ -9,24 +9,13 @@
 # round and queue for the ramp. They only drive into each other on purpose
 # (a rider close to winning, or patience running out behind a dawdler), or
 # when they lose it.
-extends Node
+extends "res://scripts/vehicle/bot_base.gd"
 
 @export var max_closing_speed := 8.0  # m/s faster than the truck when closing on it
 @export var chase_speed := 14.0       # m/s faster than the truck when a long way behind
 @export var boarding_margin := 2.5    # m/s faster than the truck when closing in
 @export var ramp_attack_margin := 5.0 # m/s faster than the truck when driving up the ramp
 @export var merge_distance := 12.0    # m behind the ramp tail where the bot lines up
-@export var steer_gain := 1.4
-
-## Seconds nearly stationary (and not riding) before asking for a respawn.
-@export var stuck_seconds := 4.0
-
-## Seconds without getting anywhere along the track while the truck drives
-## on (a three-point turn that never comes out) before asking for a respawn.
-@export var no_progress_seconds := 8.0
-
-## Emitted when the bot is stuck (flipped, high-centred, wedged).
-signal stuck
 
 ## Beyond this distance behind the ramp (along the track) the bot follows the
 ## racing line instead of aiming straight at the trailer.
@@ -34,7 +23,6 @@ signal stuck
 
 var truck: DHVehicle
 var trailer: Trailer
-var track: RaceTrack
 ## 0..1: how early and how hard this bot goes after riders.
 var aggression := 0.5
 ## Highest hold progress (0..1) among other cars on the trailer; set by the round.
@@ -47,64 +35,23 @@ var lapped := false
 ## Which flank this bot rams a rider from (+1 right, -1 left); set by the
 ## round from its seeded bot RNG so rounds replay from their seed.
 var charge_side := 1.0
-## The line round the track this bot likes, metres from the centreline.
-var favourite_lane := 0.0
-## Current decision, for debugging and tests.
-var state := ""
-var _stuck_for := 0.0
-## Seconds pushing on the throttle without getting anywhere (nose in a wall).
-var _blocked_for := 0.0
-var _reverse_left := 0.0
-var _reverse_steer := 0.0
-var _last_forward_speed := 0.0
-## Steer held through a U-turn when spun round (0: not turning).
-var _turn_side := 0.0
-## Lap distance at the last real progress, and how long since.
-var _progress_at := 0.0
-var _no_progress_for := 0.0
-var _traffic: Traffic
-## Middle of the packed groove, metres from the centreline.
-var _groove := 0.0
-var _throttle_limit := 1.0
-var _brake_limit := 1.0
-## Seconds spent queuing behind someone, and left of shoving through.
+## Seconds spent queuing behind someone, and where they are.
 var _queued_for := 0.0
-var _barging_left := 0.0
 var _queue_ahead_z := 0.0
 ## Seconds leaning on the trailer's side, and left before ramming again.
 var _leaning_for := 0.0
 var _ram_rest := 0.0
 
-@onready var _car: DHVehicle = get_parent()
-
 
 func _physics_process(delta: float) -> void:
-	if truck == null or trailer == null:
-		return
-	if not _car.is_alive():
-		state = "dead"
-		_car.set_driver_input(0.0, 0.0, 0.0, false)
-		return
-	var moving := _car.linear_velocity.length() > 0.7 or _car.get_ground_relative_speed() > 0.7
-	_stuck_for = 0.0 if moving or trailer.carries(_car) else _stuck_for + delta
-	if _stuck_for >= stuck_seconds or _going_nowhere(delta):
-		_stuck_for = 0.0
-		_no_progress_for = 0.0
-		_progress_at = -1.0  # measure afresh from wherever we respawn
-		_turn_side = 0.0
-		_reverse_left = 0.0
-		stuck.emit()
+	if truck == null or trailer == null or not _fit_to_drive(delta):
 		return
 	var tr := trailer.global_transform
 	var local := tr.affine_inverse() * _car.global_position
 	var truck_speed := truck.get_forward_speed()
-	if _traffic == null and track != null:
-		_traffic = Traffic.new(_car, track, trailer)
-		_groove = (track.groove().x - 0.5) * track.track_width
 	if _traffic != null:
 		_traffic.ignored = [threat_car] if _charging() and threat_car != null else []
 		_traffic.update(delta)
-	_barging_left = maxf(_barging_left - delta, 0.0)
 	if not trailer.carries(_car) and _unstick(delta):
 		return
 
@@ -182,21 +129,6 @@ func _physics_process(delta: float) -> void:
 	_drive_to(target, desired)
 
 
-## Steers for `target` at `desired` m/s, minding the traffic and the grip.
-func _drive_to(target: Vector3, desired: float) -> void:
-	var steer := DrivingUtil.steer_toward(_car, target, steer_gain)
-	if _traffic != null and _barging_left <= 0.0:
-		desired = _traffic.limit_speed(desired)
-		steer = _traffic.guard_steer(steer)
-	var pedals := DrivingUtil.speed_control(_car.get_forward_speed(), desired)
-	var throttle := minf(pedals[0], DrivingUtil.heading_throttle_cap(_car, target))
-	# Feather both pedals like a driver who can feel the tyres let go.
-	var delta := get_physics_process_delta_time()
-	_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
-	_brake_limit = DrivingUtil.ease_brake(_car, _brake_limit, delta)
-	_car.set_driver_input(minf(throttle, _throttle_limit), minf(pedals[1], _brake_limit), steer, false)
-
-
 ## Whether to wait for the car ahead of us at the ramp. Patience is finite:
 ## hot-headed bots soon push past, which is a nudge up the back for whoever
 ## is dithering there.
@@ -248,55 +180,6 @@ func _flank_attack(local: Vector3, tr: Transform3D, truck_speed: float) -> bool:
 	return true
 
 
-## Nose against a wall or a wreck: back out with the wheels turned the other
-## way, like a driver would, before the slower respawn kicks in.
-func _unstick(delta: float) -> bool:
-	var wrong_way := _wrong_way()
-	if _reverse_left > 0.0:
-		_reverse_left -= delta
-		state = "reverse"
-		_car.set_driver_input(0.0, 1.0, -_reverse_steer, false)
-		return true
-	var input := _car.get_driver_input()
-	var speed := _car.get_forward_speed()
-	var gaining := (speed - _last_forward_speed) / delta > 0.5
-	_last_forward_speed = speed
-	# Pushing without picking up speed. A car still rolling back out of a
-	# reverse is speeding up, not blocked: counting it would loop forever.
-	var pushing := input[0] > 0.25 and speed < 1.0 and not gaining
-	_blocked_for = _blocked_for + delta if pushing else 0.0
-	if _blocked_for > 1.2:
-		_blocked_for = 0.0
-		# Turning round on a bank means backing uphill: a short go gains nothing.
-		_reverse_left = 1.6 if absf(wrong_way) < 45.0 else 2.8
-		_reverse_steer = signf(input[2]) if absf(input[2]) > 0.2 else 1.0
-		return false
-	if _turn_side == 0.0 and absf(wrong_way) > 110.0 and absf(speed) < 4.0:
-		_turn_side = _u_turn_side()
-	if _turn_side != 0.0:
-		if absf(wrong_way) < 60.0:
-			_turn_side = 0.0
-		else:
-			# Spun round. Chasing a point just up the track at full lock can
-			# orbit it forever, so commit to one slow U-turn across the
-			# width (backing off whatever wall stops it, above).
-			state = "turn round"
-			_car.set_driver_input(0.5, 0.0, _turn_side, false)
-			return true
-	return false
-
-
-## Which way (steer sign) to U-turn so the circle sweeps over the wider part
-## of the track rather than into the near wall.
-func _u_turn_side() -> float:
-	var here := track.lap_fraction(_car.global_position, _car) * track.lap_length()
-	var across := track.transform_at(here).basis.x
-	var lateral := (_car.global_position - track.point_at(here)).dot(across)
-	var toward := _car.global_transform.basis.x.dot(across)  # steering right moves us this way
-	var side := -signf(lateral * toward)
-	return side if side != 0.0 else 1.0
-
-
 ## Far from the trailer: drive the racing line. Returns false when close
 ## enough to switch to the direct line-up logic.
 func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
@@ -331,52 +214,9 @@ func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
 	return true
 
 
-## Speed that leaves some grip in hand through the turns: less of it out on
-## the loose dirt than in the packed groove.
-func _corner_limit(here: float, lane: float) -> float:
-	var lateral := track.where(_car).y
-	var off_groove := maxf(absf(lateral - _groove), absf(lane - _groove))
-	var grip := lerpf(0.58, 0.45, smoothstep(3.4, 6.7, off_groove))
-	return track.corner_speed_limit(here, lane, grip, 4.0)
-
-
-## Where to aim to run along `lane`: a second or so ahead, and past the lane
-## when we've drifted off it, since the tyres slip wide in the turns.
-func _lane_point(here: float, lane: float) -> Vector3:
-	var off := track.where(_car).y - lane
-	return track.point_at(here + maxf(12.0, _car.get_forward_speed()), lane - clampf(off * 0.6, -2.5, 2.5))
-
-
 ## Metres from the centreline to the trailer.
 func _rig_lateral() -> float:
 	return track.where(trailer).y
-
-
-## Degrees from our nose round to the racing direction (positive: turn right).
-func _wrong_way() -> float:
-	if track == null:
-		return 0.0
-	var here := track.lap_fraction(_car.global_position, _car) * track.lap_length()
-	var ahead := track.point_at(here + 3.0) - track.point_at(here)
-	var local := _car.global_transform.basis.inverse() * ahead
-	return rad_to_deg(atan2(local.x, -local.z))
-
-
-## Moving (so not caught by the stuck timer) but not along the track: wedged
-## against a wall, shuffling back and forth, while the truck drives away.
-func _going_nowhere(delta: float) -> bool:
-	if track == null:
-		return false
-	var lap := track.lap_length()
-	var here := track.lap_fraction(_car.global_position, _car) * lap
-	var gained := fposmod(here - _progress_at + lap * 0.5, lap) - lap * 0.5
-	# Only forward progress counts: reversing down the track is going nowhere.
-	if _progress_at < 0.0 or trailer.carries(_car) or gained > 8.0 or truck.get_forward_speed() < 3.0:
-		_progress_at = here
-		_no_progress_for = 0.0
-		return false
-	_no_progress_for += delta
-	return _no_progress_for >= no_progress_seconds
 
 
 ## A lap down: drive the racing line flat out and overtake the rig on
@@ -439,3 +279,17 @@ func _ride(local: Vector3) -> void:
 		_car.set_driver_input(0.25, 0.0, steer, false)
 	else:
 		_car.set_driver_input(0.0, 1.0, steer, false)
+
+
+func _trailer() -> Trailer:
+	return trailer
+
+
+## Holding still is the point of riding.
+func _is_parked() -> bool:
+	return trailer.carries(_car)
+
+
+## Nobody has to get anywhere until the truck is moving.
+func _may_dawdle() -> bool:
+	return trailer.carries(_car) or truck.get_forward_speed() < 3.0
