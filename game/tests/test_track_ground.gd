@@ -42,3 +42,16 @@ func test_wheels_feel_the_map_under_the_real_track() -> void:
 	# Left wheels are nearer the groove than the right ones, but both are out
 	# on the cushion here.
 	assert_true(car.get_wheel_surface(1) == LOOSE, "outside wheel on surface %d" % car.get_wheel_surface(1))
+
+
+func test_lap_fraction_is_exact_all_the_way_round_and_across() -> void:
+	# Arrange
+	var track := _track()
+
+	# Act / Assert
+	for step in 200:
+		var expected := step / 200.0
+		for lateral in [-6.0, 0.0, 6.0]:
+			var fraction := track.lap_fraction(track.point_at(expected * track.lap_length(), lateral) + Vector3.UP)
+			var off := absf(fposmod(fraction - expected + 0.5, 1.0) - 0.5) * track.lap_length()
+			assert_true(off < 0.01, "%.2f m off at %.3f of a lap, %.0f m out" % [off, expected, lateral])

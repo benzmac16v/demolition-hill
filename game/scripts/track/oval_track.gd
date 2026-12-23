@@ -126,9 +126,9 @@ func transform_at(distance: float, lateral := 0.0) -> Transform3D:
 
 ## Fraction of a lap (0..1) for the point on the track closest to `world_pos`.
 func lap_fraction(world_pos: Vector3) -> float:
-	var curve := racing_line.curve
-	var offset := curve.get_closest_offset(racing_line.to_local(world_pos))
-	return offset / curve.get_baked_length()
+	# Exact, and far cheaper than searching the racing line's curve: this is
+	# asked for every car several times a physics step.
+	return clampf(track_coords(to_local(world_pos)).x / lap_length(), 0.0, 1.0)
 
 
 func _queue_rebuild() -> void:

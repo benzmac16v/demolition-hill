@@ -46,6 +46,9 @@ var _pieces: Array[Dictionary] = []
 var _last_velocity := Vector3.ZERO
 var _effects: Node
 var _clock := 0.0
+var _last_healths := PackedFloat32Array()
+## Look at every piece again next step (one was knocked off, or added).
+var _recheck := true
 
 
 func _ready() -> void:
@@ -122,18 +125,34 @@ func _physics_process(delta: float) -> void:
 	# What a hanging piece feels, in the car's frame: gravity, and the car
 	# accelerating out from under it.
 	var felt := _car.global_basis.inverse() * (Vector3(0.0, -9.8, 0.0) - accel)
-	var ground := _ground_height()
 	_clock += delta
+	# Pieces only change state with the car's damage, which is rare.
+	var healths := _zone_healths()
+	var hurt := healths != _last_healths
+	_last_healths = healths
+	var ground := INF  # looked up once something hangs near it
 	for piece in _pieces:
 		if piece.torn_in > 0.0:
 			piece.torn_in -= delta
 			if piece.torn_in <= 0.0:
 				piece.drop_at = 101.0
-		var target := _state_for(piece)
-		if target != piece.state:
-			_enter(piece, target)
+				hurt = true
+		if hurt or _recheck:
+			var target := _state_for(piece)
+			if target != piece.state:
+				_enter(piece, target)
 		if piece.state == State.DANGLING:
+			if ground == INF:
+				ground = _ground_height()
 			_swing(piece, felt, ground, delta)
+	_recheck = false
+
+
+func _zone_healths() -> PackedFloat32Array:
+	var healths := PackedFloat32Array()
+	for zone in Car.Zone.size():
+		healths.append(_car.get_zone_health(zone))
+	return healths
 
 
 func _state_for(piece: Dictionary) -> int:

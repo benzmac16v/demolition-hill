@@ -166,3 +166,49 @@ func test_battered_wheel_leans() -> void:
 	var axle := wheel.transform.basis.x.normalized()
 	assert_true(absf(axle.y) > 0.08, "wheel axle tilt %.3f" % axle.y)
 	car.free()
+
+
+func test_a_rub_wears_paint_without_reshading_the_metal() -> void:
+	# Arrange
+	var car: Car = SEDAN.instantiate()
+	car.body_style = 0
+	spawn(car)
+	await physics_frames(2)
+	var visuals: DamageVisuals = car.get_node("DamageVisuals")
+	var body: Dictionary = visuals._meshes[0]
+	visuals._rebuild(body)
+	var normals: PackedVector3Array = body.arrays[Mesh.ARRAY_NORMAL]
+	var mask: PackedByteArray = body.arrays[Mesh.ARRAY_CUSTOM0]
+
+	# Act: wear alone changes, as after a rub.
+	var worn: PackedFloat32Array = body.wear.duplicate()
+	worn.fill(1.0)
+	body.wear = worn
+	visuals._rebuild(body, false)
+
+	# Assert
+	assert_true(body.arrays[Mesh.ARRAY_NORMAL] == normals, "shading changed though nothing bent")
+	assert_true(body.arrays[Mesh.ARRAY_CUSTOM0] != mask, "the worn paint doesn't show")
+
+
+func test_a_pile_up_is_crushed_over_several_frames_and_finishes() -> void:
+	# Arrange
+	var cars: Array = []
+	for i in 6:
+		var car: Car = SEDAN.instantiate()
+		car.body_style = i % 6
+		car.position = Vector3(i * 6.0, 1.0, 0.0)
+		spawn(car)
+		cars.append(car)
+	await physics_frames(2)
+
+	# Act: everyone is hit in the same step.
+	for car in cars:
+		car.impacted.emit(Vector3(0.0, 0.0, -2.6), Vector3(0.0, 0.0, 1.0), 20000.0, 30.0)
+	await physics_frames(240)
+
+	# Assert
+	for car in cars:
+		for entry in car.get_node("DamageVisuals")._meshes:
+			assert_true(entry.hits.is_empty() or not entry.instance.is_visible_in_tree(), "%s was never crushed" % entry.instance.name)
+	assert_true(DamageVisuals._waiting.is_empty(), "%d cars still waiting" % DamageVisuals._waiting.size())

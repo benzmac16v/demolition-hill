@@ -21,9 +21,9 @@ const ZONE_RADIATOR := 5
 @export var hood_point := Vector3(0.0, 0.45, -1.9)
 ## Half the car's length: the crumple zones at each end give more.
 @export var half_length := 2.72
-## Vertices one car may crush per frame; a big hit finishes over a few
-## frames instead of hitching one (Steam Deck budget).
-const VERTEX_BUDGET := 6000
+## Time all cars together may spend crushing metal in one frame. A pile-up
+## finishes over the next few frames, car by car, instead of hitching one.
+const BUDGET_USEC := 2500
 ## A rub against a wall reports about ten times a second; the paint mask is
 ## rebuilt at most this often for rubs alone.
 const SCRAPE_INTERVAL_MS := 100
@@ -32,6 +32,10 @@ const SCRAPE_MIN_IMPULSE := 1200.0
 ## How far (radians) a panel must bend for its paint to be fully cracked.
 const BEND_SCALE := 0.6
 const MASK_FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+
+## Cars with hits still to show, in the order they get their turn.
+static var _waiting: Array[DamageVisuals] = []
+static var _worked_frame := -1
 
 var _car: DHVehicle
 var _meshes: Array[Dictionary] = []  # see _make_crushable
@@ -63,7 +67,27 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_refresh_effects()
-	_apply_pending()
+	if not self in _waiting and _meshes.any(func(entry): return not entry.hits.is_empty()):
+		_waiting.append(self)
+	if _worked_frame != Engine.get_process_frames():
+		_worked_frame = Engine.get_process_frames()
+		_work()
+
+
+func _exit_tree() -> void:
+	_waiting.erase(self)
+
+
+## The first car processed each frame does everyone's crushing, one mesh per
+## car in turn, until the time is up.
+static func _work() -> void:
+	var until := Time.get_ticks_usec() + BUDGET_USEC
+	for turn in _waiting.size() * 32:
+		if _waiting.is_empty() or Time.get_ticks_usec() >= until:
+			return
+		var next: DamageVisuals = _waiting.pop_front()
+		if next._apply_next():
+			_waiting.append(next)
 
 
 ## Paint colour the grime is blended onto (set by Car).
@@ -97,14 +121,10 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 		(entry.hits as Array).append(hit)
 
 
-## Crushes meshes by their queued hits, within this frame's vertex budget,
-## rebuilding each changed mesh once.
-func _apply_pending() -> void:
-	var budget := VERTEX_BUDGET
-	var changed := false
+## Crushes the next mesh with queued hits, rebuilding it once. Returns
+## whether it did; false means there's nothing more to do this frame.
+func _apply_next() -> bool:
 	for step in _meshes.size():
-		if budget <= 0:
-			break
 		var index := (_next_mesh + step) % _meshes.size()
 		var entry: Dictionary = _meshes[index]
 		var hits: Array = entry.hits
@@ -123,6 +143,7 @@ func _apply_pending() -> void:
 		var current: PackedVector3Array = entry.current
 		var colors: PackedColorArray = entry.colors
 		var wear: PackedFloat32Array = entry.wear
+		var bent := false
 		var moved := false
 		for hit in hits:
 			var point: Vector3 = to_mesh * (hit.point as Vector3)
@@ -134,6 +155,7 @@ func _apply_pending() -> void:
 				var crushed := DHCrush.crush(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
 				if not crushed.is_empty():
 					current = crushed
+					bent = true
 					moved = true
 			if entry.painted:
 				var normals: PackedVector3Array = (entry.arrays as Array)[Mesh.ARRAY_NORMAL]
@@ -143,17 +165,16 @@ func _apply_pending() -> void:
 					wear = worn
 					moved = true
 		hits.clear()
-		budget -= current.size()
 		_next_mesh = (index + 1) % _meshes.size()
 		if moved:
 			entry.current = current
 			entry.colors = colors
 			entry.wear = wear
 			entry.rebuilt_at = now
-			_rebuild(entry)
-			changed = true
-	if changed:
-		_refresh_paint()
+			_rebuild(entry, bent)
+			_refresh_paint()
+		return true
+	return false
 
 
 func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
@@ -193,6 +214,7 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 		"arrays": arrays,
 		"original": vertices.duplicate(),
 		"original_normals": reference_normals,
+		"normals": PackedVector3Array(),  # as last computed by _rebuild
 		"current": vertices,
 		"colors": colors,
 		"lamps": lamps and not colors.is_empty(),
@@ -214,16 +236,20 @@ func _to_car(node: Node3D) -> Transform3D:
 	return xf
 
 
-func _rebuild(entry: Dictionary) -> void:
+## `bent`: the metal moved. A rub only wears the paint, so the shading stays.
+func _rebuild(entry: Dictionary, bent := true) -> void:
 	var arrays: Array = entry.arrays
 	var current: PackedVector3Array = entry.current
 	arrays[Mesh.ARRAY_VERTEX] = current
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-	# Light follows the dents: recompute the shading normals.
-	var normals := DHCrush.normals(current, indices)
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	if arrays[Mesh.ARRAY_TANGENT] != null:
-		arrays[Mesh.ARRAY_TANGENT] = DHCrush.align_tangents(arrays[Mesh.ARRAY_TANGENT], normals)
+	var normals: PackedVector3Array = entry.normals
+	if bent or normals.is_empty():
+		# Light follows the dents: recompute the shading normals.
+		normals = DHCrush.normals(current, indices)
+		entry.normals = normals
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		if arrays[Mesh.ARRAY_TANGENT] != null:
+			arrays[Mesh.ARRAY_TANGENT] = DHCrush.align_tangents(arrays[Mesh.ARRAY_TANGENT], normals)
 	if entry.lamps:
 		arrays[Mesh.ARRAY_COLOR] = entry.colors
 	var flags := 0

@@ -91,6 +91,7 @@ static func clean_paving(raw) -> OvalTrack.Paving:
 func _ready() -> void:
 	# Children (FairDressing) have set up the night environment by now.
 	Settings.apply_to_environment(($WorldEnvironment as WorldEnvironment).environment)
+	SoundBank.preload_all()
 	_apply_config(Game.round_config)
 	var rng := RandomNumberGenerator.new()
 	if round_seed != 0:

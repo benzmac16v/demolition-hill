@@ -41,6 +41,13 @@ static func single(kind: String) -> AudioStream:
 	return _load(kind, kind, false)
 
 
+## Loads every one-shot now, so the first crash doesn't wait for the disk.
+static func preload_all() -> void:
+	for kind: String in TAKES:
+		for index in TAKES[kind]:
+			take(kind, index)
+
+
 static func _load(file: String, kind: String, looped: bool) -> AudioStream:
 	if _streams.has(file):
 		return _streams[file]
