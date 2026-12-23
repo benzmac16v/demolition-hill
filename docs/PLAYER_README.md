@@ -16,6 +16,9 @@ Tailscale. If Windows asks about the firewall, allow access.
 Everyone in a game needs the same version. If that fails, download the newest
 version from https://github.com/benzmac16v/demo-hill/releases/latest
 
+**Tracks:** the host picks an oval, a figure 8 or a road course, in dirt or
+paved.
+
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |

@@ -50,7 +50,7 @@ func test_cab_stays_under_the_roof_in_every_style() -> void:
 
 func test_grass_grows_only_inside_the_oval() -> void:
 	# Arrange
-	var track := OvalTrack.new()
+	var track := RaceTrack.new()
 	spawn(track)
 	var grass := InfieldGrass.new()
 	spawn(grass)

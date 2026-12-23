@@ -9,8 +9,9 @@
 #include "crush_node.hpp"
 #include "engine_sound.hpp"
 #include "hill_rules_node.hpp"
-#include "oval_ground.hpp"
+#include "ground_map.hpp"
 #include "snapshot_codec_node.hpp"
+#include "track_path_node.hpp"
 #include "vehicle_body.hpp"
 
 using namespace godot;
@@ -22,7 +23,8 @@ void initialize_demohill(ModuleInitializationLevel level) {
         return;
     }
     GDREGISTER_CLASS(dh::DHLapProgress);
-    GDREGISTER_CLASS(dh::DHOvalGround);
+    GDREGISTER_CLASS(dh::DHTrackPath);
+    GDREGISTER_CLASS(dh::DHGroundMap);
     GDREGISTER_CLASS(dh::DHVehicle);
     GDREGISTER_CLASS(dh::DHHillRules);
     GDREGISTER_CLASS(dh::DHSnapshotCodec);

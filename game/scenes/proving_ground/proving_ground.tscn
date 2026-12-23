@@ -1,7 +1,7 @@
 [gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scenes/proving_ground/proving_ground.gd" id="1_pg"]
-[ext_resource type="Script" path="res://scripts/track/oval_track.gd" id="2_track"]
+[ext_resource type="Script" path="res://scripts/track/race_track.gd" id="2_track"]
 [ext_resource type="Script" path="res://scripts/camera/chase_camera.gd" id="3_cam"]
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="4_hud"]
 

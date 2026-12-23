@@ -34,7 +34,7 @@ signal stuck
 
 var truck: DHVehicle
 var trailer: Trailer
-var track: OvalTrack
+var track: RaceTrack
 ## 0..1: how early and how hard this bot goes after riders.
 var aggression := 0.5
 ## Highest hold progress (0..1) among other cars on the trailer; set by the round.
@@ -63,6 +63,8 @@ var _turn_side := 0.0
 var _progress_at := 0.0
 var _no_progress_for := 0.0
 var _traffic: Traffic
+## Middle of the packed groove, metres from the centreline.
+var _groove := 0.0
 var _throttle_limit := 1.0
 var _brake_limit := 1.0
 ## Seconds spent queuing behind someone, and left of shoving through.
@@ -98,6 +100,7 @@ func _physics_process(delta: float) -> void:
 	var truck_speed := truck.get_forward_speed()
 	if _traffic == null and track != null:
 		_traffic = Traffic.new(_car, track, trailer)
+		_groove = (track.groove().x - 0.5) * track.track_width
 	if _traffic != null:
 		_traffic.ignored = [threat_car] if _charging() and threat_car != null else []
 		_traffic.update(delta)
@@ -174,7 +177,7 @@ func _physics_process(delta: float) -> void:
 		var max_close := max_closing_speed + (3.0 if _charging() else 0.0)
 		desired = truck_speed + clampf(distance * 0.4, boarding_margin, max_close)
 	if track != null and state == "close":
-		var here := track.lap_fraction(_car.global_position) * track.lap_length()
+		var here := track.lap_fraction(_car.global_position, _car) * track.lap_length()
 		desired = minf(desired, _corner_limit(here, 0.0))
 	_drive_to(target, desired)
 
@@ -264,7 +267,8 @@ func _unstick(delta: float) -> bool:
 	_blocked_for = _blocked_for + delta if pushing else 0.0
 	if _blocked_for > 1.2:
 		_blocked_for = 0.0
-		_reverse_left = 1.6
+		# Turning round on a bank means backing uphill: a short go gains nothing.
+		_reverse_left = 1.6 if absf(wrong_way) < 45.0 else 2.8
 		_reverse_steer = signf(input[2]) if absf(input[2]) > 0.2 else 1.0
 		return false
 	if _turn_side == 0.0 and absf(wrong_way) > 110.0 and absf(speed) < 4.0:
@@ -285,7 +289,7 @@ func _unstick(delta: float) -> bool:
 ## Which way (steer sign) to U-turn so the circle sweeps over the wider part
 ## of the track rather than into the near wall.
 func _u_turn_side() -> float:
-	var here := track.lap_fraction(_car.global_position) * track.lap_length()
+	var here := track.lap_fraction(_car.global_position, _car) * track.lap_length()
 	var across := track.transform_at(here).basis.x
 	var lateral := (_car.global_position - track.point_at(here)).dot(across)
 	var toward := _car.global_transform.basis.x.dot(across)  # steering right moves us this way
@@ -297,11 +301,11 @@ func _u_turn_side() -> float:
 ## enough to switch to the direct line-up logic.
 func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
 	var lap := track.lap_length()
-	var here := track.lap_fraction(_car.global_position) * lap
-	var behind := fposmod(track.lap_fraction(ramp_tail) * lap - here, lap)
+	var here := track.lap_fraction(_car.global_position, _car) * lap
+	var behind := fposmod(track.lap_fraction(ramp_tail, trailer) * lap - here, lap)
 	if behind > lap - trailer.deck_length - trailer.ramp_length:
 		return false  # past the ramp's tail: on it, or beside the trailer
-	var truck_front := track.lap_fraction(truck.global_position) * lap + 3.0
+	var truck_front := track.lap_fraction(truck.global_position, truck) * lap + 3.0
 	var ahead_of_truck := fposmod(here - truck_front, lap)
 	var desired: float
 	var lateral := 0.0
@@ -330,28 +334,29 @@ func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
 ## Speed that leaves some grip in hand through the turns: less of it out on
 ## the loose dirt than in the packed groove.
 func _corner_limit(here: float, lane: float) -> float:
-	var lateral := track.track_coords(track.to_local(_car.global_position)).y
-	var grip := lerpf(0.58, 0.45, smoothstep(1.0, 4.5, maxf(lateral, lane)))
+	var lateral := track.where(_car).y
+	var off_groove := maxf(absf(lateral - _groove), absf(lane - _groove))
+	var grip := lerpf(0.58, 0.45, smoothstep(3.4, 6.7, off_groove))
 	return track.corner_speed_limit(here, lane, grip, 4.0)
 
 
 ## Where to aim to run along `lane`: a second or so ahead, and past the lane
 ## when we've drifted off it, since the tyres slip wide in the turns.
 func _lane_point(here: float, lane: float) -> Vector3:
-	var off := track.track_coords(track.to_local(_car.global_position)).y - lane
+	var off := track.where(_car).y - lane
 	return track.point_at(here + maxf(12.0, _car.get_forward_speed()), lane - clampf(off * 0.6, -2.5, 2.5))
 
 
 ## Metres from the centreline to the trailer.
 func _rig_lateral() -> float:
-	return track.track_coords(track.to_local(trailer.global_position)).y
+	return track.where(trailer).y
 
 
 ## Degrees from our nose round to the racing direction (positive: turn right).
 func _wrong_way() -> float:
 	if track == null:
 		return 0.0
-	var here := track.lap_fraction(_car.global_position) * track.lap_length()
+	var here := track.lap_fraction(_car.global_position, _car) * track.lap_length()
 	var ahead := track.point_at(here + 3.0) - track.point_at(here)
 	var local := _car.global_transform.basis.inverse() * ahead
 	return rad_to_deg(atan2(local.x, -local.z))
@@ -363,7 +368,7 @@ func _going_nowhere(delta: float) -> bool:
 	if track == null:
 		return false
 	var lap := track.lap_length()
-	var here := track.lap_fraction(_car.global_position) * lap
+	var here := track.lap_fraction(_car.global_position, _car) * lap
 	var gained := fposmod(here - _progress_at + lap * 0.5, lap) - lap * 0.5
 	# Only forward progress counts: reversing down the track is going nowhere.
 	if _progress_at < 0.0 or trailer.carries(_car) or gained > 8.0 or truck.get_forward_speed() < 3.0:
@@ -378,8 +383,8 @@ func _going_nowhere(delta: float) -> bool:
 ## whichever side we're on, until our nose passes its front bumper.
 func _unlap() -> void:
 	var lap := track.lap_length()
-	var here := track.lap_fraction(_car.global_position) * lap
-	var truck_at := track.lap_fraction(truck.global_position) * lap
+	var here := track.lap_fraction(_car.global_position, _car) * lap
+	var truck_at := track.lap_fraction(truck.global_position, truck) * lap
 	var gap := fposmod(truck_at - here, lap)
 	var lateral := 0.0
 	if gap < 60.0 or gap > lap - 15.0:  # move over well before reaching the ramp

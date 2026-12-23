@@ -20,6 +20,9 @@ win. Everyone else is trying to knock you off.
   same network: at home that's automatic (games also show up in a list);
   over the internet, put everyone on one VPN such as Tailscale or ZeroTier.
   Up to 16 players; bots fill the empty slots.
+- The host picks the **track** (oval, figure 8 or road course) and its
+  **surface** (dirt or paved). Turns are banked: steepest on the paved oval,
+  gentlest on the road course.
 - Pick your paint, body style and number in the menu. **Settings** has
   quality presets (a Steam Deck preset is chosen automatically on a Deck),
   render scale, fullscreen, vsync and volume.

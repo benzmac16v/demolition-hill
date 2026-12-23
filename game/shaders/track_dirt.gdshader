@@ -6,7 +6,8 @@
 // the start line is chalked straight onto the clay.
 //
 // UV.x is the lateral position across the track (0 inner wall, 1 outer),
-// UV.y the distance along the lap as a fraction (0-1).
+// UV.y the distance along the lap as a fraction (0-1). COLOR.r and .g say
+// whether there's a wall on the right and on the left.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -35,6 +36,7 @@ uniform vec3 mud_tint = vec3(1.25, 1.2, 1.25);
 uniform float normal_strength = 1.3;
 uniform float lap_length = 401.0;
 uniform float track_width = 18.0;
+uniform bool start_line = true;
 uniform float rut_strength : hint_range(0.0, 1.0) = 0.55;
 
 // Height of the ruts across the track, 0..1: a few deep wheel ruts and many
@@ -95,7 +97,7 @@ void fragment() {
 	float off_groove = abs(UV.x - groove_center) / groove_width + (macro - 0.5) * 0.7;
 	float groove = clamp(1.0 - smoothstep(0.55, 1.05, off_groove) + wear.r * 0.9, 0.0, 1.0);
 	// Loose dirt piles up against both walls (more on the outside).
-	float cushion = smoothstep(0.82, 0.98, UV.x) + smoothstep(0.06, 0.0, UV.x) * 0.6;
+	float cushion = smoothstep(0.82, 0.98, UV.x) * COLOR.r + smoothstep(0.06, 0.0, UV.x) * 0.6 * COLOR.g;
 	groove *= 1.0 - cushion;
 	Layer l = blend_layers(loose, packed, groove, 0.18);
 
@@ -142,7 +144,7 @@ void fragment() {
 
 	// Start line: two rows of chalk squares, scuffed away where cars run.
 	float from_line = along - lap_length * step(0.5, UV.y);
-	if (abs(from_line) < 1.0) {
+	if (start_line && abs(from_line) < 1.0) {
 		vec2 cell = floor(vec2(across, from_line + 1.0));
 		float white = mod(cell.x + cell.y, 2.0);
 		float kept = smoothstep(0.42, 0.68, detail * 0.55 + l.height * 0.6 - wear.r * 0.25 - near * (0.5 - rut) * 0.3);

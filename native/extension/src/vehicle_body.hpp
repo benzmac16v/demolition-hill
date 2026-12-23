@@ -145,6 +145,9 @@ private:
 
     WheelHit probe_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
                          const godot::Vector3& up, int wheel);
+    // One sweep down of `length` from `from` above the mount.
+    WheelHit sweep_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
+                         const godot::Vector3& up, int wheel, double from, double length);
 
     struct PendingImpact {
         int64_t collider_id = 0;

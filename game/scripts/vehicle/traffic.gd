@@ -19,7 +19,7 @@ const LOOK_AHEAD := 45.0
 ## Cars this bot isn't trying to avoid right now (it means to hit them).
 var ignored: Array = []
 var _car: DHVehicle
-var _track: OvalTrack
+var _track: RaceTrack
 var _trailer: Trailer
 var _near: Array = []  # [car, ahead m, right m, its speed along our nose, its drift to our right]
 var _scan_left := 0.0
@@ -27,7 +27,7 @@ var _lane_left := 0.0
 var _lane := 0.0
 
 
-func _init(car: DHVehicle, track: OvalTrack, trailer: Trailer) -> void:
+func _init(car: DHVehicle, track: RaceTrack, trailer: Trailer) -> void:
 	_car = car
 	_track = track
 	_trailer = trailer
@@ -64,14 +64,14 @@ func pick_lane(preferred: float, keep_off := NAN) -> float:
 		return _lane
 	_lane_left = LANE_SECONDS
 	var lap := _track.lap_length()
-	var me := _track.track_coords(_track.to_local(_car.global_position))
+	var me := _track.where(_car)
 	var my_speed := maxf(_car.get_forward_speed(), 4.0)
 	var others := []
 	for seen in _near:
 		var other: DHVehicle = seen[0]
 		if _trailer != null and _trailer.carries(other):
 			continue
-		var at := _track.track_coords(_track.to_local(other.global_position))
+		var at := _track.where(other)
 		others.append([fposmod(at.x - me.x + lap * 0.5, lap) - lap * 0.5, at.y, maxf(seen[3], 0.0)])
 	var best := INF
 	for lane in LANES:

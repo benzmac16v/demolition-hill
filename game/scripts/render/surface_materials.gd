@@ -122,6 +122,11 @@ static func infield() -> ShaderMaterial:
 	return _cache["infield"]
 
 
+## The back of a banked turn: rough grass, not worn.
+static func embankment() -> StandardMaterial3D:
+	return pbr("grass004", 0.0, 0.4, Color(0.62, 0.68, 0.58))
+
+
 static func wall() -> ShaderMaterial:
 	if not _cache.has("wall"):
 		var material := ShaderMaterial.new()

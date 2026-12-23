@@ -7,10 +7,14 @@ namespace dh {
 // [0, 1)) into continuous progress in laps, e.g. 2.35 = two laps and 35% of
 // the third. Used for lap counting, lead-lap rules and the trailer hold lap.
 //
-// update() must be called often enough that a car never moves half a lap or
-// more between samples (always true at physics tick rates).
+// Progress only comes from driving. A jump of more than kMaxStep between
+// samples (cutting across to another part of the track, being put back
+// somewhere else) counts for nothing: progress waits where it was until the
+// car has driven back round to that point.
 class LapProgress {
 public:
+    static constexpr double kMaxStep = 0.15;  // laps
+
     // Sets the continuous progress directly, e.g. -0.05 for a car starting
     // just behind the start/finish line. Returns false for non-finite input.
     bool reset(double total_laps);

@@ -22,7 +22,7 @@ func _round() -> Node:
 
 ## A bot dropped on the track `behind` metres behind the truck's front bumper.
 func _bot(round_node: Node, behind: float, lateral: float, turned := 0.0) -> Car:
-	var track: OvalTrack = round_node.get_node("Track")
+	var track: RaceTrack = round_node.get_node("Track")
 	var truck_at := track.lap_fraction(round_node.rig.front_bumper()) * track.lap_length()
 	var xform := track.transform_at(truck_at - behind, lateral)
 	xform.basis = xform.basis.rotated(Vector3.UP, turned)
@@ -64,7 +64,7 @@ func test_lapped_bot_passes_the_truck_instead_of_boarding() -> void:
 	var bot := _bot(round_node, 40.0, 4.0)
 	var chaser: Node = bot.get_node("Chaser")
 	chaser.lapped = true
-	var track: OvalTrack = round_node.get_node("Track")
+	var track: RaceTrack = round_node.get_node("Track")
 	var boarded := false
 
 	# Act

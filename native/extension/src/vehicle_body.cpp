@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "vehicle_body.hpp"
 
-#include "oval_ground.hpp"
+#include "ground_map.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -43,7 +43,7 @@ const StringName& no_reverse_meta_key() {
     return key;
 }
 
-// A DHOvalGround on the body: grip that varies from place to place.
+// A DHGroundMap on the body: grip that varies from place to place.
 const StringName& ground_map_meta_key() {
     static const StringName key("dh_ground_map");
     return key;
@@ -67,7 +67,7 @@ vehicle::GroundSample ground_under(Object* collider, int shape, const Vector3& p
             return uniform_ground(static_cast<int>(owner->get_meta(surface_meta_key())));
         }
         if (body->has_meta(ground_map_meta_key())) {
-            const Ref<DHOvalGround> map = body->get_meta(ground_map_meta_key());
+            const Ref<DHGroundMap> map = body->get_meta(ground_map_meta_key());
             if (map.is_valid()) {
                 const Vector3 local = body->get_global_transform().affine_inverse().xform(point);
                 return map->ground().sample(local.x, local.z);
@@ -267,18 +267,31 @@ Vector3 DHVehicle::mount_local(int wheel) const {
 
 DHVehicle::WheelHit DHVehicle::probe_wheel(PhysicsDirectSpaceState3D* space, const Transform3D& xf,
                                            const Vector3& up, int wheel) {
-    WheelHit hit;
+    // Swept from fully compressed (centre at the mount) to fully extended.
     const double rest = params_.suspension.rest_length;
-    // Cylinder axis (local Y) turned onto the axle (car X). The cast starts
-    // with the wheel fully compressed (centre at the mount) and sweeps down.
+    WheelHit hit = sweep_wheel(space, xf, up, wheel, 0.0, rest);
+    if (!hit.hit) {
+        // Track surfaces are thin sheets, and a sweep that starts part way
+        // through one finds nothing (a car landing crooked on a banked turn,
+        // resting on its sill). From higher up the ground is under it again.
+        hit = sweep_wheel(space, xf, up, wheel, params_.wheel_radius, params_.wheel_radius);
+        hit.compression = rest;
+    }
+    return hit;
+}
+
+DHVehicle::WheelHit DHVehicle::sweep_wheel(PhysicsDirectSpaceState3D* space, const Transform3D& xf, const Vector3& up,
+                                           int wheel, double from, double length) {
+    WheelHit hit;
+    // Cylinder axis (local Y) turned onto the axle (car X).
     const Transform3D start(xf.basis * Basis(Vector3(0, 0, 1), static_cast<real_t>(kPi * 0.5)),
-                            xf.xform(mount_local(wheel)));
-    const Vector3 motion = -up * static_cast<real_t>(rest);
+                            xf.xform(mount_local(wheel)) + up * static_cast<real_t>(from));
+    const Vector3 motion = -up * static_cast<real_t>(length);
     wheel_query_->set_transform(start);
     wheel_query_->set_motion(motion);
     const PackedFloat32Array fractions = space->cast_motion(wheel_query_);
     if (fractions.size() < 2 || fractions[1] >= 1.0f) {
-        return hit;  // nothing within suspension travel
+        return hit;  // nothing within reach
     }
     Transform3D touching = start;
     touching.origin += motion * fractions[1];
@@ -299,7 +312,7 @@ DHVehicle::WheelHit DHVehicle::probe_wheel(PhysicsDirectSpaceState3D* space, con
     hit.shape = info["shape"];
     hit.collider_id = info["collider_id"];
     hit.collider = ObjectDB::get_instance(static_cast<uint64_t>(hit.collider_id));
-    hit.compression = rest * (1.0 - static_cast<double>(fractions[0]));
+    hit.compression = length * (1.0 - static_cast<double>(fractions[0]));
     return hit;
 }
 

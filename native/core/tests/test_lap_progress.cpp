@@ -118,4 +118,17 @@ TEST_SUITE("is_lapped") {
     TEST_CASE("car ahead of the truck is never lapped") {
         CHECK_FALSE(dh::is_lapped(5.0, 4.0));
     }
+
+    TEST_CASE("cutting across to another part of the track gains nothing") {
+        dh::LapProgress progress;
+        progress.reset(1.2);
+
+        // Turns off at a crossing onto the other half of the lap, drives on...
+        for (double at = 0.7; at < 1.19; at += 0.01) progress.update(at);
+        CHECK(progress.total() == doctest::Approx(1.2).epsilon(0.02));
+
+        // ...and picks its lap up again where it left off.
+        for (double at = 0.2; at < 0.5; at += 0.01) progress.update(at);
+        CHECK(progress.total() == doctest::Approx(1.49));
+    }
 }

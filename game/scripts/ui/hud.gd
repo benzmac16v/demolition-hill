@@ -6,10 +6,11 @@ extends CanvasLayer
 const MPS_TO_MPH := 2.23694
 const SHIFT_LIGHT_RPM := 4300.0
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
-const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood", "asphalt"]
+const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood", "asphalt",
+	"packed snow", "loose snow", "ice"]
 
 @export var car: DHVehicle
-@export var track: OvalTrack
+@export var track: RaceTrack
 
 var _lap := DHLapProgress.new()
 var _lap_started := false
@@ -60,7 +61,7 @@ func _physics_process(_delta: float) -> void:
 	if car == null:
 		return
 	if track != null:
-		var fraction := track.lap_fraction(car.global_position)
+		var fraction := track.lap_fraction(car.global_position, car)
 		if not _lap_started:
 			_lap.reset(fraction)
 			_lap_started = true

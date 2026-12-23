@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # One round of king of the hill: the AI truck tows the trailer around the
-# oval, the players and bots try to ride it for a full lap.
+# track, the players and bots try to ride it for a full lap.
 #
 # Modes:
 #   OFFLINE - everything local (single player with bots).
@@ -71,7 +71,7 @@ var _bot_rng := RandomNumberGenerator.new()
 var _truck_lap := DHLapProgress.new()
 var _car_laps: Array[DHLapProgress] = []
 
-@onready var _track: OvalTrack = $Track
+@onready var _track: RaceTrack = $Track
 @onready var _camera: Camera3D = $ChaseCamera
 @onready var _hud: CanvasLayer = $Hud
 @onready var _overlay: CanvasLayer = $Overlay
@@ -79,13 +79,14 @@ var _car_laps: Array[DHLapProgress] = []
 
 func _enter_tree() -> void:
 	# Before the track (a child) builds itself in its _ready.
-	($Track as OvalTrack).paving = clean_paving(Game.round_config.get("paving", ($Track as OvalTrack).paving))
+	var track := $Track as RaceTrack
+	track.layout = clean_choice(Game.round_config.get("layout"), RaceTrack.CIRCUIT_NAMES) as RaceTrack.Layout
+	track.paving = clean_choice(Game.round_config.get("paving"), RaceTrack.PAVING_NAMES) as RaceTrack.Paving
 
 
-## A valid OvalTrack.Paving from an untrusted value.
-static func clean_paving(raw) -> OvalTrack.Paving:
-	return (raw as OvalTrack.Paving) if typeof(raw) == TYPE_INT and raw >= 0 and raw < OvalTrack.Paving.size() \
-		else OvalTrack.Paving.DIRT
+## An index into `names` from an untrusted value; the first if it isn't one.
+static func clean_choice(raw, names: Array) -> int:
+	return raw if typeof(raw) == TYPE_INT and raw >= 0 and raw < names.size() else 0
 
 
 func _ready() -> void:
@@ -118,7 +119,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--head-start="):  # test hook: 0.1 = just up the road
 			head_start = clampf(float(arg.get_slice("=", 1)), 0.05, 0.95)
-	var front_row := (_track.lap_fraction(rig.front_bumper()) - head_start) * _track.lap_length()
+	var front_row := (_track.lap_fraction(rig.front_bumper(), rig.truck) - head_start) * _track.lap_length()
 	for i in car_specs.size():
 		var spec: Dictionary = car_specs[i]
 		_attach_driver(_spawn_car(_grid_transform(front_row, slots[i]), spec), spec, i)
@@ -132,10 +133,10 @@ func _ready() -> void:
 		truck_driver.riders = cars
 
 	# Everyone starts on the lead lap, most of a lap behind the truck.
-	var truck_fraction := _track.lap_fraction(rig.front_bumper())
+	var truck_fraction := _track.lap_fraction(rig.front_bumper(), rig.truck)
 	_truck_lap.reset(truck_fraction)
 	for car in cars:
-		var lag := fposmod(truck_fraction - _track.lap_fraction(car.global_position), 1.0)
+		var lag := fposmod(truck_fraction - _track.lap_fraction(car.global_position, car), 1.0)
 		var lap := DHLapProgress.new()
 		lap.reset(truck_fraction - lag)
 		_car_laps.append(lap)
@@ -221,13 +222,13 @@ func _physics_process(delta: float) -> void:
 	_set_controls_locked(phase != Phase.RACING)
 	if mode == Mode.CLIENT or phase != Phase.RACING:
 		return
-	_truck_lap.update(_track.lap_fraction(rig.front_bumper()))
+	_truck_lap.update(_track.lap_fraction(rig.front_bumper(), rig.truck))
 	var ids := PackedInt32Array()
 	var alive := PackedInt32Array()
 	var totals := PackedFloat64Array()
 	var on_trailer := PackedInt32Array()
 	for i in cars.size():
-		_car_laps[i].update(_track.lap_fraction(cars[i].global_position))
+		_car_laps[i].update(_track.lap_fraction(cars[i].global_position, cars[i]))
 		ids.append(i)
 		alive.append(1 if cars[i].is_alive() else 0)
 		totals.append(_car_laps[i].get_total())
@@ -479,8 +480,8 @@ func respawn_car(car: Car) -> void:
 	if not car.is_alive():
 		return
 	var lap := _track.lap_length()
-	var here := _track.lap_fraction(car.global_position) * lap
-	var truck_front := _track.lap_fraction(rig.front_bumper()) * lap
+	var here := _track.lap_fraction(car.global_position, car) * lap
+	var truck_front := _track.lap_fraction(rig.front_bumper(), rig.truck) * lap
 	var behind_truck := fposmod(truck_front - here, lap)
 	const RIG_LENGTH := 26.0  # truck + tongue + deck + ramp, metres
 	if behind_truck < RIG_LENGTH + 6.0:
@@ -491,8 +492,10 @@ func respawn_car(car: Car) -> void:
 	for attempt in 12:
 		var xform := _track.transform_at(here - attempt * 7.0, lateral if attempt % 2 == 0 else -lateral)
 		if _spot_is_clear(xform, car):
+			_track.place(car, here - attempt * 7.0)
 			car.respawn(xform)
 			return
+	_track.place(car, here)
 	car.respawn(_track.transform_at(here, lateral))
 
 

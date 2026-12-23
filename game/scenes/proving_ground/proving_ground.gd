@@ -14,7 +14,7 @@ const JUNKER_PAINT := [
 
 var player: Car
 
-@onready var _track: OvalTrack = $Track
+@onready var _track: RaceTrack = $Track
 @onready var _camera: Camera3D = $ChaseCamera
 @onready var _hud: CanvasLayer = $Hud
 
@@ -53,5 +53,5 @@ func _spawn_car(xform: Transform3D, paint: Color, car_name: String) -> Car:
 
 
 func _on_reset_requested() -> void:
-	var distance := _track.lap_fraction(player.global_position) * _track.lap_length()
+	var distance := _track.lap_fraction(player.global_position, player) * _track.lap_length()
 	player.respawn(_track.transform_at(distance))

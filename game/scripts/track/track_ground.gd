@@ -7,24 +7,23 @@ extends RefCounted
 
 const DAMP_COLUMNS := 36  # half a metre each
 const DAMP_ROWS := 256  # about 1.6 m each
-# From the shader, as fractions of the track's width.
-const GROOVE_CENTER := 0.38
-const GROOVE_WIDTH := 0.32
+# From the shader, as fractions of the groove's width.
 const GROOVE_PACKED := 0.55
 const GROOVE_LOOSE := 1.05
 
 
-static func build(track: OvalTrack) -> DHOvalGround:
+static func build(track: RaceTrack) -> DHGroundMap:
 	var width := track.track_width
-	var ground := DHOvalGround.new()
-	ground.set_shape(track.straight_length, track.turn_radius, width)
-	if track.paving == OvalTrack.Paving.PAVED:
-		ground.set_paved(true)
+	var ground := DHGroundMap.new()
+	ground.set_path(track.path)
+	if track.paving == RaceTrack.Paving.PAVED:
+		ground.set_kind(DHGroundMap.PAVED)
 		return ground
+	var groove := track.groove()
 	ground.set_groove(
-		(GROOVE_CENTER - 0.5) * width,
-		GROOVE_PACKED * GROOVE_WIDTH * width,
-		(GROOVE_LOOSE - GROOVE_PACKED) * GROOVE_WIDTH * width,
+		(groove.x - 0.5) * width,
+		GROOVE_PACKED * groove.y * width,
+		(GROOVE_LOOSE - GROOVE_PACKED) * groove.y * width,
 	)
 	ground.set_damp_map(damp_map(width, track.lap_length()), DAMP_COLUMNS)
 	return ground

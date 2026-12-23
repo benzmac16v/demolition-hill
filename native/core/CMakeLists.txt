@@ -3,6 +3,7 @@
 # so everything in it can be unit tested without the engine.
 add_library(dh_core STATIC
     src/lap_progress.cpp
+    src/track/track_path.cpp
     src/vehicle/surface.cpp
     src/vehicle/tire.cpp
     src/vehicle/suspension.cpp

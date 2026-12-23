@@ -10,7 +10,7 @@ const DRAW_DISTANCE := 55.0
 const SHADER := preload("res://shaders/grass_blades.gdshader")
 
 
-func build(track: OvalTrack) -> void:
+func build(track: RaceTrack) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var noise := SurfaceMaterials.macro_noise_image()
@@ -18,19 +18,18 @@ func build(track: OvalTrack) -> void:
 	material.shader = SHADER
 	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	var clump := _clump_mesh()
-	var half := Vector2(track.turn_radius, track.straight_length * 0.5 + track.turn_radius)
-	var columns := ceili(half.x * 2.0 / PATCH)
-	var rows := ceili(half.y * 2.0 / PATCH)
-	var edge := track.track_width * 0.5 + 0.7
+	var bounds := track.bounds()
+	var columns := ceili(bounds.size.x / PATCH)
+	var rows := ceili(bounds.size.y / PATCH)
 	for column in columns:
 		for row in rows:
-			var corner := Vector2(column, row) * PATCH - Vector2(columns, rows) * PATCH * 0.5
+			var corner := bounds.get_center() + Vector2(column, row) * PATCH - Vector2(columns, rows) * PATCH * 0.5
 			var transforms: Array[Transform3D] = []
 			var colors: Array[Color] = []
 			var centre := Vector3(corner.x + PATCH * 0.5, 0.0, corner.y + PATCH * 0.5)
 			for i in int(PATCH * PATCH * CLUMPS_PER_M2):
 				var at := Vector3(corner.x + rng.randf() * PATCH, 0.02, corner.y + rng.randf() * PATCH)
-				var inside := -track.track_coords(at).y - edge  # metres in from the wall
+				var inside := track.infield_depth(at)
 				if inside < 0.0:
 					continue
 				var patchy := noise.get_pixel(posmod(int(at.x * 9.0), 512), posmod(int(at.z * 9.0), 512)).r

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scenes/hill/hill_round.gd" id="1_pg"]
 [ext_resource type="Script" path="res://scripts/ui/hill_overlay.gd" id="5_overlay"]
-[ext_resource type="Script" path="res://scripts/track/oval_track.gd" id="2_track"]
+[ext_resource type="Script" path="res://scripts/track/race_track.gd" id="2_track"]
 [ext_resource type="Script" path="res://scripts/camera/chase_camera.gd" id="3_cam"]
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="4_hud"]
 [ext_resource type="Script" path="res://scripts/track/fair_dressing.gd" id="6_fair"]

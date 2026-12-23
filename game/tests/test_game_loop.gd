@@ -72,7 +72,7 @@ func test_truck_starts_behind_the_grid_most_of_a_lap_ahead() -> void:
 	# Arrange / Act
 	var round_node := _offline_round(5, 15)
 	await physics_frames(2)
-	var track: OvalTrack = round_node.get_node("Track")
+	var track: RaceTrack = round_node.get_node("Track")
 	var truck_at := track.track_coords(round_node.rig.front_bumper()).x
 
 	# Assert: every car is up the road from the truck, but not yet lapped.
@@ -163,7 +163,7 @@ func test_respawn_avoids_an_occupied_spot() -> void:
 	await physics_frames(int(3.2 * TICKS_PER_SECOND))
 	var mover: Car = round_node.cars[1]
 	var blocker: Car = round_node.cars[2]
-	var track: OvalTrack = round_node.get_node("Track")
+	var track: RaceTrack = round_node.get_node("Track")
 	var here := track.lap_fraction(mover.global_position) * track.lap_length()
 	var lateral := 4.0 if mover.get_instance_id() % 2 == 0 else -4.0
 	blocker.respawn(track.transform_at(here - 40.0, lateral))

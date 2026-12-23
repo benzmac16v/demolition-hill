@@ -3,6 +3,8 @@
 
 #include <vector>
 
+#include "dh/track/track_path.hpp"
+
 namespace dh::vehicle {
 
 // Ground materials a wheel can touch. Values are stored as metadata on
@@ -16,6 +18,9 @@ enum class Surface : int {
     Steel = 5,  // trailer deck
     Wood = 6,   // trailer ramp
     Asphalt = 7,
+    PackedSnow = 8,
+    LooseSnow = 9,
+    Ice = 10,
     Count
 };
 
@@ -42,29 +47,41 @@ struct GroundSample {
     SurfaceGrip grip = surface_grip(static_cast<int>(Surface::PackedDirt));
 };
 
-// The ground of a dirt oval: two straights along z joined by half circles,
-// centred on the origin. The clay is packed into a groove where the cars run
-// and loose toward both walls, with damp patches left by the water truck;
-// grass inside, gravel outside. Lateral positions are metres from the
-// centreline, + = outside.
-struct OvalGround {
-    double straight_length = 100.0;
-    double turn_radius = 32.0;
-    double half_width = 9.0;
+// What a track is made of: the packed line, what lies loose toward the
+// walls, the patches on it, and the ground inside and outside the walls.
+struct GroundKind {
+    Surface line = Surface::PackedDirt;
+    Surface edge = Surface::LooseDirt;
+    Surface patch = Surface::Mud;
+    double patch_strength = 0.6;  // how far a patch goes toward its surface
+    Surface inside = Surface::Grass;
+    Surface outside = Surface::LooseDirt;
+};
+
+GroundKind clay_ground();    // watered clay; damp patches are greasy on top but firm below
+GroundKind paved_ground();   // asphalt from wall to wall
+GroundKind snow_ground();    // packed snow, drifts at the edges, ice patches
+
+// The ground of a circuit. The surface is packed into a groove where the
+// cars run and loose toward both walls, with patches mapped along the lap.
+// Lateral positions are metres from the centreline, + = right.
+struct GroundMap {
+    track::TrackPath path;
+    GroundKind kind;
     double groove_center = -2.16;
     double groove_half_width = 3.2;  // fully packed within this of the centre...
     double groove_fade = 2.9;        // ...and fully loose this much further out
-    bool paved = false;  // asphalt from wall to wall: no groove, cushion or damp
-    // How damp the clay is, 0..1: rows along the lap, columns from the inner
-    // wall to the outer. Empty = dry everywhere.
+    // How damp (or icy) it is, 0..1: rows along the lap, columns from the left
+    // edge to the right. Empty = nowhere.
     std::vector<float> damp;
     int damp_columns = 0;
     int damp_rows = 0;
 
-    // Metres along the lap and off the centreline (same as OvalTrack.track_coords).
-    void track_coords(double x, double z, double& along, double& lateral) const;
     double dampness(double along, double lateral) const;
     GroundSample sample(double x, double z) const;
+
+private:
+    double looseness(double lateral) const;
 };
 
 }  // namespace dh::vehicle

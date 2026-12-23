@@ -7,9 +7,6 @@
 namespace dh::vehicle {
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
-constexpr double kDampToMud = 0.6;
-
 double mix(double a, double b, double t) {
     return a + (b - a) * t;
 }
@@ -32,6 +29,11 @@ SurfaceGrip surface_grip(int surface) {
         case Surface::Steel: return {0.50, 0.80, 1.0, 0.0, 0.012};
         case Surface::Wood: return {0.65, 0.85, 1.1, 0.0, 0.015};
         case Surface::Asphalt: return {0.85, 0.88, 1.0, 0.0, 0.012};
+        // Real packed snow is about 0.3 and ice 0.1, which is no fun at all: these
+        // are sharp-lugged tires in the cold.
+        case Surface::PackedSnow: return {0.50, 0.92, 1.7, 0.05, 0.025};
+        case Surface::LooseSnow: return {0.44, 0.95, 2.2, 0.16, 0.055};
+        case Surface::Ice: return {0.24, 0.85, 1.0, 0.0, 0.012};
         case Surface::Count: break;
     }
     return surface_grip(static_cast<int>(Surface::LooseDirt));
@@ -43,27 +45,33 @@ SurfaceGrip blend_grip(const SurfaceGrip& a, const SurfaceGrip& b, double blend)
             mix(a.plow, b.plow, t), mix(a.rolling_resistance, b.rolling_resistance, t)};
 }
 
-void OvalGround::track_coords(double x, double z, double& along, double& lateral) const {
-    const double half = 0.5 * straight_length;
-    const double turn = kPi * turn_radius;
-    if (std::fabs(z) <= half) {
-        lateral = std::fabs(x) - turn_radius;
-        along = x >= 0.0 ? half - z : straight_length + turn + z + half;
-    } else if (z < -half) {
-        lateral = std::hypot(x, z + half) - turn_radius;
-        along = straight_length + std::atan2(-(z + half), x) * turn_radius;
-    } else {
-        lateral = std::hypot(x, z - half) - turn_radius;
-        along = 2.0 * straight_length + turn + std::atan2(z - half, -x) * turn_radius;
-    }
+GroundKind clay_ground() {
+    return {};
 }
 
-double OvalGround::dampness(double along, double lateral) const {
+GroundKind paved_ground() {
+    GroundKind k;
+    k.line = k.edge = k.patch = Surface::Asphalt;
+    k.patch_strength = 0.0;
+    return k;
+}
+
+GroundKind snow_ground() {
+    GroundKind k;
+    k.line = Surface::PackedSnow;
+    k.edge = k.inside = k.outside = Surface::LooseSnow;
+    k.patch = Surface::Ice;
+    k.patch_strength = 0.85;
+    return k;
+}
+
+double GroundMap::dampness(double along, double lateral) const {
     if (damp_columns < 1 || damp_rows < 1 ||
         damp.size() != static_cast<std::size_t>(damp_columns) * static_cast<std::size_t>(damp_rows)) {
         return 0.0;
     }
-    const double lap = 2.0 * (straight_length + kPi * turn_radius);
+    const double lap = path.lap();
+    const double half_width = path.half_width();
     // Cell centres, blended between neighbours; the lap wraps round.
     const double u = std::clamp((lateral + half_width) / (2.0 * half_width) * damp_columns - 0.5, 0.0,
                                 damp_columns - 1.0);
@@ -80,33 +88,34 @@ double OvalGround::dampness(double along, double lateral) const {
     return mix(mix(at(r0, c0), at(r0, c1), fu), mix(at(r1, c0), at(r1, c1), fu), v - row);
 }
 
-GroundSample OvalGround::sample(double x, double z) const {
-    const auto pure = [](Surface s) { return GroundSample{static_cast<int>(s), surface_grip(static_cast<int>(s))}; };
-    double along = 0.0;
-    double lateral = 0.0;
-    track_coords(x, z, along, lateral);
-    if (lateral < -half_width) {
-        return pure(Surface::Grass);
-    }
-    if (lateral > half_width) {
-        return pure(Surface::LooseDirt);
-    }
-    if (paved) {
-        return pure(Surface::Asphalt);
-    }
+double GroundMap::looseness(double lateral) const {
     const double off = (std::fabs(lateral - groove_center) - groove_half_width) / std::max(groove_fade, 1e-6);
     const double t = std::clamp(off, 0.0, 1.0);
-    const double loose = t * t * (3.0 - 2.0 * t);
-    const double wet = dampness(along, lateral);
+    return t * t * (3.0 - 2.0 * t);
+}
 
-    GroundSample out = pure(loose < 0.5 ? Surface::PackedDirt : Surface::LooseDirt);
-    out.grip = blend_grip(surface_grip(static_cast<int>(Surface::PackedDirt)),
-                          surface_grip(static_cast<int>(Surface::LooseDirt)), loose);
-    // Damp clay is greasy on top but firm below, so it only goes part of the
-    // way to mud: about the published wet-earth figure at its wettest.
-    out.grip = blend_grip(out.grip, surface_grip(static_cast<int>(Surface::Mud)), kDampToMud * wet);
+GroundSample GroundMap::sample(double x, double z) const {
+    const auto pure = [](Surface s) { return GroundSample{static_cast<int>(s), surface_grip(static_cast<int>(s))}; };
+    track::Spot spot = path.locate(x, z);
+    if (std::fabs(spot.lateral) > path.half_width()) {
+        return pure(path.encloses(x, z) ? kind.inside : kind.outside);
+    }
+    double loose = looseness(spot.lateral);
+    if (loose > 0.0) {
+        // Where the track crosses itself, the other line may be packed here.
+        track::Spot other;
+        if (path.other_stretch(x, z, spot.along, other) <= path.half_width() && looseness(other.lateral) < loose) {
+            spot = other;
+            loose = looseness(other.lateral);
+        }
+    }
+    const double wet = dampness(spot.along, spot.lateral);
+
+    GroundSample out = pure(loose < 0.5 ? kind.line : kind.edge);
+    out.grip = blend_grip(surface_grip(static_cast<int>(kind.line)), surface_grip(static_cast<int>(kind.edge)), loose);
+    out.grip = blend_grip(out.grip, surface_grip(static_cast<int>(kind.patch)), kind.patch_strength * wet);
     if (wet > 0.5) {
-        out.surface = static_cast<int>(Surface::Mud);
+        out.surface = static_cast<int>(kind.patch);
     }
     return out;
 }

@@ -16,7 +16,7 @@ const WHEELS := 4
 ## A tyre is ~0.22 m wide; the map is ~0.07 m a pixel across.
 const TYRE_PIXELS := 3.0
 
-var track: OvalTrack
+var track: RaceTrack
 var enabled := true
 var _canvas: _WearCanvas
 var _last := {}  # wheel key -> Vector2 map position
@@ -50,8 +50,9 @@ func texture() -> Texture2D:
 
 
 ## Map position (pixels) of a world point, or Vector2(-1, -1) off the track.
-func map_position(world_pos: Vector3) -> Vector2:
-	var coords := track.track_coords(track.to_local(world_pos))
+## `car` is whose wheel it is, to tell which way it's going over a crossing.
+func map_position(world_pos: Vector3, car: Node3D = null) -> Vector2:
+	var coords := track.where(car, world_pos) if car != null else track.track_coords(track.to_local(world_pos))
 	var across := (coords.y + track.track_width * 0.5) / track.track_width
 	if across < 0.0 or across > 1.0:
 		return Vector2(-1.0, -1.0)
@@ -95,7 +96,7 @@ func _mark_wheel(vehicle: DHVehicle, wheel: int) -> void:
 	if not vehicle.is_wheel_in_contact(wheel) or (surface >= FIRST_HARD_SURFACE and surface != SURFACE_ASPHALT):
 		_last.erase(key)
 		return
-	var here := map_position(vehicle.get_wheel_contact_point(wheel))
+	var here := map_position(vehicle.get_wheel_contact_point(wheel), vehicle)
 	if here.x < 0.0:
 		_last.erase(key)
 		return

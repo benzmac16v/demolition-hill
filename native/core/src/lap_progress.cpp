@@ -33,7 +33,9 @@ bool LapProgress::update(double lap_fraction) {
     } else if (delta <= -0.5) {
         delta += 1.0;
     }
-    total_ += delta;
+    if (std::fabs(delta) <= kMaxStep) {
+        total_ += delta;
+    }
     return true;
 }
 

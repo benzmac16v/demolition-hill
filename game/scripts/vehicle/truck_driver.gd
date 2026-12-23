@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# AI for the pickup towing the trailer: follows the oval's racing line using
+# AI for the pickup towing the trailer: follows the track using
 # TruckBehavior for its inconsistent speed and line.
 extends Node
 
@@ -18,7 +18,7 @@ extends Node
 
 signal recovered
 
-var track: OvalTrack
+var track: RaceTrack
 var behavior: TruckBehavior
 var rig: TruckRig
 ## Cars to carry along if the rig has to be reset (set by the round).
@@ -32,7 +32,7 @@ var _traction_limit := 1.0
 @onready var _truck: DHVehicle = get_parent()
 
 
-func setup(track_node: OvalTrack, seed_value: int, personality: TruckBehavior.Personality, rig_value: TruckRig = null) -> void:
+func setup(track_node: RaceTrack, seed_value: int, personality: TruckBehavior.Personality, rig_value: TruckRig = null) -> void:
 	track = track_node
 	rig = rig_value
 	var max_lateral := track.track_width * 0.5 - 4.0
@@ -43,8 +43,9 @@ func _physics_process(delta: float) -> void:
 	if track == null or behavior == null:
 		return
 	behavior.step(delta)
-	var here := track.lap_fraction(_truck.global_position) * track.lap_length()
+	var here := track.lap_fraction(_truck.global_position, _truck) * track.lap_length()
 	if _needs_recovery(delta):
+		track.place(rig.trailer, here)
 		rig.reset_to(track.transform_at(here, behavior.lateral_offset), riders)
 		recoveries += 1
 		recovered.emit()

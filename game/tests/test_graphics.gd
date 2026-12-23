@@ -7,8 +7,8 @@ const SETTINGS := preload("res://scripts/autoload/settings.gd")
 const FAIR_DRESSING := preload("res://scripts/track/fair_dressing.gd")
 
 
-func _track() -> OvalTrack:
-	var track := OvalTrack.new()
+func _track() -> RaceTrack:
+	var track := RaceTrack.new()
 	spawn(track)
 	return track
 

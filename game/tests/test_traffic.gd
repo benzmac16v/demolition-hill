@@ -5,7 +5,7 @@ extends "res://tests/test_base.gd"
 const HILL_ROUND := preload("res://scenes/hill/hill_round.tscn")
 
 var _round: Node
-var _track: OvalTrack
+var _track: RaceTrack
 
 
 ## Two parked cars on a straight: car 0 is "us", car 1 is `ahead` metres up

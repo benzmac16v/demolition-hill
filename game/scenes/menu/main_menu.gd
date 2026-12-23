@@ -4,8 +4,9 @@
 # wait in the lobby until the host starts the round.
 #
 # Headless/test flags (after `--`): --host, --join=ADDRESS, --port=N,
-# --name=NAME, --bots=N, --seed=N, --track=dirt|paved, --autostart=PLAYERS (host starts once that many are
-# in), --offline. --net-lag/--net-loss are read by Net.
+# --name=NAME, --bots=N, --seed=N, --layout="figure 8", --paving=paved,
+# --autostart=PLAYERS (host starts once that many are in), --offline.
+# --net-lag/--net-loss are read by Net.
 extends Control
 
 const DISCOVERY_PORT := 27016
@@ -13,12 +14,19 @@ const DISCOVERY_MAGIC := "DEMOHILL1"
 const MAX_LAN_ENTRIES := 16
 const ADDRESS_REFRESH_SECONDS := 2.0
 
+## What the host picks for a round: a Game property, and its choices.
+const ROUND_OPTIONS := [
+	{"setting": "layout", "label": "Track", "names": RaceTrack.CIRCUIT_NAMES},
+	{"setting": "paving", "label": "Surface", "names": RaceTrack.PAVING_NAMES},
+]
+
 var _name_edit: LineEdit
 var _paint_button: ColorPickerButton
 var _style_option: OptionButton
 var _number_spin: SpinBox
 var _bots_spin: SpinBox
-var _track_option: OptionButton
+## [list, Game property] for every list of ROUND_OPTIONS on the page.
+var _round_lists: Array = []
 var _port_spin: SpinBox
 var _address_edit: LineEdit
 var _upnp_check: CheckBox
@@ -28,7 +36,6 @@ var _lobby: VBoxContainer
 var _roster_label: Label
 var _lobby_options: HBoxContainer
 var _lobby_bots: SpinBox
-var _lobby_track: OptionButton
 var _address_panel: VBoxContainer
 var _shown_addresses: Array[Dictionary] = []
 var _address_timer := 0.0
@@ -241,12 +248,7 @@ func _build_ui() -> void:
 	car_row.add_child(_number_spin)
 	_labeled(_main, "Car", car_row)
 	_bots_spin = _labeled(_main, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
-	_track_option = OptionButton.new()
-	for paving_name in OvalTrack.PAVING_NAMES:
-		_track_option.add_item(paving_name)
-	_track_option.select(Game.paving)
-	_track_option.item_selected.connect(func(index): Game.paving = index)
-	_labeled(_main, "Track", _track_option)
+	_round_options(_main, false)
 	_port_spin = _labeled(_main, "Port", _spin(1024, 65535, Net.host_port))
 	_address_edit = _labeled(_main, "Host address", LineEdit.new())
 	_address_edit.text = Net.last_address()
@@ -289,11 +291,7 @@ func _build_ui() -> void:
 	_lobby_bots.value_changed.connect(func(value):
 		Game.bot_count = int(value)
 		_refresh_lobby())
-	_lobby_track = OptionButton.new()
-	for paving_name in OvalTrack.PAVING_NAMES:
-		_lobby_track.add_item(paving_name)
-	_lobby_track.item_selected.connect(func(index): Game.paving = index)
-	_labeled(_lobby_options, "Track", _lobby_track)
+	_round_options(_lobby_options, true)
 	var lobby_buttons := HBoxContainer.new()
 	_lobby.add_child(lobby_buttons)
 	_start_button = _button(lobby_buttons, "Start round", Game.start_network_round)
@@ -426,6 +424,28 @@ func _spin(min_value: int, max_value: int, value: int) -> SpinBox:
 	return spin
 
 
+## A list for each of ROUND_OPTIONS.
+func _round_options(parent: Node, short: bool) -> void:
+	for option in ROUND_OPTIONS:
+		var list := OptionButton.new()
+		for choice in option.names:
+			list.add_item(choice)
+		list.item_selected.connect(func(index):
+			Game.set(option.setting, index)
+			_refresh_round_options())
+		if short:
+			parent.add_child(list)
+		else:
+			_labeled(parent, option.label, list)
+		_round_lists.append([list, option.setting])
+	_refresh_round_options()
+
+
+func _refresh_round_options() -> void:
+	for entry in _round_lists:
+		(entry[0] as OptionButton).select(Game.get(entry[1]))
+
+
 func _button(parent: Node, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
@@ -439,7 +459,7 @@ func _show_lobby() -> void:
 	_lobby.visible = true
 	_lobby_options.visible = Net.is_host()
 	_lobby_bots.set_value_no_signal(Game.bot_count)
-	_lobby_track.select(Game.paving)
+	_refresh_round_options()
 	_refresh_lobby()
 	_address_panel.visible = Net.is_host()
 	_address_timer = 0.0
@@ -514,17 +534,18 @@ static func _looks_like_hostname(text: String) -> bool:
 func _handle_command_line() -> void:
 	var args := OS.get_cmdline_user_args()
 	for arg in args:
+		for option in ROUND_OPTIONS:
+			if arg.begins_with("--%s=" % option.setting):
+				var index: int = option.names.map(func(n): return n.to_lower()).find(arg.get_slice("=", 1).to_lower())
+				if index >= 0:
+					Game.set(option.setting, index)
+					_refresh_round_options()
 		if arg.begins_with("--port="):
 			_port_spin.value = clampi(int(arg.get_slice("=", 1)), 1024, 65535)
 		elif arg.begins_with("--bots="):
 			_bots_spin.value = clampi(int(arg.get_slice("=", 1)), 0, Game.MAX_BOTS)
 		elif arg.begins_with("--seed="):
 			Game.seed_override = absi(int(arg.get_slice("=", 1)))
-		elif arg.begins_with("--track="):
-			var index := OvalTrack.PAVING_NAMES.map(func(n): return n.to_lower()).find(arg.get_slice("=", 1).to_lower())
-			if index >= 0:
-				Game.paving = index
-				_track_option.select(index)
 		elif arg.begins_with("--autostart="):
 			_autostart_players = clampi(int(arg.get_slice("=", 1)), 1, Net.MAX_PLAYERS)
 	for arg in args:

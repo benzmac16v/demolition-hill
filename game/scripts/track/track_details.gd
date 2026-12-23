@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Small things that make the oval look raced on: dirt plowed up against the
+# Small things that make the track look raced on: dirt plowed up against the
 # walls, clods thrown to the edges, signs painted on the concrete, a start
 # gantry and hay bales. All visual (no collision, so handling is untouched)
 # and batched: a handful of draw calls in total.
@@ -20,22 +20,29 @@ const CLOD_RANGE := 55.0
 var sign_places: Array[Transform3D] = []
 var gantry_bars: Array[Transform3D] = []
 
-var _track: OvalTrack
+var _track: RaceTrack
 var _rng := RandomNumberGenerator.new()
 
 
-func build(track: OvalTrack) -> void:
+func build(track: RaceTrack) -> void:
 	_track = track
 	_rng.seed = 41
-	if track.paving == OvalTrack.Paving.DIRT:
+	if track.paving == RaceTrack.Paving.DIRT:
 		var half := track.track_width * 0.5
 		var dirt := (track.get_node("TrackSurface") as MeshInstance3D).material_override
 		_add_mesh("OuterBerm", _berm(half, -1.0, 0.26, 1.5), dirt)
-		_add_mesh("InnerBerm", _berm(-half, 1.0, 0.17, 1.0), dirt)
+		if track.layout != RaceTrack.Layout.ARENA:
+			_add_mesh("InnerBerm", _berm(-half, 1.0, 0.17, 1.0), dirt)
 		_build_clods()
 	_build_signs()
-	_build_gantry()
+	if _has_start_line():
+		_build_gantry()
 	_build_bales()
+
+
+## The arena has no laps to count.
+func _has_start_line() -> bool:
+	return _track.layout != RaceTrack.Layout.ARENA
 
 
 # --- Dirt -------------------------------------------------------------------
@@ -63,10 +70,12 @@ func _berm(wall: float, inward: float, height: float, width: float) -> ArrayMesh
 			var lateral: float = wall + inward * profile[k].x * width * spread
 			var at := _track.point_at(_track.lap_length() * f, lateral)
 			var bump := 0.03 * noise.get_noise_2d(at.x * 9.0, at.z * 9.0)
-			at.y = maxf(profile[k].y * height * lump + bump * profile[k].y, 0.0) + (0.012 if k < columns - 1 else 0.004)
+			at.y += maxf(profile[k].y * height * lump + bump * profile[k].y, 0.0) + (0.012 if k < columns - 1 else 0.004)
 			st.set_uv(Vector2(lateral / _track.track_width + 0.5, f))
 			st.add_vertex(at)
 	for i in steps:
+		if not _track.has_wall(_track.lap_length() * (i + 0.5) / steps, signf(wall)):
+			continue
 		for k in columns - 1:
 			var a := i * columns + k
 			var b := a + columns
@@ -100,7 +109,10 @@ func _build_clods() -> void:
 			var lateral := (half - from_wall) * (1.0 if _rng.randf() < 0.62 else -1.0)
 			var size := _rng.randf_range(0.03, 0.1) * (1.8 if _rng.randf() < 0.07 else 1.0)
 			var xf := Transform3D(Basis.from_euler(Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0.0)).scaled(Vector3(size, size * 0.7, size * 1.2)), Vector3.ZERO)
-			xf.origin = _track.point_at(sector * (s + _rng.randf()), lateral) - center + Vector3.UP * (size * 0.15 + maxf(0.0, 0.16 - from_wall * 0.14))
+			var along := sector * (s + _rng.randf())
+			if not _track.has_wall(along, signf(lateral)):
+				continue  # left at the clods' centre, under the ground
+			xf.origin = _track.point_at(along, lateral) - center + Vector3.UP * (size * 0.15 + maxf(0.0, 0.16 - from_wall * 0.14))
 			multimesh.set_instance_transform(i, xf)
 		var clods := _add_multimesh("Clods%d" % s, multimesh, material)
 		clods.position = center
@@ -109,22 +121,26 @@ func _build_clods() -> void:
 
 # --- Walls ------------------------------------------------------------------
 
-## Signs on both straights: every stretch of the outer wall, fewer inside.
+## Signs along the straights: all of the walls facing the public, fewer inside.
 func _build_signs() -> void:
 	var half := _track.track_width * 0.5
 	var places: Array[Transform3D] = []
-	for straight in 2:
-		var start := straight * (_track.straight_length + PI * _track.turn_radius)
+	for stretch in _track.stretches():
+		if stretch[2] != 0.0:
+			continue
 		var spacing := SIGN_SIZE.x + 2.2
-		var count := int((_track.straight_length - 6.0) / spacing)
-		var first := (_track.straight_length - (count - 1) * spacing) * 0.5
+		var count := int((stretch[1] - 1.0) / spacing)
+		var first: float = (stretch[1] - (count - 1) * spacing) * 0.5
 		for i in count:
-			places.append(_sign_transform(start + first + i * spacing, half - 0.012, true))
-			if i % 2 == 0:
-				places.append(_sign_transform(start + first + i * spacing, -half + 0.012, false))
+			var at: float = stretch[0] + first + i * spacing
+			for side in [1.0, -1.0]:
+				if (_track.faces_out(at, side) or i % 2 == 0) and _track.has_wall(at - SIGN_SIZE.x * 0.5, side) \
+						and _track.has_wall(at + SIGN_SIZE.x * 0.5, side):
+					places.append(_sign_transform(at, side * (half - 0.012), side > 0.0))
 	sign_places = places.duplicate()
 	var banner := _track.transform_at(0.0)
-	for back in 2:
+	var on_gantry_from := places.size()
+	for back in 2 if _has_start_line() else 0:
 		var face := banner
 		if back == 1:
 			face.basis = face.basis.rotated(Vector3.UP, PI)
@@ -140,7 +156,7 @@ func _build_signs() -> void:
 	multimesh.mesh = quad
 	multimesh.instance_count = places.size()
 	for i in places.size():
-		var on_gantry := i >= places.size() - 2
+		var on_gantry := i >= on_gantry_from
 		multimesh.set_instance_transform(i, places[i])
 		multimesh.set_instance_custom_data(i, Color(0.0, 0.0, 0.5) if on_gantry
 			else Color(1 + (i * 3) % (SIGN_ROWS - 1), _rng.randf_range(0.25, 0.9), _rng.randf()))
@@ -148,10 +164,9 @@ func _build_signs() -> void:
 
 
 ## On a wall, facing the track.
-func _sign_transform(distance: float, lateral: float, outer: bool) -> Transform3D:
-	var along := _track.transform_at(distance, lateral)
-	# transform_at faces travel with +X to the outside.
-	var basis := along.basis.rotated(Vector3.UP, -PI * 0.5 if outer else PI * 0.5)
+func _sign_transform(distance: float, lateral: float, right: bool) -> Transform3D:
+	var along := _track.upright_at(distance, lateral)
+	var basis := along.basis.rotated(Vector3.UP, -PI * 0.5 if right else PI * 0.5)
 	return Transform3D(basis, along.origin + Vector3.UP * (_track.wall_height * 0.54))
 
 
@@ -204,22 +219,26 @@ static func _bar(from: Vector3, to: Vector3, thickness: float) -> Transform3D:
 	return Transform3D(basis, (from + to) * 0.5)
 
 
-## Hay bales behind the inner wall through both turns, some stacked.
+## Hay bales on the infield behind the wall through the turns, some stacked.
 func _build_bales() -> void:
-	var lateral := -_track.track_width * 0.5 - _track.wall_thickness - 0.55
 	var places: Array[Transform3D] = []
-	for turn in 2:
-		var start := _track.straight_length + turn * (_track.straight_length + PI * _track.turn_radius)
-		var d := 4.0
-		while d < PI * _track.turn_radius - 4.0:
-			if _rng.randf() < 0.72:
-				var xf := _track.transform_at(start + d, lateral)
+	for stretch in _track.stretches():
+		if stretch[2] == 0.0:
+			continue
+		var d: float = stretch[0] + 4.0
+		while d < stretch[0] + stretch[1] - 4.0:
+			var side := -1.0 if stretch[2] > 0.0 else 1.0
+			var lateral := side * (_track.track_width * 0.5 + _track.wall_thickness + 0.55)
+			if not _track.faces_out(d, side) and _track.has_wall(d, side) and _rng.randf() < 0.72:
+				var xf := _track.upright_at(d, lateral)
 				xf.basis = xf.basis.rotated(Vector3.UP, _rng.randf_range(-0.12, 0.12))
 				places.append(xf.translated(Vector3.UP * 0.25))
 				if _rng.randf() < 0.3:
 					places.append(xf.translated(Vector3.UP * 0.74).rotated_local(Vector3.UP, _rng.randf_range(-0.25, 0.25)))
 			# The centreline is longer than the inner edge.
-			d += 1.35 * _track.turn_radius / (_track.turn_radius + lateral)
+			d += 1.35 / maxf(1.0 + lateral * stretch[2], 0.3)
+	if places.is_empty():
+		return
 	var box := BoxMesh.new()
 	box.size = Vector3(0.5, 0.48, 1.05)
 	var multimesh := MultiMesh.new()

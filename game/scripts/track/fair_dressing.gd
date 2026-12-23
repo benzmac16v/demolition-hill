@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Night at the county fair, built around an OvalTrack: dark sky and moon,
+# Night at the county fair, built around a RaceTrack: dark sky and moon,
 # light towers over the track, a grandstand with a crowd, string lights on
 # the wall, tyre stacks, an infield, food booths and a turning Ferris wheel.
 # Purely visual: no collision except what the track itself provides.
@@ -11,7 +11,7 @@ extends Node3D
 @export var track_path := NodePath("../Track")
 @export var environment_path := NodePath("../WorldEnvironment")
 @export var moon_path := NodePath("../Sun")
-## Light towers around the oval.
+## Light towers around the track.
 @export var tower_count := 8
 
 const BULB_SHADER := """
@@ -29,13 +29,13 @@ const SKY_HDRI := preload("res://assets/sky/kloppenheim_02_4k.hdr")
 const MOON_UV := Vector2(0.599, 0.404)
 const SKY_ENERGY := 0.2
 
-var _track: OvalTrack
+var _track: RaceTrack
 var _wheel: Node3D
 var _bulb_material: ShaderMaterial
 
 
 func _ready() -> void:
-	_track = get_node_or_null(track_path) as OvalTrack
+	_track = get_node_or_null(track_path) as RaceTrack
 	if _track == null:
 		return
 	_bulb_material = ShaderMaterial.new()
@@ -141,19 +141,44 @@ static func panorama_direction(uv: Vector2) -> Vector3:
 # --- Ground ---------------------------------------------------------------------
 
 func _build_infield() -> void:
-	var inner := -_track.track_width * 0.5 - 0.6
+	const CELL := 3.0
+	var bounds := _track.bounds()
+	var columns := ceili(bounds.size.x / CELL)
+	var rows := ceili(bounds.size.y / CELL)
+	var corners: Array[Vector3] = []
+	var depths: Array[float] = []
+	for row in rows + 1:
+		for column in columns + 1:
+			var at := Vector3(bounds.position.x + column * CELL, 0.0, bounds.position.y + row * CELL)
+			var depth := _track.infield_depth(at)
+			if depth < 0.0:
+				# Under the wall or the track: pull it back to the infield's edge.
+				var coords := _track.track_coords(at)
+				var edge := _track.track_width * 0.5 + 0.6
+				for side in [-1.0, 1.0]:
+					if not _track.faces_out(coords.x, side) and absf(coords.y - side * edge) < CELL * 1.5:
+						at = _track.point_at(coords.x, side * edge)
+						depth = 0.0
+						break
+			corners.append(Vector3(at.x, 0.02, at.z))
+			depths.append(depth)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
-	var steps := 96
-	var center := Vector3(0.0, 0.02, 0.0)
-	# UV.x: 0 in the middle, 1 at the track edge, where the grass wears away.
-	for i in steps:
-		var a := _track.point_at(_track.lap_length() * i / steps, inner) + Vector3.UP * 0.02
-		var b := _track.point_at(_track.lap_length() * (i + 1) / steps, inner) + Vector3.UP * 0.02
-		for corner in [[center, 0.0], [b, 1.0], [a, 1.0]]:
-			st.set_uv(Vector2(corner[1], 0.0))
-			st.add_vertex(corner[0])
+	var any := false
+	for row in rows:
+		for column in columns:
+			var a := row * (columns + 1) + column
+			for triangle in [[a, a + 1, a + columns + 1], [a + 1, a + columns + 2, a + columns + 1]]:
+				if triangle.any(func(k): return depths[k] < 0.0) or triangle.all(func(k): return depths[k] == 0.0):
+					continue
+				any = true
+				for k in triangle:
+					# UV.x: 1 at the track's edge, where the grass wears away.
+					st.set_uv(Vector2(1.0 - clampf(depths[k] / 40.0, 0.0, 1.0), 0.0))
+					st.add_vertex(corners[k])
+	if not any:
+		return  # an arena has no infield
 	st.generate_tangents()
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Infield"
@@ -172,11 +197,12 @@ func _build_infield() -> void:
 ## The venue itself in the paint and puddles (lamps, stand, wheel) instead of
 ## only the sky. Captured once.
 func _build_reflections() -> void:
-	var half := Vector3(_track.turn_radius + 40.0, 40.0, _track.straight_length * 0.5 + _track.turn_radius + 40.0)
+	var bounds := _track.bounds()
+	var half := Vector3(bounds.size.x * 0.5 + 40.0, 40.0, bounds.size.y * 0.5 + 40.0)
 	var probe := ReflectionProbe.new()
 	probe.name = "VenueReflections"
 	probe.size = half * 2.0
-	probe.position = Vector3(0.0, 4.0, 0.0)
+	probe.position = Vector3(bounds.get_center().x, 4.0, bounds.get_center().y)
 	probe.origin_offset = Vector3.ZERO
 	probe.max_distance = 400.0
 	probe.box_projection = false
@@ -188,12 +214,12 @@ func _build_reflections() -> void:
 # --- Light towers ---------------------------------------------------------------
 
 func _build_towers() -> void:
-	var outside := _track.track_width * 0.5 + 7.0
 	var settings := get_node_or_null("/root/Settings")
 	var shadowed: int = settings.shadowed_lights() if settings != null else 0
 	for i in tower_count:
-		var distance := _track.lap_length() * (i + 0.5) / tower_count
-		var base := _track.point_at(distance, outside)
+		var spot_on_lap := _tower_place(_track.lap_length() * (i + 0.5) / tower_count - RaceTrack.RUN_UP)
+		var distance := spot_on_lap.x
+		var base := _track.point_at(distance, spot_on_lap.y)
 		var toward_track := (_track.point_at(distance, 0.0) - base).normalized()
 		var tower := Node3D.new()
 		tower.name = "Tower%d" % i
@@ -225,7 +251,28 @@ func _build_towers() -> void:
 		spot.visible = tower_count <= _light_budget() or i % 2 == 0
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
-		spot.look_at(_track.point_at(distance, -2.0) + Vector3.UP * 0.0, Vector3.UP)
+		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
+
+
+## The nearest place from `distance` on with room for a tower outside the
+## track: Vector2(m along the lap, lateral).
+func _tower_place(distance: float) -> Vector2:
+	for step in 40:
+		var d := distance + step * 2.0
+		for side in [1.0, -1.0]:
+			for out in [7.0, 17.0]:  # behind the stand if it's in the way
+				var lateral: float = side * (_track.track_width * 0.5 + out)
+				var base := _track.point_at(d, lateral)
+				if _track.faces_out(d, side) and _track.is_clear(base, d, 3.0) and not _in_stand(base):
+					return Vector2(d, lateral)
+	return Vector2(distance, _track.track_width * 0.5 + 7.0)
+
+
+func _in_stand(point: Vector3) -> bool:
+	var stand := _track.stand()
+	var from: Vector3 = point - stand.front
+	var back: float = from.dot(stand.back)
+	return back > -1.5 and back < 10.0 and (from - back * stand.back).length() < stand.length * 0.5 + 1.5
 
 
 # --- String lights along the outer wall -----------------------------------------
@@ -233,33 +280,32 @@ func _build_towers() -> void:
 func _build_string_lights() -> void:
 	# Festoon bulbs on a wire along the top rail of the catch fence, sagging
 	# between the posts.
-	var lateral := _fence_lateral()
 	var top := _track.wall_height + FENCE_HEIGHT - 0.05
-	var spacing := 1.0
-	var count := int(_track.lap_length() / spacing)
 	var colors := [Color(1, 0.3, 0.2), Color(1, 0.78, 0.35), Color(0.35, 0.9, 0.4), Color(0.35, 0.55, 1.0), Color(1, 0.5, 0.85)]
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.045
 	sphere.height = 0.1
 	sphere.radial_segments = 8
 	sphere.rings = 4
-	var bulbs := _multimesh(sphere, count, true)
 	var wire_mesh := BoxMesh.new()
 	wire_mesh.size = Vector3(0.012, 0.012, 1.0)
-	var wires := _multimesh(wire_mesh, count, false)
-	var points: Array[Vector3] = []
-	for i in count:
-		var d := _track.lap_length() * i / count
-		var sag := 0.32 * sin(PI * fmod(d, FENCE_POST_SPACING) / FENCE_POST_SPACING)
-		points.append(_track.point_at(d, lateral) + Vector3.UP * (top - sag))
-	for i in count:
-		var p := points[i]
-		var q := points[(i + 1) % count]
-		bulbs.set_instance_transform(i, Transform3D(Basis.IDENTITY, p + Vector3.DOWN * 0.07))
-		bulbs.set_instance_color(i, colors[i % colors.size()])
-		var xform := Transform3D.IDENTITY.looking_at(q - p, Vector3.UP)
-		xform.origin = (p + q) * 0.5
-		wires.set_instance_transform(i, xform.scaled_local(Vector3(1.0, 1.0, p.distance_to(q))))
+	const PER_BAY := 3
+	var bays := _fence_bays()
+	var bulbs := _multimesh(sphere, bays.size() * PER_BAY, true)
+	var wires := _multimesh(wire_mesh, bays.size() * PER_BAY, false)
+	for i in bays.size():
+		for k in PER_BAY:
+			var points: Array[Vector3] = []
+			for t in [float(k) / PER_BAY, float(k + 1) / PER_BAY]:
+				points.append(bays[i][0].lerp(bays[i][1], t) + Vector3.UP * (top - 0.32 * sin(PI * t)))
+			var p := points[0]
+			var q := points[1]
+			var index := i * PER_BAY + k
+			bulbs.set_instance_transform(index, Transform3D(Basis.IDENTITY, p + Vector3.DOWN * 0.07))
+			bulbs.set_instance_color(index, colors[index % colors.size()])
+			var xform := Transform3D.IDENTITY.looking_at(q - p, Vector3.UP)
+			xform.origin = (p + q) * 0.5
+			wires.set_instance_transform(index, xform.scaled_local(Vector3(1.0, 1.0, p.distance_to(q))))
 	_bulb_material.set_shader_parameter("brightness", 6.0)
 	_add_multimesh("StringLights", bulbs, _bulb_material)
 	_add_multimesh("StringWire", wires, _material(Color(0.02, 0.02, 0.02), 0.6))
@@ -271,28 +317,39 @@ const FENCE_HEIGHT := 2.8
 const FENCE_POST_SPACING := 3.0
 
 
-func _fence_lateral() -> float:
-	return _track.track_width * 0.5 + _track.wall_thickness * 0.5
+## The fence, post to post: [from, to, metres along it], on top of every wall
+## with spectators behind it.
+func _fence_bays() -> Array:
+	var bays := []
+	var count := int(_track.lap_length() / FENCE_POST_SPACING)
+	for side in [1.0, -1.0]:
+		var lateral: float = side * (_track.track_width * 0.5 + _track.wall_thickness * 0.5)
+		for i in count:
+			var d := _track.lap_length() * (i + 0.5) / count
+			if not (_track.faces_out(d, side) and _track.has_wall(d, side)):
+				continue
+			var step := _track.lap_length() / count
+			bays.append([_track.point_at(i * step, lateral), _track.point_at((i + 1) * step, lateral), i * step])
+	return bays
 
 
 ## Chain-link: an alpha-tested diamond weave on a ribbon over the wall, with
 ## galvanised posts and a top rail.
 func _build_catch_fence() -> void:
-	var lateral := _fence_lateral()
 	var bottom := _track.wall_height
-	var steps := int(_track.lap_length() / 2.0)
+	var bays := _fence_bays()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in steps:
-		var d0 := _track.lap_length() * i / steps
-		var d1 := _track.lap_length() * (i + 1) / steps
-		var a := _track.point_at(d0, lateral)
-		var b := _track.point_at(d1, lateral)
+	for bay in bays:
+		var a: Vector3 = bay[0]
+		var b: Vector3 = bay[1]
+		var d0: float = bay[2]
+		var d1 := d0 + FENCE_POST_SPACING
 		var corners := [[a, Vector2(d0, 0)], [b, Vector2(d1, 0)], [a, Vector2(d0, FENCE_HEIGHT)],
 			[b, Vector2(d1, 0)], [b, Vector2(d1, FENCE_HEIGHT)], [a, Vector2(d0, FENCE_HEIGHT)]]
 		for c in corners:
 			var uv: Vector2 = c[1]
-			st.set_normal((a - Vector3.ZERO).normalized())
+			st.set_normal((b - a).cross(Vector3.UP).normalized())
 			st.set_uv(uv / 0.32)  # one texture tile = 4 diamonds = 32 cm
 			st.add_vertex(c[0] + Vector3.UP * (bottom + uv.y))
 	var fence := MeshInstance3D.new()
@@ -312,23 +369,21 @@ func _build_catch_fence() -> void:
 	fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fence)
 	# Posts and top rail.
-	var posts := int(_track.lap_length() / FENCE_POST_SPACING)
 	var post_mesh := CylinderMesh.new()
 	post_mesh.top_radius = 0.035
 	post_mesh.bottom_radius = 0.035
 	post_mesh.height = FENCE_HEIGHT + 0.1
 	post_mesh.radial_segments = 8
-	var post_mm := _multimesh(post_mesh, posts, false)
+	var post_mm := _multimesh(post_mesh, bays.size(), false)
 	var rail_mesh := CylinderMesh.new()
 	rail_mesh.top_radius = 0.025
 	rail_mesh.bottom_radius = 0.025
 	rail_mesh.height = 1.0
 	rail_mesh.radial_segments = 6
-	var rail_mm := _multimesh(rail_mesh, posts, false)
-	for i in posts:
-		var d := _track.lap_length() * i / posts
-		var p := _track.point_at(d, lateral)
-		var q := _track.point_at(_track.lap_length() * (i + 1) / posts, lateral)
+	var rail_mm := _multimesh(rail_mesh, bays.size(), false)
+	for i in bays.size():
+		var p: Vector3 = bays[i][0]
+		var q: Vector3 = bays[i][1]
 		post_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, p + Vector3.UP * (bottom + FENCE_HEIGHT * 0.5)))
 		var along := (q - p)
 		var basis := Basis(Quaternion(Vector3.UP, along.normalized())) * Basis.from_scale(Vector3(1.0, along.length(), 1.0))
@@ -360,9 +415,15 @@ static func _chain_link_texture() -> ImageTexture:
 # --- Tyre stacks on the infield side --------------------------------------------
 
 func _build_tyre_stacks() -> void:
-	var lateral := -_track.track_width * 0.5 - _track.wall_thickness - 0.6
-	var spacing := 5.0
-	var stacks := int(_track.lap_length() / spacing)
+	const SPACING := 5.0
+	var places: Array[Vector3] = []
+	for side in [-1.0, 1.0]:
+		for i in int(_track.lap_length() / SPACING):
+			if not _track.faces_out(i * SPACING, side) and _track.has_wall(i * SPACING, side):
+				places.append(_track.point_at(i * SPACING, side * (_track.track_width * 0.5 + _track.wall_thickness + 0.6)))
+	var stacks := places.size()
+	if stacks == 0:
+		return
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.22
 	torus.outer_radius = 0.42
@@ -372,7 +433,7 @@ func _build_tyre_stacks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	for i in stacks:
-		var p := _track.point_at(_track.lap_length() * i / stacks, lateral)
+		var p := places[i]
 		for level in 3:
 			var index := i * 3 + level
 			# Stacked by hand: a little off-centre and tilted.
@@ -429,29 +490,26 @@ const STAND_LIGHTS := 5
 
 
 ## Points along the stand (one per third) for the crowd to be heard from.
-static func grandstand_seats(track: OvalTrack) -> Array[Vector3]:
-	var middle := track.straight_length * 1.5 + PI * track.turn_radius
+static func grandstand_seats(track: RaceTrack) -> Array[Vector3]:
+	var stand := track.stand()
+	var along: Vector3 = stand.back.cross(Vector3.UP)
 	var seats: Array[Vector3] = []
 	for i in 3:
-		seats.append(track.point_at(middle + (i - 1) * track.straight_length * 0.25, track.track_width * 0.5 + 7.0) + Vector3.UP * 3.0)
+		seats.append(stand.front + stand.back * 4.0 + along * ((i - 1) * stand.length * 0.36) + Vector3.UP * 3.0)
 	return seats
 
 
 func _build_grandstand() -> void:
-	# Along the back straight (segment 3), outside the wall.
-	var straight_start := _track.straight_length + PI * _track.turn_radius
-	var stand_length := _track.straight_length * 0.7
-	var start := straight_start + (_track.straight_length - stand_length) * 0.5
 	var tiers := 6
-	var first := _track.track_width * 0.5 + 3.0
+	var first := 0.0
 	var root := Node3D.new()
 	root.name = "Grandstand"
 	add_child(root)
-	var mid := _track.point_at(start + stand_length * 0.5, 0.0)
-	var along := (_track.point_at(start + stand_length, 0.0) - _track.point_at(start, 0.0)).normalized()
-	var out := _track.transform_at(start + stand_length * 0.5).basis.x
-	if (_track.point_at(start + stand_length * 0.5, 1.0) - mid).dot(out) < 0.0:
-		out = -out
+	var stand := _track.stand()
+	var stand_length: float = stand.length
+	var mid: Vector3 = stand.front
+	var out: Vector3 = stand.back
+	var along := out.cross(Vector3.UP)
 	var facing := Basis.looking_at(along, Vector3.UP)
 	var concrete := SurfaceMaterials.pbr("concrete034", 0.0, 0.5, Color(0.7, 0.69, 0.66))
 	var aluminium := _material(Color(0.66, 0.67, 0.68), 0.35)
@@ -509,18 +567,22 @@ const AWNING_STRIPES := 9
 
 
 func _build_booths() -> void:
-	# Around the outside of the near turn (segment 4).
-	var turn_start := 2.0 * _track.straight_length + PI * _track.turn_radius
+	# Around the outside of the last long turn.
+	var turn: Array = [0.0, 0.0, 0.0]
+	for stretch in _track.stretches():
+		if stretch[2] != 0.0 and stretch[1] >= turn[1] - 0.01:
+			turn = stretch
 	var signs := [Color(1.0, 0.3, 0.2), Color(1.0, 0.85, 0.2), Color(0.3, 0.8, 1.0), Color(0.9, 0.35, 1.0), Color(0.4, 1.0, 0.4)]
 	var count := 5
 	for i in count:
-		var d := turn_start + PI * _track.turn_radius * (i + 0.5) / count
-		var xform := _track.transform_at(d, _track.track_width * 0.5 + 9.0)
+		var d: float = turn[0] + turn[1] * (i + 0.5) / count
+		var side := _track.outside(d)
+		var xform := _track.upright_at(d, side * (_track.track_width * 0.5 + 9.0))
 		var booth := Node3D.new()
 		booth.name = "Booth%d" % i
 		booth.transform = xform
 		add_child(booth)
-		booth.rotate_object_local(Vector3.UP, -PI * 0.5)
+		booth.rotate_object_local(Vector3.UP, PI * 0.5 * side)
 		var walls := _box(booth, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.3, 0), Color.WHITE)
 		walls.material_override = SurfaceMaterials.pbr("planks023a", 0.0, 0.5, Color(0.8, 0.76, 0.7))
 		# Lit serving hatch over a counter, under a striped awning.
@@ -548,7 +610,8 @@ func _build_booths() -> void:
 
 func _build_ferris_wheel() -> void:
 	var radius := 16.0
-	var far_end := Vector3(0.0, 0.0, -_track.straight_length * 0.5 - _track.turn_radius - 45.0)
+	var bounds := _track.bounds()
+	var far_end := Vector3(bounds.get_center().x, 0.0, bounds.position.y - 45.0)
 	var stand := Node3D.new()
 	stand.name = "FerrisWheel"
 	stand.position = far_end
@@ -600,16 +663,18 @@ func _build_parking() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2024
 	var spots: Array = [[], [], []]
-	var half := _track.straight_length * 0.5
-	var out := _track.turn_radius + _track.track_width * 0.5 + 14.0
+	var bounds := _track.bounds()
+	var out := bounds.end.x + _track.track_width * 0.5 + 14.0
+	if (_track.stand().back as Vector3).x > 0.0:
+		out += 8.0  # behind the grandstand
 	for row in 4:
 		for i in 22:
 			if rng.randf() < 0.25:
 				continue
-			# Rows along the front straight, outside the fence, nose to tail
+			# Rows to the right of the track, outside the fence, nose to tail
 			# alternating per row.
 			var x := out + row * 7.0
-			var z := -half + 6.0 + i * 3.2 + rng.randf_range(-0.3, 0.3)
+			var z := bounds.get_center().y - 44.0 + i * 3.2 + rng.randf_range(-0.3, 0.3)
 			var yaw := (PI * 0.5 if row % 2 == 0 else -PI * 0.5) + rng.randf_range(-0.08, 0.08)
 			spots[rng.randi_range(0, styles.size() - 1)].append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0.0, z)))
 	# Everyday colours: silvers, black, white, dark reds and blues, beige.

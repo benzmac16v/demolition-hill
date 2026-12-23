@@ -74,7 +74,7 @@ How cars work in Demo Hill, and which settings to change when tuning.
 ### Surfaces
 
 Set by collider metadata `dh_surface` (see `surface.hpp`), or by a
-`DHOvalGround` in `dh_ground_map` when grip varies from place to place.
+`DHGroundMap` in `dh_ground_map` when grip varies from place to place.
 
 | Surface | Peak μ | Kept when sliding | Peak slip | Plowing | Rolling |
 | --- | --- | --- | --- | --- | --- |
@@ -94,11 +94,18 @@ columns, are estimates. *Plowing* is extra side force from shoving loose
 ground aside, so a car sliding broadside through the cushion slows down more
 than friction alone would manage.
 
-On the oval, `TrackGround` builds the map from the same numbers and noise as
+A track's shape is a `DHTrackPath` (`track_path.hpp`): straights and arcs
+that close into a loop, which may cross itself. The collider, the ground map,
+the drivers and the scenery all ask it where things are. Turns lean in by
+`RaceTrack.BANKING_DEGREES` (9° on dirt, 12° paved) times the layout's
+`BANKING_SHARE`, easing in over about 20 m either side of a turn's ends. Bots
+plan on 70% of what the banking gives them.
+
+`TrackGround` builds the map from the same numbers and noise as
 `track_dirt.gdshader`: a packed groove, loose dirt toward both walls and
 slick damp patches (part-way to mud), with grass inside and gravel outside.
-The paved track (`OvalTrack.paving`) is asphalt from wall to wall, which makes
-it the cleaner place to test handling and bots: run with `--track=paved`.
+The paved track (`RaceTrack.paving`) is asphalt from wall to wall, which makes
+it the cleaner place to test handling and bots: run with `--paving=paved`.
 **If you change the look in the shader, change `track_ground.gd` too.**
 
 Cars then multiply all of it by `grip_scale` 1.18 (truck and trailer 1.4):

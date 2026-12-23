@@ -15,7 +15,9 @@ const BOT_NAMES := ["Rusty", "Dent", "Bondo", "Hoss", "Junior", "Scrap", "Tex", 
 var round_config := {}
 ## Bots added to network rounds (host setting).
 var bot_count := 3
-## The track's surface for the next round (OvalTrack.Paving; the host's choice).
+## The host's choices for the next round: the track's shape (RaceTrack.Layout)
+## and surface (RaceTrack.Paving).
+var layout := 0
 var paving := 0
 ## Session points by score key ("p<peer>" for players, "bot<n>" for bots);
 ## the host is authoritative and sends them with every round start.
@@ -46,7 +48,7 @@ func start_offline(bots: int) -> void:
 	Net.leave()
 	var me := NET_SESSION._entry("You", Net.local_look)
 	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": scores.duplicate(),
-		"paving": paving, "cars": _cars_for({1: me}, bots)}
+		"layout": layout, "paving": paving, "cars": _cars_for({1: me}, bots)}
 	get_tree().change_scene_to_file(ROUND_SCENE)
 
 
@@ -55,7 +57,8 @@ func start_network_round() -> void:
 	if not Net.is_host():
 		return
 	round_id = (round_id + 1) & 0xFF
-	Net.start_round({"round": round_id, "paving": paving, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for(Net.roster, bot_count)})
+	Net.start_round({"round": round_id, "layout": layout, "paving": paving, "seed": _next_seed(),
+		"scores": scores.duplicate(), "cars": _cars_for(Net.roster, bot_count)})
 
 
 func restart_round() -> void:
@@ -141,7 +144,8 @@ func _on_round_start_requested(config: Dictionary) -> void:
 	if not cars.any(func(c): return c.kind == "human" and c.peer == Net.local_id()):
 		return  # joined after the round was set up: wait for the next one
 	round_config = {"mode": round_mode, "seed": int(config.get("seed", 1)), "cars": cars, "round": int(config.get("round", 0)),
-		"paving": HILL_ROUND.clean_paving(config.get("paving")), "scores": _validated_scores(config.get("scores"))}
+		"layout": HILL_ROUND.clean_choice(config.get("layout"), RaceTrack.CIRCUIT_NAMES),
+		"paving": HILL_ROUND.clean_choice(config.get("paving"), RaceTrack.PAVING_NAMES), "scores": _validated_scores(config.get("scores"))}
 	get_tree().change_scene_to_file(ROUND_SCENE)
 
 

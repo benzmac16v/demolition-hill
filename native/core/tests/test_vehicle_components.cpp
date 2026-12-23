@@ -449,14 +449,14 @@ TEST_SUITE("surface") {
     }
 }
 
-TEST_SUITE("oval ground") {
-    int surface_at(const OvalGround& oval, double x, double z) {
+TEST_SUITE("ground map") {
+    int surface_at(const GroundMap& oval, double x, double z) {
         return oval.sample(x, z).surface;
     }
 
     TEST_CASE("packed groove runs between loose dirt, with grass inside and gravel outside") {
-        const OvalGround oval;
-        const double groove = oval.turn_radius + oval.groove_center;
+        const GroundMap oval;
+        const double groove = 32.0 + oval.groove_center;
 
         CHECK(surface_at(oval, groove, 0.0) == static_cast<int>(Surface::PackedDirt));
         CHECK(surface_at(oval, -groove, 10.0) == static_cast<int>(Surface::PackedDirt));
@@ -467,9 +467,9 @@ TEST_SUITE("oval ground") {
     }
 
     TEST_CASE("paved track is asphalt from wall to wall and grippier than clay") {
-        OvalGround oval;
+        GroundMap oval;
         const double clay = oval.sample(30.0, 0.0).grip.mu;
-        oval.paved = true;
+        oval.kind = paved_ground();
 
         CHECK(surface_at(oval, 24.0, 0.0) == static_cast<int>(Surface::Asphalt));
         CHECK(surface_at(oval, 40.0, 0.0) == static_cast<int>(Surface::Asphalt));
@@ -477,8 +477,22 @@ TEST_SUITE("oval ground") {
         CHECK(oval.sample(30.0, 0.0).grip.mu > clay + 0.1);
     }
 
+    TEST_CASE("snow is slicker than clay but ice patches are the slickest") {
+        GroundMap oval;
+        const double clay = oval.sample(30.0, 0.0).grip.mu;
+        oval.kind = snow_ground();
+        const double snow = oval.sample(30.0, 0.0).grip.mu;
+        oval.damp_columns = oval.damp_rows = 1;
+        oval.damp = {1.0f};
+
+        CHECK(snow < clay - 0.1);
+        CHECK(oval.sample(30.0, 0.0).grip.mu < snow - 0.1);
+        CHECK(oval.sample(30.0, 0.0).surface == static_cast<int>(Surface::Ice));
+        CHECK(oval.sample(0.0, 0.0).surface == static_cast<int>(Surface::LooseSnow));
+    }
+
     TEST_CASE("grip fades out of the groove without a step") {
-        const OvalGround oval;
+        const GroundMap oval;
         double previous = oval.sample(30.0, 0.0).grip.mu;
 
         for (double x = 30.0; x <= 40.9; x += 0.05) {
@@ -491,26 +505,24 @@ TEST_SUITE("oval ground") {
     }
 
     TEST_CASE("lap distance matches at the joins and the start line") {
-        const OvalGround oval;
-        const double turn = 3.14159265358979 * oval.turn_radius;
-        double along = 0.0;
-        double lateral = 0.0;
+        const GroundMap oval;
+        const double turn = 3.14159265358979 * 32.0;
 
-        oval.track_coords(0.0, -50.0 - 32.0, along, lateral);
-        CHECK(along == doctest::Approx(100.0 + 0.5 * turn));
-        CHECK(lateral == doctest::Approx(0.0));
-        oval.track_coords(-34.0, 50.0, along, lateral);
-        CHECK(along == doctest::Approx(200.0 + turn));
-        CHECK(lateral == doctest::Approx(2.0));
+        const dh::track::Spot far_turn = oval.path.locate(0.0, -50.0 - 32.0);
+        CHECK(far_turn.along == doctest::Approx(100.0 + 0.5 * turn));
+        CHECK(far_turn.lateral == doctest::Approx(0.0));
+        const dh::track::Spot join = oval.path.locate(-34.0, 50.0);
+        CHECK(join.along == doctest::Approx(200.0 + turn));
+        CHECK(join.lateral == doctest::Approx(2.0));
     }
 
     TEST_CASE("a damp patch is slicker and only where it's painted") {
-        OvalGround oval;
+        GroundMap oval;
         oval.damp_columns = 2;
         oval.damp_rows = 8;
         oval.damp.assign(16, 0.0f);
         oval.damp[2] = oval.damp[3] = 1.0f;  // second eighth of the lap: middle of it is z = -25.4
-        const double groove = oval.turn_radius + oval.groove_center;
+        const double groove = 32.0 + oval.groove_center;
 
         const GroundSample wet = oval.sample(groove, 50.0 - 1.5 * 401.06 / 8.0);
         const GroundSample dry = oval.sample(-groove, 0.0);

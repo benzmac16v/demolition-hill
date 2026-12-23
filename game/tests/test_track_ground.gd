@@ -8,8 +8,8 @@ const DAMP := 2
 const GRASS := 3
 
 
-func _track() -> OvalTrack:
-	var track := OvalTrack.new()
+func _track() -> RaceTrack:
+	var track := RaceTrack.new()
 	spawn(track)
 	return track
 
