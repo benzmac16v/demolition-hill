@@ -38,7 +38,7 @@ const SPECS := {
 		"about": "Tall, slow and hard to stop. So is what it hits.",
 	},
 	CarBodyBuilder.Style.MUSCLE: {
-		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "body": 1.0, "firm": 1.25, "lean": 1.2,
+		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "body": 1.25, "firm": 1.25, "lean": 1.2,
 		"height": -0.04, "balance": -0.1, "tires": 11.0, "slip": 0.4,
 		"about": "The most power, and a tail that never forgets it.",
 	},
@@ -46,7 +46,7 @@ const SPECS := {
 
 
 ## How much being light costs in a crash: 1 would be in proportion to weight.
-const HIT_BY_WEIGHT := 0.8
+const HIT_BY_WEIGHT := 0.2
 
 
 static func of(style: int) -> Dictionary:
