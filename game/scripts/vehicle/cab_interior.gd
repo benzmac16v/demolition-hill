@@ -166,7 +166,12 @@ func _build_shell(truck: bool, rng: RandomNumberGenerator) -> void:
 	var face: float = hip.z - 0.63
 	var dash_front: float = layout.cowl + 0.14
 	var depth := maxf(face - dash_front, 0.1)
-	_box(Vector3(half * 2.0 - 0.06, 0.07, depth), Vector3(0.0, layout.dash, face - depth * 0.5), Color(0.05, 0.047, 0.043, 0.08))
+	# The windscreen curves back toward the pillars, so the top does too.
+	var pad := Color(0.05, 0.047, 0.043, 0.08)
+	var ends := maxf(depth - 0.2, 0.08)
+	_box(Vector3(half * 1.2, 0.07, depth), Vector3(0.0, layout.dash, face - depth * 0.5), pad)
+	for side in [-1.0, 1.0]:
+		_box(Vector3(half * 0.4 - 0.03, 0.07, ends), Vector3(side * (half * 0.8 - 0.015), layout.dash, face - ends * 0.5), pad)
 	_box(Vector3(half * 2.0 - 0.06, 0.2, 0.07), Vector3(0.0, deck - 0.1, face - 0.05), Color(0.085, 0.078, 0.07, 0.06))
 	_box(Vector3(0.4, 0.13, 0.09), Vector3(hip.x, deck + 0.02, face), black)
 	for k in 3:
