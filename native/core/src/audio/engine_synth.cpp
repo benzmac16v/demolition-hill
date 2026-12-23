@@ -113,7 +113,7 @@ EngineSynth::EngineSynth(const EngineVoice& voice, double sample_rate)
         event_bank_delay_.push_back(order[i].bank == 1 ? bank_delay : 0.0);
     }
     for (int c = 1; c <= 8; ++c) {
-        cylinder_gain_[c] = std::clamp(1.0 + (0.1 + 0.22 * voice_.lope) * gauss(), 0.45, 1.5);
+        cylinder_gain_[static_cast<std::size_t>(c)] = std::clamp(1.0 + (0.1 + 0.22 * voice_.lope) * gauss(), 0.45, 1.5);
     }
 
     const double pipe_seconds = 2.0 * std::max(0.5, voice_.pipe_length_m) / kExhaustSoundSpeed;
@@ -152,7 +152,7 @@ void EngineSynth::fire(int cylinder, double extra_delay) {
     // Idle and light load are lumpy; at speed the combustion evens out.
     const double idle_share = std::clamp(1.0 - (rpm_ - voice_.idle_rpm) / 1500.0, 0.0, 1.0);
     const double jitter = 0.06 + (0.12 + 0.2 * voice_.lope) * idle_share + 0.2 * roughness_;
-    double amp = cylinder_gain_[cylinder] * (overrun ? 0.2 : 0.3 + 0.7 * load);
+    double amp = cylinder_gain_[static_cast<std::size_t>(cylinder)] * (overrun ? 0.2 : 0.3 + 0.7 * load);
     amp *= std::max(0.2, 1.0 + jitter * gauss());
     const double misfire_chance = 0.002 + 0.09 * roughness_ * roughness_;
     if (noise() * 0.5 + 0.5 < misfire_chance) {
