@@ -396,7 +396,6 @@ void DHVehicle::physics_tick(double delta) {
         Object* collider = hit.collider;
         ground[idx] = collider;
 
-        ws.contact_point = point;
         ws.compression = hit.compression;
         ws.collider_id = hit.collider_id;
         const vehicle::GroundSample under = ground_under(collider, hit.shape, point);
@@ -412,9 +411,16 @@ void DHVehicle::physics_tick(double delta) {
         wheel_fwd[idx] = fwd;
         wheel_side[idx] = normal.cross(fwd).normalized();
 
-        Vector3 v_rel = self->get_velocity_at_local_position(point - xf.origin);
+        // The probe is as wide as the tire and leans with the body, so it
+        // touches at the tire's edge. Axles keep a real tire flat on the
+        // ground: push at the middle of it, or the edges prop the body up.
+        const double drop = params_.suspension.rest_length - hit.compression + params_.wheel_radius;
+        const Vector3 foot = xf.xform(mount_local(i)) - up * static_cast<real_t>(drop);
+        ws.contact_point = point - wheel_side[idx] * (point - foot).dot(wheel_side[idx]);
+
+        Vector3 v_rel = self->get_velocity_at_local_position(ws.contact_point - xf.origin);
         if (Object::cast_to<RigidBody3D>(collider) != nullptr) {
-            const Vector3 ground_velocity = body_point_velocity(hit.rid, point);  // trailer, other cars
+            const Vector3 ground_velocity = body_point_velocity(hit.rid, ws.contact_point);  // trailer, other cars
             v_rel -= ground_velocity;
             // Braking on a moving body (or one that asks for it, like the
             // trailer deck even when the rig is stopped) holds the car

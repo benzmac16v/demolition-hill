@@ -200,8 +200,37 @@ func test_steering_into_a_skid_catches_it() -> void:
 
 func test_ignoring_a_skid_lets_it_grow() -> void:
 	var ignored: Array = await _throw_into_a_slide(false)
+	cleanup()
+	var caught: Array = await _throw_into_a_slide(true)
 
-	assert_true(ignored[0] > 50.0, "an uncorrected skid only reached %.0f degrees" % ignored[0])
+	assert_true(ignored[0] > caught[0] * 1.5,
+			"ignored, the skid reached %.0f degrees; caught, %.0f" % [ignored[0], caught[0]])
+
+
+func test_cornering_leans_the_body_as_far_as_its_springs_allow() -> void:
+	# Regression: tires pushed at their outer edge, which held the body up and
+	# hid more than half of its lean.
+	var car: DHVehicle = await _rolling_car(12.0)
+	for part in ["front_anti_roll", "rear_anti_roll", "front_roll_center", "rear_roll_center"]:
+		car.set(part, 0.0)
+	var lean := 0.0
+	var side_g := 0.0
+	for i in 5 * TICKS_PER_SECOND:
+		var before := car.linear_velocity
+		car.set_driver_input(clampf(0.15 + (12.0 - before.length()) * 0.5, 0.0, 1.0), 0.0, 0.2, false)
+		await tree.physics_frame
+		if i >= 3 * TICKS_PER_SECOND:
+			lean += absf(car.rotation.z)
+			side_g += absf((car.linear_velocity - before).dot(car.global_basis.x)) * TICKS_PER_SECOND / 9.81
+
+	# By hand: weight times height, against four springs half a track out.
+	var height := (car.global_transform * car.center_of_mass).y
+	var tipping := car.mass * 9.81 * height
+	var half_track := car.track_width * 0.5
+	var expected := tipping / (4.0 * car.spring_rate * half_track * half_track - tipping)
+	var measured := lean / side_g
+	assert_true(absf(measured / expected - 1.0) < 0.15,
+			"leans %.1f degrees per g, should be %.1f" % [rad_to_deg(measured), rad_to_deg(expected)])
 
 
 func test_manual_car_stays_in_the_gear_asked_for() -> void:

@@ -36,6 +36,20 @@ How cars work in Demo Hill, and which settings to change when tuning.
   through one grip curve: a rise to the peak, then a falloff to
   `sliding_grip`. This gives a friction circle, so braking in a corner costs
   you lateral grip.
+- **Two tire models** (`tire_model`): *Simple*, above, puts the peak at a
+  fixed slip whatever the load or ground; the truck and trailer use it. The
+  cars use *Measured*: starting slope, peak and sliding grip are set
+  separately, and slope and peak depend on load and ground. Slope and load
+  behaviour follow a
+  Virginia Tech road-rig test of one passenger tire on asphalt, dirt and
+  gravel (B. Hopkins, MS thesis, 2009, figs 4.12-4.13).
+- **Contact point:** the probe is as wide as the tire and leans with the body,
+  so it touches at the tire's edge. Forces act at the *middle* of the tire,
+  or the edges prop the body up and hide most of its lean.
+- **Axles** (`front_`/`rear_roll_center`, `front_`/`rear_roll_steer`): links
+  pass part of the side force to the body above the ground. That share of the
+  weight shifts at once; the rest leans on the springs. Lean also turns each
+  axle slightly, toward understeer.
 - **Low-speed handling:** below 1 m/s, slip is measured against 1 m/s. That
   turns tire forces into damping and avoids divide-by-zero.
 - **Static lateral friction (bristle model):** damping alone lets a parked car
@@ -76,21 +90,23 @@ How cars work in Demo Hill, and which settings to change when tuning.
 Set by collider metadata `dh_surface` (see `surface.hpp`), or by a
 `DHGroundMap` in `dh_ground_map` when grip varies from place to place.
 
-| Surface | Peak μ | Kept when sliding | Peak slip | Plowing | Rolling |
-| --- | --- | --- | --- | --- | --- |
-| Asphalt (paved track) | 0.85 | 88% | ×1.0 | – | 0.012 |
-| Concrete | 0.85 | 86% | ×1.0 | – | 0.013 |
-| Packed clay | 0.72 | 92% | ×1.5 | 0.04 | 0.022 |
-| Wood | 0.65 | 85% | ×1.1 | – | 0.015 |
-| Loose dirt, gravel | 0.60 | 95% | ×2.0 | 0.12 | 0.045 |
-| Steel deck (greasy) | 0.50 | 80% | ×1.0 | – | 0.012 |
-| Grass | 0.50 | 82% | ×1.6 | 0.06 | 0.050 |
-| Mud | 0.45 | 88% | ×2.4 | 0.15 | 0.090 |
+| Surface | Peak μ | Kept when sliding | Peak slip | Plowing | Rolling | Bite | Load loss |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Asphalt (paved track) | 0.85 | 88% | ×1.0 | – | 0.012 | ×1.00 | 14% |
+| Concrete | 0.85 | 86% | ×1.0 | – | 0.013 | ×1.00 | 14% |
+| Packed clay | 0.72 | 92% | ×1.5 | 0.04 | 0.022 | ×0.69 | 2% |
+| Wood | 0.65 | 85% | ×1.1 | – | 0.015 | ×0.90 | 10% |
+| Loose dirt, gravel | 0.60 | 95% | ×2.0 | 0.12 | 0.045 | ×0.60 | 6% |
+| Steel deck (greasy) | 0.50 | 80% | ×1.0 | – | 0.012 | ×0.90 | 12% |
+| Grass | 0.50 | 82% | ×1.6 | 0.06 | 0.050 | ×0.50 | 4% |
+| Mud | 0.45 | 88% | ×2.4 | 0.15 | 0.090 | ×0.35 | 2% |
 
 The dry pavement, earth and gravel rows follow a
 [published table](https://hpwizard.com/tire-friction-coefficient.html) of peak
 and sliding friction. The other rows, and the slip, plowing and rolling
-columns, are estimates. *Plowing* is extra side force from shoving loose
+columns, are estimates. *Bite* (how sharply force builds, against asphalt)
+and *load loss* (grip lost per extra 4600 N on a tire) are measured for
+asphalt, dirt and gravel and estimated for the rest. *Plowing* is extra side force from shoving loose
 ground aside, so a car sliding broadside through the cushion slows down more
 than friction alone would manage.
 
@@ -116,7 +132,8 @@ more than real tires give, because playtesters wanted cars that feel planted.
 | Group | Property | Feel |
 | --- | --- | --- |
 | Tires | `grip_scale` | Overall grip on every surface. Turn it up first if the car feels like it's on ice. |
-| Tires | `peak_slip_angle_deg` | Larger = lazier, more progressive turn-in. |
+| Tires | `peak_slip_angle_deg` | Simple tire only: larger = lazier, more progressive turn-in. |
+| Tires | `cornering_stiffness` | Measured tire only: 7 = lazy, like a bias-ply; 10 = default; 13 = sharp. The modern radial we have measurements for is about 12. |
 | Tires | `sliding_grip` | Multiplies what each surface keeps when sliding. Lower = snappier breakaway and harder to catch slides. |
 | Drivetrain | `engine_torque_scale` | Straight-line punch. |
 | Drivetrain | `wheelspin_limit` | How far full throttle can push the tail out. Higher = wilder; 0 = no limit. |
@@ -126,6 +143,7 @@ more than real tires give, because playtesters wanted cars that feel planted.
 | Drivetrain | `handbrake_torque` | How hard the handbrake rotates the car. |
 | Suspension | `spring_rate`, dampers | Body float vs. twitchiness. Soft 70s springs are about 1.5 Hz. |
 | Suspension | `front_anti_roll` / `rear_anti_roll` | More rear = more oversteer. |
+| Suspension | `rear_roll_center` | Higher = flatter cornering, but the tail steps out more when you lift. Needs soft rear roll stiffness beside it. |
 | Geometry | `mount_height`, center of mass (on the body) | Lower center of mass = harder to roll over. |
 
 ## Controls
