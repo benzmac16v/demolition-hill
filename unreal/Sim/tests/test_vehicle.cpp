@@ -258,3 +258,100 @@ TEST_CASE("a wheel is drawn between its mount and full droop, on its axle") {
     const double ground_gap = d.car.transform().apply(front_left.origin).y - d.car.desc().params.wheel_radius;
     CHECK(std::fabs(ground_gap) < 0.03);
 }
+
+// --- Against the Godot game ---------------------------------------------------
+// Numbers printed by reference/godot_trace.gd under Godot 4.8. They needn't
+// match exactly (wheels are swept a little differently), but close enough
+// that nobody could tell which engine they were in.
+
+TEST_CASE("the car drives the way it does in Godot") {
+    struct Moment {
+        double at, x, z, speed;
+    };
+    constexpr Moment kGodot[] = {{1.0, 0.0, 0.0, 0.034},       {3.0, 0.0, -8.394, 8.218},    {5.0, 0.003, -31.738, 14.946},
+                                 {6.5, 5.427, -53.799, 15.126}, {8.0, 21.529, -65.837, 12.179}, {9.5, 31.103, -68.287, 0.988}};
+    Drive d;
+    int tick = 0;
+    const auto script = [&](double now) {
+        if (now < 1.0) {
+            d.car.set_input(0.0, 0.0, 0.0, false);
+        } else if (now < 5.0) {
+            d.car.set_input(1.0, 0.0, 0.0, false);
+        } else if (now < 8.0) {
+            d.car.set_input(0.5, 0.0, 0.5, false);
+        } else {
+            d.car.set_input(0.0, 0.8, 0.0, false);
+        }
+    };
+
+    for (const Moment& m : kGodot) {
+        for (; tick <= ticks(m.at); ++tick) {
+            script(tick * kTick);
+            d.wait(kTick);
+        }
+        CAPTURE(m.at);
+        CHECK(Vec3{d.car.position().x, 0.0, d.car.position().z}.distance_to({m.x, 0.0, m.z}) < 0.25);
+        CHECK(d.car.velocity().length() == doctest::Approx(m.speed).epsilon(0.02));
+    }
+}
+
+TEST_CASE("a crash hurts as much as it does in Godot") {
+    struct Crash {
+        double turned, impulse, damage, front, right, engine;
+    };
+    for (const Crash& godot : {Crash{0.0, 33250.0, 123.0, 40.0, 100.0, 79.0}, Crash{30.0, 20658.0, 70.16, 100.0, 41.1, 91.2}}) {
+        CAPTURE(godot.turned);
+        auto world = flat_world();
+        StaticDesc wall;
+        wall.parts = {box_part({60.0, 1.45, 0.7}, {0.0, 0.4, -20.0})};
+        wall.friction = 0.25;
+        wall.bounce = 0.15;
+        world->add_static(wall);
+        Vehicle car(*world, sedan(), {{0.0, 0.62, 0.0}, Quat::about(kUp, to_radians(godot.turned))});
+        world->set_velocity(car.body(), {0.0, 0.0, -15.0}, {});
+
+        run(*world, {&car}, 2.0);
+
+        const std::vector<Impact> hits = car.take_impacts();
+        REQUIRE(hits.size() == 1);
+        CHECK(hits[0].impulse == doctest::Approx(godot.impulse).epsilon(0.05));
+        CHECK(hits[0].damage == doctest::Approx(godot.damage).epsilon(0.05));
+        CHECK(hits[0].normal.length() == doctest::Approx(1.0));
+        CHECK(std::fabs(car.damage().health(dh::damage::kFront) - godot.front) < 3.0);
+        CHECK(std::fabs(car.damage().health(dh::damage::kRight) - godot.right) < 3.0);
+        CHECK(std::fabs(car.damage().health(dh::damage::kEngine) - godot.engine) < 3.0);
+        CHECK(car.take_impacts().empty());
+    }
+}
+
+TEST_CASE("a car dies once, coasts, and can be repaired") {
+    Drive d;
+    d.wait(1.0);
+
+    d.car.apply_impact({0.0, 0.0, -2.7}, 1.0e6);
+    d.car.apply_impact({0.0, 0.0, -2.7}, 1.0e6);
+    d.car.apply_impact({0.0, 0.0, -2.7}, 1.0e6);
+    d.car.apply_impact({0.0, 0.0, -2.7}, 1.0e6);
+    d.car.apply_impact({0.0, 0.0, -2.7}, 1.0e6);
+    REQUIRE_FALSE(d.car.alive());
+    CHECK(d.car.take_destroyed());
+    CHECK_FALSE(d.car.take_destroyed());
+    d.go(2.0, 1.0, 0.0, 0.0);
+    CHECK(d.car.forward_speed() < 0.5);
+
+    d.car.reset_damage();
+    d.go(2.0, 1.0, 0.0, 0.0);
+    CHECK(d.car.alive());
+    CHECK(d.car.forward_speed() > 3.0);
+}
+
+TEST_CASE("damage survives being packed for the network") {
+    Drive host;
+    Drive client;
+    host.car.apply_impact({0.0, 0.0, -2.7}, 20000.0);
+
+    client.car.set_damage_state(host.car.damage_state());
+
+    CHECK(client.car.damage_state() == host.car.damage_state());
+    CHECK(client.car.damage().health(dh::damage::kFront) < 100.0);
+}
