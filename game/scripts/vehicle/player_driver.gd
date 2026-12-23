@@ -15,6 +15,8 @@ var last_throttle := 0.0
 var last_brake := 0.0
 var last_steer := 0.0
 var last_handbrake := false
+## Manual gearbox: the gear picked, -1 (reverse) to 3.
+var gear := 1
 
 var _autopilot := "--autopilot" in OS.get_cmdline_user_args()
 var _time := 0.0
@@ -42,8 +44,24 @@ func _physics_process(delta: float) -> void:
 	last_steer = Input.get_axis("steer_left", "steer_right")
 	last_handbrake = Input.is_action_pressed("handbrake")
 	_car.set_driver_input(last_throttle, last_brake, last_steer, last_handbrake)
+	if not Settings.manual_gearbox:
+		_car.set_gear_request(DHVehicle.GEAR_AUTOMATIC)
+		return
+	if Input.is_action_just_pressed("shift_up"):
+		_shift(1)
+	if Input.is_action_just_pressed("shift_down"):
+		_shift(-1)
+	_car.set_gear_request(gear)
+
+
+## One gear up or down. A shift that would over-rev the engine, or that swaps
+## forward and reverse at speed, does nothing.
+func _shift(step: int) -> void:
+	if _car.can_engage(gear + step):
+		gear += step
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("reset_car") and _car.is_alive():
+		gear = 1
 		reset_requested.emit()

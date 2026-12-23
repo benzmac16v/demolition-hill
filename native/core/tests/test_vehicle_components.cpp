@@ -241,6 +241,79 @@ TEST_SUITE("gearbox") {
         CHECK(cmd.drive == doctest::Approx(1.0));
     }
 
+    // A manual driver asking for `gear` for a quarter of a second. Wheel rpm
+    // per m/s for a 0.36 m wheel.
+    PedalCommand ask(Gearbox& box, int gear, double speed, double throttle = 0.0, double brake = 0.0) {
+        DriverInput in = pedals(throttle, brake);
+        in.gear = gear;
+        PedalCommand cmd;
+        for (int i = 0; i < 30; ++i) cmd = box.update_manual(kDt, in, speed, speed * 26.5, 5000.0);
+        return cmd;
+    }
+
+    TEST_CASE("manual holds its gear whatever the revs") {
+        Gearbox box;
+
+        ask(box, 1, 25.0, 1.0);
+        CHECK(box.gear() == 1);
+
+        ask(box, 3, 10.0);
+        ask(box, 3, 0.5, 1.0);
+        CHECK(box.gear() == 3);
+    }
+
+    TEST_CASE("manual refuses a downshift that would over-rev, until slow enough") {
+        Gearbox box;
+        ask(box, 3, 35.0);
+
+        ask(box, 1, 35.0);
+        CHECK(box.gear() == 3);
+
+        ask(box, 1, 15.0);
+        CHECK(box.gear() == 1);
+    }
+
+    TEST_CASE("manual brake never selects reverse and neutral has no drive") {
+        Gearbox box;
+
+        const PedalCommand held = ask(box, 1, 0.0, 0.0, 1.0);
+        CHECK(box.gear() == 1);
+        CHECK(held.brake == doctest::Approx(1.0));
+
+        ask(box, 0, 0.0, 1.0);
+        CHECK(box.overall_ratio() == 0.0);
+    }
+
+    TEST_CASE("manual reverse drives backward on the throttle, and not at speed") {
+        Gearbox box;
+
+        ask(box, -1, 12.0);
+        CHECK(box.gear() == 1);
+
+        const PedalCommand cmd = ask(box, -1, 0.0, 0.8);
+        CHECK(box.gear() == -1);
+        CHECK(cmd.drive == doctest::Approx(0.8));
+        CHECK(box.overall_ratio() < 0.0);
+    }
+
+    TEST_CASE("manual ignores a gear that doesn't exist") {
+        Gearbox box;
+
+        ask(box, 7, 5.0);
+        ask(box, -4, 0.0);
+
+        CHECK(box.gear() == 1);
+    }
+
+    TEST_CASE("switching back to automatic from neutral finds a gear") {
+        Gearbox box;
+        ask(box, 0, 0.0);
+
+        box.update(kDt, pedals(1.0, 0.0), 0.0, 700.0);
+
+        CHECK(box.gear() == 1);
+    }
+
     TEST_CASE("sanitize clamps controls and zeroes non-finite input") {
         DriverInput in;
         in.throttle = 3.0;

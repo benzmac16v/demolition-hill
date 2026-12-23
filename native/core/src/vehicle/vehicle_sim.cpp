@@ -93,6 +93,11 @@ double VehicleSim::wheelspin_factor(double pedal, double rear_omega,
     return std::clamp(1.0 - (spin - allowed) / kSpinFadeSpeed, 0.0, 1.0);
 }
 
+bool VehicleSim::can_engage(int gear, double forward_speed) const {
+    return gearbox_.can_engage(gear, forward_speed, forward_speed / params_.wheel_radius * kRadPerSecToRpm,
+                               params_.engine.redline_rpm);
+}
+
 double VehicleSim::drag_force(double speed) const {
     return 0.5 * kAirDensity * params_.drag_area * speed * speed;
 }
@@ -134,12 +139,16 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double rear_omega = 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
     // The shift governor follows road speed (ground-relative), so wheelspin
     // doesn't cause gear hunting and a stalled climb still downshifts.
-    const double road_rpm = forward_speed / params_.wheel_radius * gearbox_.overall_ratio() * kRadPerSecToRpm;
-    const PedalCommand pedals = gearbox_.update(dt, input, forward_speed, road_rpm, !on_moving_ground);
+    const double wheel_rpm = forward_speed / params_.wheel_radius * kRadPerSecToRpm;
+    const PedalCommand pedals =
+        input.gear == kAutomatic
+            ? gearbox_.update(dt, input, forward_speed, wheel_rpm * gearbox_.overall_ratio(), !on_moving_ground)
+            : gearbox_.update_manual(dt, input, forward_speed, wheel_rpm, params_.engine.redline_rpm);
     const double ratio_now = gearbox_.overall_ratio();
     const double coupled_now = rear_omega * ratio_now * kRadPerSecToRpm;
-    const double free_rpm = params_.engine.idle_rpm +
-                            pedals.drive * (params_.engine.stall_rpm - params_.engine.idle_rpm);
+    // Out of gear nothing holds the engine back; otherwise the converter does.
+    const double free_top = gearbox_.gear() == 0 ? 0.9 * params_.engine.redline_rpm : params_.engine.stall_rpm;
+    const double free_rpm = params_.engine.idle_rpm + pedals.drive * (free_top - params_.engine.idle_rpm);
     const double engine_rpm = std::max(std::fabs(coupled_now), free_rpm);
 
     double engine_out = 0.0;

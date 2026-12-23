@@ -174,15 +174,44 @@ func test_input_from_the_last_round_is_ignored() -> void:
 	net.round_node = round_node
 
 	# Act: a leftover of round 4 with a high sequence, then the new round's first.
-	net._host_receive_input(7, PackedByteArray([4, 0x88, 0x13, 255, 0, 0, 0]))
+	net._host_receive_input(7, PackedByteArray([4, 0x88, 0x13, 255, 0, 0, 0, 100]))
 	var ready_early: bool = net._ready_peers.has(7)
-	net._host_receive_input(7, PackedByteArray([5, 1, 0, 255, 0, 0, 0]))
+	net._host_receive_input(7, PackedByteArray([5, 1, 0, 255, 0, 0, 0, 2]))
 
 	# Assert
 	assert_true(not ready_early, "an old packet marked the player as loaded")
 	assert_true(driver.last_seq == 1, "the new round's input was dropped (seq %d)" % driver.last_seq)
+	await physics_frames(2)
+	assert_true(car.get_gear_request() == 2, "a manual driver's gear got lost (%d)" % car.get_gear_request())
 	net.free()
 	round_node.free()
+
+
+func test_player_shifts_a_manual_gearbox() -> void:
+	# Arrange
+	var settings: Node = tree.root.get_node("Settings")
+	settings.manual_gearbox = true
+	var car: DHVehicle = SEDAN.instantiate()
+	spawn(car)
+	var driver := Node.new()
+	driver.set_script(preload("res://scripts/vehicle/player_driver.gd"))
+	car.add_child(driver)
+	await physics_frames(2)
+
+	# Act: up twice, then down four times to reverse.
+	var gears: Array[int] = [car.get_gear_request()]
+	for action in ["shift_up", "shift_up", "shift_down", "shift_down", "shift_down", "shift_down", "shift_down"]:
+		Input.action_press(action)
+		await physics_frames(2)
+		Input.action_release(action)
+		await physics_frames(2)
+		gears.append(car.get_gear_request())
+	settings.manual_gearbox = false
+	await physics_frames(2)
+
+	# Assert: stops at reverse, and turning it off hands back to the automatic.
+	assert_true(str(gears) == "[1, 2, 3, 2, 1, 0, -1, -1]", "went through %s" % [gears])
+	assert_true(car.get_gear_request() == DHVehicle.GEAR_AUTOMATIC, "still manual")
 
 
 func test_duplicate_names_are_numbered() -> void:

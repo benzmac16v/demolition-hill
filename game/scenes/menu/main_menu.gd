@@ -357,6 +357,14 @@ func _build_settings_panel() -> void:
 	scale.value_changed.connect(func(value):
 		Settings.render_scale = value
 		_apply_settings())
+	var gearbox := OptionButton.new()
+	gearbox.add_item("Automatic")
+	gearbox.add_item("Manual (E / Q, or RB / LB)")
+	gearbox.select(1 if Settings.manual_gearbox else 0)
+	gearbox.item_selected.connect(func(index):
+		Settings.manual_gearbox = index == 1
+		_apply_settings())
+	_labeled(_settings_panel, "Transmission", gearbox)
 	for entry in [["Volume", &"master_volume"], ["Your engine", &"engine_volume"], ["Other engines", &"pack_volume"],
 			["Crashes and tyres", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
 		var volume := HSlider.new()

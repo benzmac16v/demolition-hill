@@ -202,3 +202,26 @@ func test_ignoring_a_skid_lets_it_grow() -> void:
 	var ignored: Array = await _throw_into_a_slide(false)
 
 	assert_true(ignored[0] > 50.0, "an uncorrected skid only reached %.0f degrees" % ignored[0])
+
+
+func test_manual_car_stays_in_the_gear_asked_for() -> void:
+	var car := _car_at()
+	await physics_frames(TICKS_PER_SECOND)
+	car.set_gear_request(2)
+
+	await _drive(car, 5.0, 1.0, 0.0, 0.0)
+	assert_true(car.get_gear() == 2 and car.get_forward_speed() > 8.0,
+		"gear %d at %.1f m/s" % [car.get_gear(), car.get_forward_speed()])
+
+	await _drive(car, 5.0, 0.0, 1.0, 0.0)
+	assert_true(car.get_gear() == 2 and absf(car.get_forward_speed()) < 0.3, "braking should only brake")
+
+
+func test_manual_car_reverses_on_the_throttle() -> void:
+	var car := _car_at()
+	await physics_frames(TICKS_PER_SECOND)
+	car.set_gear_request(-1)
+
+	await _drive(car, 2.0, 0.6, 0.0, 0.0)
+
+	assert_true(car.get_forward_speed() < -2.0, "v=%.2f" % car.get_forward_speed())

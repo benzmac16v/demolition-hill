@@ -34,6 +34,7 @@ win. Everyone else is trying to knock you off.
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Shift up / down (with **Settings → Transmission** on Manual) | E / Q | RB / LB |
 | Reset car | R | Y |
 | Camera | C | Back |
 | Next round (host; twice to restart early) | Enter | X |

@@ -22,7 +22,7 @@
 # way while the next one loads, and its ticks and input numbers start over.
 extends Node
 
-const VERSION := 3
+const VERSION := 4
 const PHASE_WAITING := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
 const SNAPSHOT_INTERVAL := 4        # physics ticks -> 30 Hz at 120 Hz
@@ -259,7 +259,7 @@ func _on_host_impact(local_point: Vector3, local_normal: Vector3, impulse: float
 
 
 func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
-	if data.size() != 7 or data[0] != round_node.round_id:
+	if data.size() != 8 or data[0] != round_node.round_id:
 		return
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
@@ -269,6 +269,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 	var brake := buf.get_u8() / 255.0
 	var steer := clampf(buf.get_8() / 127.0, -1.0, 1.0)
 	var flags := buf.get_u8()
+	var gear := buf.get_8()  # checked by set_gear_request
 	_ready_peers[from_peer] = true
 	for i in round_node.cars.size():
 		var driver: Node = round_node.cars[i].get_node_or_null("NetInputDriver")
@@ -278,7 +279,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 		if reset:
 			_last_reset[i] = Time.get_ticks_msec()
 		inputs_received += 1
-		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset)
+		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear)
 		return
 
 
@@ -298,6 +299,7 @@ func _send_input() -> void:
 	buf.put_u8(clampi(roundi(input[1] * 255.0), 0, 255))
 	buf.put_8(clampi(roundi(input[2] * 127.0), -127, 127))
 	buf.put_u8(flags)
+	buf.put_8(round_node.player.get_gear_request())
 	Net.send_packet(1, Net.Kind.INPUT, buf.data_array)
 	_sent[_input_seq] = _now_ms()
 	_sent.erase((_input_seq - HISTORY_SIZE) & 0xFFFF)

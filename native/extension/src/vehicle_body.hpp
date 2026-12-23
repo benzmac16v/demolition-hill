@@ -43,6 +43,12 @@ public:
     void reset_dynamics();
     // The input currently applied: [throttle, brake, steer, handbrake (0/1)].
     godot::PackedFloat32Array get_driver_input() const;
+    // Manual shifting: the gear the driver wants (-1 reverse, 0 neutral,
+    // 1-3), or GEAR_AUTOMATIC (the default) to leave it to the car.
+    void set_gear_request(int gear);
+    int get_gear_request() const { return input_.gear; }
+    // Whether `gear` can be engaged now without over-revving.
+    bool can_engage(int gear) const { return sim_.can_engage(gear, forward_speed_); }
 
     // Telemetry.
     double get_forward_speed() const { return forward_speed_; }

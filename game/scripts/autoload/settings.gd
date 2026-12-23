@@ -21,6 +21,8 @@ var vsync := true
 ## 3D render scale (FSR 1 upscales below 1.0).
 var render_scale := 1.0
 var max_fps := 0
+## Shift gears yourself instead of leaving it to the automatic.
+var manual_gearbox := false
 var master_volume := 0.8
 var engine_volume := 1.0
 var pack_volume := 1.0
@@ -193,6 +195,7 @@ func save() -> void:
 	config.set_value("graphics", "vsync", vsync)
 	config.set_value("graphics", "render_scale", render_scale)
 	config.set_value("graphics", "max_fps", max_fps)
+	config.set_value("driving", "manual_gearbox", manual_gearbox)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
 	config.set_value("audio", "pack_volume", pack_volume)
@@ -213,6 +216,7 @@ func _load() -> void:
 	vsync = bool(config.get_value("graphics", "vsync", true))
 	render_scale = clampf(float(config.get_value("graphics", "render_scale", 1.0)), 0.5, 1.0)
 	max_fps = clampi(int(config.get_value("graphics", "max_fps", 0)), 0, 360)
+	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)
 	engine_volume = clampf(float(config.get_value("audio", "engine_volume", 1.0)), 0.0, 1.0)
 	pack_volume = clampf(float(config.get_value("audio", "pack_volume", 1.0)), 0.0, 1.0)

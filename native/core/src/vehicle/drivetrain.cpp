@@ -43,23 +43,54 @@ DriverInput sanitize(const DriverInput& input) {
     out.brake = clamp_finite(input.brake, 0.0, 1.0);
     out.steer = clamp_finite(input.steer, -1.0, 1.0);
     out.handbrake = input.handbrake;
+    out.gear = input.gear;
     return out;
 }
 
 Gearbox::Gearbox(const GearboxParams& params) : params_(params) {}
 
-double Gearbox::overall_ratio() const {
-    if (gear_ < 0) {
+double Gearbox::ratio_of(int gear) const {
+    if (gear < 0) {
         return -params_.reverse_ratio * params_.final_drive;
     }
-    const auto index = static_cast<std::size_t>(gear_ - 1);
-    return params_.forward_ratios[index] * params_.final_drive;
+    if (gear == 0) {
+        return 0.0;
+    }
+    return params_.forward_ratios[static_cast<std::size_t>(gear - 1)] * params_.final_drive;
+}
+
+bool Gearbox::can_engage(int gear, double forward_speed, double wheel_rpm, double redline_rpm) const {
+    if (gear < -1 || gear > static_cast<int>(params_.forward_ratios.size())) {
+        return false;
+    }
+    if (gear == 0) {
+        return true;
+    }
+    if (forward_speed * gear < 0.0 && std::fabs(forward_speed) > params_.manual_direction_speed) {
+        return false;  // still rolling the other way
+    }
+    return std::fabs(wheel_rpm * ratio_of(gear)) < redline_rpm;
+}
+
+PedalCommand Gearbox::update_manual(double dt, const DriverInput& raw, double forward_speed, double wheel_rpm,
+                                    double redline_rpm) {
+    const DriverInput input = sanitize(raw);
+    shift_timer_ = std::max(0.0, shift_timer_ - dt);
+    reverse_timer_ = 0.0;
+    if (input.gear != gear_ && !shifting() && can_engage(input.gear, forward_speed, wheel_rpm, redline_rpm)) {
+        gear_ = input.gear;
+        shift_timer_ = params_.manual_shift_time;
+    }
+    return {input.throttle, input.brake};
 }
 
 PedalCommand Gearbox::update(double dt, const DriverInput& raw, double forward_speed, double road_rpm,
                              bool allow_direction_change) {
     const DriverInput input = sanitize(raw);
     shift_timer_ = std::max(0.0, shift_timer_ - dt);
+    if (gear_ == 0) {
+        gear_ = 1;  // was left in neutral by a manual driver
+    }
     const bool stopped = allow_direction_change && std::fabs(forward_speed) < params_.reverse_engage_speed;
 
     // Direction changes happen only near a standstill.

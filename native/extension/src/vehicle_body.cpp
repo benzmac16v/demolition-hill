@@ -443,6 +443,10 @@ void DHVehicle::set_driver_input(double throttle, double brake, double steer, bo
     }
 }
 
+void DHVehicle::set_gear_request(int gear) {
+    input_.gear = gear >= -1 && gear <= static_cast<int>(params_.gearbox.forward_ratios.size()) ? gear : vehicle::kAutomatic;
+}
+
 PackedFloat32Array DHVehicle::get_driver_input() const {
     PackedFloat32Array values;
     values.push_back(static_cast<float>(input_.throttle));
@@ -642,6 +646,10 @@ void DHVehicle::_bind_methods() {
                  "set_wheel_collision_mask", "get_wheel_collision_mask");
 
     ClassDB::bind_method(D_METHOD("get_driver_input"), &DHVehicle::get_driver_input);
+    ClassDB::bind_method(D_METHOD("set_gear_request", "gear"), &DHVehicle::set_gear_request);
+    ClassDB::bind_method(D_METHOD("get_gear_request"), &DHVehicle::get_gear_request);
+    ClassDB::bind_method(D_METHOD("can_engage", "gear"), &DHVehicle::can_engage);
+    ClassDB::bind_integer_constant(get_class_static(), StringName(), "GEAR_AUTOMATIC", vehicle::kAutomatic);
     ClassDB::bind_method(D_METHOD("set_damage_enabled", "enabled"), &DHVehicle::set_damage_enabled);
     ClassDB::bind_method(D_METHOD("get_damage_enabled"), &DHVehicle::get_damage_enabled);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "damage_enabled"), "set_damage_enabled", "get_damage_enabled");

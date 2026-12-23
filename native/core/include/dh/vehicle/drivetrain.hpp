@@ -39,16 +39,22 @@ struct GearboxParams {
     double upshift_rpm = 4300.0;          // at full throttle
     double light_throttle_upshift_rpm = 2400.0;
     double downshift_rpm = 1500.0;
+    double manual_shift_time = 0.18;      // s, with a driver on the lever
+    double manual_direction_speed = 3.0;  // m/s, fastest a driver can swap forward and reverse
     double shift_time = 0.35;             // s with no drive torque while shifting
     double reverse_engage_speed = 0.6;    // m/s, below this the brake pedal selects reverse
     double reverse_engage_delay = 0.25;   // s the brake must be held at a stop
 };
+
+// Gear request that leaves the shifting to the automatic.
+constexpr int kAutomatic = 100;
 
 struct DriverInput {
     double throttle = 0.0;  // 0..1
     double brake = 0.0;     // 0..1 (also "reverse" pedal at a standstill)
     double steer = 0.0;     // -1 (left) .. 1 (right)
     bool handbrake = false;
+    int gear = kAutomatic;  // or the gear the driver wants: -1 reverse, 0 neutral, 1..N
 };
 
 // Clamps each control to its range. Non-finite values become 0.
@@ -64,6 +70,10 @@ struct PedalCommand {
 // standstill to engage reverse, after which the brake pedal drives backward
 // and the throttle brakes. Pressing the throttle at a standstill goes back to
 // drive.
+//
+// With a gear request in the input it's a manual instead: it only ever goes
+// to the gear asked for, the pedals never swap jobs, and a shift that would
+// over-rev the engine waits until the car is slow enough.
 class Gearbox {
 public:
     explicit Gearbox(const GearboxParams& params = {});
@@ -78,16 +88,25 @@ public:
     PedalCommand update(double dt, const DriverInput& input, double forward_speed, double road_rpm,
                         bool allow_direction_change = true);
 
-    // -1 = reverse, 1..N = forward gears.
+    // Manual: whether `gear` can be engaged. wheel_rpm: speed of the driven
+    // wheels as the road turns them, + = forward.
+    bool can_engage(int gear, double forward_speed, double wheel_rpm, double redline_rpm) const;
+    // Manual: moves to input.gear if it can be engaged.
+    PedalCommand update_manual(double dt, const DriverInput& input, double forward_speed, double wheel_rpm,
+                               double redline_rpm);
+
+    // -1 = reverse, 0 = neutral (manual only), 1..N = forward gears.
     int gear() const { return gear_; }
     bool shifting() const { return shift_timer_ > 0.0; }
 
     // Signed overall ratio (gear * final drive); negative in reverse.
-    double overall_ratio() const;
+    double overall_ratio() const { return ratio_of(gear_); }
 
     const GearboxParams& params() const { return params_; }
 
 private:
+    double ratio_of(int gear) const;
+
     GearboxParams params_;
     int gear_ = 1;
     double shift_timer_ = 0.0;

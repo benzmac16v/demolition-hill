@@ -21,6 +21,7 @@ version from https://github.com/benzmac16v/demo-hill/releases/latest
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Shift up / down (with **Settings → Transmission** on Manual) | E / Q | RB / LB |
 | Put the car back on the track | R | Y |
 | Camera | C | Back |
 | Next round (host; twice to restart early) | Enter | X |

@@ -33,6 +33,14 @@ const ACTIONS := {
 		"keys": [KEY_SPACE],
 		"buttons": [JOY_BUTTON_A],
 	},
+	"shift_up": {
+		"keys": [KEY_E],
+		"buttons": [JOY_BUTTON_RIGHT_SHOULDER],
+	},
+	"shift_down": {
+		"keys": [KEY_Q],
+		"buttons": [JOY_BUTTON_LEFT_SHOULDER],
+	},
 	"reset_car": {
 		"keys": [KEY_R],
 		"buttons": [JOY_BUTTON_Y],

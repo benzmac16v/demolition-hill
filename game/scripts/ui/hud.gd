@@ -4,6 +4,7 @@
 extends CanvasLayer
 
 const MPS_TO_MPH := 2.23694
+const SHIFT_LIGHT_RPM := 4300.0
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood", "asphalt"]
 
@@ -73,8 +74,11 @@ func _process(_delta: float) -> void:
 		return
 	_speed.text = "%d mph" % roundi(absf(car.get_forward_speed()) * MPS_TO_MPH)
 	var gear := car.get_gear()
-	_gear.text = "R" if gear < 0 else str(gear)
+	_gear.text = "R" if gear < 0 else ("N" if gear == 0 else str(gear))
 	_rpm.value = car.get_engine_rpm()
+	# Driving a manual: the bar goes red when it's time to shift up.
+	var manual := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC
+	_rpm.modulate = Color(1.0, 0.35, 0.25) if manual and _rpm.value > SHIFT_LIGHT_RPM else Color.WHITE
 	_lap_label.text = "Lap %d  (%d%%)" % [maxi(_lap.get_completed_laps(), 0) + 1, roundi(fposmod(_lap.get_total(), 1.0) * 100.0)]
 	_damage_panel.visible = car.damage_enabled
 	for i in _damage_bars.size():
