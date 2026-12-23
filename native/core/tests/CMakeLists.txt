@@ -19,6 +19,7 @@ add_executable(dh_core_tests
     test_snapshot_codec.cpp
     test_engine_synth.cpp
     test_crush.cpp
+    test_crumple.cpp
 )
 target_link_libraries(dh_core_tests PRIVATE dh_core doctest::doctest)
 target_compile_options(dh_core_tests PRIVATE ${DH_WARNINGS})

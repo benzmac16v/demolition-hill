@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <vector>
 
+#include <godot_cpp/classes/box_shape3d.hpp>
 #include <godot_cpp/classes/cylinder_shape3d.hpp>
 #include <godot_cpp/classes/physics_direct_space_state3d.hpp>
+#include <godot_cpp/classes/physics_ray_query_parameters3d.hpp>
 #include <godot_cpp/classes/physics_shape_query_parameters3d.hpp>
 #include <godot_cpp/classes/rigid_body3d.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
@@ -16,6 +18,7 @@
 #include <godot_cpp/classes/physics_direct_body_state3d.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include "dh/damage/crumple.hpp"
 #include "dh/damage/damage_model.hpp"
 #include "dh/vehicle/vehicle_sim.hpp"
 
@@ -116,6 +119,15 @@ public:
     godot::PackedByteArray get_damage_state() const;
     void set_damage_state(const godot::PackedByteArray& bytes);
 
+    // Crushable metal round the rigid collider (see dh::damage::Crumple and
+    // vehicle_crumple.cpp). The collision shapes must then cover only the core.
+    void set_crumple_zones(bool enabled);
+    bool get_crumple_zones() const { return crumple_zones_; }
+    // Faces: 0 front, 1 rear, 2 left, 3 right.
+    double get_crushed_share(int face) const;
+    // Metres the outline has moved in at a place along a face.
+    double get_dent(int face, double along) const;
+
     void set_wheel_collision_mask(uint32_t mask);
     uint32_t get_wheel_collision_mask() const { return wheel_collision_mask_; }
 
@@ -157,6 +169,49 @@ private:
         int ticks = 0;
         bool seen = false;
     };
+    // One strip of metal pressed against something this tick.
+    struct CrumplePush {
+        godot::PhysicsDirectBodyState3D* self;
+        godot::PhysicsDirectBodyState3D* other;  // null for static things
+        godot::RigidBody3D* other_body;
+        DHVehicle* other_car;
+        int64_t other_id;
+        godot::Vector3 point;
+        godot::Vector3 normal;  // out of the other body
+        double force;
+        double closing;
+    };
+    // A crash in progress with one other body.
+    struct Crash {
+        int64_t other_id = 0;
+        godot::Vector3 weighted_point;   // local, impulse-weighted sums
+        godot::Vector3 weighted_normal;
+        double weight = 0.0;
+        double tick_impulse = 0.0;
+        double measured = 0.0;   // N*s this window
+        double credited = 0.0;   // N*s already reported ahead of time
+        double expected = 0.0;   // N*s it will take to stop, judged at first touch
+        int ticks = 0;
+        int quiet = 0;
+        bool reported = false;
+    };
+    void setup_crumple_zones();
+    void join_crumple_cars(bool joined);
+    void press_crumple_zones(godot::PhysicsDirectSpaceState3D* space, godot::PhysicsDirectBodyState3D* self,
+                             const godot::Transform3D& xf, double delta);
+    void press_on_cars(godot::PhysicsDirectBodyState3D* self, const godot::Transform3D& xf, double delta);
+    void press_on_world(godot::PhysicsDirectSpaceState3D* space, godot::PhysicsDirectBodyState3D* self,
+                        const godot::Transform3D& xf, double delta);
+    // Applies this tick's pushes against one body, easing them off together if
+    // they would do more than stop the two and part them gently.
+    void push_apart(const std::vector<CrumplePush>& pushes, double share, double delta);
+    void apply_push(const CrumplePush& push, double delta);
+    void note_crash(int64_t other_id, const godot::Vector3& point, const godot::Vector3& normal, double force,
+                    double closing, double inverse_mass, double delta);
+    void report_crashes(double delta);
+    void report_crash(Crash& crash, double impulse);
+    // Adds a rigid contact's impulse to a crash in progress, if there is one.
+    bool add_to_crash(int64_t other_id, double impulse);
     void on_ready();
     void physics_tick(double delta);
     void gather_impacts(godot::PhysicsDirectBodyState3D* state, const godot::Transform3D& xf);
@@ -184,6 +239,15 @@ private:
     bool damage_enabled_ = true;
     bool was_alive_ = true;
     std::vector<PendingImpact> pending_impacts_;
+
+    bool crumple_zones_ = false;
+    damage::Crumple crumple_;
+    std::vector<Crash> crashes_;
+    std::vector<CrumplePush> pushes_;  // scratch
+    godot::Ref<godot::BoxShape3D> crumple_shape_;
+    godot::Ref<godot::PhysicsShapeQueryParameters3D> crumple_query_;
+    godot::Ref<godot::PhysicsRayQueryParameters3D> crumple_ray_;
+    static std::vector<DHVehicle*> crumple_cars_;
 };
 
 }  // namespace dh

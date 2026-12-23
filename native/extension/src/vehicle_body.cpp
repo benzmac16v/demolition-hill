@@ -106,6 +106,12 @@ void DHVehicle::_notification(int what) {
         case NOTIFICATION_PHYSICS_PROCESS:
             physics_tick(get_physics_process_delta_time());
             break;
+        case NOTIFICATION_ENTER_TREE:
+            join_crumple_cars(crumple_zones_ && !Engine::get_singleton()->is_editor_hint());
+            break;
+        case NOTIFICATION_EXIT_TREE:
+            join_crumple_cars(false);
+            break;
         default:
             break;
     }
@@ -128,6 +134,9 @@ void DHVehicle::on_ready() {
     if (damage_enabled_) {
         set_contact_monitor(true);
         set_max_contacts_reported(std::max(get_max_contacts_reported(), 8));
+    }
+    if (crumple_zones_) {
+        setup_crumple_zones();
     }
     set_physics_process(true);
 }
@@ -152,6 +161,9 @@ void DHVehicle::gather_impacts(PhysicsDirectBodyState3D* state, const Transform3
             continue;
         }
         const int64_t id = static_cast<int64_t>(state->get_contact_collider_id(i));
+        if (add_to_crash(id, impulse)) {
+            continue;  // the metal is already folding against this: one crash, not two
+        }
         auto it = std::find_if(pending_impacts_.begin(), pending_impacts_.end(),
                                [id](const PendingImpact& p) { return p.collider_id == id; });
         if (it == pending_impacts_.end()) {
@@ -228,6 +240,8 @@ void DHVehicle::reset_damage() {
     damage_.reset();
     was_alive_ = true;
     pending_impacts_.clear();
+    crashes_.clear();
+    crumple_.reset();
     update_damage_effects();
 }
 
@@ -248,6 +262,18 @@ void DHVehicle::set_damage_state(const PackedByteArray& bytes) {
         packed[i] = bytes[static_cast<int64_t>(i)];
     }
     damage_.unpack(packed);
+    // The host's word on how bashed in each side is, for cars that only
+    // follow it: they never crash here themselves.
+    constexpr double kCrushPerDamage = 0.9 / damage::kFullHealth;
+    const std::array<damage::Zone, damage::kFaceCount> zones{damage::kFront, damage::kRear, damage::kLeft, damage::kRight};
+    const bool good_as_new = std::all_of(packed.begin(), packed.end(), [](std::uint8_t h) { return h >= 100; });
+    if (good_as_new) {
+        crumple_.reset();
+    }
+    for (int face = 0; face < damage::kFaceCount; ++face) {
+        const double lost = damage::kFullHealth - damage_.health(zones[static_cast<std::size_t>(face)]);
+        crumple_.ensure_crushed(face, lost * kCrushPerDamage);
+    }
     was_alive_ = damage_.alive();
     update_damage_effects();
 }
@@ -433,8 +459,12 @@ void DHVehicle::physics_tick(double delta) {
         apply_central_force(-velocity / static_cast<real_t>(speed) * static_cast<real_t>(sim_.drag_force(speed)));
     }
 
+    if (crumple_zones_) {
+        press_crumple_zones(space, self, xf, delta);
+    }
     if (damage_enabled_) {
         gather_impacts(self, xf);
+        report_crashes(delta);
         if (damage_.alive()) {
             damage_.step(delta);
             update_damage_effects();
@@ -672,6 +702,11 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("reset_damage"), &DHVehicle::reset_damage);
     ClassDB::bind_method(D_METHOD("get_damage_state"), &DHVehicle::get_damage_state);
     ClassDB::bind_method(D_METHOD("set_damage_state", "bytes"), &DHVehicle::set_damage_state);
+    ClassDB::bind_method(D_METHOD("set_crumple_zones", "enabled"), &DHVehicle::set_crumple_zones);
+    ClassDB::bind_method(D_METHOD("get_crumple_zones"), &DHVehicle::get_crumple_zones);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "crumple_zones"), "set_crumple_zones", "get_crumple_zones");
+    ClassDB::bind_method(D_METHOD("get_crushed_share", "face"), &DHVehicle::get_crushed_share);
+    ClassDB::bind_method(D_METHOD("get_dent", "face", "along"), &DHVehicle::get_dent);
     ADD_SIGNAL(MethodInfo("impacted", PropertyInfo(Variant::VECTOR3, "local_point"),
                           PropertyInfo(Variant::VECTOR3, "local_normal"), PropertyInfo(Variant::FLOAT, "impulse"),
                           PropertyInfo(Variant::FLOAT, "damage")));

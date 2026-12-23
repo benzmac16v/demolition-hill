@@ -6,6 +6,7 @@ add_library(demohill SHARED
     src/ground_map.cpp
     src/track_path_node.cpp
     src/vehicle_body.cpp
+    src/vehicle_crumple.cpp
     src/hill_rules_node.cpp
     src/snapshot_codec_node.cpp
     src/engine_sound.cpp

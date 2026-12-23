@@ -142,7 +142,6 @@ more than real tires give, because playtesters wanted cars that feel planted.
   relying on exact replays.
 - **Heavy towing:** with two cars aboard the truck can bog down to ~5 m/s.
   Plausible for a junk pickup, but worth a look during M5 balancing.
-- **Damage:** it doesn't affect handling yet (M3).
 - **AI:** `bot_driver.gd` is the benchmark wanderer; `bot_base.gd` is what the
   events' bots share; `racer_driver.gd` and `derby_driver.gd` drive theirs;
   `chaser_driver.gd` is the
@@ -151,9 +150,22 @@ more than real tires give, because playtesters wanted cars that feel planted.
 
 ## Damage (M3)
 
-- **Input:** every tick `DHVehicle` reads the body's contact impulses (Jolt).
-  Impulses from one collider are summed over up to 0.1 s (a crash spans a few
-  steps) and applied as one impact at the impulse-weighted contact point.
+- **Crumple zones** (`dh::damage::Crumple`, `vehicle_crumple.cpp`): the
+  collision boxes are only the car's rigid core, 0.6 m short of each bumper
+  and 0.2 m inside each side. The metal around it is 20 strips that push back
+  with *yield force + stiffness × crush*, the law crash investigators use,
+  and stay crushed. Walls, the truck and the trailer are found with short
+  rays; other cars are checked against their own dented outlines, and each
+  gives about half. Without this a crash was over in one 8 ms step at up to
+  200 g. Now a 15 m/s wall crash takes about 80 ms at 46 g or less, with
+  about a tenth of the speed given back. Only very hard offset hits still
+  reach the core. The truck and trailer have no crumple zones.
+- **Input:** a crash is reported at first touch, sized by the momentum it is
+  about to stop, so sound and damage don't wait for the metal to fold. More
+  is reported later if it turns out harder. Rigid contacts (roof, core) are
+  read from Jolt's contact impulses, summed over up to 0.1 s.
+- **Online:** the host works out crashes. A client's copy of a car takes its
+  dents from the damage state the host sends.
 - **Model:** `dh::damage::DamageModel`. Damage = (impulse − 3000 N·s) / 300,
   capped at 60 per hit, applied to the face hit (front/rear/left/right),
   with a share to the engine (front 35%, side 15%, rear 4%), the radiator

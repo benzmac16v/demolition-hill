@@ -14,6 +14,7 @@ add_library(dh_core STATIC
     src/rules/hill_rules.cpp
     src/damage/damage_model.cpp
     src/damage/crush.cpp
+    src/damage/crumple.cpp
     src/net/snapshot_codec.cpp
     src/audio/engine_synth.cpp
 )
