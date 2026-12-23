@@ -31,32 +31,38 @@ const STYLES := {
 	Style.SEDAN: {
 		"top": [[-2.72, 0.2], [-2.55, 0.24], [-1.9, 0.27], [-1.05, 0.31], [-0.95, 0.35], [1.55, 0.35], [1.65, 0.33], [2.5, 0.31], [2.72, 0.26]],
 		"cabin": {"length": 2.5, "z": 0.3, "height": 0.62, "front_rake": 0.55, "rear_rake": 0.45, "roof_inset": 0.16},
-		"doors": [0.02, 0.5, 0.93], "trunk": true, "lights": "round2", "grille": "bars",
+		"doors": [0.02, 0.5, 0.93], "trunk": true, "lights": "round2", "grille": "bars", "tail": "wide",
+		"nose_lean": 0.05, "bow": 0.05, "line": 0.66,
 	},
 	Style.COUPE: {
 		"top": [[-2.72, 0.19], [-2.5, 0.23], [-1.5, 0.27], [-0.75, 0.31], [-0.65, 0.35], [1.65, 0.35], [1.75, 0.32], [2.55, 0.3], [2.72, 0.25]],
 		"cabin": {"length": 2.3, "z": 0.5, "height": 0.56, "front_rake": 0.7, "rear_rake": 0.75, "roof_inset": 0.2},
-		"doors": [0.02, -1.0, 0.72], "trunk": true, "lights": "round1", "grille": "mesh",
+		"doors": [0.02, -1.0, 0.72], "trunk": true, "lights": "round1", "grille": "mesh", "tail": "round",
+		"nose_lean": 0.14, "bow": 0.1, "line": 0.58,
 	},
 	Style.WAGON: {
 		"top": [[-2.72, 0.2], [-2.55, 0.24], [-1.9, 0.27], [-1.1, 0.31], [-1.0, 0.35], [2.55, 0.35], [2.72, 0.32]],
 		"cabin": {"length": 3.5, "z": 0.75, "height": 0.64, "front_rake": 0.55, "rear_rake": 0.08, "roof_inset": 0.14},
-		"doors": [0.02, 0.36, 0.66], "trunk": false, "lights": "rect", "grille": "bars",
+		"doors": [0.02, 0.36, 0.66], "trunk": false, "lights": "rect", "grille": "bars", "tail": "tall",
+		"nose_lean": 0.03, "bow": 0.06, "line": 0.72,
 	},
 	Style.HATCH: {
 		"top": [[-2.72, 0.2], [-2.5, 0.24], [-1.4, 0.28], [-0.7, 0.31], [-0.6, 0.35], [2.4, 0.35], [2.72, 0.31]],
 		"cabin": {"length": 3.0, "z": 0.9, "height": 0.66, "front_rake": 0.6, "rear_rake": 0.55, "roof_inset": 0.16},
-		"doors": [0.02, -1.0, 0.55], "trunk": false, "lights": "rect", "grille": "slots",
+		"doors": [0.02, -1.0, 0.55], "trunk": false, "lights": "rect", "grille": "slots", "tail": "wide",
+		"nose_lean": 0.1, "bow": 0.04, "line": 0.7,
 	},
 	Style.VAN: {
 		"top": [[-2.72, 0.22], [-2.5, 0.27], [-1.75, 0.32], [-1.65, 0.35], [2.72, 0.35]],
 		"cabin": {"length": 4.2, "z": 0.45, "height": 0.95, "front_rake": 0.9, "rear_rake": 0.05, "roof_inset": 0.1},
-		"doors": [0.02, -1.0, 0.28], "trunk": false, "lights": "round1", "grille": "bars", "fender": 0.015, "bulge": 0.0, "tail_taper": 0.02,
+		"doors": [0.02, -1.0, 0.28], "trunk": false, "lights": "round1", "grille": "bars", "fender": 0.015, "bulge": 0.0, "tail_taper": 0.02, "tail": "tall",
+		"nose_lean": 0.02, "bow": 0.05, "line": 0.5,
 	},
 	Style.MUSCLE: {
 		"top": [[-2.72, 0.18], [-2.5, 0.23], [-1.3, 0.28], [-0.6, 0.31], [-0.5, 0.35], [1.7, 0.35], [1.8, 0.33], [2.6, 0.33], [2.72, 0.3]],
 		"cabin": {"length": 2.2, "z": 0.6, "height": 0.5, "front_rake": 0.7, "rear_rake": 0.6, "roof_inset": 0.2},
-		"doors": [0.02, -1.0, 0.75], "trunk": true, "lights": "round1", "grille": "mesh", "flare": 0.04, "scoop": true, "bulge": 0.04, "fender": 0.045,
+		"doors": [0.02, -1.0, 0.75], "trunk": true, "lights": "round1", "grille": "mesh", "flare": 0.04, "scoop": true, "bulge": 0.04, "fender": 0.045, "tail": "strip",
+		"nose_lean": 0.16, "bow": 0.06, "line": 0.55, "crease": 0.022,
 	},
 }
 ## The tow truck: tall flat hood, cab, and a long flat deck under the bed.
@@ -306,7 +312,8 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 				_round_lamp(parts, at_nose.call(side * (face - 0.16), lamp_y), 0.1, lens)
 			_:
 				var at: Vector3 = at_nose.call(side * (face - 0.19), lamp_y)
-				parts.box(parts.lamps, Vector3(0.28, 0.12, 0.025), at + Vector3(0.0, 0.0, -0.015), lens)
+				parts.box(parts.lamps, Vector3(0.28, 0.12, 0.025), at + Vector3(0.0, 0.0, -0.015), _reflector(lens))
+				parts.box(parts.lamps, Vector3(0.13, 0.07, 0.01), at + Vector3(0.0, 0.0, -0.026), lens)
 				parts.box(parts.chrome, Vector3(0.31, 0.15, 0.015), at + Vector3(0.0, 0.0, -0.006), CHROME)
 		# Amber turn lamps in the front bumper ends.
 		front_parts.box(front_parts.lamps, Vector3(0.12, 0.05, 0.02), Vector3(side * (face - 0.1), front_bottom - 0.03, nose - 0.105), Color(1.0, 0.5, 0.08, 0.15))
@@ -321,8 +328,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 		if truck:
 			parts.box(parts.lamps, Vector3(0.12, 0.3, 0.025), Vector3(side * (tail_face + 0.05), CarShape._curve(p.top, tail) + 0.2, tail + 0.012), Color(0.8, 0.04, 0.03, 0.35))
 		else:
-			parts.box(parts.lamps, Vector3(0.34, 0.12, 0.025), at_tail.call(side * (tail_face - 0.2), tail_y) + Vector3(0.0, 0.0, 0.012), Color(0.8, 0.04, 0.03, 0.35))
-			parts.box(parts.lamps, Vector3(0.08, 0.12, 0.025), at_tail.call(side * (tail_face - 0.42), tail_y) + Vector3(0.0, 0.0, 0.012), Color(0.95, 0.95, 0.9, 0.03))
+			_tail_lamps(parts, p.get("tail", "wide"), at_tail, side, tail_face, tail_y)
 	if not truck:
 		_surround(parts, at_tail, 1.0, tail_face + 0.03, tail_y, 0.095, _panel_color(p, 5))
 	parts.box(parts.dark, Vector3(0.32, 0.16, 0.012), at_tail.call(0.0, rear_bottom + 0.1) + Vector3(0.0, 0.0, 0.008), Color(0.75, 0.74, 0.68))
@@ -811,9 +817,42 @@ static func _drip_rails(c: Dictionary) -> ArrayMesh:
 	return parts.paint.commit()
 
 
+## The lamp round a bulb: the same glass, lit by what the bulb throws back.
+static func _reflector(lens: Color) -> Color:
+	return Color(lens, lens.a * 0.22)
+
+
+## Each style's own tail lamps: red with a reversing lamp, in chrome.
+static func _tail_lamps(parts: CarParts, kind: String, at_tail: Callable, side: float, face: float, y: float) -> void:
+	var red := Color(0.8, 0.04, 0.03, 0.35)
+	var clear := Color(0.95, 0.95, 0.9, 0.03)
+	var out := Vector3(0.0, 0.0, 0.012)
+	match kind:
+		"round":
+			for x in [face - 0.1, face - 0.29]:
+				var at: Vector3 = at_tail.call(side * x, y) + out
+				parts.cylinder_z(parts.lamps, 0.07, 0.025, at, _reflector(red))
+				parts.cylinder_z(parts.lamps, 0.04, 0.012, at + out, red)
+				parts.ring_z(parts.chrome, 0.07, 0.083, at + out, CHROME)
+			parts.cylinder_z(parts.lamps, 0.04, 0.025, at_tail.call(side * (face - 0.43), y) + out, clear)
+		"tall":
+			parts.box(parts.lamps, Vector3(0.13, 0.14, 0.025), at_tail.call(side * (face - 0.07), y) + out, red)
+			parts.box(parts.lamps, Vector3(0.13, 0.045, 0.03), at_tail.call(side * (face - 0.07), y - 0.02) + out, clear)
+			parts.box(parts.chrome, Vector3(0.012, 0.15, 0.03), at_tail.call(side * (face - 0.142), y) + out, CHROME)
+		"strip":
+			for i in 3:
+				parts.box(parts.lamps, Vector3(0.14, 0.075, 0.025), at_tail.call(side * (face - 0.08 - 0.165 * i), y) + out, red)
+			for dy in [-0.045, 0.045]:
+				parts.box(parts.chrome, Vector3(0.5, 0.01, 0.03), at_tail.call(side * (face - 0.245), y + dy) + out, CHROME)
+		_:
+			parts.box(parts.lamps, Vector3(0.34, 0.12, 0.025), at_tail.call(side * (face - 0.2), y) + out, red)
+			parts.box(parts.lamps, Vector3(0.08, 0.12, 0.025), at_tail.call(side * (face - 0.42), y) + out, clear)
+
+
 static func _round_lamp(parts: CarParts, at: Vector3, radius: float, lens: Color) -> void:
 	parts.cylinder_z(parts.dark, radius + 0.02, 0.012, at + Vector3(0.0, 0.0, -0.004), Color(0.03, 0.03, 0.03))
-	parts.cylinder_z(parts.lamps, radius, 0.025, at + Vector3(0.0, 0.0, -0.014), lens)
+	parts.cylinder_z(parts.lamps, radius, 0.025, at + Vector3(0.0, 0.0, -0.014), _reflector(lens))
+	parts.cylinder_z(parts.lamps, radius * 0.5, 0.01, at + Vector3(0.0, 0.0, -0.025), lens)
 	parts.ring_z(parts.chrome, radius, radius + 0.018, at + Vector3(0.0, 0.0, -0.02), CHROME)
 
 

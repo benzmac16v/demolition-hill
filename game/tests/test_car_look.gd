@@ -250,3 +250,23 @@ func test_roof_rails_are_part_of_the_cabin_so_they_bend_with_it() -> void:
 	# Assert
 	var count := func(mesh: Mesh) -> int: return mesh.surface_get_array_len(0)
 	assert_true(count.call(built) > count.call(bare), "no rails in the cabin mesh")
+
+
+func test_side_has_a_pressed_line_with_a_vertex_on_it() -> void:
+	# Arrange
+	var p := CarBodyBuilder.profile(CarBodyBuilder.Style.MUSCLE)
+	var bottom := -0.54
+	var top := 0.35
+	var belt: float = bottom + (top - bottom) * p.line
+
+	# Act
+	var nearest := Vector2.INF
+	var widest := 0.0
+	for point in CarShape._body_section(p.half_width, bottom, top, p):
+		widest = maxf(widest, point.x)
+		if point.x > 0.8 and absf(point.y - belt) < absf(nearest.y - belt):
+			nearest = point
+
+	# Assert
+	assert_true(absf(nearest.y - belt) < 0.01, "nearest vertex is %.3f m off the line" % absf(nearest.y - belt))
+	assert_almost(nearest.x, widest, "the line isn't what stands out furthest", 0.001)

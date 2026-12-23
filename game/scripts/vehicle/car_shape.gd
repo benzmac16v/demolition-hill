@@ -26,6 +26,14 @@ const END_REACH := 0.6
 ## fraction of its plan inset.
 const TOP_ROUND := 0.35
 const BOTTOM_ROUND := 0.45
+## Pressed lines in the metal: how far a crease stands out (m) and how fast
+## it fades to either side. Vertices crowd round each one (CREASE_CROWD times
+## as dense) so it stays crisp without a finer mesh.
+const CREASE := 0.016
+const CREASE_FADE := 0.05
+const CREASE_CROWD := 4.0
+## Where the hood's raised middle ends (m either side of the centreline).
+const HOOD_LINE := 0.34
 
 
 ## Lower body from a style profile (see CarBodyBuilder.STYLES):
@@ -202,26 +210,37 @@ static func _body_section(half_width: float, bottom: float, top: float, p: Dicti
 	var dense := PackedVector2Array()
 	_line(dense, Vector2(0.0, bottom), Vector2(half_width - sill, bottom), 8)
 	_arc(dense, Vector2(half_width - sill, bottom + sill), sill, -PI * 0.5, 0.0, 6)
-	_line(dense, Vector2(half_width, bottom + sill), Vector2(half_width, top - shoulder), 18)
+	_line(dense, Vector2(half_width, bottom + sill), Vector2(half_width, top - shoulder), 72)
 	_arc(dense, Vector2(half_width - shoulder, top - shoulder), shoulder, 0.0, PI * 0.5, 12)
-	_line(dense, Vector2(half_width - shoulder, top), Vector2(0.0, top), 10)
+	_line(dense, Vector2(half_width - shoulder, top), Vector2(0.0, top), 72)
 	dense.append(Vector2(0.0, top))
 	var tumble: float = p.get("tumble", 0.045)
 	var tuck: float = p.get("tuck", 0.07)
 	var crown: float = p.get("crown", 0.03)
-	var belt := bottom + height * 0.62
+	var belt := bottom + height * float(p.get("line", 0.62))
+	var crease: float = p.get("crease", CREASE)
+	# Fainter toward the ends, where the sides wrap round.
+	crease *= 1.0 - 0.7 * smoothstep(2.0, 2.7, absf(z))
+	var line_at := 0
+	var hood_at := 0
+	for i in dense.size():
+		if dense[i].x > half_width - 0.001 and absf(dense[i].y - belt) < absf(dense[line_at].y - belt):
+			line_at = i
+		if dense[i].y >= top - 0.001 and absf(dense[i].x - HOOD_LINE) < absf(dense[hood_at].x - HOOD_LINE) or hood_at == 0 and dense[i].y >= top - 0.001:
+			hood_at = i
 	for i in dense.size():
 		var v := dense[i]
 		var low := clampf((bottom + 0.2 - v.y) / 0.2, 0.0, 1.0)
 		var high := clampf((v.y - (top - 0.25)) / 0.25, 0.0, 1.0)
-		var line := (v.y - belt) / 0.035
-		v.x *= 1.0 - tuck * low * low - tumble * high * high + 0.012 * exp(-line * line)
+		var line := exp(-absf(v.y - belt) / CREASE_FADE) if i > 8 else 0.0
+		v.x *= 1.0 - tuck * low * low - tumble * high * high
+		v.x += crease * line
 		var roof := clampf((v.y - (top - shoulder)) / maxf(shoulder, 0.01), 0.0, 1.0)
 		v.y += crown * roof * (1.0 - (v.x / half_width) * (v.x / half_width))
 		var ridge := (v.x - (half_width - 0.1)) / 0.075
-		v.y += roof * (fender * exp(-ridge * ridge) + bulge * (1.0 - smoothstep(0.24, 0.36, v.x)))
+		v.y += roof * (fender * exp(-ridge * ridge) + bulge * (1.0 - smoothstep(HOOD_LINE, HOOD_LINE + 0.05, v.x)))
 		dense[i] = v
-	return _mirror(_resample(dense, int(p.get("ring", RING)) / 2 + 1))
+	return _mirror(_resample(dense, int(p.get("ring", RING)) / 2 + 1, [line_at, hood_at]))
 
 
 ## Cabin section: flat base, sides leaning in to the roof, rounded roof
@@ -394,10 +413,15 @@ static func _arc(out: PackedVector2Array, centre: Vector2, radius: float, from: 
 
 
 ## Evenly spaced points along a polyline, ending exactly on its last point.
-static func _resample(dense: PackedVector2Array, count: int) -> PackedVector2Array:
+## They crowd toward the points listed in `creases`, and one lands on each.
+static func _resample(dense: PackedVector2Array, count: int, creases := []) -> PackedVector2Array:
 	var lengths := PackedFloat32Array([0.0])
 	for i in range(1, dense.size()):
-		lengths.append(lengths[i - 1] + dense[i].distance_to(dense[i - 1]))
+		var step := dense[i].distance_to(dense[i - 1])
+		var crowd := 1.0
+		for at in creases:
+			crowd += (CREASE_CROWD - 1.0) * exp(-dense[i].distance_to(dense[at]) / CREASE_FADE)
+		lengths.append(lengths[i - 1] + step * crowd)
 	var total := lengths[lengths.size() - 1]
 	var out := PackedVector2Array()
 	var seg := 0
@@ -407,6 +431,12 @@ static func _resample(dense: PackedVector2Array, count: int) -> PackedVector2Arr
 			seg += 1
 		var span := maxf(lengths[seg + 1] - lengths[seg], 1e-6)
 		out.append(dense[seg].lerp(dense[seg + 1], clampf((target - lengths[seg]) / span, 0.0, 1.0)))
+	for at in creases:
+		var nearest := 1
+		for k in range(1, count - 1):
+			if out[k].distance_squared_to(dense[at]) < out[nearest].distance_squared_to(dense[at]):
+				nearest = k
+		out[nearest] = dense[at]
 	return out
 
 
