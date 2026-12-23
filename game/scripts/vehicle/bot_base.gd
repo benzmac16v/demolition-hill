@@ -113,8 +113,12 @@ func _unstick(delta: float) -> bool:
 	_last_forward_speed = speed
 	# Pushing without picking up speed. A car still rolling back out of a
 	# reverse is speeding up, not blocked: counting it would loop forever.
-	var pushing := input[0] > 0.25 and speed < 1.0 and not gaining
-	_blocked_for = _blocked_for + delta if pushing else 0.0
+	if input[0] <= 0.25 or speed >= 1.0:
+		_blocked_for = 0.0
+	else:
+		# Counted down, not cleared: held against a wall, a car trembles enough
+		# to seem to gain speed for a tick now and then.
+		_blocked_for = maxf(_blocked_for + (-delta if gaining else delta), 0.0)
 	if _blocked_for > 1.2:
 		_blocked_for = 0.0
 		# Turning round on a bank means backing uphill: a short go gains nothing.
