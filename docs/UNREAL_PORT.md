@@ -2,7 +2,8 @@
 
 Status: started 2026-12-23. Unreal Engine is **not installed** on the
 development machine, so nothing that includes an Unreal header has been
-compiled yet. What is tested and what isn't is tracked in
+compiled yet. U0 to U2 (section 10) are done; the Unreal layer for U3 to U5 is
+written but uncompiled. What is tested and what isn't is tracked in
 [`unreal/README.md`](../unreal/README.md).
 
 The Godot game stays as it is and keeps working. The port lives in `unreal/`.
@@ -64,7 +65,7 @@ Godot game does, so frame rate isn't tied to the physics rate.
 
 Jolt wins mostly because driving and crash feel is the product, and because it
 turns "written but untested" into "tested". Physics sits behind one small
-interface (`dh::physics::World`), so Chaos can still be tried later.
+interface (`dh::game::World`), so Chaos can still be tried later.
 
 Loose parts (bumpers, hoods) are cosmetic in the Godot game: they touch the
 ground and walls but never a car. In Unreal they can be ordinary Chaos bodies
@@ -97,8 +98,8 @@ measured at 100 ms and 2% loss, and it can be tested here. Sixteen cars at
 | Grip map | `unreal/Sim`; the picture is made from the same map | Layout. Patches fall in different places (other noise) | Low |
 | Messages, prediction, clock | `unreal/Sim` | Design and tests | Medium |
 | Hosting, joining, LAN list | Unreal listen server; join by address | VPN approach | Medium |
-| Car bodies | Exported from the Godot generator as glTF, imported | Looks | Medium |
-| Fair, stand, Christmas scenery | Exported the same way | Looks | Medium |
+| Car bodies | Exported from the Godot generator to a small format of our own, loaded by the game | Looks | Medium |
+| Fair, stand, Christmas scenery | Exported from Godot as glTF, imported | Looks | Medium |
 | Shaders (2,000 lines) | Rebuilt as Unreal materials | Textures and ideas only | **High**: hand work in the editor |
 | Tyre-wear map | Render target | Idea | Medium |
 | Lighting | Lumen on High, baked or simple below | Sky image | Medium |
@@ -106,8 +107,8 @@ measured at 100 ms and 2% loss, and it can be tested here. Sixteen cars at
 | Particles | Niagara, made in the editor | Colours, rates | Medium |
 | Engine sound | `native/core` synth in a procedural sound wave | Everything | Low |
 | Other sounds | Same files, new mix | Files, levels as a start | Medium |
-| Camera, controls | Thin C++ and Enhanced Input | Behaviour | Low |
-| Menu, HUD | Rebuilt in Slate/UMG | Texts, flow | Medium |
+| Camera, controls | `unreal/Sim` camera, keys read in thin C++ | Behaviour | Low |
+| Menu, HUD | Rebuilt in Slate | Texts, flow | Medium |
 | In-game updater | Not ported: use a store or launcher | Nothing | Low |
 
 ## 7. Disk space
@@ -228,6 +229,16 @@ frame rate, keep the Godot version.
 
 U0 to U2 need no engine. Everything after does.
 
+Results so far, on the development PC:
+
+- One 120 Hz step with 16 cars takes 0.28 ms on average in king of the hill
+  (99% under 0.34 ms), of the 8.3 ms there are at 120 fps.
+- The car follows the Godot game's within 9 cm over a 9.5 second test drive,
+  and a head-on crash gives the same damage (33,250 against 33,252 N s).
+- Joined at 100 ms and 2% loss, a player's own car is 4 mm off on average and
+  23 mm at worst. Host and client ran on one machine there, so their physics
+  agree exactly; over the internet between different PCs, expect more.
+
 ## 11. What the owner has to do
 
 1. **Decide on the licence** (section 8) before giving anyone a build.
@@ -255,7 +266,8 @@ U0 to U2 need no engine. Everything after does.
    unreal/Scripts/build-linux.sh editor
    ```
    Expect compile errors the first time; continue the porting session with
-   the output.
+   the output. The remaining steps are in
+   [`unreal/README.md`](../unreal/README.md).
 
 Windows builds need a Windows PC with Unreal 5.9 and Visual Studio, or Epic's
 Linux-to-Windows route if it's available for this version; that wasn't
