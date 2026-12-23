@@ -9,7 +9,8 @@
 # prediction drifts too far from the host, or the client never boards.
 # Runs in real time (no --fixed-fps): snapshot timing uses the wall clock.
 #
-# HOST_ADDRESS (default 127.0.0.1) is where the client connects.
+# HOST_ADDRESS (default 127.0.0.1) is where the client connects. With INTERNET=1
+# it joins by the lobby's code instead, over the real internet (not for CI).
 #
 # usage: scripts/net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]
 # EVENT (king, race, demo), LAYOUT (oval, figure, road), PAVING (dirt, paved,
@@ -27,12 +28,23 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 net_args=(--net-lag="$LAG" --net-loss="$LOSS")
+host_args=()
+[[ ${INTERNET:-} == 1 ]] && host_args+=(--internet)
 "$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots="${BOTS:-0}" \
     --contest="$EVENT" --layout="${LAYOUT:-oval}" --paving="${PAVING:-dirt}" \
-    --autostart=2 --seed=11 --head-start=0.1 --restart-after=25 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
+    --autostart=2 --seed=11 --head-start=0.1 --restart-after=25 --report-after=96 "${host_args[@]}" "${net_args[@]}" > "$WORK/host.log" 2>&1 &
 host_pid=$!
 sleep 3
-"$GODOT" --headless --path "$ROOT/game" -- --join="${HOST_ADDRESS:-127.0.0.1}:$PORT" --autopilot=chase --head-start=0.1 \
+target="${HOST_ADDRESS:-127.0.0.1}:$PORT"
+if [[ ${INTERNET:-} == 1 ]]; then
+    for _ in {1..30}; do
+        target=$(sed -n 's/^INVITE 1 //p' "$WORK/host.log")
+        [[ -n $target ]] && break
+        sleep 1
+    done
+    [[ -n $target ]] || { echo "no code from the lobby"; kill "$host_pid"; exit 1; }
+fi
+"$GODOT" --headless --path "$ROOT/game" -- --join="$target" --autopilot=chase --head-start=0.1 \
     --report-after=90 "${net_args[@]}" > "$WORK/client.log" 2>&1 || true
 wait "$host_pid" || true
 

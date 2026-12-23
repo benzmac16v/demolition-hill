@@ -16,10 +16,10 @@ classic last-car-running demo derby too.
 
 ## Playing
 
-- **Play offline** against bots, or **Host game** and have friends **Join**
-  by typing the address shown in your lobby. Everyone needs to be on the
-  same network: at home that's automatic (games also show up in a list);
-  over the internet, put everyone on one VPN such as Tailscale or ZeroTier.
+- **Play offline** against bots, or **Host a game** and send friends the code
+  shown in your lobby; they type it under **Join a game**. It works over the
+  internet with no VPN, open port or account. On the same network, games also
+  show up in a list, and the address in the lobby works too.
   Up to 16 players; bots fill the empty slots.
 - The host picks the **event** (king of the hill, race or demo derby), the
   **track** (oval, figure 8 or road course) and its
@@ -64,7 +64,8 @@ restart**. Everyone in a game needs the same version.
 
 ## Building
 
-Requirements: CMake ≥ 3.25, Ninja, a C++17 compiler, Git LFS, and Godot 4.8.
+Requirements: CMake ≥ 3.25, Ninja, a C++17 compiler, Rust, Git LFS, and Godot
+4.8.
 
 ```bash
 git clone --recurse-submodules <repo-url>
@@ -72,6 +73,9 @@ cd demolition-hill
 
 # Godot 4.8 (verified download); or install it yourself
 scripts/install-godot.sh            # prints the path to the binary
+
+# The pinned Rust version, for joining by code (native/link)
+scripts/install-rust.sh
 
 # Native code (vehicle physics, rules) → game/bin/
 cmake --preset linux-debug

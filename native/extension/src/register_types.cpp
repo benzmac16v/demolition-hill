@@ -10,6 +10,7 @@
 #include "engine_sound.hpp"
 #include "hill_rules_node.hpp"
 #include "ground_map.hpp"
+#include "internet_link.hpp"
 #include "ray_mesh_node.hpp"
 #include "snapshot_codec_node.hpp"
 #include "track_path_node.hpp"
@@ -33,10 +34,13 @@ void initialize_demohill(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(dh::DHRayMesh);
     GDREGISTER_CLASS(dh::DHEngineSound);
     GDREGISTER_CLASS(dh::DHEngineSoundPlayback);
+    GDREGISTER_CLASS(dh::DHInternetLink);
 }
 
 void uninitialize_demohill(ModuleInitializationLevel level) {
-    (void)level;
+    if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
+        dh::DHInternetLink::finish_closing();
+    }
 }
 
 }  // namespace

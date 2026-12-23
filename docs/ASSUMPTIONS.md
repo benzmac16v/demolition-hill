@@ -21,7 +21,7 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 8 | P2 | Physics | Static tire friction (bristle model) added to the core so cars can park on slopes or ride a cornering trailer. Applies to every car. | In code |
 | 9 | P2 | Truck | The AI truck eases off the throttle when its rear tires spin (a driver feeling wheelspin), on top of the personality behavior. | In code |
 | 10 | P3 | Truck | ~~Truck bogs down with riders~~: the wheelspin limiter misread slip ratio near a standstill and choked the throttle. Fixed in M5; the truck still slows when cars pin the trailer, and the 6 s stuck recovery handles that. | Fixed |
-| 16 | P1 | Network | Listen server only: if the host quits, the round ends for everyone (no host migration). Internet hosting needs UDP 27015 forwarded or UPnP; there's no relay. | In code |
+| 16 | P1 | Network | Listen server only: if the host quits, the round ends for everyone (no host migration). Friends on the internet join by code (#84). | In code |
 | 17 | P1 | Network | While your car is on the trailer it follows the host's copy instead of being predicted. Steering input still reaches the host, so you can still drive off, but the response is one round trip late while aboard. | In code |
 | 18 | P2 | Network | Players who join during a round wait in the lobby until the host starts the next one. A player who disconnects leaves their car parked on the track for the rest of the round. | In code |
 | 19 | P2 | Network | Network rounds start from the host's lobby with the host's bot count (bots fill in up to 16 cars). The host restarts with Enter / X once a round ends. | In code |
@@ -90,3 +90,5 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 81 | P1 | Audio | **The engine model is tuned by measurement, not by ear:** its tone matches a recorded Crown Victoria V8 within about 2 dB per octave. Whether it *sounds* right needs a person. `docs/AUDIO.md` has the numbers. Replaces #40's tuning. | `engine_synth.cpp`, `car_audio.gd` |
 | 82 | P1 | Audio | **The crowd is about 12 dB quieter and smeared so no words can be made out.** The settings can still turn it down further. | `crowd_audio.gd`, `build-sounds.py` |
 | 83 | P2 | Audio | **Tires sit a few dB under your engine on dirt** and close to it in a slide. Gear whine, wind and most machinery are only heard on the car you follow or those next to it. | `car_audio.gd`, `settings.gd` |
+| 84 | P1 | Network | **Joining by code uses n0's free public servers** (iroh). They're for hobby use, with no promise of uptime, and they see players' IP addresses. A bigger audience would need our own relay. On by default when hosting; a tick box turns it off. | `native/link`, `docs/NETWORKING.md` |
+| 85 | P2 | Network | **Anyone with the code can join,** and each lobby makes a new one. About two or three players can be on the relay at once before it gets choppy; direct players don't count. | `native/link` |

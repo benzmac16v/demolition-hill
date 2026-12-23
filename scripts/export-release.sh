@@ -24,6 +24,7 @@ scripts/install-export-templates.sh >/dev/null
 scripts/import-project.sh "$GODOT" >/dev/null 2>&1
 
 mkdir -p "$DIST"
+scripts/rust-licenses.py > "$DIST/THIRD-PARTY-RUST.txt"
 for target in linux windows; do
     out="$DIST/demo-hill-$VERSION-$target"
     rm -rf "$out"
@@ -33,7 +34,7 @@ for target in linux windows; do
     else
         "$GODOT" --headless --path game --export-release "Windows" "$out/demo-hill.exe"
     fi
-    cp LICENSE ASSETS.md game/assets/fonts/*-OFL.txt "$out/"
+    cp LICENSE ASSETS.md "$DIST/THIRD-PARTY-RUST.txt" game/assets/fonts/*-OFL.txt "$out/"
     cp docs/PLAYER_README.md "$out/README.md"
     (cd "$DIST" && rm -f "$(basename "$out").zip" && zip -qr "$(basename "$out").zip" "$(basename "$out")")
     echo "built $out.zip"

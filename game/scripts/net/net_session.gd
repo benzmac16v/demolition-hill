@@ -15,6 +15,7 @@ signal packet_received(from_peer: int, kind: int, data: PackedByteArray)
 signal round_start_requested(config: Dictionary)
 signal lobby_requested  # the host took everyone back to the lobby
 signal lobby_info_changed  # what the host has picked for the next round
+signal invite_changed  # the code for friends, or how far it is
 signal chat_received(from_name: String, text: String)
 
 enum Kind { SNAPSHOT = 1, INPUT = 2, EVENT = 3 }
@@ -30,6 +31,8 @@ const CHANNEL_SNAPSHOT := 1
 const CHANNEL_INPUT := 2
 ## Joining gives up after this long, connected or not.
 const JOIN_SECONDS := 12.0
+## The internet link gives up by itself sooner than this.
+const LINK_SECONDS := 40.0
 ## A silent connection is kept this long: a slow machine can take many
 ## seconds to load a round, and says nothing while it does.
 const SILENCE_MS := 25000
@@ -55,6 +58,11 @@ const STYLE_COUNT := 6
 const SETTINGS_PATH := "user://settings.cfg"
 
 var _peer: ENetMultiplayerPeer
+## The way in for friends on the internet (host) or to the host (client).
+var _link: DHInternetLink
+var _link_state := DHInternetLink.STARTING
+var _invite := ""
+var _finding_host := false  # the link is still looking; ENet starts after
 var _delayed: Array = []  # [release_msec, from, bytes]
 var _joining := 0.0  # seconds left to be let in; 0 = not joining
 var _rng := RandomNumberGenerator.new()
@@ -108,6 +116,10 @@ func host(port := DEFAULT_PORT, player_name := local_name) -> Error:
 func join(address: String, port := DEFAULT_PORT, player_name := local_name) -> Error:
 	leave()
 	local_name = sanitize_name(player_name)
+	return _start_client(address, port)
+
+
+func _start_client(address: String, port: int) -> Error:
 	_peer = ENetMultiplayerPeer.new()
 	var err := _peer.create_client(address, port)
 	if err != OK:
@@ -116,6 +128,60 @@ func join(address: String, port := DEFAULT_PORT, player_name := local_name) -> E
 	multiplayer.multiplayer_peer = _peer
 	_joining = JOIN_SECONDS
 	return OK
+
+
+## Host: makes a code that friends anywhere can join with. How it goes shows
+## in invite_state(), and invite_changed says when that changes.
+func open_to_internet() -> void:
+	if not is_host():
+		return
+	_invite = DHInternetLink.new_code()
+	_link = DHInternetLink.new()
+	_link_state = DHInternetLink.STARTING if _link.host(_invite, host_port) else DHInternetLink.FAILED
+	invite_changed.emit()
+
+
+## The code to read out ("BCDFG-23456"), or "" if this game has none.
+func invite_code() -> String:
+	return "%s-%s" % [_invite.left(5), _invite.substr(5)] if not _invite.is_empty() else ""
+
+
+func invite_state() -> DHInternetLink.State:
+	return _link_state
+
+
+## Connects to the host who has this code. Answers like join().
+func join_by_code(code: String, player_name := local_name) -> Error:
+	leave()
+	local_name = sanitize_name(player_name)
+	_link = DHInternetLink.new()
+	if not _link.join(code):
+		_link = null
+		return ERR_CANT_CREATE
+	_finding_host = true
+	_joining = LINK_SECONDS
+	return OK
+
+
+## Client: true if the internet goes through a relay, which adds delay.
+func is_relayed() -> bool:
+	return is_client() and _link != null and _link.get_route() == DHInternetLink.RELAY
+
+
+func _follow_link() -> void:
+	if _link == null:
+		return
+	var state := _link.get_state()
+	if _finding_host:
+		if state == DHInternetLink.FAILED:
+			_fail("no lobby answers to that code. Check the letters, and that the host is still in the lobby")
+		elif state == DHInternetLink.READY:
+			_finding_host = false
+			if _start_client("127.0.0.1", _link.get_port()) != OK:
+				_fail("could not reach the host")
+	elif is_host() and state != _link_state:
+		_link_state = state as DHInternetLink.State
+		invite_changed.emit()
 
 
 ## This build's version. Physics and packets both have to match, so only the
@@ -128,6 +194,11 @@ func leave() -> void:
 	if _peer != null:
 		_peer.close()
 	_peer = null
+	if _link != null:
+		_link.close()
+	_link = null
+	_invite = ""
+	_finding_host = false
 	_joining = 0.0
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	roster.clear()
@@ -236,6 +307,7 @@ static func sanitize_chat(raw: String) -> String:
 
 
 func _process(delta: float) -> void:
+	_follow_link()
 	if _joining > 0.0:
 		_joining -= delta
 		if _joining <= 0.0:

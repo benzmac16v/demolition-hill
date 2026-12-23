@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Joining a friend's game over the internet by a short code (docs/NETWORKING.md).
+[package]
+name = "demohill-link"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+bytes = "1"
+getrandom = "0.3"
+iroh = "=1.7.0"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

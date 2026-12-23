@@ -7,10 +7,17 @@ and stay on for one full lap while everyone tries to knock you off.
 Windows may warn about an unknown publisher the first time: choose
 **More info → Run anyway**.
 
-**Play together:** one player presses **Host game** and reads out the address
-in the lobby; everyone else types it into **Host address** and presses
-**Join**. You need to be on the same network, or on one VPN such as
-Tailscale. If Windows asks about the firewall, allow access.
+**Play together:** one player picks **Host a game** and sends friends the code
+in the lobby (like `BCDFG-23456`); everyone else types it under **Join a
+game**. It works from anywhere, with no VPN and no account. Every lobby gets a
+new code. On the same network or VPN, the address in the lobby works too. If
+Windows asks about the firewall, allow access.
+
+The code finds your friends through free public servers run by n0
+(https://iroh.computer), which see your IP address, as do the friends you play
+with. The game's traffic is encrypted. If no direct way is found it goes
+through a relay, which is a little slower and only suits two or three such
+players. To stay off those servers, untick the code when you host.
 
 **Update:** the menu shows **Update and restart** when a new version is out.
 Everyone in a game needs the same version. If that fails, download the newest

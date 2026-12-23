@@ -42,6 +42,7 @@ rsync -a --files-from="$WORK/files.txt" ./ "$WORK/src/"
 podman build -q -t "$IMAGE" -f scripts/release.Containerfile scripts >/dev/null
 podman run --rm -v "$WORK/src:/src:Z" -v "$WORK/home:/root:Z" -w /src "$IMAGE" bash -euc '
     git config --global --add safe.directory "*"
+    scripts/install-rust.sh
     scripts/export-release.sh "$(scripts/install-godot.sh /root/godot)" "$1"' release "$VERSION"
 mkdir -p dist
 for target in linux windows; do

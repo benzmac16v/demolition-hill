@@ -58,3 +58,41 @@ func test_next_event_is_described_and_bad_picks_are_harmless() -> void:
 	for info in [{"contest": 99, "layout": "x", "paving": null, "bots": -5}, {"bots": "many"}]:
 		var text := LobbyPanel.describe(info)
 		assert_true(text.begins_with("Next: ") and text.ends_with("no bots"), "got '%s'" % text)
+
+
+func test_lobby_code_is_told_apart_from_an_address() -> void:
+	assert_true(DHInternetLink.is_code(" bcdfg-23456 "), "a code as people type it")
+	for other in ["192.168.1.20", "192.168.1.20:27015", "mycomputer", "BCDFG-2345", ""]:
+		assert_true(not DHInternetLink.is_code(other), "'%s' taken for a code" % other)
+
+
+func test_new_lobby_codes_are_valid_and_differ() -> void:
+	var one := DHInternetLink.new_code()
+
+	assert_true(DHInternetLink.is_code(one), "'%s' isn't a code" % one)
+	assert_true(one != DHInternetLink.new_code(), "the same code twice")
+
+
+func test_joining_by_code_with_no_lobby_there_says_so_and_stops() -> void:
+	var net: Node = NET_SESSION.new()
+	var reasons := []
+	spawn(net)
+	net.join_failed.connect(func(reason): reasons.append(reason))
+	net._link = DHInternetLink.new()  # never started: counts as failed
+	net._finding_host = true
+
+	net._follow_link()
+
+	assert_true(reasons.size() == 1 and "code" in reasons[0], "told: %s" % [reasons])
+	assert_true(net._link == null and not net._finding_host, "still looking")
+
+
+func test_leaving_a_lobby_ends_its_code() -> void:
+	var net := _host_with({})
+	net._link = DHInternetLink.new()
+	net._invite = "BCDFG23456"
+	assert_true(net.invite_code() == "BCDFG-23456", "shown as '%s'" % net.invite_code())
+
+	net.leave()
+
+	assert_true(net.invite_code() == "" and net._link == null, "the code outlived the lobby")

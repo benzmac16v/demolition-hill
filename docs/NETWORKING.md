@@ -11,12 +11,55 @@ the host never trusting client data.
 | --- | --- | --- |
 | `Net` (autoload) | `game/scripts/net/net_session.gd` | ENet host/join/leave, roster of `{name, paint}`, round start RPC, raw packets on separate channels, lag/loss simulator |
 | `Game` (autoload) | `game/scripts/autoload/game.gd` | Menu ↔ round flow; turns the roster into a list of car specs; validates a round start from the network |
+| `DHInternetLink` | `native/link/` (Rust), `native/extension/src/internet_link.cpp` | Joining by code over the internet, see below |
 | `JoinAddress` | `game/scripts/net/join_address.gd` | Finds the host's addresses friends can reach (VPN first), shown in the lobby |
-| Main menu | `game/scenes/menu/` | Name, offline play, host (optional UPnP), join by address, LAN list, lobby |
+| Main menu | `game/scenes/menu/` | Name, offline play, host (code, optional UPnP), join by code or address, LAN list, lobby |
 | `HillRound` | `game/scenes/hill/hill_round.gd` | Builds the round from the car specs in OFFLINE, HOST or CLIENT mode |
 | `RoundNet` | `game/scripts/net/round_net.gd` | Snapshots, input, interpolation, prediction, impact events |
 | `NetInputDriver` | `game/scripts/net/net_input_driver.gd` | Host: drives a remote player's car from their inputs |
 | `DHSnapshotCodec` | `native/core/src/net/snapshot_codec.cpp` | Packs body states into 28 bytes each |
+
+## Joining by code
+
+The host's lobby shows a code such as `BCDFG-23456`. A friend types it and is
+in: no VPN, no open port, no account, and no server of ours.
+
+```
+friend's game <-ENet-> link <== QUIC over the internet ==> link <-ENet-> host's game
+```
+
+- The link (`native/link`) uses [iroh](https://github.com/n0-computer/iroh). It
+  tries to get through both routers directly and falls back to a relay. ENet
+  only ever talks to a port on its own machine, so nothing else in the game
+  knows the difference.
+- **The code is the key.** Both sides run it through Argon2id to get the
+  host's secret key; its public half is the address iroh looks up. Nothing has
+  to store a list of lobbies. A code is 10 of 28 letters, about 48 bits, and
+  each guess costs 64 MiB and three passes. Anyone who has a code can join, and
+  could also pose as that lobby, so each lobby gets a new one.
+- **Public servers.** Lookup and relays are n0's free public ones. They need no
+  account, are meant for development and hobby use, and promise no uptime. They
+  see IP addresses and amounts, not contents. Running our own `iroh-relay` is
+  possible if the game outgrows them.
+- **Relay limits.** The free relays slow a connection that sends too much, and
+  packets then queue for seconds. When a relayed round trip grows, the link
+  leaves out some of the big packets (positions, which go stale) until it
+  recovers (`thinning.rs`). Measured from one host with 550-byte packets, 30 a
+  second to each friend:
+
+  | Friends on the relay | Arrived | Delay, median / 95% |
+  | --- | --- | --- |
+  | 1-2 | 100% | 40-48 / 44-54 ms |
+  | 3 | 85-93% | 116-127 / 218-240 ms |
+  | 6 | about 30% | about 200 / 700 ms |
+
+  Direct friends don't count toward this: 15 of them got every packet.
+- ENet packets of up to 1400 bytes don't always fit a QUIC datagram and then
+  travel in two pieces (`pieces.rs`).
+- Testing over the real internet: `INTERNET=1 scripts/net-smoke-test.sh GODOT`
+  and, in `native/link`, `cargo test --release -- --ignored --nocapture`. Set
+  `DEMOHILL_RELAY_ONLY=1` for either to forbid direct paths. CI only runs the
+  tests that need no network.
 
 ## Wire format
 
@@ -135,7 +178,5 @@ which is what Tailscale uses.
 ## Not done yet
 
 - Delta compression and per-client relevance (unnecessary at 16 cars).
-- Relay or NAT punch-through; hosting over the internet needs UDP 27015
-  forwarded, or UPnP.
 - Engine sound for remote cars (rpm is already in the extras).
 - Host migration: if the host leaves, the round ends.

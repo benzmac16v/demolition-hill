@@ -19,16 +19,20 @@ endif()
 
 add_subdirectory(native/core)
 
+if(DH_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    enable_testing()
+endif()
+
 if(DH_BUILD_EXTENSION)
     # Pin the GDExtension API to the Godot version the project ships with.
     set(GODOTCPP_API_VERSION "4.8" CACHE STRING "Godot API version targeted by godot-cpp")
     # Treat godot-cpp headers as system headers so our -Werror only covers our code.
     set(GODOTCPP_SYSTEM_HEADERS ON CACHE BOOL "")
     add_subdirectory(thirdparty/godot-cpp EXCLUDE_FROM_ALL)
+    add_subdirectory(native/link)
     add_subdirectory(native/extension)
 endif()
 
 if(DH_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
-    enable_testing()
     add_subdirectory(native/core/tests)
 endif()

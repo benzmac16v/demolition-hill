@@ -29,6 +29,9 @@ jobs:
           update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
 
+      - name: Install Rust
+        run: scripts/install-rust.sh
+
       - name: Install Godot
         run: echo "GODOT=$(scripts/install-godot.sh /opt/godot)" >> "$GITHUB_ENV"
 

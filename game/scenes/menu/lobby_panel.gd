@@ -16,6 +16,11 @@ var first_control: Control
 var _menu: Control
 var _heading: Label
 var _players: VBoxContainer
+var _invite_panel: VBoxContainer
+var _invite_text: Label
+var _invite_note: Label
+var _invite_button: Button
+var _route: Label
 var _address_panel: VBoxContainer
 var _shown_addresses: Array[Dictionary] = []
 var _address_timer := 0.0
@@ -35,6 +40,10 @@ func setup(menu: Control) -> void:
 	column.add_theme_constant_override("separation", 12)
 	add_child(column)
 	_heading = _label(column, "", &"Heading")
+	_build_invite(column)
+	_route = _label(column, "No direct way to the host was found, so this goes through a relay. Expect a little more delay.", &"Small")
+	_route.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_route.visible = false
 	_address_panel = VBoxContainer.new()
 	_address_panel.add_theme_constant_override("separation", 2)
 	column.add_child(_address_panel)
@@ -91,6 +100,7 @@ func setup(menu: Control) -> void:
 
 	Net.roster_changed.connect(_refresh)
 	Net.lobby_info_changed.connect(_refresh)
+	Net.invite_changed.connect(_refresh_invite)
 	Net.chat_received.connect(_on_chat)
 
 
@@ -108,10 +118,14 @@ func enter() -> void:
 	_menu.refresh_round_options()
 	_address_timer = 0.0
 	_refresh()
+	_refresh_invite()
 
 
 func _process(delta: float) -> void:
-	if not visible or not Net.is_host():
+	if not visible:
+		return
+	_route.visible = Net.is_relayed()
+	if not Net.is_host():
 		return
 	Net.share_lobby_info({"contest": Game.contest, "layout": Game.layout, "paving": Game.paving, "bots": Game.bot_count})
 	# A VPN can come up after hosting starts.
@@ -119,6 +133,46 @@ func _process(delta: float) -> void:
 	if _address_timer <= 0.0:
 		_address_timer = ADDRESS_REFRESH_SECONDS
 		_refresh_addresses()
+
+
+func _build_invite(column: VBoxContainer) -> void:
+	_invite_panel = VBoxContainer.new()
+	_invite_panel.add_theme_constant_override("separation", 2)
+	column.add_child(_invite_panel)
+	_invite_note = _label(_invite_panel, "", &"Small")
+	_invite_note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_invite_panel.add_child(row)
+	_invite_text = _label(row, "", &"Strong")
+	_invite_text.add_theme_font_size_override("font_size", 44)
+	_invite_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_invite_button = MENU._button(row, "Copy", _on_invite_button)
+
+
+## The code friends join with. It's only shown once it works.
+func _refresh_invite() -> void:
+	var code := Net.invite_code()
+	_invite_panel.visible = Net.is_host() and not code.is_empty()
+	var state := Net.invite_state()
+	_invite_text.text = code if state == DHInternetLink.READY else ""
+	_invite_button.visible = state != DHInternetLink.STARTING
+	_invite_button.text = "Copy" if state == DHInternetLink.READY else "Try again"
+	match state:
+		DHInternetLink.STARTING:
+			_invite_note.text = "Getting a code for your friends..."
+		DHInternetLink.READY:
+			_invite_note.text = "Friends anywhere join with this code:"
+		_:
+			_invite_note.text = "Couldn't get a code. Check your internet connection."
+
+
+func _on_invite_button() -> void:
+	if Net.invite_state() == DHInternetLink.READY:
+		DisplayServer.clipboard_set(Net.invite_code())
+		note.emit("Copied %s" % Net.invite_code())
+	else:
+		Net.open_to_internet()
 
 
 ## What's next, in words, from the host's picks (checked: they came over the
@@ -215,14 +269,14 @@ func _refresh_addresses() -> void:
 		heading.text = "No network found. Connect to your network or VPN and the address to share will appear here."
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD
 		return
-	heading.text = "Friends join with this address:"
+	heading.text = "On your network or VPN they can use this address:" if not Net.invite_code().is_empty() else "Friends join with this address:"
 	for entry in found:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		_address_panel.add_child(row)
 		var to_type := JoinAddress.to_type(entry.address, Net.host_port, Net.DEFAULT_PORT)
 		var address := _label(row, to_type, &"Strong")
-		address.add_theme_font_size_override("font_size", 34 if entry == found[0] else 24)
+		address.add_theme_font_size_override("font_size", 34 if entry == found[0] and Net.invite_code().is_empty() else 24)
 		var network := _label(row, ("VPN (%s)" if entry.vpn else "Home network (%s)") % entry.network, &"Small")
 		network.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		MENU._button(row, "Copy", func():

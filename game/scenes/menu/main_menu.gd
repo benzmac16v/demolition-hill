@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Main menu and lobby: play offline with bots, host a game (optionally
-# opening the port with UPnP), join by address or from the LAN list, and
+# opening the port with UPnP), join by code, address or the LAN list, and
 # wait in the lobby until the host starts the round.
 #
-# Headless/test flags (after `--`): --host, --join=ADDRESS, --port=N,
+# Headless/test flags (after `--`): --host, --internet (host with a code),
+# --join=ADDRESS or CODE, --port=N,
 # --name=NAME, --bots=N, --seed=N, --layout="figure 8", --paving=paved,
 # --autostart=PLAYERS (host starts once that many are in), --offline.
 # --net-lag/--net-loss are read by Net.
@@ -38,6 +39,7 @@ var _bots_spin: SpinBox
 var _round_lists: Array = []
 var _port_spin: SpinBox
 var _address_edit: LineEdit
+var _code_check: CheckBox
 var _upnp_check: CheckBox
 var _status: Label
 var _lan_list: ItemList
@@ -137,7 +139,9 @@ func _on_host() -> void:
 	if err != OK:
 		_set_status("Couldn't host on port %d (%s)" % [port, error_string(err)])
 		return
-	_set_status("Hosting on port %d. Friends need to be on the same network or VPN as you." % port)
+	_set_status("Hosting on port %d." % port)
+	if _code_check.button_pressed:
+		Net.open_to_internet()
 	if _upnp_check.button_pressed:
 		_upnp_thread = Thread.new()
 		_upnp_thread.start(_open_port_with_upnp.bind(port))
@@ -146,12 +150,18 @@ func _on_host() -> void:
 
 func _on_join(address := "") -> void:
 	var target := address if not address.is_empty() else _address_edit.text.strip_edges()
+	if DHInternetLink.is_code(target):
+		if Net.join_by_code(target, _name_edit.text) == OK:
+			_set_status("Looking for that lobby...")
+		else:
+			_set_status("Couldn't connect to the internet")
+		return
 	var port := int(_port_spin.value)
 	if target.contains(":"):
 		port = clampi(int(target.get_slice(":", 1)), 1, 65535)
 		target = target.get_slice(":", 0)
 	if target.is_empty() or not (target.is_valid_ip_address() or _looks_like_hostname(target)):
-		_set_status("Enter the host's IP address or hostname")
+		_set_status("That isn't a lobby code (ten letters and numbers) or an address")
 		return
 	var err := Net.join(target, port, _name_edit.text)
 	if err != OK:
@@ -374,25 +384,30 @@ func _build_play(column: VBoxContainer) -> void:
 
 func _build_host(column: VBoxContainer) -> void:
 	var page := _page_panel(column, "host", "Host a game")
-	_say(page, "Friends on your network or VPN can join. You pick the event in the lobby, once they're in.")
+	_say(page, "You pick the event in the lobby, once your friends are in.")
 	_port_spin = _labeled(page, "Port", _spin(1024, 65535, Net.host_port))
+	_code_check = CheckBox.new()
+	_code_check.text = "Let friends join over the internet with a code"
+	_code_check.button_pressed = DisplayServer.get_name() != "headless"
+	page.add_child(_code_check)
 	_upnp_check = CheckBox.new()
-	_upnp_check.text = "Open the port on my router (UPnP)"
+	_upnp_check.text = "Also open the port on my router (UPnP), to join by address"
 	page.add_child(_upnp_check)
 	_pages.host[1] = _go(page, "Open the lobby", _on_host)
 
 
 func _build_join(column: VBoxContainer) -> void:
 	var page := _page_panel(column, "join", "Join a game")
-	_say(page, "Games on your network. Pick one, or type the address on the host's screen.")
+	_say(page, "Type the code from your friend's lobby, or pick a game on your network.")
 	_lan_list = ItemList.new()
 	_lan_list.custom_minimum_size = Vector2(0, 150)
 	_lan_list.item_activated.connect(func(index): _on_join(str(_lan_list.get_item_metadata(index))))
 	_lan_list.item_clicked.connect(func(index, _at, _button_index): _address_edit.text = str(_lan_list.get_item_metadata(index)))
 	page.add_child(_lan_list)
-	_address_edit = _labeled(page, "Address", LineEdit.new())
+	_address_edit = _labeled(page, "Code", LineEdit.new())
 	_address_edit.text = Net.last_address()
-	_address_edit.placeholder_text = "192.168.1.20"
+	_address_edit.select_all_on_focus = true
+	_address_edit.placeholder_text = "BCDFG-23456, or an address"
 	_address_edit.text_submitted.connect(func(_t): _on_join())
 	_go(page, "Join", func(): _on_join())
 	_pages.join[1] = _address_edit
@@ -615,6 +630,9 @@ func _handle_command_line() -> void:
 			Game.seed_override = absi(int(arg.get_slice("=", 1)))
 		elif arg.begins_with("--autostart="):
 			_autostart_players = clampi(int(arg.get_slice("=", 1)), 1, Net.MAX_PLAYERS)
+		elif arg == "--internet":
+			_code_check.button_pressed = true
+			Net.invite_changed.connect(func(): print("INVITE %d %s" % [Net.invite_state(), Net.invite_code()]))
 	for arg in args:
 		if arg == "--host":
 			_on_host()
