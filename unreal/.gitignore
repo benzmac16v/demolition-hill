@@ -1,0 +1,19 @@
+# Unreal's own output
+/Binaries/
+/Build/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/*.sln
+/*.workspace
+/*.code-workspace
+/Makefile
+/CMakeLists.txt
+/.vs/
+/compile_commands.json
+
+# Fetched and generated: see README.md
+/ThirdParty/
+/Source/DemoHill/Private/Native/
+/Content/Generated/
+/Content/Models/
