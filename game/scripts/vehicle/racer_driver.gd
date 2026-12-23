@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Bot for a plain race: laps as fast as it dares, round the cars it catches.
+# Stuck behind one for too long, it leans on them.
+extends "res://scripts/vehicle/bot_base.gd"
+
+const TOP_SPEED := 45.0
+const COOL_DOWN_SPEED := 9.0
+
+## Share of the usual cornering grip this driver uses: the difference between
+## a quick one and a slow one.
+var skill := 1.0
+## 0..1: how soon it loses patience behind a slower car.
+var aggression := 0.5
+## Over the line: out of everyone's way at a gentle pace.
+var finished := false
+var _held_up_for := 0.0
+
+
+func _physics_process(delta: float) -> void:
+	if track == null or not _fit_to_drive(delta):
+		return
+	_traffic.update(delta)
+	if _unstick(delta):
+		return
+	var here := track.where(_car).x
+	var lane := _traffic.pick_lane(favourite_lane)
+	var desired := minf(_corner_limit(here, lane) * skill, TOP_SPEED)
+	state = "race"
+	if finished:
+		state = "cool down"
+		desired = minf(desired, COOL_DOWN_SPEED)
+	elif _barging_left <= 0.0 and _traffic.limit_speed(desired) < desired - 3.0 and _car.get_forward_speed() > 4.0:
+		_held_up_for += delta
+		if _held_up_for > lerpf(7.0, 2.0, aggression):
+			_held_up_for = 0.0
+			_barging_left = 1.5
+	else:
+		_held_up_for = maxf(_held_up_for - delta, 0.0)
+	_drive_to(_lane_point(here, lane), desired)
+
+
+func _may_dawdle() -> bool:
+	return finished

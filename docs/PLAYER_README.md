@@ -16,6 +16,13 @@ Tailscale. If Windows asks about the firewall, allow access.
 Everyone in a game needs the same version. If that fails, download the newest
 version from https://github.com/benzmac16v/demo-hill/releases/latest
 
+**Events:** the host picks one.
+
+- King of the hill: ride the truck's trailer for a full lap.
+- Race: five laps, first home wins.
+- Demo derby: last car running wins. Hit somebody at least once a minute or
+  you're out.
+
 **Tracks:** the host picks an oval, a figure 8 or a road course, in dirt,
 paved or snow. Snow is the Christmas level: brake early and keep off the dark
 patches, which are ice.

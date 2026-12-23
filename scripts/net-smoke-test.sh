@@ -12,19 +12,23 @@
 # HOST_ADDRESS (default 127.0.0.1) is where the client connects.
 #
 # usage: scripts/net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]
+# EVENT (king, race, demo), LAYOUT (oval, figure, road), PAVING (dirt, paved,
+# snow) and BOTS in the environment pick another round than the plain hill.
 set -euo pipefail
 
 GODOT=${1:?usage: net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]}
 LAG=${2:-0}
 LOSS=${3:-0}
 MAX_ERROR=${4:-0.25}
+EVENT=${EVENT:-king}
 PORT=$((27200 + RANDOM % 500))
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 net_args=(--net-lag="$LAG" --net-loss="$LOSS")
-"$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots=0 \
+"$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots="${BOTS:-0}" \
+    --contest="$EVENT" --layout="${LAYOUT:-oval}" --paving="${PAVING:-dirt}" \
     --autostart=2 --seed=11 --head-start=0.1 --restart-after=25 --report-after=96 "${net_args[@]}" > "$WORK/host.log" 2>&1 &
 host_pid=$!
 sleep 3
@@ -49,10 +53,14 @@ checks = {
     "client is CLIENT": client["mode"] == "CLIENT",
     "client got >= 1500 snapshots": client["snapshots"] >= 1500,
     "host got >= 3000 inputs": host["inputs"] >= 3000,
-    "client boarded the trailer": client["boardings"] >= 1,
+    "both play the same event": host["contest"] == client["contest"],
     "other cars shown within 0.5 m": client["view_error_m"] <= 0.5,
     f"mean prediction error <= {max_error} m": client["mean_correction_m"] <= max_error,
 }
+if host["contest"] == "King of the hill":
+    checks["client boarded the trailer"] = client["boardings"] >= 1
+else:
+    checks["client knows everyone's place"] = sorted(client["order"]) == list(range(client["cars"]))
 for name, ok in checks.items():
     print(("PASS " if ok else "FAIL ") + name)
 sys.exit(0 if all(checks.values()) else 1)

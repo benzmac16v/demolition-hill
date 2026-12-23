@@ -19,19 +19,16 @@ func _offline_round(seed_value := 11, bots := 3) -> Node:
 class FinishedRound:
 	extends RefCounted
 	var car_specs: Array
-	var _winner: int
-	var _second: int
+	var contest: int
+	var _placed: Array
 
-	func _init(specs: Array, winner_id: int, second_id: int) -> void:
+	func _init(specs: Array, placed_ids: Array, event := 0) -> void:
 		car_specs = specs
-		_winner = winner_id
-		_second = second_id
+		contest = event
+		_placed = placed_ids
 
-	func winner() -> int:
-		return _winner
-
-	func second() -> int:
-		return _second
+	func placed() -> Array:
+		return _placed
 
 
 func test_countdown_holds_everyone_still_then_releases() -> void:
@@ -107,7 +104,7 @@ func test_scoring_awards_two_points_for_first_and_one_for_second() -> void:
 	var base := {"p:B": 3}
 
 	# Act
-	var scores := GAME.with_result(base, FinishedRound.new(specs, 2, 1))
+	var scores := GAME.with_result(base, FinishedRound.new(specs, [2, 1]))
 
 	# Assert
 	assert_true(scores.get("p:B") == 5, "winner should go 3 -> 5, got %s" % scores.get("p:B"))
@@ -121,10 +118,23 @@ func test_no_winner_round_awards_nothing() -> void:
 	var specs := [{"kind": "human", "peer": 1, "name": "A"}]
 
 	# Act
-	var scores := GAME.with_result({}, FinishedRound.new(specs, -1, -1))
+	var scores := GAME.with_result({}, FinishedRound.new(specs, []))
 
 	# Assert
 	assert_true(scores.is_empty(), "no-winner round gave points: %s" % scores)
+
+
+func test_race_pays_three_places_and_no_more() -> void:
+	# Arrange
+	var specs := []
+	for id in 4:
+		specs.append({"kind": "human", "peer": id + 1, "name": "P%d" % id})
+
+	# Act
+	var scores := GAME.with_result({}, FinishedRound.new(specs, [3, 0, 1, 2], 1))
+
+	# Assert
+	assert_true(scores == {"p:P3": 3, "p:P0": 2, "p:P1": 1}, "got %s" % scores)
 
 
 func test_score_validation_drops_bad_entries() -> void:
@@ -144,7 +154,7 @@ func test_spectator_cycles_through_trailer_and_live_cars() -> void:
 	# Arrange
 	var round_node := _offline_round()
 	await physics_frames(2)
-	round_node._on_player_destroyed()
+	round_node._cycle_spectate(0)
 
 	# Act
 	var seen := {}

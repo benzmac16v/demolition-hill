@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Round status: truck personality, who's on the trailer, the player's hold
-# progress or lapped warning, and the result banner.
+# Round status: what the player should be doing and how it's going, whatever
+# the event is, and the result banner.
 extends CanvasLayer
 
 var _round: Node
@@ -17,7 +17,6 @@ var _was_racing := false
 
 func setup(round_node: Node) -> void:
 	_round = round_node
-	_truck_label.text = "Truck driver: %s" % _round.personality_name()
 	_center = Label.new()
 	_center.set_anchors_preset(Control.PRESET_CENTER)
 	_center.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -60,7 +59,9 @@ func _update_center(delta: float) -> void:
 
 ## Ping for a client; for the host, who is waiting to get into a round.
 func _update_connection() -> void:
-	var text := "Truck driver: %s" % _round.personality_name()
+	var text: String = _round.CONTEST_NAMES[_round.contest]
+	if _round.contest == _round.Contest.HILL:
+		text = "Truck driver: %s" % _round.personality_name()
 	if _round.mode == _round.Mode.CLIENT:
 		text += "\nPing: %d ms" % roundi(_round.net.ping_ms())
 	elif _round.mode == _round.Mode.HOST:
@@ -78,6 +79,64 @@ func _process(delta: float) -> void:
 		return
 	_update_center(delta)
 	_update_connection()
+	match _round.contest:
+		_round.Contest.RACE:
+			_show_race()
+		_round.Contest.DERBY:
+			_show_derby()
+		_:
+			_show_hill()
+	if not _round.player.is_alive():
+		_status.text = "WRECKED"
+		var watching: String = _round.spectate_name()
+		if not watching.is_empty():
+			_status.text += ": watching %s (left/right to switch)" % watching
+		_hold.visible = false
+	_show_result()
+
+
+static func _ordinal(place: int) -> String:
+	return ["1st", "2nd", "3rd"][place] if place < 3 else "%dth" % (place + 1)
+
+
+## The first few in the running order.
+func _leaders() -> String:
+	var names := PackedStringArray()
+	var order: Array = _round.order()
+	for place in mini(order.size(), 4):
+		names.append("%d. %s" % [place + 1, _round.car_name(order[place])])
+	return "   ".join(names)
+
+
+func _show_race() -> void:
+	var me: int = _round.player_id
+	var place: int = _round.order().find(me)
+	_riders.text = _leaders()
+	_hold.visible = false
+	if place < 0:
+		_status.text = "%d laps" % _round.race.laps
+	elif _round.is_done(me):
+		_status.text = "Finished %s!" % _ordinal(place)
+	else:
+		_status.text = "%s of %d" % [_ordinal(place), _round.cars.size()]
+		if not _round.placed().is_empty():
+			_status.text += ": the winner is home, finish quickly!"
+
+
+func _show_derby() -> void:
+	var me: int = _round.player_id
+	var running: int = _round.cars.filter(func(car): return car.is_alive()).size()
+	_riders.text = "%d of %d still running" % [running, _round.cars.size()]
+	var left: float = _round.hold_progress(me) * DerbyRules.HIT_SECONDS
+	_hold.visible = _round.phase == _round.Phase.RACING and left <= DerbyRules.WARNING_SECONDS and not _round.is_finished()
+	if _hold.visible:
+		_status.text = "HIT SOMEBODY! Out in %d s" % ceili(left)
+		_hold.value = left / DerbyRules.WARNING_SECONDS * 100.0
+	else:
+		_status.text = "Last car running wins!"
+
+
+func _show_hill() -> void:
 	var me: int = _round.player_id
 	var riders := PackedStringArray()
 	for id in _round.cars.size():
@@ -85,10 +144,7 @@ func _process(delta: float) -> void:
 			riders.append("%s %d%%" % [_round.car_name(id), roundi(_round.hold_progress(id) * 100.0)])
 	_riders.text = "On the trailer: " + (", ".join(riders) if not riders.is_empty() else "nobody")
 
-	if not _round.player.is_alive():
-		_status.text = "WRECKED: watching %s (left/right to switch)" % _round.spectate_name()
-		_hold.visible = false
-	elif _round.is_holding(me):
+	if _round.is_holding(me):
 		_status.text = "ON THE TRAILER! Hold on!"
 		_hold.visible = true
 		_hold.value = _round.hold_progress(me) * 100.0
@@ -99,15 +155,18 @@ func _process(delta: float) -> void:
 		_status.text = "Get on the trailer!"
 		_hold.visible = false
 
+
+func _show_result() -> void:
+	var me: int = _round.player_id
 	_banner.visible = _round.is_finished()
 	if _banner.visible:
 		var winner: int = _round.winner()
 		var text := "No winner" if winner < 0 else ("YOU WIN!" if winner == me else "%s wins" % _round.car_name(winner))
-		var second: int = _round.second()
-		if second >= 0:
-			text += "\n2nd: %s" % _round.car_name(second)
+		var places: Array = _round.placed()
+		for place in range(1, mini(places.size(), 3)):
+			text += "\n%s: %s" % [_ordinal(place), _round.car_name(places[place])]
 		text += "\n\n" + _scoreboard()
-		var again := "Press Enter / X to race again" if _round.mode != _round.Mode.CLIENT else "Waiting for the host to start the next round"
+		var again := "Press Enter / X to go again" if _round.mode != _round.Mode.CLIENT else "Waiting for the host to start the next round"
 		_banner.text = text + "\n\n" + again
 
 

@@ -4,7 +4,7 @@
 # Host: every SNAPSHOT_INTERVAL ticks sends each client a snapshot:
 #   header (round state, that client's last applied input sequence), damage
 #   bytes every DAMAGE_EVERY snapshots, then every body via DHSnapshotCodec
-#   (truck, trailer, cars in id order). Applies validated client inputs.
+#   (truck and trailer if the event has them, then cars in id order). Applies validated client inputs.
 #   Impacts are sent reliably so clients can crush their meshes too.
 #
 # Client: the local car is predicted. It runs real physics locally and is
@@ -22,8 +22,9 @@
 # way while the next one loads, and its ticks and input numbers start over.
 extends Node
 
-const VERSION := 4
+const VERSION := 5
 const PHASE_WAITING := 255
+const NO_PLACE := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
 const SNAPSHOT_INTERVAL := 4        # physics ticks -> 30 Hz at 120 Hz
 const DAMAGE_EVERY := 10            # snapshots
@@ -45,6 +46,8 @@ const RESET_COOLDOWN_MS := 2000
 
 var round_node: Node
 var tick := 0
+## Index of the first car among the bodies: 2 behind a truck and trailer.
+var _first := 0
 
 # Client state.
 var _newest := {}                # last snapshot
@@ -88,8 +91,9 @@ var _ready_peers := {}           # peers that have sent input (round loaded)
 func setup(round_ref: Node) -> void:
 	round_node = round_ref
 	Net.packet_received.connect(_on_packet)
-	_ease_pos.resize(round_node.cars.size() + 2)
-	_ease_rot.resize(round_node.cars.size() + 2)
+	_first = 2 if round_node.rig != null else 0
+	_ease_pos.resize(round_node.cars.size() + _first)
+	_ease_rot.resize(round_node.cars.size() + _first)
 	_ease_rot.fill(Quaternion.IDENTITY)
 	_heard_ms = _now_ms()
 	if _is_host():
@@ -164,14 +168,18 @@ func _send_snapshots() -> void:
 	common.put_8(round_node.winner())
 	common.put_8(round_node.second())
 	common.put_u8(cars.size())
+	var order: Array = round_node.order()
 	for i in cars.size():
 		common.put_u8(clampi(roundi(round_node.hold_progress(i) * 255.0), 0, 255))
 		var bits := 0
 		bits |= 1 if round_node.is_holding(i) else 0
 		bits |= 2 if round_node.is_lapped(i) else 0
 		bits |= 4 if cars[i].is_alive() else 0
-		bits |= 8 if round_node.rig.trailer.carries(cars[i]) else 0
+		bits |= 8 if round_node.rig != null and round_node.rig.trailer.carries(cars[i]) else 0
+		bits |= 16 if round_node.is_done(i) else 0
 		common.put_u8(bits)
+		var place := order.find(i)
+		common.put_u8(place if place >= 0 else NO_PLACE)
 	var with_damage := _snapshot_count % DAMAGE_EVERY == 0
 	common.put_u8(1 if with_damage else 0)
 	if with_damage:
@@ -211,7 +219,7 @@ func _phase_code() -> int:
 
 
 func _encode_bodies() -> PackedByteArray:
-	var bodies: Array = [round_node.rig.truck, round_node.rig.trailer]
+	var bodies: Array = [round_node.rig.truck, round_node.rig.trailer] if round_node.rig != null else []
 	bodies.append_array(round_node.cars)
 	var positions := PackedVector3Array()
 	var rotations := PackedFloat32Array()
@@ -332,7 +340,7 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 	var cars: Array = round_node.cars
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
-	var min_size := 1 + 1 + 4 + 2 + 1 + 4 + 1 + 1 + 1 + 1 + cars.size() * 2 + 1
+	var min_size := 1 + 1 + 4 + 2 + 1 + 4 + 1 + 1 + 1 + 1 + cars.size() * 3 + 1
 	if data.size() < min_size or buf.get_u8() != VERSION or buf.get_u8() != round_node.round_id:
 		return {}
 	var snap := {"tick": buf.get_u32(), "ack": buf.get_u16(), "phase": buf.get_u8(), "truck_lap": buf.get_float()}
@@ -343,9 +351,15 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 		return {}
 	var hold := PackedFloat32Array()
 	var bits := PackedByteArray()
+	var places := {}
 	for i in cars.size():
 		hold.append(buf.get_u8() / 255.0)
 		bits.append(buf.get_u8())
+		places[buf.get_u8()] = i
+	places.erase(NO_PLACE)
+	var taken := places.keys()
+	taken.sort()
+	snap.order = taken.map(func(place): return places[place])
 	snap.hold = hold
 	snap.bits = bits
 	if buf.get_u8() != 0:
@@ -360,14 +374,14 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 	if rest[0] != OK:
 		return {}
 	var bodies := DHSnapshotCodec.decode(rest[1])
-	if bodies.is_empty() or (bodies.positions as PackedVector3Array).size() != cars.size() + 2:
+	if bodies.is_empty() or (bodies.positions as PackedVector3Array).size() != cars.size() + _first:
 		return {}
 	snap.pos = bodies.positions
 	snap.lin = bodies.linear
 	snap.ang = bodies.angular
 	var rot: Array[Quaternion] = []
 	var r: PackedFloat32Array = bodies.rotations
-	for i in cars.size() + 2:
+	for i in cars.size() + _first:
 		rot.append(Quaternion(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]).normalized())
 	snap.rot = rot
 	return snap
@@ -390,11 +404,15 @@ func _apply_round_state(snap: Dictionary) -> void:
 	rep.hold = snap.hold
 	var holding := PackedByteArray()
 	var lapped := PackedByteArray()
+	var done := PackedByteArray()
 	for b in snap.bits:
 		holding.append(b & 1)
 		lapped.append((b >> 1) & 1)
+		done.append((b >> 4) & 1)
 	rep.holding = holding
 	rep.lapped = lapped
+	rep.done = done
+	rep.order = snap.order
 	if snap.has("damage"):
 		for i in round_node.cars.size():
 			round_node.cars[i].set_damage_state(snap.damage[i])
@@ -410,7 +428,7 @@ func _reconcile(snap: Dictionary) -> void:
 		_ride_off_count = 0
 		if not _riding:
 			_riding = true
-			_hand_over(snap, me + 2)
+			_hand_over(snap, me + _first)
 			car.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 			car.freeze = true
 		return
@@ -422,7 +440,7 @@ func _reconcile(snap: Dictionary) -> void:
 		_riding = false
 		var xf := car.global_transform
 		car.freeze = false
-		_set_body(car, xf.origin, xf.basis.get_rotation_quaternion(), snap.lin[me + 2], snap.ang[me + 2])
+		_set_body(car, xf.origin, xf.basis.get_rotation_quaternion(), snap.lin[me + _first], snap.ang[me + _first])
 		return
 
 	# Compare with where we were when our clock showed the host's tick. Going
@@ -431,7 +449,7 @@ func _reconcile(snap: Dictionary) -> void:
 	var past := _own_state_at(snap.tick)
 	if past.is_empty():
 		return
-	var error: Vector3 = snap.pos[me + 2] - past.pos
+	var error: Vector3 = snap.pos[me + _first] - past.pos
 	corrections += 1
 	correction_error_sum += error.length()
 	correction_error_max = maxf(correction_error_max, error.length())
@@ -442,9 +460,9 @@ func _reconcile(snap: Dictionary) -> void:
 		hard_snaps += 1
 		gain = 1.0
 	var shift: Vector3 = error * gain
-	var rot_error: Quaternion = snap.rot[me + 2] * (past.rot as Quaternion).inverse()
+	var rot_error: Quaternion = snap.rot[me + _first] * (past.rot as Quaternion).inverse()
 	var rot_shift := Quaternion.IDENTITY.slerp(rot_error.normalized(), gain).normalized()
-	var vel_shift: Vector3 = (snap.lin[me + 2] - past.lin) * gain
+	var vel_shift: Vector3 = (snap.lin[me + _first] - past.lin) * gain
 	var xf := car.global_transform
 	xf.origin += shift
 	xf.basis = Basis((rot_shift * xf.basis.get_rotation_quaternion()).normalized())
@@ -500,18 +518,15 @@ static func _set_body(body: DHVehicle, pos: Vector3, rot: Quaternion, lin: Vecto
 
 
 func _body(index: int) -> DHVehicle:
-	match index:
-		0:
-			return round_node.rig.truck
-		1:
-			return round_node.rig.trailer
-	return round_node.cars[index - 2]
+	if index < _first:
+		return round_node.rig.truck if index == 0 else round_node.rig.trailer
+	return round_node.cars[index - _first]
 
 
 ## Seconds from a snapshot to the present, as far as body `index` may be
 ## carried. Riders go with the trailer so they stay put on the deck.
 func _lead(snap: Dictionary, index: int) -> float:
-	var on_rig: bool = index < 2 or (snap.bits[index - 2] & 8) != 0
+	var on_rig: bool = index < _first or (snap.bits[index - _first] & 8) != 0
 	return clampf((_present - snap.tick) * TICK_MS, 0.0, MAX_RIG_LEAD_MS if on_rig else MAX_CAR_LEAD_MS) / 1000.0
 
 
@@ -594,7 +609,7 @@ func _measure_view(snap: Dictionary) -> void:
 		if _view_log[i][0] > snap.tick:
 			continue
 		for index in _ease_pos.size():
-			if index - 2 != round_node.player_id:
+			if index - _first != round_node.player_id:
 				view_error_sum += (_view_log[i][1][index] as Vector3).distance_to(snap.pos[index])
 				view_errors += 1
 		return

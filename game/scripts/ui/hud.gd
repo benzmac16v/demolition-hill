@@ -12,6 +12,8 @@ const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete",
 @export var car: DHVehicle
 @export var track: RaceTrack
 
+## Laps in the race; 0 when they aren't counted down, -1 to show none.
+var _laps := 0
 var _lap := DHLapProgress.new()
 var _lap_started := false
 var _sim_ms := 0.0
@@ -57,13 +59,19 @@ func _ready() -> void:
 	add_child(_damage_panel)
 
 
+func set_laps(laps: int) -> void:
+	_laps = laps
+	_lap_label.visible = laps >= 0
+
+
 func _physics_process(_delta: float) -> void:
 	if car == null:
 		return
 	if track != null:
 		var fraction := track.lap_fraction(car.global_position, car)
 		if not _lap_started:
-			_lap.reset(fraction)
+			# Lined up behind the start line.
+			_lap.reset(fraction - 1.0 if _laps > 0 and fraction > 0.5 else fraction)
 			_lap_started = true
 		_lap.update(fraction)
 	var usec := DHVehicle.consume_sim_time_usec()
@@ -80,7 +88,10 @@ func _process(_delta: float) -> void:
 	# Driving a manual: the bar goes red when it's time to shift up.
 	var manual := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC
 	_rpm.modulate = Color(1.0, 0.35, 0.25) if manual and _rpm.value > SHIFT_LIGHT_RPM else Color.WHITE
-	_lap_label.text = "Lap %d  (%d%%)" % [maxi(_lap.get_completed_laps(), 0) + 1, roundi(fposmod(_lap.get_total(), 1.0) * 100.0)]
+	if _laps > 0:
+		_lap_label.text = "Lap %d / %d" % [clampi(_lap.get_completed_laps() + 1, 1, _laps), _laps]
+	else:
+		_lap_label.text = "Lap %d  (%d%%)" % [maxi(_lap.get_completed_laps(), 0) + 1, roundi(fposmod(_lap.get_total(), 1.0) * 100.0)]
 	_damage_panel.visible = car.damage_enabled
 	for i in _damage_bars.size():
 		var health := car.get_zone_health(DAMAGE_ROWS[i][1])

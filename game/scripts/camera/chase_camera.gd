@@ -14,6 +14,9 @@ enum Mode { CHASE, HOOD }
 @export var base_fov := 70.0
 @export var speed_fov_gain := 0.4  # extra degrees per m/s
 
+## Stay inside this one's walls (the derby arena), going over the top of a car
+## that's backed up against them instead of behind the fence.
+var arena: RaceTrack
 var mode := Mode.CHASE
 var _heading := Vector3.FORWARD
 
@@ -55,6 +58,19 @@ func _process(delta: float) -> void:
 	_heading = _heading.slerp(desired, blend).normalized() if _heading.dot(desired) > -0.99 else desired
 
 	var goal := xf.origin - _heading * distance + Vector3.UP * height
+	if arena != null:
+		goal = _inside(goal)
 	global_position = global_position.lerp(goal, blend) if global_position.distance_to(goal) < 30.0 else goal
 	look_at(xf.origin + _heading * look_ahead + Vector3.UP * 0.8, Vector3.UP)
 	fov = lerpf(fov, base_fov + flat_velocity.length() * speed_fov_gain, blend)
+
+
+func _inside(goal: Vector3) -> Vector3:
+	const WALL_ROOM := 0.8
+	const CLIMB := 0.45  # up for every metre it can't go back
+	var at := arena.track_coords(arena.to_local(goal))
+	var over := at.y - (arena.track_width * 0.5 - WALL_ROOM)
+	if over <= 0.0:
+		return goal
+	var inside := arena.to_global(arena.point_at(at.x, at.y - over))
+	return Vector3(inside.x, goal.y + over * CLIMB, inside.z)

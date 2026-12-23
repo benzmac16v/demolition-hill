@@ -5,7 +5,8 @@
 A free, open source, online multiplayer party game based on the county-fair
 "king of the hill" demolition derby: junk cars on a dirt oval chase a pickup
 towing a trailer. Drive onto the trailer and stay on it for one full lap to
-win. Everyone else is trying to knock you off.
+win. Everyone else is trying to knock you off. There are plain races and a
+classic last-car-running demo derby too.
 
 **Status:** alpha. Every milestone through M6 is done; see
 [the project plan](docs/PROJECT_PLAN.md) and the open
@@ -20,18 +21,24 @@ win. Everyone else is trying to knock you off.
   same network: at home that's automatic (games also show up in a list);
   over the internet, put everyone on one VPN such as Tailscale or ZeroTier.
   Up to 16 players; bots fill the empty slots.
-- The host picks the **track** (oval, figure 8 or road course) and its
+- The host picks the **event** (king of the hill, race or demo derby), the
+  **track** (oval, figure 8 or road course) and its
   **surface** (dirt, paved or snow). Turns are banked: steepest on the paved
   oval, gentlest on the road course. Snow is the Christmas fair: packed snow
   on the racing line, drifts at the walls and patches of bare ice.
 - Pick your paint, body style and number in the menu. **Settings** has
   quality presets (a Steam Deck preset is chosen automatically on a Deck),
   render scale, fullscreen, vsync and volume.
-- **The rules:** a car counts as on the trailer when at least two wheels are
+- **King of the hill:** a car counts as on the trailer when at least two wheels are
   on it and its middle is over the deck. Stay on for one full lap of the
   truck to win. A second car still aboard when the winner finishes takes
   2nd. A lapped car can't score until it gets back on the lead lap. Wrecked
   cars are out (you can then spectate). There's no time limit.
+- **Race:** five laps, no truck, contact expected. Once the winner is home
+  the rest have 45 seconds to finish. Points for the first three: 3, 2, 1.
+- **Demo derby:** everyone in a walled arena, and the last car running wins.
+  Go a minute without a hit and you're out, so no hiding. Reset only tips a
+  car back on its wheels. The last three standing score 3, 2, 1.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |

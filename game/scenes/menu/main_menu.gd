@@ -15,7 +15,9 @@ const MAX_LAN_ENTRIES := 16
 const ADDRESS_REFRESH_SECONDS := 2.0
 
 ## What the host picks for a round: a Game property, and its choices.
+const HILL_ROUND := preload("res://scenes/hill/hill_round.gd")
 const ROUND_OPTIONS := [
+	{"setting": "contest", "label": "Event", "names": HILL_ROUND.CONTEST_NAMES},
 	{"setting": "layout", "label": "Track", "names": RaceTrack.CIRCUIT_NAMES},
 	{"setting": "paving", "label": "Surface", "names": RaceTrack.PAVING_NAMES},
 ]
@@ -444,6 +446,9 @@ func _round_options(parent: Node, short: bool) -> void:
 func _refresh_round_options() -> void:
 	for entry in _round_lists:
 		(entry[0] as OptionButton).select(Game.get(entry[1]))
+		# The derby has its own arena.
+		if entry[1] == "layout":
+			(entry[0] as OptionButton).disabled = Game.contest == HILL_ROUND.Contest.DERBY
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
@@ -536,8 +541,9 @@ func _handle_command_line() -> void:
 	for arg in args:
 		for option in ROUND_OPTIONS:
 			if arg.begins_with("--%s=" % option.setting):
-				var index: int = option.names.map(func(n): return n.to_lower()).find(arg.get_slice("=", 1).to_lower())
-				if index >= 0:
+				var wanted := arg.get_slice("=", 1).to_lower()
+				var index: int = option.names.map(func(n): return n.to_lower().begins_with(wanted)).find(true)
+				if index >= 0 and not wanted.is_empty():
 					Game.set(option.setting, index)
 					_refresh_round_options()
 		if arg.begins_with("--port="):

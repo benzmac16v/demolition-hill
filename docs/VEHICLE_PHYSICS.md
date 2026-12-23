@@ -143,7 +143,9 @@ more than real tires give, because playtesters wanted cars that feel planted.
 - **Heavy towing:** with two cars aboard the truck can bog down to ~5 m/s.
   Plausible for a junk pickup, but worth a look during M5 balancing.
 - **Damage:** it doesn't affect handling yet (M3).
-- **AI:** `bot_driver.gd` is the benchmark wanderer; `chaser_driver.gd` is the
+- **AI:** `bot_driver.gd` is the benchmark wanderer; `bot_base.gd` is what the
+  events' bots share; `racer_driver.gd` and `derby_driver.gd` drive theirs;
+  `chaser_driver.gd` is the
   real bot (follows the racing line, lines up on straights, attacks the ramp,
   rides, gives way when ahead of the rig).
 
