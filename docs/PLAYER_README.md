@@ -26,5 +26,5 @@ version from https://github.com/benzmac16v/demo-hill/releases/latest
 | Next round (host; twice to restart early) | Enter | X |
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
 
-Free software under the GPL-3.0 (see LICENSE); ask for the source code by
-opening an issue on the page above. Art credits are in ASSETS.md.
+Free software under the GPL-3.0 (see LICENSE). Source code:
+https://github.com/benzmac16v/demolition-hill. Art credits are in ASSETS.md.
