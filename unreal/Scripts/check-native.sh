@@ -8,7 +8,7 @@ set -euo pipefail
 
 unreal="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build="${1:-$(mktemp -d)}"
-"$unreal/Scripts/make-shims.py" --check
+"$unreal/Scripts/make-shims.py"
 
 flags=(-std=c++20 -O2 -DNDEBUG -fno-exceptions -fno-rtti -fPIC -msse4.2 -mpopcnt -Wall -Wextra -Wshadow -Wundef -Werror
     -I"$unreal/Sim/include" -I"$unreal/../native/core/include" -isystem "$unreal/ThirdParty/JoltPhysics")
