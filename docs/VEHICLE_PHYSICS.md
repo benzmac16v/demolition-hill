@@ -139,10 +139,11 @@ scene. Measured on flat ground, asphalt unless noted:
 | Wagon | 2100 kg | 10.2 s | 0.81 g | 0.52 s | 1.15 | Tail-heavy; swings when you lift |
 | Hatch | 1300 kg | 9.2 s | 0.93 g | 0.30 s | 0.8 | Nimble and fragile |
 | Van | 2300 kg | 9.9 s | 0.77 g | 0.38 s | 1.2 | Tall, heavy, tough |
-| Muscle | 1800 kg | 6.9 s | 0.88 g | 0.35 s | 0.95 | Power, and a loose tail |
+| Muscle | 1800 kg | 6.9 s | 0.88 g | 0.35 s | 1.0 | Power, and a loose tail |
 
 *Body* (`body_strength`) scales both how hard the metal is to fold and how
-little health a hit costs. Colliders, wheelbase and track are the same for
+little health a hit costs, and is scaled down again for light cars, which the
+same hit throws harder. Colliders, wheelbase and track are the same for
 all, so every car fits the ramp and trailer.
 
 ## Tuning knobs (Inspector on any `DHVehicle`)

@@ -38,11 +38,15 @@ const SPECS := {
 		"about": "Tall, slow and hard to stop. So is what it hits.",
 	},
 	CarBodyBuilder.Style.MUSCLE: {
-		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "body": 0.95, "firm": 1.25, "lean": 1.2,
+		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "body": 1.0, "firm": 1.25, "lean": 1.2,
 		"height": -0.04, "balance": -0.1, "tires": 11.0, "slip": 0.4,
 		"about": "The most power, and a tail that never forgets it.",
 	},
 }
+
+
+## How much being light costs in a crash: 1 would be in proportion to weight.
+const HIT_BY_WEIGHT := 0.8
 
 
 static func of(style: int) -> Dictionary:
@@ -72,7 +76,8 @@ static func apply(car: DHVehicle, style: int) -> void:
 	car.brake_torque_rear *= spec.brakes
 	car.cornering_stiffness = spec.tires
 	car.wheelspin_limit = spec.slip
-	car.body_strength = spec.body
+	# The same hit throws a light car harder, and its driver and engine with it.
+	car.body_strength = spec.body * pow(weight, HIT_BY_WEIGHT)
 
 
 ## Four 0..1 ratings for the menu, from the numbers above.
@@ -82,5 +87,5 @@ static func ratings(style: int) -> Dictionary:
 		"Weight": inverse_lerp(900.0, 2400.0, spec.mass),
 		"Pull": inverse_lerp(0.6, 1.5, spec.power * 1900.0 / spec.mass),
 		"Turning": inverse_lerp(4.0, 13.0, spec.tires - spec.height * 15.0),
-		"Body": inverse_lerp(0.5, 1.25, spec.body),
+		"Body": inverse_lerp(0.35, 1.45, spec.body * pow(spec.mass / 1900.0, HIT_BY_WEIGHT)),
 	}
