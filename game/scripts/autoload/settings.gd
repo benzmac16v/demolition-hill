@@ -15,7 +15,7 @@ const PATH := "user://settings.cfg"
 const RESTARTED := "DEMO_HILL_RESTARTED"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
 ## master limiter steps in.
-const BUS_TRIM := {&"Engines": 0.0, &"Pack": -13.0, &"Effects": -8.0, &"Impacts": -2.0, &"Crowd": -6.0}
+const BUS_TRIM := {&"Engines": 0.0, &"Pack": -7.0, &"Effects": -6.0, &"Mechanical": -6.0, &"Impacts": -2.0, &"Crowd": -6.0}
 
 var quality := Quality.HIGH
 var fullscreen := false
@@ -149,6 +149,7 @@ func apply() -> void:
 	_set_bus_level(&"Engines", engine_volume)
 	_set_bus_level(&"Pack", pack_volume)
 	_set_bus_level(&"Effects", effects_volume)
+	_set_bus_level(&"Mechanical", effects_volume)
 	_set_bus_level(&"Impacts", effects_volume)
 	_set_bus_level(&"Crowd", crowd_volume)
 	# Sixteen engines and a pile-up next to the camera add up: limit rather
@@ -163,12 +164,12 @@ func apply() -> void:
 		AudioServer.add_bus_effect(bus, limiter)
 
 
-## Engines, tyres, crashes and the crowd get a bus each. Engines and crowd
+## Engines, tyres, machinery, crashes and the crowd get a bus each. Engines and crowd
 ## duck for a moment under a crash, so a hit punches through a full pack.
 ## Built before any scene loads: players fall back to Master if a bus is
 ## missing.
 static func _build_buses() -> void:
-	for bus_name: StringName in [&"Impacts", &"Effects", &"Engines", &"Pack", &"Crowd"]:
+	for bus_name: StringName in [&"Impacts", &"Effects", &"Mechanical", &"Engines", &"Pack", &"Crowd"]:
 		if AudioServer.get_bus_index(bus_name) >= 0:
 			continue
 		AudioServer.add_bus()
@@ -179,12 +180,22 @@ static func _build_buses() -> void:
 			# Other cars lose their rasp, which is what piles up into a buzz,
 			# and leave the lowest octave to the followed car.
 			var soften := AudioEffectLowPassFilter.new()
-			soften.cutoff_hz = 1600.0
+			soften.cutoff_hz = 2200.0
 			soften.db = AudioEffectFilter.FILTER_12DB
 			AudioServer.add_bus_effect(index, soften)
 			var thin := AudioEffectHighPassFilter.new()
-			thin.cutoff_hz = 90.0
+			thin.cutoff_hz = 70.0
 			AudioServer.add_bus_effect(index, thin)
+		if bus_name == &"Impacts":
+			# A bang comes back off the grandstand.
+			var slap := AudioEffectDelay.new()
+			slap.tap1_delay_ms = 140.0
+			slap.tap1_level_db = -17.0
+			slap.tap1_pan = 0.3
+			slap.tap2_delay_ms = 260.0
+			slap.tap2_level_db = -23.0
+			slap.tap2_pan = -0.4
+			AudioServer.add_bus_effect(index, slap)
 		if bus_name in [&"Engines", &"Pack", &"Crowd"]:
 			var duck := AudioEffectCompressor.new()
 			duck.sidechain = &"Impacts"

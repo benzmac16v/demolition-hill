@@ -62,6 +62,7 @@ var derby := DerbyRules.new()
 var personality: TruckBehavior.Personality
 var net: Node  # RoundNet in HOST/CLIENT
 var phase := Phase.WAITING
+var _engines_started := false
 var countdown := COUNTDOWN_SECONDS
 ## Which of the session's rounds this is (0-255, wrapping), in every packet.
 var round_id := 0
@@ -353,7 +354,18 @@ func _set_controls_locked(locked: bool) -> void:
 			body.set_driver_input(0.0, 0.0, 0.0, true)
 
 
+## Everyone turns their key as the countdown begins, not quite together.
+func _start_engines() -> void:
+	_engines_started = true
+	for vehicle: DHVehicle in cars + ([rig.truck] if rig != null else []):
+		var audio := vehicle.get_node_or_null("Audio") as CarAudio
+		if audio != null:
+			audio.start_up(randf_range(0.0, 1.1))
+
+
 func _process(delta: float) -> void:
+	if not _engines_started and phase != Phase.WAITING:
+		_start_engines()
 	leave_armed = maxf(leave_armed - delta, 0.0)
 	restart_armed = maxf(restart_armed - delta, 0.0)
 	if not _spectating and not player.is_alive():

@@ -49,7 +49,7 @@ func test_sound_bank_every_file_loads_and_only_loops_repeat() -> void:
 			assert_true(one_shot != null and one_shot.get_length() > 0.2, "%s %d is missing" % [kind, i])
 			if one_shot is AudioStreamWAV:
 				assert_true(one_shot.loop_mode == AudioStreamWAV.LOOP_DISABLED, "%s must not loop" % kind)
-	for kind in ["roll_dirt", "slide_dirt", "gravel_spray", "squeal", "scrape_metal", "roll_steel"]:
+	for kind in ["roll_dirt", "slide_dirt", "gravel_spray", "squeal_1", "squeal_2", "squeal_3", "scrape_metal", "roll_steel", "roll_asphalt", "roll_snow", "rattle", "steam", "wind"]:
 		var wav := SoundBank.loop(kind) as AudioStreamWAV
 		assert_true(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_end > wav.mix_rate, "%s must loop" % kind)
 	for kind in ["crowd_murmur", "crowd_excited"]:
@@ -178,7 +178,7 @@ func test_crowd_cheers_boarding_and_gasps_when_a_leader_falls() -> void:
 
 
 func test_settings_builds_a_bus_for_each_kind_of_sound() -> void:
-	for bus in ["Engines", "Pack", "Effects", "Impacts", "Crowd"]:
+	for bus in ["Engines", "Pack", "Effects", "Mechanical", "Impacts", "Crowd"]:
 		assert_true(AudioServer.get_bus_index(bus) > 0, "missing bus %s" % bus)
 
 
@@ -209,3 +209,41 @@ func test_followed_engine_leads_and_far_cars_are_turned_down() -> void:
 	for car in cars:
 		car.free()
 	camera.free()
+
+
+func test_slides_grow_with_the_speed_the_rubber_is_dragged() -> void:
+	assert_true(CarAudio.slide_level(0.0) == 0.0, "a rolling tyre doesn't slide")
+	assert_true(CarAudio.slide_level(2.0) < CarAudio.slide_level(6.0), "faster should be louder")
+	assert_true(CarAudio.slide_level(100.0) == 1.0, "it should top out")
+
+
+func test_starting_up_cranks_then_flares_then_idles() -> void:
+	# Arrange
+	var idle := 750.0
+
+	# Act
+	var cranking := CarAudio._starting_rpm(0.3, idle)
+	var flare := CarAudio._starting_rpm(CarAudio.CRANK_SECONDS + 0.05, idle)
+	var settled := CarAudio._starting_rpm(CarAudio.CRANK_SECONDS + CarAudio.FLARE_SECONDS, idle)
+
+	# Assert
+	assert_true(CarAudio._starting_rpm(-0.5, idle) == 0.0, "silent before the key is turned")
+	assert_true(cranking < 300.0 and flare > 1200.0, "cranks at %.0f, flares to %.0f" % [cranking, flare])
+	assert_true(is_equal_approx(settled, idle), "settles at %.0f" % settled)
+
+
+func test_far_cars_in_a_big_field_run_no_engine_sound() -> void:
+	# Arrange
+	var car := _car(CarBodyBuilder.Style.SEDAN, true)
+	car.freeze = true
+	var audio: CarAudio = car.get_node("Audio")
+	audio._rank = CarAudio.ENGINES_HEARD
+
+	# Act: long enough to fade out.
+	for i in 40:
+		audio._update_engine(0.1, false)
+		audio._rank = CarAudio.ENGINES_HEARD
+
+	# Assert
+	assert_true(not audio._engine.playing, "still playing at %.0f dB" % audio._engine.volume_db)
+	car.free()

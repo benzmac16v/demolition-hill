@@ -72,7 +72,12 @@ def rms_level(x, rms):
 def even_out(x, window=0.4):
     """Flatten slow level changes so a loop doesn't pump."""
     n = int(window * RATE)
-    env = np.sqrt(np.convolve(np.pad(x ** 2, n, mode="reflect"), np.hanning(n) / np.hanning(n).sum(), "same")[n:-n])
+    padded = np.pad(x ** 2, n, mode="reflect")
+    window = np.zeros(len(padded))
+    window[:n] = np.hanning(n) / np.hanning(n).sum()
+    # Averaged through the spectrum: a plain convolution takes minutes.
+    smooth = np.fft.irfft(np.fft.rfft(padded) * np.fft.rfft(np.roll(window, -(n // 2))), len(padded))
+    env = np.sqrt(np.maximum(smooth[n:-n], 0.0))
     return x / np.maximum(env, 0.15 * env.max())
 
 
@@ -103,6 +108,17 @@ def grain_loop(x, seconds, rms, grain=0.28, overlap=5, low=40.0, high=16000.0):
         start = rng.integers(0, len(x) - g)
         y[(at + np.arange(g)) % n] += x[start:start + g] * window * rng.uniform(0.7, 1.1)
     return rms_level(y, rms)
+
+
+def road_noise(seconds, rms):
+    """Tyres on asphalt: pink-ish noise with the bump near 900 Hz where tread
+    and texture meet, and the 210 Hz ring of the air inside the tyre."""
+    n = int(seconds * RATE)
+    f = np.maximum(np.fft.rfftfreq(n, 1 / RATE), 1.0)
+    gain = f ** -0.45 * (1 + 1.6 * np.exp(-np.log2(f / 900.0) ** 2 / 0.7) + 0.9 * np.exp(-((f - 210.0) / 28.0) ** 2))
+    gain *= 1 / np.sqrt(1 + (50.0 / f) ** 6) / np.sqrt(1 + (f / 5000.0) ** 6)
+    x = np.fft.irfft(gain * np.exp(2j * np.pi * rng.random(len(f))), n)  # periodic, so it loops
+    return rms_level(x, rms)
 
 
 def save(out: Path, name, x):
@@ -145,9 +161,26 @@ def main():
     save(out, "roll_dirt", loop(load(src, 251662, 1.0), 7.0, 0.2))
     save(out, "slide_dirt", grain_loop(np.concatenate([load(src, 637161, 0.2, 0.9), load(src, 536760, 0.3, 1.0)]), 4.0, 0.26))
     save(out, "gravel_spray", grain_loop(load(src, 567249, 0.0, 2.6), 5.0, 0.22, grain=0.35, overlap=3, low=250.0))
-    save(out, "squeal", grain_loop(load(src, 76804, 7.75, 9.35), 4.0, 0.2, grain=0.55, overlap=4, low=300.0))
+    save(out, "roll_asphalt", road_noise(5.0, 0.2))
+    save(out, "roll_snow", grain_loop(load(src, 251662, 1.0, 9.0), 5.0, 0.2, grain=0.12, overlap=4, low=90.0, high=1500.0))
+    save(out, "squeal_1", grain_loop(load(src, 76804, 7.75, 9.35), 4.0, 0.2, grain=0.55, overlap=4, low=300.0))
+    save(out, "squeal_2", loop(load(src, 71739, 5.0, 11.5), 5.0, 0.2, low=300.0))
+    save(out, "squeal_3", grain_loop(load(src, 71740, 3.3, 5.5), 4.0, 0.2, grain=0.6, overlap=4, low=300.0))
     save(out, "scrape_metal", grain_loop(load(src, 452647, 1.15, 2.5), 4.0, 0.24, grain=0.4, overlap=4, low=80.0))
     save(out, "roll_steel", grain_loop(load(src, 62332, 4.0, 11.0), 4.0, 0.2, grain=0.3, overlap=3, low=60.0))
+
+    # The car itself.
+    gusts = np.fft.rfftfreq(5 * RATE, 1 / RATE)
+    gain = 1 / np.sqrt(1 + (90.0 / np.maximum(gusts, 1.0)) ** 4) / np.sqrt(1 + (gusts / 420.0) ** 3)
+    save(out, "wind", rms_level(np.fft.irfft(gain * np.exp(2j * np.pi * rng.random(len(gusts))), 5 * RATE), 0.2))
+    save(out, "rattle", loop(load(src, 344610, 0.3), 7.5, 0.2, low=180.0, high=9000.0))
+    save(out, "steam", loop(load(src, 413475, 5.0, 12.0), 5.0, 0.2, low=400.0, high=12000.0))
+    save(out, "starter", one_shot(load(src, 32416, 0.75), 1.3, low=90.0))
+    for i, (sound, start, length) in enumerate([(552026, 4.1, 1.1), (508281, 1.85, 0.7), (878048, 3.0, 1.6)]):
+        save(out, f"creak_{i + 1}", rms_level(one_shot(load(src, sound, start), length, low=90.0, high=9000.0), 0.15))
+    for i, (sound, start, length) in enumerate([(263620, 1.5, 0.35), (86236, 1.0, 0.3), (406197, 0.25, 0.4)]):
+        # Suspension: the thud of a slammed door or hood without its ring.
+        save(out, f"clunk_{i + 1}", one_shot(load(src, sound, start), length, thump=0.6, thump_hz=70 + 9 * i, high=900.0))
 
     # Crowd.
     save_ogg(out, "crowd_murmur", loop(load(src, 634880, 3.0), 22.0, 0.16, fade=2.0, low=120.0, even=False))

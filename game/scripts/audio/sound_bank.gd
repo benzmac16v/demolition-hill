@@ -8,6 +8,7 @@ const DIR := "res://assets/audio/"
 ## How many takes of each one-shot there are.
 const TAKES := {
 	"crash_heavy": 6, "crash_medium": 7, "crash_light": 6, "glass": 3, "debris": 3,
+	"clunk": 3, "creak": 3,
 	"crowd_cheer": 4, "crowd_gasp": 2,
 }
 const OGG := ["crowd_cheer", "crowd_murmur", "crowd_excited"]
@@ -31,8 +32,9 @@ static func any(kind: String) -> AudioStream:
 	return take(kind, index)
 
 
-## A seamless loop: roll_dirt, slide_dirt, gravel_spray, squeal,
-## scrape_metal, roll_steel, crowd_murmur, crowd_excited.
+## A seamless loop: roll_dirt, roll_asphalt, roll_snow, roll_steel,
+## slide_dirt, gravel_spray, squeal_1 to 3, scrape_metal, rattle, steam, wind,
+## crowd_murmur, crowd_excited.
 static func loop(kind: String) -> AudioStream:
 	return _load(kind, kind, true)
 
