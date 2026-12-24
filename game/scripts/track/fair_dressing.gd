@@ -62,6 +62,7 @@ func _ready() -> void:
 	_build_tyre_stacks()
 	_build_grandstand()
 	_build_booths()
+	_build_props()
 	_build_ferris_wheel()
 	if _snowy():
 		_build_christmas()
@@ -264,6 +265,8 @@ func _build_reflections() -> void:
 func _build_towers() -> void:
 	var settings := get_node_or_null("/root/Settings")
 	var shadowed: int = settings.shadowed_lights() if settings != null else 0
+	# A long lap needs more of them.
+	tower_count = clampi(ceili(_track.lap_length() / 75.0), tower_count, 16)
 	for i in tower_count:
 		var spot_on_lap := _tower_place(_track.lap_length() * (i + 0.5) / tower_count - RaceTrack.RUN_UP)
 		var distance := spot_on_lap.x
@@ -305,7 +308,7 @@ func _build_towers() -> void:
 ## The nearest place from `distance` on with room for a tower outside the
 ## track: Vector2(m along the lap, lateral).
 func _tower_place(distance: float) -> Vector2:
-	for step in 40:
+	for step in int(_track.lap_length() * 0.5):
 		var d := distance + step * 2.0
 		for side in [1.0, -1.0]:
 			for out in [7.0, 17.0]:  # behind the stand if it's in the way
@@ -474,12 +477,7 @@ func _build_tyre_stacks() -> void:
 	var stacks := places.size()
 	if stacks == 0:
 		return
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.22
-	torus.outer_radius = 0.42
-	torus.rings = 20
-	torus.ring_segments = 10
-	var multimesh := _multimesh(torus, stacks * 3, true)
+	var multimesh := _multimesh(_tyre_mesh(), stacks * 3, true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	for i in stacks:
@@ -497,6 +495,15 @@ func _build_tyre_stacks() -> void:
 	var material := _material(Color.WHITE, 0.82)
 	material.vertex_color_use_as_albedo = true
 	_add_multimesh("TyreStacks", multimesh, material)
+
+
+static func _tyre_mesh() -> TorusMesh:
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.22
+	torus.outer_radius = 0.42
+	torus.rings = 20
+	torus.ring_segments = 10
+	return torus
 
 
 # --- Grandstand and crowd -------------------------------------------------------
@@ -629,32 +636,98 @@ func _build_booths() -> void:
 		var d: float = turn[0] + turn[1] * (i + 0.5) / count
 		var side := _track.outside(d)
 		var xform := _track.upright_at(d, side * (_track.track_width * 0.5 + 9.0))
-		var booth := Node3D.new()
-		booth.name = "Booth%d" % i
-		booth.transform = xform
-		add_child(booth)
-		booth.rotate_object_local(Vector3.UP, PI * 0.5 * side)
-		var walls := _box(booth, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.3, 0), Color.WHITE)
-		walls.material_override = SurfaceMaterials.pbr("planks023a", 0.0, 0.5, Color(0.8, 0.76, 0.7))
-		# Lit serving hatch over a counter, under a striped awning.
-		var hatch := _box(booth, Vector3(3.2, 1.0, 0.04), Vector3(0, 1.65, -1.5), Color.WHITE)
-		hatch.material_override = _glow_material(Color(1.0, 0.72, 0.4), 0.9)
-		_box(booth, Vector3(3.5, 0.07, 0.5), Vector3(0, 1.1, -1.7), Color(0.4, 0.3, 0.2))
-		for stripe in AWNING_STRIPES:
-			var width := 4.4 / AWNING_STRIPES
-			var cloth := _box(booth, Vector3(width, 0.06, 1.6), Vector3((stripe + 0.5) * width - 2.2, 2.5, -2.0),
-				signs[i].darkened(0.25) if stripe % 2 == 0 else Color(0.8, 0.78, 0.72))
-			cloth.rotation = Vector3(deg_to_rad(15.0), 0, 0)
-		var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
-		sign.material_override = _glow_material(signs[i], 3.0)
-		if _light_budget() < 16 or _look.lamps == 0.0:
-			continue  # booth lights are the first to go on lower presets
-		var light := OmniLight3D.new()
-		light.light_color = signs[i].lerp(Color.WHITE, 0.5)
-		light.light_energy = 1.5
-		light.omni_range = 8.0
-		light.position = Vector3(0, 2.2, -2.5)
-		booth.add_child(light)
+		if side == 0.0 or not _track.is_clear(xform.origin, d, 3.5) or _in_stand(xform.origin):
+			continue  # another stretch comes by there
+		_build_booth("Booth%d" % i, xform.rotated_local(Vector3.UP, PI * 0.5 * side), signs[i], true)
+
+
+## `lit`: with a lamp of its own, where the graphics settings run to it.
+func _build_booth(title: String, xform: Transform3D, color: Color, lit: bool) -> void:
+	var booth := Node3D.new()
+	booth.name = title
+	booth.transform = xform
+	add_child(booth)
+	var walls := _box(booth, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.3, 0), Color.WHITE)
+	walls.material_override = SurfaceMaterials.pbr("planks023a", 0.0, 0.5, Color(0.8, 0.76, 0.7))
+	# Lit serving hatch over a counter, under a striped awning.
+	var hatch := _box(booth, Vector3(3.2, 1.0, 0.04), Vector3(0, 1.65, -1.5), Color.WHITE)
+	hatch.material_override = _glow_material(Color(1.0, 0.72, 0.4), 0.9)
+	_box(booth, Vector3(3.5, 0.07, 0.5), Vector3(0, 1.1, -1.7), Color(0.4, 0.3, 0.2))
+	for stripe in AWNING_STRIPES:
+		var width := 4.4 / AWNING_STRIPES
+		var cloth := _box(booth, Vector3(width, 0.06, 1.6), Vector3((stripe + 0.5) * width - 2.2, 2.5, -2.0),
+			color.darkened(0.25) if stripe % 2 == 0 else Color(0.8, 0.78, 0.72))
+		cloth.rotation = Vector3(deg_to_rad(15.0), 0, 0)
+	var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
+	sign.material_override = _glow_material(color, 3.0)
+	if not lit or _light_budget() < 16 or _look.lamps == 0.0:
+		return  # booth lights are the first to go on lower presets
+	var light := OmniLight3D.new()
+	light.light_color = color.lerp(Color.WHITE, 0.5)
+	light.light_energy = 1.5
+	light.omni_range = 8.0
+	light.position = Vector3(0, 2.2, -2.5)
+	booth.add_child(light)
+
+
+# --- What a mod's track puts out ------------------------------------------------
+
+const LIT_PROP_BOOTHS := 6
+
+
+## All of one kind in one draw call, but for the booths.
+func _build_props() -> void:
+	if TrackCatalog.is_ours(_track.layout):
+		return
+	var places := {}
+	var booths := 0
+	for prop in TrackCatalog.recipe(_track.layout).props:
+		var xform := Transform3D(Basis(Vector3.UP, -prop.turn), prop.at)
+		if prop.is == "booth":
+			_build_booth("PropBooth%d" % booths, xform, Color.from_hsv(fmod(booths * 0.31, 1.0), 0.7, 1.0), booths < LIT_PROP_BOOTHS)
+			booths += 1
+			continue
+		if not places.has(prop.is):
+			places[prop.is] = []
+		places[prop.is].append(xform)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for kind: String in places:
+		var each := 3 if kind == "tyres" else 1
+		var mesh: Mesh
+		var material := _material(Color.WHITE, 0.9)
+		material.vertex_color_use_as_albedo = true
+		match kind:
+			"tyres":
+				mesh = _tyre_mesh()
+			"hay":
+				mesh = BoxMesh.new()
+				mesh.size = Vector3(1.05, 0.48, 0.5)
+				material = TrackDetails._straw()
+			"tree":
+				mesh = ChristmasDressing._conifer(7, 9, ChristmasDressing.SNOW if _snowy() else Color(0.07, 0.13, 0.05))
+				material = ChristmasDressing._branches()
+			"car":
+				mesh = _parked_car_mesh(CarBodyBuilder.Style.SEDAN)
+				material.roughness = 0.35
+		var things := _multimesh(mesh, places[kind].size() * each, true)
+		for i in things.instance_count:
+			var at: Transform3D = places[kind][i / each]
+			var color := Color.WHITE
+			match kind:
+				"tyres":
+					at.origin.y += 0.1 + (i % 3) * 0.2
+					color = Color(0.5, 0.48, 0.44) if i % 4 == 0 else Color(0.035, 0.035, 0.035)
+				"hay":
+					at.origin.y += 0.24
+					color = Color.from_hsv(rng.randf_range(0.1, 0.13), 0.5, rng.randf_range(0.6, 0.85))
+				"tree":
+					at.basis = at.basis.rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(5.0, 8.0))
+				"car":
+					color = Color.from_hsv(rng.randf(), rng.randf_range(0.0, 0.6), rng.randf_range(0.1, 0.6))
+			things.set_instance_transform(i, at)
+			things.set_instance_color(i, color)
+		_add_multimesh("Props_" + kind, things, material)
 
 
 # --- Ferris wheel ---------------------------------------------------------------

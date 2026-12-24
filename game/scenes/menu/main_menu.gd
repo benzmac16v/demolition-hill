@@ -472,16 +472,19 @@ func _build_mods(column: VBoxContainer) -> void:
 		_keep_up_with_mods()
 		list_cars(_style_option)
 		_show_car_facts()
+		refresh_round_options()
 		_refresh_stage())
 	_pages.mods[1] = mods.first_control
 
 
 ## The player's own car follows its mod: to a new version of it, or to a
-## sedan once the mod is switched off or gone.
+## sedan once the mod is switched off or gone. So does the track.
 func _keep_up_with_mods() -> void:
 	var style: int = Net.local_look.style
 	if not CarCatalog.is_ours(style) and not CarCatalog.recipe(style).listed:
 		Net.local_look.style = maxi(CarCatalog.find(CarCatalog.id_of(style)), 0)
+	if not TrackCatalog.is_ours(Game.layout) and not TrackCatalog.recipe(Game.layout).listed:
+		Game.layout = maxi(TrackCatalog.find(TrackCatalog.id_of(Game.layout)), 0)
 
 
 ## Fills a list with every car there is to pick, the player's own selected.
@@ -634,19 +637,29 @@ func _round_options(parent: Node, label_width := 150.0) -> void:
 		for choice in option.names:
 			list.add_item(choice)
 		list.item_selected.connect(func(index):
-			Game.set(option.setting, index)
+			Game.set(option.setting, list.get_item_id(index))
 			refresh_round_options())
 		_labeled(parent, option.label, list, label_width)
 		_round_lists.append([list, option.setting])
 	refresh_round_options()
 
 
+func _list_tracks(list: OptionButton) -> void:
+	list.clear()
+	for layout in TrackCatalog.choices():
+		list.add_item(TrackCatalog.name_of(layout), layout)
+		list.set_item_tooltip(list.item_count - 1, TrackCatalog.recipe(layout).get("about", ""))
+
+
 func refresh_round_options() -> void:
 	for entry in _round_lists:
-		(entry[0] as OptionButton).select(Game.get(entry[1]))
+		var list := entry[0] as OptionButton
+		if entry[1] == "layout":
+			_list_tracks(list)
+		list.select(maxi(list.get_item_index(Game.get(entry[1])), 0))
 		# The derby has its own arena.
 		if entry[1] == "layout":
-			(entry[0] as OptionButton).disabled = Game.contest == HILL_ROUND.Contest.DERBY
+			list.disabled = Game.contest == HILL_ROUND.Contest.DERBY
 	refresh_tires()
 
 
@@ -717,9 +730,11 @@ func _handle_command_line() -> void:
 		for option in ROUND_OPTIONS:
 			if arg.begins_with("--%s=" % option.setting):
 				var wanted := arg.get_slice("=", 1).to_lower()
-				var index: int = option.names.map(func(n): return n.to_lower().begins_with(wanted)).find(true)
+				var numbers: Array = TrackCatalog.choices() if option.setting == "layout" else range(option.names.size())
+				var names: Array = numbers.map(TrackCatalog.name_of) if option.setting == "layout" else option.names
+				var index: int = names.map(func(n): return n.to_lower().begins_with(wanted)).find(true)
 				if index >= 0 and not wanted.is_empty():
-					Game.set(option.setting, index)
+					Game.set(option.setting, numbers[index])
 					refresh_round_options()
 		if arg.begins_with("--port="):
 			_port_spin.value = clampi(int(arg.get_slice("=", 1)), 1024, 65535)

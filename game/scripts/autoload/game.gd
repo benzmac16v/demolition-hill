@@ -16,7 +16,7 @@ var round_config := {}
 ## Bots added to network rounds (host setting).
 var bot_count := 3
 ## The host's choices for the next round: the event (HILL_ROUND.Contest), the
-## track's shape (RaceTrack.Layout) and surface (RaceTrack.Paving), the time
+## track's shape (a TrackCatalog number) and surface (RaceTrack.Paving), the time
 ## of day and the weather (Conditions).
 var contest := 0
 var layout := 0
@@ -99,7 +99,7 @@ func start_network_round() -> void:
 
 ## The host's choices for the next round, as they go into its config.
 func picks() -> Dictionary:
-	return {"contest": contest, "layout": layout, "paving": paving, "daytime": daytime, "weather": weather}
+	return TrackCatalog.pack({"contest": contest, "layout": layout, "paving": paving, "daytime": daytime, "weather": weather})
 
 
 func restart_round() -> void:
@@ -194,10 +194,11 @@ func _on_round_start_requested(config: Dictionary) -> void:
 		return  # joined after the round was set up: wait for the next one
 	round_config = {"mode": round_mode, "seed": int(config.get("seed", 1)), "cars": cars, "round": int(config.get("round", 0)),
 		"contest": HILL_ROUND.clean_choice(config.get("contest"), HILL_ROUND.CONTEST_NAMES),
-		"layout": HILL_ROUND.clean_choice(config.get("layout"), RaceTrack.CIRCUIT_NAMES),
+		"layout": TrackCatalog.unpack_layout(config),
 		"paving": HILL_ROUND.clean_choice(config.get("paving"), RaceTrack.PAVING_NAMES),
 		"daytime": HILL_ROUND.clean_choice(config.get("daytime"), Conditions.DAYTIME_NAMES),
 		"weather": HILL_ROUND.clean_choice(config.get("weather"), Conditions.WEATHER_NAMES), "scores": _validated_scores(config.get("scores"))}
+	round_config = TrackCatalog.pack(round_config)
 	get_tree().change_scene_to_file(ROUND_SCENE)
 
 

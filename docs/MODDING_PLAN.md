@@ -1,6 +1,6 @@
 # Mod support: plan
 
-Status: stage 1 is built (see `MODDING.md` for how to make a car). The rest is
+Status: stages 1 and 2 are built (`MODDING.md` is the guide). The rest is
 a plan. "Today" below means before stage 1.
 
 ## Goals
@@ -86,7 +86,7 @@ sign, horns, flag, light bar, stack, spoiler, roof rack, sun visor and so on.
 - Also here: number and stripe artwork as PNG, and wheel designs.
 - Career mode could sell them later.
 
-### Tracks
+### Tracks (built; `MODDING.md` has the final format)
 
 ```json
 { "name": "Quarry Bend", "width": 16, "paving": ["dirt", "snow"], "banking": 6,
@@ -136,7 +136,7 @@ Each can be released by itself.
 | # | Stage | Size | Done when |
 | --- | --- | --- | --- |
 | 1 | **Foundation and recipe cars (built).** Names instead of numbers everywhere, old settings and saves carried over, mods folder, Mods page (on/off, errors, open folder, reload), host sends the data | Large | A JSON car drives, dents, sounds and races online against someone without the mod. Our 14 cars are unchanged |
-| 2 | **Tracks.** Our four layouts moved into the same JSON, checker, props | Medium | Bots, truck and all contests work on three example tracks. Our own tracks are unchanged to the millimetre |
+| 2 | **Tracks (built).** Checker, props, three examples. Our four layouts stayed in code: moving them gained nothing | Medium | Bots, truck and all contests work on three example tracks. Our own tracks are unchanged to the millimetre |
 | 3 | **Accessories and modelled cars.** Mounts, ten of our own, artwork, richer `.glb` cars | Large | An example of each holds 60 fps on the Deck with 16 cars |
 | 4 | **Sharing.** Get it from the host; a list of community mods to browse in the game | Medium | Two machines, one without the mod, end up playing it |
 | 5 | **Track editor** in the game, usable with a gamepad | Large | A track can be drawn, test-driven and shared from the Deck |

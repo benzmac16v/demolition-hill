@@ -107,7 +107,7 @@ func _enter_tree() -> void:
 	# Before the track (a child) builds itself in its _ready.
 	var track := $Track as RaceTrack
 	contest = clean_choice(Game.round_config.get("contest"), CONTEST_NAMES) as Contest
-	track.layout = clean_choice(Game.round_config.get("layout"), RaceTrack.CIRCUIT_NAMES) as RaceTrack.Layout
+	track.layout = TrackCatalog.unpack_layout(Game.round_config) as RaceTrack.Layout
 	if contest == Contest.DERBY:
 		track.layout = RaceTrack.Layout.ARENA
 	track.paving = clean_choice(Game.round_config.get("paving"), RaceTrack.PAVING_NAMES) as RaceTrack.Paving
@@ -234,6 +234,7 @@ func _report_and_quit() -> void:
 		"finished": is_finished(),
 		"winner": winner(),
 		"rtt_ms": net.ping_ms() if net != null else 0.0,
+		"track": TrackCatalog.id_of(_track.layout),
 		"car_ids": cars.map(func(c): return CarCatalog.id_of(c.body_style)),
 		"remote_car_speeds": cars.map(func(c): return snappedf(c.linear_velocity.length(), 0.1)),
 	}
@@ -559,7 +560,9 @@ func _start_place(slot: int) -> Transform3D:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--head-start="):  # test hook: 0.1 = just up the road
 			head_start = clampf(float(arg.get_slice("=", 1)), 0.05, 0.95)
-	return _grid_transform((_track.lap_fraction(rig.front_bumper(), rig.truck) - head_start) * _track.lap_length(), slot)
+	# The back row stays clear of the truck, however short the lap.
+	var ahead := maxf((1.0 - head_start) * _track.lap_length(), (car_specs.size() - 1) / GRID_COLUMNS * _row_spacing() + 7.0)
+	return _grid_transform(_track.lap_fraction(rig.front_bumper(), rig.truck) * _track.lap_length() + ahead, slot)
 
 
 func _grid_transform(front_row: float, slot: int) -> Transform3D:

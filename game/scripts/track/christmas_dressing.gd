@@ -184,8 +184,8 @@ func _build_wood() -> void:
 
 
 ## A snow-laden conifer one metre tall: skirts of branches, white on top and
-## dark underneath, over a trunk.
-static func _conifer(skirts: int, points: int) -> ArrayMesh:
+## dark underneath, over a trunk. `snow` can be some other colour for the top.
+static func _conifer(skirts: int, points: int, snow := SNOW) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
 	var st := SurfaceTool.new()
@@ -207,7 +207,7 @@ static func _conifer(skirts: int, points: int) -> ArrayMesh:
 			var b := rim[(k + 1) % rim.size()]
 			var peak := Vector3(0.0, top, 0.0)
 			var white := rng.randf_range(0.25, 1.0)
-			for corner in [[peak, SNOW.lerp(PINE, 0.35)], [b, PINE.lerp(SNOW, white * 0.55)], [a, PINE.lerp(SNOW, white)]]:
+			for corner in [[peak, snow.lerp(PINE, 0.35)], [b, PINE.lerp(snow, white * 0.55)], [a, PINE.lerp(snow, white)]]:
 				st.set_color(corner[1])
 				st.add_vertex(corner[0])
 			for corner in [under, a, b]:

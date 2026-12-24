@@ -1,0 +1,31 @@
+{
+	"name": "Quarry Bend",
+	"about": "Two long straights and a kink that eats radiators.",
+	"width": 16,
+	"banking": 5,
+	"comment": "Corners are [x, z, radius] in metres. x is to the right on a map, z is down.",
+	"corners": [
+		[80, -85, 28],
+		[-30, -85, 26],
+		[-45, -15, 30],
+		[-95, 20, 26],
+		[-80, 85, 26],
+		[80, 85, 32]
+	],
+	"props": [
+		{"is": "tree", "at": [20, -30]},
+		{"is": "tree", "at": [28, -22]},
+		{"is": "tree", "at": [34, -34]},
+		{"is": "tree", "at": [16, -18]},
+		{"is": "tree", "at": [0, 30]},
+		{"is": "tree", "at": [-10, 38]},
+		{"is": "tree", "at": [8, 42]},
+		{"is": "hay", "at": [45, 0], "turn": 90},
+		{"is": "hay", "at": [45, 2], "turn": 90},
+		{"is": "hay", "at": [45, 4], "turn": 90},
+		{"is": "hay", "at": [45, 6], "turn": 90},
+		{"is": "tyres", "at": [-30, 55]},
+		{"is": "tyres", "at": [-29, 56]},
+		{"is": "booth", "at": [30, 20], "turn": 180}
+	]
+}

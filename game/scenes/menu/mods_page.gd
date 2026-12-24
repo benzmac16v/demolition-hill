@@ -6,7 +6,7 @@ extends VBoxContainer
 
 const MENU := preload("res://scenes/menu/main_menu.gd")
 
-## The cars to pick from are different now.
+## The cars and tracks to pick from are different now.
 signal changed
 
 var first_control: Control
@@ -31,7 +31,7 @@ func _init() -> void:
 	add_child(buttons)
 	first_control = MENU._button(buttons, "Look again", reload)
 	MENU._button(buttons, "Open the folder", Mods.open_folder)
-	_example = MENU._button(buttons, "Add example cars", func():
+	_example = MENU._button(buttons, "Add examples", func():
 		var error := Mods.add_example()
 		reload()
 		if error != OK:
@@ -49,8 +49,8 @@ func show_mods() -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
-	_hint.text = "Put a mod's folder, .zip or .json in the mods folder. The cars in it join the others everywhere: your car, bots, the career lot and online. Friends don't need the mod." \
-		if not Mods.found.is_empty() else "No mods yet. Add the example cars to try some, then copy one and change it: it's a text file."
+	_hint.text = "Put a mod's folder, .zip or .json in the mods folder. Its cars and tracks join the others everywhere: quick play, career mode and online. Friends don't need the mod." \
+		if not Mods.found.is_empty() else "No mods yet. Add the examples to try some, then copy one and change it: cars and tracks are text files."
 	_example.visible = not Mods.found.any(func(mod): return mod.id == "example")
 	for mod in Mods.found:
 		var box := CheckBox.new()
@@ -62,6 +62,8 @@ func show_mods() -> void:
 			_line(_list, mod.about, &"Small")
 		if not mod.cars.is_empty():
 			_line(_list, "Cars: %s" % ", ".join(mod.cars.map(CarBodyBuilder.style_name)), &"Small")
+		if not mod.tracks.is_empty():
+			_line(_list, "Tracks: %s" % ", ".join(mod.tracks.map(TrackCatalog.name_of)), &"Small")
 		for problem in mod.problems.slice(0, 8):
 			_line(_list, problem, &"Small").add_theme_color_override("font_color", FairTheme.MUSTARD)
 

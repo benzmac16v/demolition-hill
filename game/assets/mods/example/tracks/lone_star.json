@@ -1,0 +1,13 @@
+{
+	"name": "Lone Star",
+	"about": "Five points, five crossings, no right of way.",
+	"width": 16,
+	"banking": 0,
+	"corners": [
+		[0.0, -150.0, 22],
+		[-88.2, 121.4, 22],
+		[142.7, -46.4, 22],
+		[-142.7, -46.4, 22],
+		[88.2, 121.4, 22]
+	]
+}

@@ -1,0 +1,16 @@
+{
+	"name": "Thunder Bowl",
+	"about": "Wide, steep and very fast. Lift and you're lunch.",
+	"width": 24,
+	"banking": 20,
+	"groove": [
+		0.4,
+		0.35
+	],
+	"corners": [
+		[80, -170, 70],
+		[-80, -170, 70],
+		[-80, 170, 70],
+		[80, 170, 70]
+	]
+}

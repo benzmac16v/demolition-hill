@@ -198,7 +198,7 @@ before building more.
 | M7 | **Public alpha** | 16 players, 120 fps on the reference rig, locked 60 fps on Steam Deck, Linux + Windows builds on itch.io/Flathub. |
 
 Added since: an offline career mode (assumptions 106-109) and a choice of tires (110-112),
-and mods, so far for cars (114-117, `MODDING_PLAN.md`).
+and mods, so far for cars and tracks (114-119, `MODDING_PLAN.md`).
 
 Later ideas: player-driven truck role, weather that
 changes during a round,

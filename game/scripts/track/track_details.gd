@@ -98,8 +98,9 @@ func _build_clods() -> void:
 	var material := SurfaceMaterials.fresh_snow() if _track.paving == RaceTrack.Paving.SNOW \
 		else SurfaceMaterials.pbr("ground112", 0.0, 0.9, Color(0.78, 0.66, 0.56))
 	var half := _track.track_width * 0.5
-	var sector := _track.lap_length() / CLOD_SECTORS
-	for s in CLOD_SECTORS:
+	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 60.0))
+	var sector := _track.lap_length() / sectors
+	for s in sectors:
 		var center := _track.point_at(sector * (s + 0.5))
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D

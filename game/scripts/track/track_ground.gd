@@ -7,7 +7,7 @@ class_name TrackGround
 extends RefCounted
 
 const DAMP_COLUMNS := 36  # half a metre each
-const DAMP_ROWS := 256  # about 1.6 m each
+const DAMP_ROWS := 256  # about 1.6 m each; more on long laps
 # From the shader, as fractions of the groove's width.
 const GROOVE_PACKED := 0.55
 const GROOVE_LOOSE := 1.05
@@ -43,9 +43,10 @@ static func build(track: RaceTrack) -> DHGroundMap:
 static func damp_map(width: float, lap: float, patches := SurfaceMaterials.DAMP_PATCHES, least := 0.0, cushioned := true) -> PackedFloat32Array:
 	var noise := SurfaceMaterials.macro_noise_image()
 	var map := PackedFloat32Array()
-	map.resize(DAMP_COLUMNS * DAMP_ROWS)
-	for row in DAMP_ROWS:
-		var along := (row + 0.5) / DAMP_ROWS * lap
+	var rows := maxi(DAMP_ROWS, int(lap / 2.5))
+	map.resize(DAMP_COLUMNS * rows)
+	for row in rows:
+		var along := (row + 0.5) / rows * lap
 		for column in DAMP_COLUMNS:
 			var u := (column + 0.5) / DAMP_COLUMNS
 			var patchy := _sample(noise, Vector2(u * width * 0.035, along * 0.012) + Vector2.ONE * 0.21)

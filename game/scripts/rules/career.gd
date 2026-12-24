@@ -316,7 +316,7 @@ func round_config(event: Dictionary) -> Dictionary:
 		rival.tires = right if rng.randf() < lerpf(0.15, 0.95, about.skill) else Tires.Kind.ALL_TERRAIN
 		grid.append(rival)
 	return {"seed": rng.randi() | 1, "cars": grid, "career_event": event, "skill": about.skill,
-		"contest": event.contest, "layout": event.layout, "paving": event.paving, "daytime": event.daytime, "weather": event.weather}
+		"contest": event.contest, "paving": event.paving, "daytime": event.daytime, "weather": event.weather}.merged(TrackCatalog.pack({"layout": event.layout}))
 
 
 # --- What's on offer ----------------------------------------------------------
@@ -360,8 +360,9 @@ func _help_out() -> void:
 func _new_event(contest: int, in_league: int) -> Dictionary:
 	# The early ones are plain; the weather and the tracks get worse.
 	var wild: float = LEAGUES[in_league].skill
+	var tracks := TrackCatalog.choices()
 	return {"contest": contest, "league": in_league,
-		"layout": rng.randi_range(0, RaceTrack.CIRCUIT_NAMES.size() - 1) if rng.randf() < 0.2 + wild else 0,
+		"layout": tracks[rng.randi_range(0, tracks.size() - 1)] if rng.randf() < 0.2 + wild else 0,
 		"paving": rng.randi_range(0, RaceTrack.PAVING_NAMES.size() - 1) if rng.randf() < 0.15 + wild * 0.5 else 0,
 		"daytime": rng.randi_range(0, Conditions.DAYTIME_NAMES.size() - 1),
 		"weather": rng.randi_range(1, Conditions.WEATHER_NAMES.size() - 1) if rng.randf() < 0.15 + wild * 0.3 else 0}
@@ -404,7 +405,7 @@ func save() -> void:
 
 func to_dict() -> Dictionary:
 	return {"version": VERSION, "money": money, "league": league, "league_wins": league_wins, "wins": wins, "played": played,
-		"champion": champion, "current": current, "tires": tires.duplicate(), "fitted": fitted, "news": news, "events": events.duplicate(true),
+		"champion": champion, "current": current, "tires": tires.duplicate(), "fitted": fitted, "news": news, "events": events.map(TrackCatalog.pack),
 		"cars": cars.map(_car_to_dict), "lot": lot.map(_car_to_dict)}
 
 
@@ -455,7 +456,7 @@ func from_dict(raw) -> bool:
 	for entry in raw.events:
 		if typeof(entry) == TYPE_DICTIONARY and events.size() < SHARES.size() + 1:
 			events.append({"contest": _choice(entry, "contest", SHARES), "league": _choice(entry, "league", LEAGUES),
-				"layout": _choice(entry, "layout", RaceTrack.CIRCUIT_NAMES), "paving": _choice(entry, "paving", RaceTrack.PAVING_NAMES),
+				"layout": TrackCatalog.unpack_layout(entry), "paving": _choice(entry, "paving", RaceTrack.PAVING_NAMES),
 				"daytime": _choice(entry, "daytime", Conditions.DAYTIME_NAMES), "weather": _choice(entry, "weather", Conditions.WEATHER_NAMES)})
 	current = clampi(int(_number(raw.get("current"))), 0, maxi(cars.size() - 1, 0))
 	# Careers from before there were tires to buy have none saved.

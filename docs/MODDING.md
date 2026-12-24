@@ -1,28 +1,28 @@
 # Making a mod
 
-So far mods add cars. Tracks and accessories come later (`MODDING_PLAN.md`).
+So far mods add cars and tracks. Accessories come later (`MODDING_PLAN.md`).
 
 ## Quick start
 
-1. In the menu, open **Mods** and press **Add example cars**.
+1. In the menu, open **Mods** and press **Add examples**.
 2. Press **Open the folder** and copy `example/cars/hearse.json` next to the
    `example` folder, under a new name.
 3. Change something, save, and press **Look again**. Your car is now in the
-   list under **Your car**. If something's wrong, the page says what.
+   list under **Your car**, a track under **Quick play**. If something's wrong, the page says what.
 
 The folder is `~/.local/share/godot/app_userdata/Demo Hill/mods/` on Linux and
 the Steam Deck, and `%APPDATA%\Godot\app_userdata\Demo Hill\mods\` on Windows.
 
 A mod is any of these:
 
-- one car's `.json` file
-- a folder with `cars/*.json` and, if you like, a `mod.json` holding `name`,
+- one car's or track's `.json` file
+- a folder with `cars/*.json`, `tracks/*.json` and, if you like, a `mod.json` holding `name`,
   `version`, `author` and `about`
 - that folder as a `.zip`
 
-Cars from mods that are switched on turn up everywhere ours do: your car, bots,
+Cars and tracks from mods that are switched on turn up everywhere ours do: your car, bots,
 the career lot and online. Friends don't need the mod. The recipe is sent to
-them, so everyone sees and hits the same car.
+them, so everyone sees the same car and races on the same track.
 
 ## A car
 
@@ -106,6 +106,47 @@ each and all 14 of our cars serve as examples. The useful ones:
 - `scoop`, `ducktail`, `trunk`: true or false
 
 A name it doesn't know for lights, grille or tail simply leaves that part off.
+
+## A track
+
+```json
+{
+	"name": "Quarry Bend",
+	"width": 16,
+	"banking": 5,
+	"corners": [
+		[80, -85, 28],
+		[-30, -85, 26],
+		[-45, -15, 30],
+		[-95, 20, 26],
+		[-80, 85, 26],
+		[80, 85, 32]
+	],
+	"props": [ { "is": "tree", "at": [20, -30] } ]
+}
+```
+
+Think of a map: x goes right, z goes **down**, in metres, with [0, 0] in the
+middle. List the corners in driving order. The game rounds each one off, joins
+them with straights and builds the walls, banking, lights, crowd and scenery.
+Bots and the truck know the way round. The player picks the surface, weather
+and time of day.
+
+| Key | What it is |
+| --- | --- |
+| `name` | Required. Up to 32 letters |
+| `corners` | Required. 3 to 64 of `[x, z, radius]`, up to 220 m from the middle. Radius at least 16 m, more on tracks wider than 28 m |
+| `width` | Wall to wall, 12-40 m. 16 if left out; our oval is 18 |
+| `banking` | How steep the turns are, 0-35 degrees. Left out, about what our road course has |
+| `start` | The start line is on the straight after this corner (the first is 1). Left out, the longest |
+| `stand` | `{ "after": 2, "length": 40 }`: the grandstand, beside the straight after that corner. Left out, wherever it fits |
+| `groove` | `[0.4, 0.35]`: where the packed racing line runs across the track (0 left, 1 right) and how wide it is |
+| `props` | Up to 400 of `{ "is": ..., "at": [x, z], "turn": degrees }`: `tyres`, `hay`, `booth`, `tree` or `car`. Scenery only: cars don't hit it, so it has to stand outside the walls |
+| `about`, `comment` | A line for the menu, and one the game ignores |
+
+A track may cross itself, on level straights and at 35 degrees or more. It
+can't touch itself otherwise. A lap is 200-2400 m. The ground is flat apart from
+banking: there are no hills or jumps. The derby keeps its own arena.
 
 ## Good to know
 

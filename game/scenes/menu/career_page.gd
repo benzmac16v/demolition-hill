@@ -163,7 +163,7 @@ static func event_details(event: Dictionary) -> String:
 	var prizes := PackedStringArray()
 	for place in Career.SHARES[event.contest].size():
 		prizes.append("$" + Career.commas(Career.purse(event, place)))
-	var where: String = "" if event.contest == 2 else RaceTrack.CIRCUIT_NAMES[event.layout].to_lower() + ", "
+	var where: String = "" if event.contest == 2 else (TrackCatalog.name_of(event.layout).to_lower() if TrackCatalog.is_ours(event.layout) else TrackCatalog.name_of(event.layout)) + ", "
 	var fee := Career.fee(event)
 	var line := "%s%s, %s, %d rivals\nPrizes %s.  %s" % [where, ["dirt", "paved", "snow"][event.paving], Conditions.describe(event.daytime, event.weather),
 		Career.LEAGUES[event.league].rivals, " / ".join(prizes), "Entry $%s" % Career.commas(fee) if fee > 0 else "Free entry"]

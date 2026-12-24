@@ -184,6 +184,9 @@ static func describe(info: Dictionary) -> String:
 		return "The host is picking the next event."
 	var picks := {}
 	for option in MENU.ROUND_OPTIONS:
+		if option.setting == "layout":
+			picks.layout = TrackCatalog.name_of(TrackCatalog.unpack_layout(info))
+			continue
 		picks[option.setting] = option.names[MENU.HILL_ROUND.clean_choice(info.get(option.setting), option.names)]
 	var raw_bots = info.get("bots")
 	var bots: int = clampi(raw_bots, 0, Game.MAX_BOTS) if typeof(raw_bots) == TYPE_INT else 0

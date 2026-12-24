@@ -28,6 +28,8 @@ const GRIP_FACTORS := [1.0, 1.18, 0.7]
 ## How steeply the oval's turns are banked, and how much of that each layout gets.
 const BANKING_DEGREES := [9.0, 12.0, 6.0]
 const BANKING_SHARE := [1.0, 0.7, 0.45, 0.0]
+## A mod's track that doesn't say gets this much.
+const MOD_BANKING_SHARE := 0.45
 
 @export var paving := Paving.DIRT:
 	set(v):
@@ -40,6 +42,7 @@ const BANKING_SHARE := [1.0, 0.7, 0.45, 0.0]
 		weather = v
 		_queue_rebuild()
 
+## One of ours, or a mod's (a number from TrackCatalog).
 @export var layout := Layout.OVAL:
 	set(v):
 		layout = v
@@ -107,8 +110,27 @@ func _shape_path() -> void:
 			track_width = 26.0
 			start = Vector2(13.0, 13.0)
 			segments = _oval(26.0, 13.0, 0.0)
+		_:
+			var made := TrackCatalog.recipe(layout)
+			track_width = made.width
+			start = made.start
+			heading = made.heading
+			segments = made.segments
 	_segments = segments
-	path.set_path(start, heading, segments, track_width, deg_to_rad(BANKING_DEGREES[paving] * BANKING_SHARE[layout]))
+	path.set_path(start, heading, segments, track_width, deg_to_rad(banking_degrees()))
+
+
+## How steeply its turns are banked.
+func banking_degrees() -> float:
+	if TrackCatalog.is_ours(layout):
+		return BANKING_DEGREES[paving] * BANKING_SHARE[layout]
+	var asked: float = TrackCatalog.recipe(layout).banking
+	return asked if asked >= 0.0 else BANKING_DEGREES[paving] * MOD_BANKING_SHARE
+
+
+## How far the grass bank behind a banked turn reaches past the track.
+static func embankment_width(width: float, bank: float) -> float:
+	return maxf(EMBANKMENT_WIDTH, 1.6 + width * tan(absf(bank)) / 0.6)
 
 
 ## Starting `run_up` metres along one of the straights.
@@ -272,6 +294,8 @@ func bounds() -> Rect2:
 ## how long it is.
 func stand() -> Dictionary:
 	var half := track_width * 0.5
+	if not TrackCatalog.is_ours(layout):
+		return TrackCatalog.recipe(layout).stand
 	match layout:
 		Layout.FIGURE_EIGHT:  # in the fork, looking at the crossing
 			return {"front": Vector3(-22.5, 0.0, 0.0), "back": Vector3.LEFT, "length": 24.0}
@@ -284,6 +308,8 @@ func stand() -> Dictionary:
 
 ## The packed groove as fractions of the width: where it runs, how wide.
 func groove() -> Vector2:
+	if not TrackCatalog.is_ours(layout):
+		return TrackCatalog.recipe(layout).groove
 	match layout:
 		Layout.OVAL:
 			return Vector2(0.38, 0.32)
@@ -346,7 +372,7 @@ func _build_ground() -> void:
 	visual.material_override = SurfaceMaterials.fairground(paving == Paving.SNOW)
 	body.add_child(visual)
 	add_child(body)
-	if BANKING_SHARE[layout] > 0.0:
+	if banking_degrees() > 0.0:
 		_build_banking(body)
 
 
@@ -360,6 +386,7 @@ func _build_banking(body: StaticBody3D) -> void:
 	slope.begin(Mesh.PRIMITIVE_TRIANGLES)
 	slope.set_smooth_group(0)
 	var across: Array[float] = []
+	var reach := embankment_width(track_width, deg_to_rad(banking_degrees()))
 	for i in 7:
 		across.append(lerpf(-half, half, i / 6.0))
 	for i in steps:
@@ -372,7 +399,7 @@ func _build_banking(body: StaticBody3D) -> void:
 		# The high side: a level footing for the wall, then down to the ground.
 		var side := signf(path.bank(d0) + path.bank(d1))
 		var bank := PackedVector3Array()
-		for strip in [[half, half + 1.4], [half + 1.4, half + EMBANKMENT_WIDTH]]:
+		for strip in [[half, half + 1.4], [half + 1.4, half + reach]]:
 			if side > 0.0:
 				_add_quad(bank, d0, d1, strip[0], strip[1])
 			else:
@@ -416,7 +443,6 @@ func _build_track_surface() -> void:
 	var steps := int(lap_length() / (2.0 if layout != Layout.ARENA else 1.0))
 	var columns := 6
 	var half := track_width * 0.5
-	var crosses := layout == Layout.FIGURE_EIGHT
 	for i in steps + 1:
 		var f := float(i) / steps
 		var d := lap_length() * f
@@ -425,7 +451,7 @@ func _build_track_surface() -> void:
 			var at := point_at(d, lerpf(-half, half, u))
 			var walled := smoothstep(half - 1.0, half + 3.0, path.clearance(at, d))
 			# Where it crosses itself one stretch has to lie on top.
-			at.y += 0.01 + (0.012 * (1.0 - walled) if crosses and f > 0.4 else 0.0)
+			at.y += 0.01 + (0.012 * (1.0 - walled) if _on_top(d) else 0.0)
 			st.set_normal(path.normal(d, lerpf(-half, half, u)))
 			st.set_uv(Vector2(u, f))
 			st.set_color(Color(walled, 0.0 if layout == Layout.ARENA else walled, 0.0))
@@ -458,6 +484,16 @@ func _build_track_surface() -> void:
 		SurfaceMaterials.soak(material, paving)
 	visual.material_override = material
 	add_child(visual)
+
+
+## Whether this is the later of the two stretches at a crossing.
+func _on_top(distance: float) -> bool:
+	if TrackCatalog.is_ours(layout):
+		return layout == Layout.FIGURE_EIGHT and distance > 0.4 * lap_length()
+	for crossing in TrackCatalog.recipe(layout).crossings:
+		if absf(distance - crossing) < track_width * 1.5 + 6.0:
+			return true
+	return false
 
 
 func _build_walls(lateral: float, wall_name: String) -> void:
