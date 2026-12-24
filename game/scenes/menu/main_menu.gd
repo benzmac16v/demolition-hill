@@ -419,8 +419,8 @@ func _build_home(column: VBoxContainer) -> void:
 	var home := VBoxContainer.new()
 	home.add_theme_constant_override("separation", 6)
 	column.add_child(home)
-	for item in [["career", "Career mode"], ["play", "Quick play"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["mods", "Mods"], ["settings", "Settings"]]:
-		_nav_buttons[item[0]] = _nav(home, item[1], _open.bind(item[0]))
+	for item in [["career", "Career mode"], ["play", "Quick play"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["mods", "Mods"], ["editor", "Track editor"], ["settings", "Settings"]]:
+		_nav_buttons[item[0]] = _nav(home, item[1], _open.bind(item[0]) if item[0] != "editor" else func(): get_tree().change_scene_to_file(Game.EDITOR_SCENE))
 	_nav(home, "Quit", func(): get_tree().quit())
 	_pages["home"] = [home, _nav_buttons.career]
 

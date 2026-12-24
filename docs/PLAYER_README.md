@@ -46,6 +46,11 @@ mode you buy them; they fit every car you own, and you pick up what fell off.
 **Mods:** the Mods page lists what you have, and **Find more** has more. In a
 lobby you can get the host's mods, but you never need them to play.
 
+**Track editor:** draw your own circuit from the main menu. A picks up, puts down
+and adds; the bumpers choose what to add; left and right on the d-pad make a
+corner tighter or rounder; X takes it for a test drive, and leaving the race brings
+you back. With a mouse, drag the corners about.
+
 **Paint jobs:** pick one under **Your car**, over any colour. In career mode the
 **Paint** tab does the car you drive, for a price.
 

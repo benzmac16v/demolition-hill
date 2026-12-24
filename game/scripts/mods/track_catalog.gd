@@ -12,7 +12,8 @@ extends RefCounted
 
 const OURS := 4
 const MAX_TEXT := 32768
-const MAX_TRACKS := 256
+## Every version driven in the editor is one.
+const MAX_TRACKS := 2048
 const KEYS := ["name", "about", "width", "banking", "corners", "start", "stand", "groove", "props", "comment"]
 const PROPS := ["tyres", "hay", "booth", "tree", "car"]
 const MAX_PROPS := 400

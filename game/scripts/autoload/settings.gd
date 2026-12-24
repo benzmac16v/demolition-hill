@@ -56,6 +56,8 @@ var update_channel := ""
 var mods_off: Array = []
 ## Friends in this player's lobby may get the mods that are on.
 var share_mods := true
+## The mod that holds the tracks this player draws (MyTracks), by id.
+var tracks_folder := ""
 var master_volume := 0.8
 var engine_volume := 1.0
 var pack_volume := 1.0
@@ -323,6 +325,7 @@ func save() -> void:
 	config.set_value("updates", "channel", update_channel)
 	config.set_value("mods", "off", mods_off)
 	config.set_value("mods", "share", share_mods)
+	config.set_value("mods", "tracks_folder", tracks_folder)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
 	config.set_value("audio", "pack_volume", pack_volume)
@@ -359,6 +362,8 @@ func _load() -> void:
 	var off = config.get_value("mods", "off", [])
 	mods_off = off if typeof(off) == TYPE_ARRAY else []
 	share_mods = bool(config.get_value("mods", "share", true))
+	var mine := str(config.get_value("mods", "tracks_folder", ""))
+	tracks_folder = mine if mine == "" or mine == Mods.tidy_id(mine) else ""
 	var chosen = config.get_value("controls", "bindings", {})
 	bindings = chosen if typeof(chosen) == TYPE_DICTIONARY else {}
 	for value in CONTROL_RANGES:

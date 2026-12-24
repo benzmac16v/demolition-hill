@@ -139,3 +139,5 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 130 | P2 | Career | **A paint job is for one car** and is painted over by the next, $40 to $120. Plain is free. | `Career.paint_car` |
 | 131 | P2 | Mods | **Only the host's mods can be fetched,** by asking, in the lobby, up to 32 MB each. Guests' own mods aren't passed round. A different version already there is put aside, never deleted. | `ModShare`, `ModParcel` |
 | 132 | P2 | Mods | **The community list is a folder in this repository,** read from `main`, so additions are reviewed as pull requests. The game asks for it only when the page is opened. | `ModLibrary`, `community/` |
+| 133 | P2 | Mods | **Drawn tracks are kept as a mod of the player's own,** in a folder with a random ending so friends' never replace each other. Only tracks that can be raced are saved there; the one on the table is kept either way. | `MyTracks`, `TrackEditor` |
+| 134 | P2 | Mods | **In the editor a corner gets as much of its radius as fits,** instead of an error, so corners can be dragged freely. | `TrackDraft.fitted` |

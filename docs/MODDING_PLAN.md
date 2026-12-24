@@ -1,7 +1,6 @@
 # Mod support: plan
 
-Status: stages 1 to 4 are built (`MODDING.md` is the guide). The rest is
-a plan. "Today" below means before stage 1.
+Status: all five stages are built (`MODDING.md` is the guide). "Today" below means before stage 1.
 
 ## Goals
 
@@ -139,7 +138,7 @@ Each can be released by itself.
 | 2 | **Tracks (built).** Checker, props, three examples. Our four layouts stayed in code: moving them gained nothing | Medium | Bots, truck and all contests work on three example tracks. Our own tracks are unchanged to the millimetre |
 | 3 | **Accessories and modelled cars (built).** Mounts, 14 of our own, `.glb` models for accessories and new cars. Paint jobs, ours and from mods, with numbers and pictures | Large | An example of each holds 60 fps on the Deck with 16 cars |
 | 4 | **Sharing (built).** Get it from the host; a list of community mods to browse in the game | Medium | Two machines, one without the mod, end up playing it |
-| 5 | **Track editor** in the game, usable with a gamepad | Large | A track can be drawn, test-driven and shared from the Deck |
+| 5 | **Track editor (built)** in the game, usable with a gamepad | Large | A track can be drawn, test-driven and shared from the Deck |
 
 Every stage ships its guide, a template and an example mod. The checker also
 runs from the command line for mod makers.

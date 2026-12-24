@@ -130,6 +130,14 @@ A name it doesn't know for lights, grille or tail simply leaves that part off.
 }
 ```
 
+**You needn't write it by hand.** The **Track editor** in the main menu draws
+tracks with a gamepad or a mouse: put down corners and scenery, set the width and
+banking, and test drive it against three bots. It shows what's wrong where it's
+wrong. Saved tracks go in a mod of your own in the mods folder, so they're in the
+list of tracks at once and friends can race them in your lobby. It opens copies
+of other mods' tracks too. The stand and groove below are the only things it
+can't change, but it keeps them.
+
 Think of a map: x goes right, z goes **down**, in metres, with [0, 0] in the
 middle. List the corners in driving order. The game rounds each one off, joins
 them with straights and builds the walls, banking, lights, crowd and scenery.

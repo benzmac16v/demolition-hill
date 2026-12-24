@@ -41,6 +41,10 @@ const CAREER_PATH := "user://career.json"
 var career: Career
 ## The page the menu opens on, once.
 var open_page := ""
+## The track being tried out from the editor, or -1.
+var testing := -1
+const EDITOR_SCENE := "res://scenes/editor/track_editor.tscn"
+const TEST_BOTS := 3
 
 
 func _ready() -> void:
@@ -58,6 +62,18 @@ func start_offline(bots: int) -> void:
 	var me := NET_SESSION._entry("You", Net.local_look)
 	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for({1: me}, bots)}
 	round_config.merge(picks())
+	get_tree().change_scene_to_file(ROUND_SCENE)
+
+
+## A race on a track that's being drawn. Leaving it goes back to the editor.
+func test_drive(track: int) -> void:
+	Net.leave()
+	scores.clear()
+	testing = track
+	var me := NET_SESSION._entry("You", Net.local_look)
+	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": {}, "cars": _cars_for({1: me}, TEST_BOTS)}
+	round_config.merge(picks())
+	round_config = TrackCatalog.pack(round_config.merged({"contest": HILL_ROUND.Contest.RACE, "layout": track}, true))
 	get_tree().change_scene_to_file(ROUND_SCENE)
 
 
@@ -103,7 +119,9 @@ func picks() -> Dictionary:
 
 
 func restart_round() -> void:
-	if Net.is_host():
+	if testing >= 0:
+		test_drive(testing)
+	elif Net.is_host():
 		start_network_round()
 	elif not Net.is_online():
 		start_offline(bot_count)
@@ -112,13 +130,19 @@ func restart_round() -> void:
 ## Out of the round: the host takes everyone back to the lobby, so friends
 ## stay connected while the track or bots are changed; a client leaves.
 func leave_round() -> void:
-	if Net.is_host():
+	if testing >= 0:
+		testing = -1
+		round_config = {}
+		scores.clear()
+		get_tree().change_scene_to_file(EDITOR_SCENE)
+	elif Net.is_host():
 		Net.return_to_lobby()
 	else:
 		return_to_menu()
 
 
 func return_to_menu() -> void:
+	testing = -1
 	Net.leave()
 	round_config = {}
 	scores.clear()
