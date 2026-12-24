@@ -88,8 +88,9 @@ func _refresh() -> void:
 			_build_lot()
 	if held >= 0:
 		var now := _choices()
-		if not now.is_empty():
-			now[mini(held, now.size() - 1)].grab_focus()
+		# Repaired: that button is no use any more. On to the events, not to
+		# whatever slid up into its place.
+		(now[held] if held < now.size() else _tab_buttons[0]).grab_focus()
 
 
 ## Every button on the open tab that can be pressed.
@@ -113,7 +114,7 @@ func _focus_first() -> void:
 func _show(car: Dictionary) -> void:
 	var next := {}
 	if not car.is_empty():
-		next = {"style": car.style, "paint": car.paint, "number": car.number, "health": car.health}
+		next = {"style": car.style, "paint": car.paint, "number": car.number, "health": car.health.duplicate()}
 	if next != shown:
 		shown = next
 		shown_changed.emit()

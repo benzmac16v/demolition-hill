@@ -7,7 +7,10 @@ class_name CarLights
 extends Node3D
 
 const COLOR := Color(1.0, 0.86, 0.66)  # tired old sealed beams
-const ENERGY := 8.5
+const ENERGY := 6.0
+## Share of that for everyone but the followed car. Sixteen pairs shine on the
+## same bit of road, and at full strength they burn it out white.
+const PACK_SHARE := 0.22
 const RANGE := 42.0
 const GLARE_SHADER := preload("res://shaders/lamp_glare.gdshader")
 
@@ -26,6 +29,7 @@ var _beams: Array[SpotLight3D] = []
 var _glare: MeshInstance3D
 var _shown := -1.0
 var _beaming := false
+var _leading := false
 
 
 func _ready() -> void:
@@ -37,7 +41,8 @@ func _ready() -> void:
 		beam.light_color = COLOR
 		beam.light_energy = ENERGY
 		beam.light_volumetric_fog_energy = 0.8
-		beam.light_specular = 0.5
+		# Next to nothing: on wet road the reflections pile up as well.
+		beam.light_specular = 0.02
 		beam.spot_range = RANGE
 		# A bright middle that falls away softly.
 		beam.spot_angle = 30.0
@@ -66,10 +71,14 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var left := strength(_car.get_zone_health(Car.Zone.FRONT), _car.is_alive())
 	var beaming := lit and (_car == followed or Settings.headlights())
-	if left == _shown and beaming == _beaming:
+	var leading := _car == followed
+	if left == _shown and beaming == _beaming and leading == _leading:
 		return
 	_shown = left
 	_beaming = beaming
+	_leading = leading
+	for beam in _beams:
+		beam.light_energy = ENERGY * (1.0 if leading else PACK_SHARE)
 	_beams[0].visible = beaming and left >= 1.0
 	_beams[1].visible = beaming and left > 0.0
 	_glare.set_instance_shader_parameter("burning", Vector2(1.0 if left >= 1.0 else 0.0, 1.0 if left > 0.0 else 0.0))

@@ -250,8 +250,16 @@ func test_career_page_buys_repairs_and_offers_events() -> void:
 	page._choices()[1].pressed.emit()
 	assert_true(Game.career.cars.size() == 1 and page._tab == 1, "nothing bought")
 	assert_true(page.shown.health == Game.career.car().health, "wrong car on show")
-	page._choices().filter(func(button): return button.text.begins_with("Repair everything"))[0].pressed.emit()
+	var shows := [0]
+	page.shown_changed.connect(func(): shows[0] += 1)
+	var before: int = shows[0]
+	var mend: Button = page._choices().filter(func(button): return button.text.begins_with("Repair everything"))[0]
+	mend.grab_focus()
+	mend.pressed.emit()
 	assert_almost(Career.condition(Game.career.car().health), 1.0, "condition", 1e-6)
+	assert_true(shows[0] > before and page.shown.health == _health(100), "the car on show is still wrecked")
+	var focused := page.get_viewport().gui_get_focus_owner() as Button
+	assert_true(focused != null and focused.text == "Events", "%s is selected" % (focused.text if focused != null else "nothing"))
 	page.open_tab(0)
 	assert_true(page._choices().size() == Game.career.events.size(), "%d events to press" % page._choices().size())
 	Game.career = kept

@@ -85,6 +85,8 @@ func test_low_presets_light_the_road_only_for_the_followed_car() -> void:
 		# Assert
 		assert_true(cars[0].get_node("Lights/BeamRight").visible, "followed car is dark")
 		assert_true(cars[1].get_node("Lights/BeamRight").visible == (quality == SETTINGS.Quality.HIGH), "wrong car lit on %s" % SETTINGS.QUALITY_NAMES[quality])
+		var share: float = cars[1].get_node("Lights/BeamRight").light_energy / cars[0].get_node("Lights/BeamRight").light_energy
+		assert_true(share * 15.0 < 4.0, "the pack burns out the road")
 		assert_true(cars[1].get_node("Lights/Glare").visible, "no glare on %s" % SETTINGS.QUALITY_NAMES[quality])
 		for car in cars:
 			car.free()

@@ -182,7 +182,7 @@ func repair(index: int, zones: Array) -> bool:
 	if cost == 0 or cost > money:
 		return false
 	money -= cost
-	var health: PackedByteArray = cars[index].health
+	var health: PackedByteArray = cars[index].health.duplicate()
 	for zone: int in zones:
 		health[zone] = 100
 	cars[index].health = health
