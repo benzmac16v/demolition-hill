@@ -135,3 +135,5 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 126 | P2 | Career | **Accessories are bought once, like tires:** $5 (tin cans) to $900 (blower). They fit every car owned, are never lost, and can't be sold. Rivals still wear some for free. | `Career.buy_accessory`, `"price"` |
 | 127 | P1 | Mods | **Models are only looks.** Collisions, weight and size come from the recipe, so a car drives the same for those without its model, who see the car it's based on. The Mods page warns when model and recipe differ by over 35 cm. | `ModModels`, `Glb` |
 | 128 | P1 | Mods | **Nothing outside a `.glb` is ever read,** and everything in it is checked before the engine sees it. No compression, animations or extensions. | `Glb._sift` |
+| 129 | P2 | Mods | **Paint jobs are drawn from a list of shapes,** so friends without the mod see them too, all but the pictures. A painted car has no odd junkyard panels. About three bots in ten have one. | `PaintCatalog`, `PaintSheet` |
+| 130 | P2 | Career | **A paint job is for one car** and is painted over by the next, $40 to $120. Plain is free. | `Career.paint_car` |

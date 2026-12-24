@@ -28,8 +28,8 @@ static func key_of(kind: String, id: String, file: String) -> String:
 
 
 ## A name in the same folder, or "".
-static func tidy(value) -> String:
-	return value if typeof(value) == TYPE_STRING and value.length() <= 64 and value.is_valid_filename() and value.get_extension().to_lower() == "glb" else ""
+static func tidy(value, kinds := ["glb"]) -> String:
+	return value if typeof(value) == TYPE_STRING and value.length() <= 64 and value.is_valid_filename() and value.get_extension().to_lower() in kinds else ""
 
 
 ## Takes note of the model of a car or an accessory, after a look at it. False
@@ -59,6 +59,31 @@ static func offer(kind: String, id: String, recipe: Dictionary, file: String, in
 			problems.append("%s is %.1f m long and %.1f m wide, but the recipe's \"size\" makes it %.1f by %.1f" % [recipe.model, size.z, size.x, length, width])
 	_where[key_of(kind, id, recipe.model)] = [file, inside]
 	return true
+
+
+## Takes note of the pictures a paint job uses.
+static func offer_picture(id: String, name: String, file: String, inside: String, problems: PackedStringArray) -> void:
+	var bytes := _bytes(file, inside)
+	var size := Glb.image_size(bytes)
+	if bytes.is_empty():
+		problems.append("%s is missing" % name)
+	elif size.x < 1 or size.y < 1 or maxi(size.x, size.y) > Glb.MAX_IMAGE:
+		problems.append("%s must be a PNG or JPEG of at most %d pixels" % [name, Glb.MAX_IMAGE])
+	else:
+		_where[key_of("paint", id, name)] = [file, inside]
+
+
+## A picture that offer_picture() took, or null.
+static func picture(key: String) -> Image:
+	if not _where.has(key):
+		return null
+	var bytes := _bytes(_where[key][0], _where[key][1])
+	var size := Glb.image_size(bytes)
+	if size.x < 1 or size.y < 1 or maxi(size.x, size.y) > Glb.MAX_IMAGE:
+		return null
+	var image := Image.new()
+	var error := image.load_png_from_buffer(bytes) if bytes[0] == 0x89 else image.load_jpg_from_buffer(bytes)
+	return image if error == OK else null
 
 
 ## What CarModels.extract() makes of a car's model, or {} without one here.

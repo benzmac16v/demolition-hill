@@ -165,7 +165,7 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		var p: Dictionary = players[id]
 		cars.append({"kind": "human", "peer": id, "name": p.name, "paint": p.paint,
 			"style": p.get("style", 0), "number": p.get("number", 0),
-			"tires": p.get("tires", 0), "accessories": p.get("accessories", [])})
+			"tires": p.get("tires", 0), "accessories": p.get("accessories", []), "job": p.get("job", -1)})
 		taken[p.get("number", 0)] = true
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -181,7 +181,7 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		cars.append({"kind": "bot", "peer": 0, "name": BOT_NAMES[i % BOT_NAMES.size()],
 			"paint": CarBodyBuilder.period_paint(style, rng), "style": style, "number": number,
 			"tires": Tires.best(paving, weather) if rng.randf() < BOTS_ON_THE_RIGHT_TIRES else 0,
-			"accessories": AccessoryCatalog.pick(rng.randi())})
+			"accessories": AccessoryCatalog.pick(rng.randi()), "job": PaintCatalog.pick(rng.randi())})
 	return cars
 
 

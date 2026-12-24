@@ -1,0 +1,14 @@
+{
+	"name": "Bait & Ice",
+	"about": "They paid for the paint. Nobody has seen the ice.",
+	"price": 40,
+	"parts": [
+		{"is": "shape", "on": "sides", "points": [[2.3, 0.68], [3.75, 0.68], [3.75, 0.2], [2.3, 0.2]], "color": "#f2efe6"},
+		{"is": "text", "on": "sides", "say": "DEWEY'S", "at": [3.02, 0.57], "height": 0.11, "color": "#b3201a"},
+		{"is": "text", "on": "sides", "say": "BAIT & ICE", "at": [3.02, 0.35], "height": 0.145, "color": "#1c3f8c"},
+		{"is": "number", "on": "sides", "at": [1.98, 0.45], "height": 0.34, "color": "#f2efe6", "edge": "#121212"},
+		{"is": "text", "on": "top", "say": "EAT AT", "at": [0, 0.55], "height": 0.2, "color": "#f2efe6", "font": "narrow"},
+		{"is": "text", "on": "top", "say": "DEWEY'S", "at": [0, 0.95], "height": 0.15, "color": "#f2efe6"},
+		{"is": "number", "on": "top", "at": [0, 3.0], "height": 0.6, "color": "#f2efe6", "edge": "#121212"}
+	]
+}

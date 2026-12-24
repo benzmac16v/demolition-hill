@@ -1996,6 +1996,10 @@ static func art_material(skin: MeshInstance3D) -> ShaderMaterial:
 	return made
 
 
+static func forget_art(art: Texture2D) -> void:
+	_art_materials.erase(art)
+
+
 ## Swaps the scene's plain cylinders for tyres with sidewalls and tread on
 ## steel wheels (any vehicle with Wheels/<name>/Tire nodes).
 static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rng: RandomNumberGenerator = null, tires := 0) -> void:

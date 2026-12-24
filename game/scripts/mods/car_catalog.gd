@@ -125,6 +125,8 @@ static func pack(look: Dictionary) -> Dictionary:
 		out.car = {"id": car.id, "recipe": car.text}
 	if look.has("accessories"):
 		out.accessories = AccessoryCatalog.pack(look.accessories)
+	if look.has("job"):
+		out.job = PaintCatalog.pack(look.job)
 	return out
 
 
@@ -145,6 +147,8 @@ static func unpack(from: Dictionary) -> Dictionary:
 	out.erase("car")
 	if from.has("accessories"):
 		out.accessories = AccessoryCatalog.unpack(from.accessories)
+	if from.has("job"):
+		out.job = PaintCatalog.unpack(from.job)
 	return out
 
 

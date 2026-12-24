@@ -28,6 +28,8 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 @export var number := 0
 ## What's bolted on (AccessoryCatalog numbers). Set before adding the car.
 var accessories: Array = []
+## Its paint job (PaintCatalog), or -1 for plain paint. Set before adding the car.
+var job := -1
 ## Add engine, tyre and crash sounds.
 @export var audio_enabled := true
 ## Tow truck body (CarBodyBuilder.build_pickup) instead of a derby car.
@@ -52,6 +54,7 @@ func _ready() -> void:
 		CarSpecs.apply(self, body_style)
 		CarBodyBuilder.build(self, body_style, number, hash(name) ^ number)
 		Accessories.install(self)
+		PaintSheet.apply(self)
 	elif truck_body:
 		CarBodyBuilder.build_pickup(self, hash(name))
 	var rng := RandomNumberGenerator.new()

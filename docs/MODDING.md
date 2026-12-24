@@ -1,6 +1,6 @@
 # Making a mod
 
-Mods add cars, tracks and accessories. What's next is in `MODDING_PLAN.md`.
+Mods add cars, tracks, accessories and paint jobs. What's next is in `MODDING_PLAN.md`.
 
 ## Quick start
 
@@ -17,7 +17,7 @@ the Steam Deck, and `%APPDATA%\Godot\app_userdata\Demo Hill\mods\` on Windows.
 A mod is any of these:
 
 - one car's, track's or accessory's `.json` file
-- a folder with `cars/*.json`, `tracks/*.json`, `accessories/*.json` and, if you like, a `mod.json` holding `name`,
+- a folder with `cars/*.json`, `tracks/*.json`, `accessories/*.json`, `paint/*.json` and, if you like, a `mod.json` holding `name`,
   `version`, `author` and `about`
 - that folder as a `.zip`
 
@@ -209,6 +209,44 @@ lamps) and `mirror` (`true` puts a second one on the other side).
 6% more. `drag` adds square metres; a sedan has about 1. `body` is a share of
 how much crushing the car takes. All but `body` end when the piece comes off,
 and what's on the hood, trunk or a bumper leaves with that panel.
+
+## A paint job
+
+```json
+{
+	"name": "Pizza crew",
+	"parts": [
+		{ "is": "shape", "on": "sides", "points": [[0, 0.1], [5.4, 0.1], [5.4, 0.4], [0, 0.4]], "color": "#b3201a" },
+		{ "is": "text", "on": "sides", "say": "PIZZA", "at": [2.7, 0.55], "height": 0.2, "color": "white" },
+		{ "is": "picture", "on": "top", "file": "pepperoni.png", "at": [0, 3], "size": [1.2, 1.2] }
+	]
+}
+```
+
+It goes in `paint/`, and fits every car: draw it for a sedan 5.4 m long, 1.7 m
+high and 2 m wide, and it stretches to the others. The player's colour shows
+wherever you draw nothing. Our own ten are in `game/assets/paint`.
+
+- On the `sides` (or just `left` or `right`), a point is `[metres from the nose,
+  metres up from the sill]`. The wheels are at 1.2 and 4.2; windows start at
+  about 0.8. Both sides come out the right way round, letters too.
+- On the `top`, it's `[metres right of the middle, metres from the nose]`. The
+  hood is up to about 1.9, the roof about 2.5 to 3.6.
+
+| `is` | Needs | Can have |
+| --- | --- | --- |
+| `shape` | `points`: 3 to 64, round an outline that doesn't cross itself | |
+| `line` | `points`, `width` | |
+| `disc` | `at`, `radius` | |
+| `checks` | `from`, `to`, `step` | |
+| `text` | `say` (up to 24 letters; `{number}` is the car's number), `at` (its middle), `height` | `turn`, `edge` (outline colour), `font` (`slab` or `narrow`) |
+| `number` | `at`, `height`. Replaces the numbers the game paints on | the same |
+| `picture` | `file` (a PNG or JPEG beside the `.json`, up to 4096 pixels), `at`, `size` | `turn` |
+
+Every part can have `on` (`sides` if left out), `color` (`"#rrggbbaa"` for
+see-through) and, on the top, `mirror`. Later parts go over earlier ones. The job
+can have `about` and `price` (75 if left out). Friends see all of it but the
+pictures, unless they have the mod too.
 
 ## Models
 

@@ -1,0 +1,14 @@
+{
+	"name": "Roundel",
+	"about": "A number you can read from the back row.",
+	"price": 50,
+	"parts": [
+		{"is": "disc", "on": "sides", "at": [2.6, 0.45], "radius": 0.36, "color": "#121212"},
+		{"is": "disc", "on": "sides", "at": [2.6, 0.45], "radius": 0.34, "color": "#f2efe6"},
+		{"is": "number", "on": "sides", "at": [2.6, 0.45], "height": 0.36, "color": "#121212", "edge": "#f2efe6"},
+		{"is": "disc", "on": "top", "at": [0, 2.95], "radius": 0.52, "color": "#f2efe6"},
+		{"is": "number", "on": "top", "at": [0, 2.95], "height": 0.6, "color": "#121212", "edge": "#f2efe6"},
+		{"is": "disc", "on": "top", "at": [0, 0.95], "radius": 0.42, "color": "#f2efe6"},
+		{"is": "number", "on": "top", "at": [0, 0.95], "height": 0.42, "color": "#121212"}
+	]
+}

@@ -110,6 +110,7 @@ func _build_car(i: int) -> Node3D:
 	car.number = entry.number
 	car.tires = entry.get("tires", 0)
 	car.accessories = AccessoryCatalog.clean(entry.get("accessories"))
+	car.job = PaintCatalog.clean(entry.get("job"))
 	car.paint = entry.paint
 	car.transform = _place(i).translated(Vector3.UP * CarCatalog.stands_higher(entry.style))
 	add_child(car)

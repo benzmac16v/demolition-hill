@@ -7,8 +7,8 @@ extends VBoxContainer
 ## A different car should be on show (`shown`).
 signal shown_changed
 
-const TABS := ["Events", "Garage", "Tires", "Accessories", "Buy a car"]
-const LOT := 4
+const TABS := ["Events", "Garage", "Tires", "Accessories", "Paint", "Buy a car"]
+const LOT := 5
 ## Longest a second press may take to start the career over.
 const SURE_SECONDS := 3.0
 
@@ -89,6 +89,8 @@ func _refresh() -> void:
 			_build_tires()
 		3:
 			_build_accessories()
+		4:
+			_build_paint()
 		LOT:
 			_build_lot()
 	if held >= 0:
@@ -118,11 +120,11 @@ func _focus_first() -> void:
 	(choices[first] if first < choices.size() else _tab_buttons[_tab]).grab_focus()
 
 
-func _show(car: Dictionary, wearing: Array = _career.worn) -> void:
+func _show(car: Dictionary, wearing: Array = _career.worn, job = null) -> void:
 	var next := {}
 	if not car.is_empty():
 		next = {"style": car.style, "paint": car.paint, "number": car.number, "health": car.health.duplicate(), "tires": _career.fitted,
-			"accessories": wearing.duplicate()}
+			"accessories": wearing.duplicate(), "job": PaintCatalog.as_now(car.get("job", -1)) if job == null else job}
 	if next != shown:
 		shown = next
 		shown_changed.emit()
@@ -318,6 +320,32 @@ func _build_accessories() -> void:
 		button.focus_entered.connect(look)
 		button.mouse_entered.connect(look)
 		button.modulate.a = 1.0 if owned or recipe.price <= _career.money else 0.55
+
+
+# --- Paint ----------------------------------------------------------------------
+
+func _build_paint() -> void:
+	_show(_career.car())
+	if _career.cars.is_empty():
+		_say(_body, "You need a car to paint first.")
+		return
+	_say(_body, "For the car you drive. Another job goes over the last one.")
+	var worn := PaintCatalog.as_now(_career.car().get("job", -1))
+	var jobs: Array = [-1] + PaintCatalog.choices()
+	if not jobs.has(worn):
+		jobs.append(worn)
+	for job: int in jobs:
+		var recipe := PaintCatalog.recipe(job)
+		var title := PaintCatalog.name_of(job)
+		var price: int = recipe.get("price", 0)
+		title = "> %s: on the car" % title if job == worn else "%s: %s" % ["$" + Career.commas(price) if price > 0 else "Free", title]
+		var button := _choice(_body, title, recipe.get("about", "Just the paint it came in."), func():
+			if _career.paint_car(job):
+				_refresh())
+		var look := func(): _show(_career.car(), _career.worn, job)
+		button.focus_entered.connect(look)
+		button.mouse_entered.connect(look)
+		button.modulate.a = 1.0 if job == worn or price <= _career.money else 0.55
 
 
 # --- The lot --------------------------------------------------------------------

@@ -1,0 +1,12 @@
+{
+	"name": "Two-tone",
+	"about": "Cream over whatever was left in the can.",
+	"price": 65,
+	"parts": [
+		{"is": "shape", "on": "top", "points": [[-1.1, 1.55], [1.1, 1.55], [1.1, 4.3], [-1.1, 4.3]], "color": "#f2efe6"},
+		{"is": "shape", "on": "sides", "points": [[0, 0.62], [2.2, 0.56], [5.4, 0.7], [5.4, 1.8], [0, 1.8]], "color": "#f2efe6"},
+		{"is": "line", "on": "sides", "points": [[0, 0.62], [2.2, 0.56], [5.4, 0.7]], "width": 0.03, "color": "#b3201a"},
+		{"is": "number", "on": "sides", "at": [2.75, 0.7], "height": 0.4, "color": "#121212", "edge": "#f2efe6"},
+		{"is": "number", "on": "top", "at": [0, 3.0], "height": 0.6, "color": "#b3201a", "edge": "#f2efe6"}
+	]
+}

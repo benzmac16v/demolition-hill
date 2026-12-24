@@ -53,6 +53,7 @@ var _lobby: LobbyPanel
 var _settings_panel: SettingsPage
 var _career_page: CareerPage
 var _accessories: AccessoriesPage
+var _job_option: OptionButton
 var _stage: MenuStage
 var _title: Control
 var _version_row: Control
@@ -502,6 +503,10 @@ func _build_garage(column: VBoxContainer) -> void:
 	_paint_button.custom_minimum_size = Vector2(80, 38)
 	_paint_button.color_changed.connect(func(_c): _save_look())
 	_labeled(page, "Paint", _paint_button)
+	_job_option = OptionButton.new()
+	list_jobs()
+	_job_option.item_selected.connect(func(_i): _save_look())
+	_labeled(page, "Paint job", _job_option)
 	_number_spin = _labeled(page, "Number", _spin(0, 99, Net.local_look.number))
 	_number_spin.value_changed.connect(func(_v): _save_look())
 	_labeled(page, "Gearbox", ControlsPage.gearbox_option())
@@ -527,6 +532,7 @@ func _build_mods(column: VBoxContainer) -> void:
 		_keep_up_with_mods()
 		list_cars(_style_option)
 		_accessories.show_choices()
+		list_jobs()
 		_show_car_facts()
 		refresh_round_options()
 		_refresh_stage())
@@ -544,6 +550,7 @@ func _keep_up_with_mods() -> void:
 	for number: int in Net.local_look.accessories:
 		kept.append(AccessoryCatalog.find(AccessoryCatalog.recipe(number).id))
 	Net.local_look.accessories = AccessoryCatalog.clean(kept)
+	Net.local_look.job = PaintCatalog.find(PaintCatalog.recipe(Net.local_look.job).get("id", ""))
 	if not TrackCatalog.is_ours(Game.layout) and not TrackCatalog.recipe(Game.layout).listed:
 		Game.layout = maxi(TrackCatalog.find(TrackCatalog.id_of(Game.layout)), 0)
 
@@ -555,6 +562,14 @@ func list_cars(list: OptionButton) -> void:
 	for style in CarCatalog.choices():
 		list.add_item(CarBodyBuilder.style_label(style), style)
 	list.select(maxi(list.get_item_index(Net.local_look.style), 0))
+
+
+func list_jobs() -> void:
+	_job_option.clear()
+	_job_option.add_item("Plain", 0)
+	for number in PaintCatalog.choices():
+		_job_option.add_item(PaintCatalog.name_of(number), number + 1)
+	_job_option.select(maxi(_job_option.get_item_index(Net.local_look.job + 1), 0))
 
 
 func pick_car(style: int) -> void:
@@ -653,7 +668,8 @@ func _show_car_facts() -> void:
 
 func _save_look() -> void:
 	Net.local_name = Net.sanitize_name(_name_edit.text)
-	Net.local_look = {"paint": _paint_button.color, "style": _style_option.get_selected_id(), "number": int(_number_spin.value), "tires": Net.local_look.tires, "accessories": Net.local_look.accessories}
+	Net.local_look = {"paint": _paint_button.color, "style": _style_option.get_selected_id(), "number": int(_number_spin.value), "tires": Net.local_look.tires, "accessories": Net.local_look.accessories,
+		"job": _job_option.get_selected_id() - 1}
 	if DisplayServer.get_name() != "headless":
 		Net.save_settings()
 	_refresh_stage()

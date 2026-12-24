@@ -18,6 +18,26 @@ uniform sampler2D digits : filter_linear_mipmap, repeat_disable, hint_default_bl
 // Laid over the paint where it isn't see-through; it fades, rusts and scrapes
 // along with it.
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_transparent;
+// For a paint job (PaintSheet), where on the car the sheet goes: half its
+// length, the sheet's lowest and highest point, and its half width in whole
+// centimetres plus this panel's own middle, (z + 10) / 20. All zero for a
+// model with its own UVs.
+instance uniform vec4 art_place = vec4(0.0);
+
+// The sheet's colour here. It holds the left side, right side and top.
+vec4 job_color(vec3 p, vec3 n) {
+	float z = p.z + fract(art_place.w) * 20.0 - 10.0;
+	float along = z / (2.0 * art_place.x) + 0.5;
+	float up = clamp((art_place.z - p.y) / (art_place.z - art_place.y), 0.004, 0.996);
+	float across = clamp(p.x / (floor(art_place.w) * 0.02) + 0.5, 0.004, 0.996);
+	vec2 side = vec2(along, (up + (p.x > 0.0 ? 1.0 : 0.0)) * 0.31);
+	vec2 top = vec2(along, 0.62 + across * 0.38);
+	// Slopes from before the choice, or there's a line where it changes.
+	bool is_side = abs(n.x) > 0.55;
+	vec2 dx = is_side ? vec2(dFdx(along), dFdx(up) * 0.31) : vec2(dFdx(along), dFdx(across) * 0.38);
+	vec2 dy = is_side ? vec2(dFdy(along), dFdy(up) * 0.31) : vec2(dFdy(along), dFdy(across) * 0.38);
+	return textureGrad(art, clamp(is_side ? side : top, vec2(0.001), vec2(0.999)), dx, dy);
+}
 #endif
 
 instance uniform vec3 paint : source_color = vec3(0.6, 0.1, 0.08);
@@ -362,7 +382,7 @@ void fragment() {
 	// Paint, sun-faded on the tops; primer is flat grey.
 	vec3 base = paint * tint.rgb;
 #ifdef ART
-	vec4 picture = texture(art, UV);
+	vec4 picture = art_place.x > 0.0 ? job_color(local_pos, normalize(local_normal)) : texture(art, UV);
 	base = mix(base, picture.rgb, picture.a * painted);
 #endif
 	float faded = smoothstep(0.6, 0.95, local_normal.y) * 0.35 + n1 * 0.15;

@@ -3,7 +3,8 @@
 # running from the backyard to the national final. This is the book-keeping;
 # CareerPage shows it and HillRound plays the events.
 #
-# A car is {"style", "paint", "number", "health"}, health being one byte per
+# A car is {"style", "paint", "number", "health", "job"}, job being its paint
+# job (PaintCatalog, -1 for none) and health being one byte per
 # Car.Zone (0-100) as DHVehicle.get_damage_state gives it. Damage stays until
 # it's paid for.
 class_name Career
@@ -264,6 +265,19 @@ func wear(number: int, on: bool) -> bool:
 	return true
 
 
+## Has the car they drive painted, for good or until the next time. Going back
+## to plain (-1) is free.
+func paint_car(job: int) -> bool:
+	var price: int = PaintCatalog.recipe(job).get("price", 0)
+	if cars.is_empty() or PaintCatalog.as_now(car().get("job", -1)) == job or price > money or (job >= 0 and PaintCatalog.clean(job) < 0):
+		return false
+	money -= price
+	cars[current].job = job
+	_help_out()
+	save()
+	return true
+
+
 ## A mod's accessory gets another number when its file changes. What they
 ## bought is still theirs, as the mod has it now.
 func _follow_mods() -> void:
@@ -361,7 +375,7 @@ func round_config(event: Dictionary) -> Dictionary:
 	var mine := car()
 	_follow_mods()
 	var grid: Array = [{"kind": "human", "peer": 1, "name": "You", "paint": mine.paint, "style": mine.style, "number": mine.number,
-		"health": mine.health.duplicate(), "tires": fitted, "accessories": worn.duplicate()}]
+		"health": mine.health.duplicate(), "tires": fitted, "accessories": worn.duplicate(), "job": PaintCatalog.as_now(mine.get("job", -1))}]
 	var taken := {mine.number: true}
 	# The better the league, the more of them turn up on the right tires.
 	var right := Tires.best(event.paving, event.weather)
@@ -376,6 +390,7 @@ func round_config(event: Dictionary) -> Dictionary:
 		rival.merge({"kind": "bot", "peer": 0, "name": Game.BOT_NAMES[i % Game.BOT_NAMES.size()]})
 		rival.tires = right if rng.randf() < lerpf(0.15, 0.95, about.skill) else Tires.Kind.ALL_TERRAIN
 		rival.accessories = AccessoryCatalog.pick(hash([rival.number, rival.style]))
+		rival.job = PaintCatalog.pick(hash([rival.style, rival.number]))
 		grid.append(rival)
 	return {"seed": rng.randi() | 1, "cars": grid, "career_event": event, "skill": about.skill,
 		"contest": event.contest, "paving": event.paving, "daytime": event.daytime, "weather": event.weather}.merged(TrackCatalog.pack({"layout": event.layout}))
@@ -439,7 +454,7 @@ func _used_car(shape: float) -> Dictionary:
 		health.append(clampi(roundi((shape + rng.randf_range(-0.22, 0.22)) * 100.0), 5, 100))
 	# Nobody sells one that won't start.
 	health[Car.Zone.ENGINE] = maxi(health[Car.Zone.ENGINE], MIN_ENGINE + 10)
-	return {"style": style, "paint": CarBodyBuilder.period_paint(style, rng), "number": rng.randi_range(1, 99), "health": health}
+	return {"style": style, "paint": CarBodyBuilder.period_paint(style, rng), "number": rng.randi_range(1, 99), "health": health, "job": -1}
 
 
 static func commas(amount: int) -> String:
@@ -547,7 +562,7 @@ static func _car_from(raw) -> Dictionary:
 	for value in raw.health:
 		health.append(clampi(int(_number(value)), 0, 100))
 	var found := {"style": CarCatalog.unpack_style(raw), "paint": Color.from_string(str(raw.get("paint", "")), Color.GRAY),
-		"number": clampi(int(_number(raw.get("number"))), 0, 99), "health": health}
+		"number": clampi(int(_number(raw.get("number"))), 0, 99), "health": health, "job": PaintCatalog.unpack(raw.get("job"))}
 	if raw.get("gift") == true:
 		found.gift = true
 	return found

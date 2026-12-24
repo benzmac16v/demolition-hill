@@ -43,6 +43,9 @@ hood, trunk, front, rear and sides. Some add power, strength or weight. They can
 knocked off, and then their effect goes too. In career
 mode you buy them; they fit every car you own, and you pick up what fell off.
 
+**Paint jobs:** pick one under **Your car**, over any colour. In career mode the
+**Paint** tab does the car you drive, for a price.
+
 **Events:** the host picks one.
 
 - King of the hill: ride the truck's trailer for a full lap.

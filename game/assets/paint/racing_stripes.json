@@ -1,0 +1,12 @@
+{
+	"name": "Racing stripes",
+	"about": "Two of them. Good for ten horsepower, or so everybody says.",
+	"price": 60,
+	"parts": [
+		{"is": "shape", "on": "top", "points": [[0.08, 0], [0.3, 0], [0.3, 5.4], [0.08, 5.4]], "color": "#f2efe6", "mirror": true},
+		{"is": "shape", "on": "sides", "points": [[0.9, 0.16], [4.5, 0.16], [4.5, 0.22], [0.9, 0.22]], "color": "#f2efe6"},
+		{"is": "shape", "on": "sides", "points": [[0.9, 0.25], [4.5, 0.25], [4.5, 0.28], [0.9, 0.28]], "color": "#f2efe6"},
+		{"is": "number", "on": "sides", "at": [2.75, 0.62], "height": 0.4, "color": "#f2efe6", "edge": "#121212"},
+		{"is": "number", "on": "top", "at": [0, 3.0], "height": 0.6, "color": "#f2efe6", "edge": "#121212"}
+	]
+}
