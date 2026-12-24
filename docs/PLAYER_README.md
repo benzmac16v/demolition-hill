@@ -42,6 +42,7 @@ patches, which are ice.
 | Shift up / down (with **Settings → Transmission** on Manual) | E / Q | RB / LB |
 | Put the car back on the track | R | Y |
 | Camera | C | Back |
+| Look around (let go to look ahead) | I / J / K / L | Right stick |
 | Next round (host; twice to restart early) | Enter | X |
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
 

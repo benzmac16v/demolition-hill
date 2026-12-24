@@ -668,7 +668,9 @@ func respawn_car(car: Car) -> void:
 ## on its roof or hung up on something gets tipped back.
 func _right_car(car: Car) -> void:
 	var grounded := range(4).filter(func(wheel): return car.is_wheel_in_contact(wheel)).size()
-	if car.linear_velocity.length() > 2.0 or grounded >= 3:
+	# On its side, the wheels can be touching a wall or another car.
+	const UPRIGHT := 0.7  # about 45 degrees
+	if car.linear_velocity.length() > 2.0 or (grounded >= 3 and car.global_basis.y.y > UPRIGHT):
 		return
 	var nose := -car.global_basis.z
 	nose.y = 0.0

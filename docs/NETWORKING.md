@@ -9,7 +9,7 @@ the host never trusting client data.
 
 | Piece | Where | Job |
 | --- | --- | --- |
-| `Net` (autoload) | `game/scripts/net/net_session.gd` | ENet host/join/leave, roster of `{name, paint}`, round start RPC, raw packets on separate channels, lag/loss simulator |
+| `Net` (autoload) | `game/scripts/net/net_session.gd` | ENet host/join/leave, roster of `{name, paint, style, number, ready}`, round start RPC, raw packets on separate channels, lag/loss simulator |
 | `Game` (autoload) | `game/scripts/autoload/game.gd` | Menu ↔ round flow; turns the roster into a list of car specs; validates a round start from the network |
 | `DHInternetLink` | `native/link/` (Rust), `native/extension/src/internet_link.cpp` | Joining by code over the internet, see below |
 | `JoinAddress` | `game/scripts/net/join_address.gd` | Finds the host's addresses friends can reach (VPN first), shown in the lobby |
@@ -64,30 +64,37 @@ friend's game <-ENet-> link <== QUIC over the internet ==> link <-ENet-> host's 
 ## Wire format
 
 Every packet is one kind byte (`SNAPSHOT`, `INPUT`, `EVENT`) and a payload.
-Snapshots go out unreliable-ordered on channel 1, inputs on channel 2, and
-impact events and RPCs reliably.
+Snapshots go out unreliable-ordered on channel 1, inputs and
+impact events on channel 2. RPCs, and impacts that dent, go reliably.
 
 **Snapshot** (host → each client, 30 Hz):
 
 ```
-u8  version (3)
+u8  version (5)
 u8  round of the session (0-255, wrapping)
 u32 host physics tick
 u16 last input sequence the host applied from *this* client
 u8  phase: 255 waiting for players, 1-254 countdown tenths left, 0 racing
 f32 truck lap total
 u8  finished, i8 winner, i8 second, u8 car count
-per car: u8 hold progress (0-255), u8 bits (holding, lapped, alive, on trailer)
+per car: u8 hold progress (0-255), u8 bits (holding, lapped, alive, on trailer, done),
+         u8 place in the running order (255 = none)
 u8  has damage; if set, 10 bytes per car (every 10th snapshot)
-bodies: truck, trailer, cars in id order (DHSnapshotCodec)
+bodies: truck and trailer (king of the hill only), cars in id order (DHSnapshotCodec)
 ```
 
 **Body** (28 bytes): position as int16 at 1/128 m (±256 m), rotation as a
 "smallest three" quaternion in 4 bytes, linear and angular velocity as half
 floats, and 6 extra bytes (gear and rpm/40 so far).
 
-**Input** (client → host, 60 Hz, 7 bytes): u8 round, u16 sequence, u8 throttle, u8
-brake, i8 steer, u8 flags (handbrake, reset).
+**Input** (client → host, 60 Hz, 8 bytes): u8 round, u16 sequence, u8 throttle, u8
+brake, i8 steer, u8 flags (handbrake, reset), i8 gear asked for (manual
+transmission). The host ignores any other length.
+
+**Impact event** (host → each client; reliable if it dents, since rubs that
+only mark the paint come ten times a second): u8 event (1), u8 round, u8
+car, f32 × 3 point and f32 × 3 normal in the car's space, f32 impulse, f32
+damage.
 
 Every packet names its round. While the next round loads, packets of the
 last one are still arriving, and ticks and input sequences start over; before

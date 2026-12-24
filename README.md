@@ -55,6 +55,7 @@ classic last-car-running demo derby too.
 | Shift up / down (with **Settings → Transmission** on Manual) | E / Q | RB / LB |
 | Reset car | R | Y |
 | Camera | C | Back |
+| Look around (let go to look ahead) | I / J / K / L | Right stick |
 | Next round (host; twice to restart early) | Enter | X |
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
 | Spectate: switch car | A / D | Left stick |
