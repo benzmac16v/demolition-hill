@@ -63,6 +63,7 @@ var _link: DHInternetLink
 var _link_state := DHInternetLink.STARTING
 var _invite := ""
 var _finding_host := false  # the link is still looking; ENet starts after
+var _link_only := false  # client: the link is the only way to the host
 var _delayed: Array = []  # [release_msec, from, bytes]
 var _joining := 0.0  # seconds left to be let in; 0 = not joining
 var _rng := RandomNumberGenerator.new()
@@ -177,8 +178,16 @@ func _follow_link() -> void:
 			_fail("no lobby answers to that code. Check the letters, and that the host is still in the lobby")
 		elif state == DHInternetLink.READY:
 			_finding_host = false
+			_link_only = true
 			if _start_client("127.0.0.1", _link.get_port()) != OK:
 				_fail("could not reach the host")
+	elif _link_only and state == DHInternetLink.FAILED:
+		# The game's own connection only gets to this machine's end of the
+		# link, so it would wait out its long silence before noticing.
+		if _joining > 0.0:
+			_fail("the connection to the host was lost")
+		else:
+			_end("the connection to the host was lost")
 	elif is_host() and state != _link_state:
 		_link_state = state as DHInternetLink.State
 		invite_changed.emit()
@@ -199,6 +208,7 @@ func leave() -> void:
 	_link = null
 	_invite = ""
 	_finding_host = false
+	_link_only = false
 	_joining = 0.0
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	roster.clear()

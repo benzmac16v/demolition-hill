@@ -87,6 +87,36 @@ func test_joining_by_code_with_no_lobby_there_says_so_and_stops() -> void:
 	assert_true(net._link == null and not net._finding_host, "still looking")
 
 
+func test_losing_the_link_to_the_host_ends_the_session_at_once() -> void:
+	for joining in [0.0, 5.0]:
+		var net: Node = NET_SESSION.new()
+		var ended := []
+		var failed := []
+		spawn(net)
+		net.session_ended.connect(func(reason): ended.append(reason))
+		net.join_failed.connect(func(reason): failed.append(reason))
+		net._link = DHInternetLink.new()  # never started: counts as failed
+		net._link_only = true
+		net._joining = joining
+
+		net._follow_link()
+		net._follow_link()
+
+		assert_true(ended.size() == (0 if joining else 1) and failed.size() == (1 if joining else 0), "ended %s, failed %s" % [ended, failed])
+		assert_true(net._link == null and not net._link_only, "still holding on to the link")
+
+
+func test_host_keeps_the_lobby_when_its_link_fails() -> void:
+	var net := _host_with({})
+	var ended := []
+	net.session_ended.connect(func(reason): ended.append(reason))
+	net._link = DHInternetLink.new()
+
+	net._follow_link()
+
+	assert_true(ended.is_empty() and net._link != null, "the lobby closed: friends at home could still play")
+
+
 func test_leaving_a_lobby_ends_its_code() -> void:
 	var net := _host_with({})
 	net._link = DHInternetLink.new()
