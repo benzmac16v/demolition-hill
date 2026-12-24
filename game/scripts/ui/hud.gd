@@ -20,6 +20,9 @@ var _sim_ms := 0.0
 
 @onready var _speed: Label = %Speed
 @onready var _gear: Label = %Gear
+var _gearbox: Label
+var _was_manual := false
+var _gearbox_time := 0.0
 @onready var _rpm: ProgressBar = %Rpm
 @onready var _lap_label: Label = %Lap
 @onready var _debug: Label = %Debug
@@ -84,6 +87,7 @@ func _process(_delta: float) -> void:
 	_speed.text = "%d mph" % roundi(absf(car.get_forward_speed()) * MPS_TO_MPH)
 	var gear := car.get_gear()
 	_gear.text = "R" if gear < 0 else ("N" if gear == 0 else str(gear))
+	_show_gearbox(_delta)
 	_rpm.value = car.get_engine_rpm()
 	# Driving a manual: the bar goes red when it's time to shift up.
 	var manual := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC
@@ -99,6 +103,26 @@ func _process(_delta: float) -> void:
 		_damage_bars[i].modulate = Color(1.0, 0.25, 0.2) if health < 30.0 else (Color(1.0, 0.8, 0.3) if health < 65.0 else Color(0.6, 1.0, 0.6))
 	if _debug.visible:
 		_debug.text = _debug_text()
+
+
+## A line by the gear when the gearbox changes, and at the start on a manual.
+func _show_gearbox(delta: float) -> void:
+	if _gearbox == null:
+		_gearbox = Label.new()
+		_gearbox.add_theme_font_size_override("font_size", 22)
+		_gearbox.add_theme_color_override("font_outline_color", Color.BLACK)
+		_gearbox.add_theme_constant_override("outline_size", 6)
+		_gearbox.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		_gearbox.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_gearbox.offset_top = -90.0
+		_gearbox.offset_bottom = -60.0
+		add_child(_gearbox)
+	if Settings.manual_gearbox != _was_manual:
+		_was_manual = Settings.manual_gearbox
+		_gearbox_time = 5.0
+	_gearbox_time = maxf(_gearbox_time - delta, 0.0)
+	_gearbox.visible = _gearbox_time > 0.0
+	_gearbox.text = "Manual: %s up, %s down" % [InputSetup.hint("shift_up"), InputSetup.hint("shift_down")] if _was_manual else "Automatic"
 
 
 func _unhandled_input(event: InputEvent) -> void:

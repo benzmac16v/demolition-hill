@@ -28,6 +28,33 @@ TEST_SUITE("DamageModel") {
         CHECK(model.health(kFront) == kFullHealth);
     }
 
+    TEST_CASE("a wall hurts more than a car hit just as hard") {
+        // Arrange
+        DamageModel by_wall;
+        DamageModel by_car;
+        ImpactEvent hit = front_hit(9000.0);
+
+        // Act
+        by_car.apply_impact(hit);
+        hit.wall = true;
+        by_wall.apply_impact(hit);
+
+        // Assert
+        CHECK(kFullHealth - by_wall.health(kFront) > 1.7 * (kFullHealth - by_car.health(kFront)));
+        CHECK(by_wall.alive());
+    }
+
+    TEST_CASE("no single hit on a wall wrecks a fresh car") {
+        DamageModel model;
+        ImpactEvent hit = front_hit(1e6);
+        hit.wall = true;
+
+        model.apply_impact(hit);
+
+        CHECK(model.alive());
+        CHECK(model.health(kFront) > 0.0);
+    }
+
     TEST_CASE("hits are assigned to the face of the car they land on") {
         // Arrange
         DamageModel model;

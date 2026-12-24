@@ -28,6 +28,11 @@ struct DamageParams {
     double impulse_threshold = 3000.0;     // N*s; harder than a shove
     double damage_per_impulse = 1.0 / 300.0;  // health per N*s above threshold
     double max_single_hit = 60.0;          // cap per event (no one-shot deaths)
+    // Concrete gives nothing, where another car folds and rolls away: it hurts
+    // from a lighter touch, more for every N*s, and more at once.
+    double wall_threshold = 1400.0;
+    double wall_severity = 1.7;
+    double wall_max_single_hit = 85.0;
     double engine_share_front = 0.35;      // of a hit's damage
     double engine_share_side = 0.15;
     double engine_share_rear = 0.04;
@@ -45,6 +50,7 @@ struct DamageParams {
 struct ImpactEvent {
     double px = 0.0, py = 0.0, pz = 0.0;  // contact point
     double impulse = 0.0;                 // N*s, magnitude
+    bool wall = false;                    // against something that can't move
 };
 
 // How damage changes the car's handling. Fed to VehicleSim.

@@ -54,13 +54,17 @@ classic last-car-running demo derby too.
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
-| Shift up / down (with **Settings → Transmission** on Manual) | E / Q | RB / LB |
+| Shift up / down (manual gearbox) | E / Q | RB / LB |
+| Switch between automatic and manual | G | D-pad up |
 | Reset car | R | Y |
 | Camera | C | Back |
 | Look around (let go to look ahead) | I / J / K / L | Right stick |
 | Next round (host; twice to restart early) | Enter | X |
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
 | Spectate: switch car | A / D | Left stick |
+
+Change any of these, the camera speed, shake, vibration and stick feel under
+**Settings → Controls, camera and transmission**.
 
 **Updating:** the menu says when a new version is out; press **Update and
 restart**. **Settings → Version** picks between the latest stable and the

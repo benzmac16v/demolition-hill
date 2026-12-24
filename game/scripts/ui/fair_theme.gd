@@ -86,7 +86,8 @@ static func _build() -> Theme:
 	t.set_font("font", "Nav", SLAB)
 	t.set_font_size("font_size", "Nav", 36)
 	t.set_stylebox("normal", "Nav", _nav(Color(0, 0, 0, 0), Color(0, 0, 0, 0)))
-	t.set_stylebox("hover", "Nav", _nav(Color(RED, 0.75), MUSTARD))
+	# Moving the mouse onto one selects it; only the selected one lights up.
+	t.set_stylebox("hover", "Nav", _nav(Color(0, 0, 0, 0), Color(0, 0, 0, 0)))
 	t.set_stylebox("pressed", "Nav", _nav(RED, MUSTARD))
 	t.set_stylebox("focus", "Nav", _nav(Color(RED, 0.75), MUSTARD))
 	t.set_type_variation("Heading", "Label")
