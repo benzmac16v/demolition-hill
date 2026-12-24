@@ -54,6 +54,7 @@ var _settings_panel: SettingsPage
 var _career_page: CareerPage
 var _accessories: AccessoriesPage
 var _job_option: OptionButton
+var _library: LibraryPage
 var _stage: MenuStage
 var _title: Control
 var _version_row: Control
@@ -528,15 +529,30 @@ func _build_mods(column: VBoxContainer) -> void:
 	var mods := ModsPage.new()
 	page.add_child(mods)
 	mods.show_mods()
-	mods.changed.connect(func():
-		_keep_up_with_mods()
-		list_cars(_style_option)
-		_accessories.show_choices()
-		list_jobs()
-		_show_car_facts()
-		refresh_round_options()
-		_refresh_stage())
+	mods.changed.connect(mods_changed)
 	_pages.mods[1] = mods.first_control
+	mods.more_wanted.connect(func():
+		_open("library")
+		_library.look())
+	_library = LibraryPage.new()
+	_page_panel(column, "library", "Community mods").add_child(_library)
+	_pages.library[1] = _library.first_control
+	_library.changed.connect(func():
+		mods.show_mods()
+		mods_changed())
+
+
+## Everything there is to pick from, after a mod came, went or was switched.
+func mods_changed() -> void:
+	_keep_up_with_mods()
+	list_cars(_style_option)
+	_accessories.show_choices()
+	list_jobs()
+	_show_car_facts()
+	refresh_round_options()
+	if _stage != null:
+		_stage.start_over()
+	_refresh_stage()
 
 
 ## The player's own car follows its mod: to a new version of it, or to a
@@ -601,7 +617,7 @@ func _page_panel(column: VBoxContainer, page_name: String, heading: String) -> V
 
 ## The page that Back goes to.
 static func _parent(page: String) -> String:
-	return {"controls": "settings", "accessories": "garage"}.get(page, "home")
+	return {"controls": "settings", "accessories": "garage", "library": "mods"}.get(page, "home")
 
 
 func _open(page: String) -> void:

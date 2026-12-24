@@ -137,3 +137,5 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 128 | P1 | Mods | **Nothing outside a `.glb` is ever read,** and everything in it is checked before the engine sees it. No compression, animations or extensions. | `Glb._sift` |
 | 129 | P2 | Mods | **Paint jobs are drawn from a list of shapes,** so friends without the mod see them too, all but the pictures. A painted car has no odd junkyard panels. About three bots in ten have one. | `PaintCatalog`, `PaintSheet` |
 | 130 | P2 | Career | **A paint job is for one car** and is painted over by the next, $40 to $120. Plain is free. | `Career.paint_car` |
+| 131 | P2 | Mods | **Only the host's mods can be fetched,** by asking, in the lobby, up to 32 MB each. Guests' own mods aren't passed round. A different version already there is put aside, never deleted. | `ModShare`, `ModParcel` |
+| 132 | P2 | Mods | **The community list is a folder in this repository,** read from `main`, so additions are reviewed as pull requests. The game asks for it only when the page is opened. | `ModLibrary`, `community/` |

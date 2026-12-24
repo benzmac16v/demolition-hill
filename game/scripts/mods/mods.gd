@@ -18,7 +18,7 @@ const MAX_FILES := 256
 const MAX_ZIP := 64 << 20
 
 static var folder := "user://mods"
-## What was found, by name: {id, name, version, author, about, on, cars, tracks, accessories, paint, problems}.
+## What was found, by name: {id, path, name, version, author, about, on, cars, tracks, accessories, paint, problems}.
 static var found: Array[Dictionary] = []
 
 
@@ -70,9 +70,17 @@ static func add_example() -> Error:
 	return OK
 
 
+## Takes a mod out of the folder: to the trash, or put aside if this computer
+## has none.
+static func remove(mod: Dictionary) -> Error:
+	if DisplayServer.get_name() != "headless" and OS.move_to_trash(ProjectSettings.globalize_path(mod.path)) == OK:
+		return OK
+	return ModParcel.put_aside(mod.path, ".removed")
+
+
 static func _read_mod(path: String, off: Array) -> Dictionary:
 	var id := tidy_id(path.get_file().get_basename() if not DirAccess.dir_exists_absolute(path) else path.get_file())
-	var mod := {"id": id, "name": id, "version": "", "author": "", "about": "", "on": not off.has(id), "cars": [], "tracks": [], "accessories": [], "paint": [], "problems": PackedStringArray()}
+	var mod := {"id": id, "path": path, "name": id, "version": "", "author": "", "about": "", "on": not off.has(id), "cars": [], "tracks": [], "accessories": [], "paint": [], "problems": PackedStringArray()}
 	if found.any(func(other): return other.id == id):
 		mod.problems.append("another mod is already called %s" % id)
 		return mod

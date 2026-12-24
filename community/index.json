@@ -1,0 +1,15 @@
+{
+	"format": 1,
+	"mods": [
+		{
+			"about": "Three paint jobs with a ribbon in mind.",
+			"author": "Demo Hill",
+			"id": "county-fair-paint",
+			"mark": "3a38632ba1fe3c779114e560cae027fc59cf13855f4c1f89af3ce117eaa82997",
+			"name": "County fair paint",
+			"sha256": "36cb5b14202bc4a00a61e4a71d6bfd3cc2fa60bc2482af202ee868c435e18f8a",
+			"size": 2570,
+			"version": "1"
+		}
+	]
+}

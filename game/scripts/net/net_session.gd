@@ -56,6 +56,8 @@ var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7, "tir
 
 const SETTINGS_PATH := "user://settings.cfg"
 
+## Hands the host's mods to friends who want them.
+var mod_share := ModShare.new()
 var _peer: ENetMultiplayerPeer
 ## The way in for friends on the internet (host) or to the host (client).
 var _link: DHInternetLink
@@ -75,6 +77,8 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(func(): _fail("could not reach the host"))
 	multiplayer.server_disconnected.connect(func(): _end("the host left"))
 	(multiplayer as SceneMultiplayer).peer_packet.connect(_on_peer_packet)
+	mod_share.name = "ModShare"
+	add_child(mod_share)
 	_rng.randomize()
 	_load_settings()
 	_read_command_line()
@@ -108,6 +112,7 @@ func host(port := DEFAULT_PORT, player_name := local_name) -> Error:
 	multiplayer.multiplayer_peer = _peer
 	host_port = port
 	roster = {1: _entry(local_name, local_look)}
+	mod_share.open()
 	roster_changed.emit()
 	return OK
 
@@ -199,6 +204,7 @@ static func version() -> String:
 
 
 func leave() -> void:
+	mod_share.close()
 	if _peer != null:
 		_peer.close()
 	_peer = null
@@ -222,6 +228,7 @@ func start_round(config: Dictionary) -> void:
 		return
 	for id in roster:
 		roster[id].ready = false  # asked again after the round
+	mod_share.paused = true
 	var packed := config.duplicate()
 	packed.cars = config.cars.map(CarCatalog.pack)
 	for id in _guests():
@@ -233,6 +240,7 @@ func start_round(config: Dictionary) -> void:
 func return_to_lobby() -> void:
 	if not is_host():
 		return
+	mod_share.paused = false
 	for id in _guests():
 		_rpc_lobby.rpc_id(id)
 	lobby_requested.emit()
@@ -371,6 +379,7 @@ func _be_patient_with(id: int) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	_chat_times.erase(id)
+	mod_share.forget(id)
 	if multiplayer.is_server() and roster.erase(id):
 		_broadcast_roster()
 
@@ -397,6 +406,7 @@ func _rpc_register(hello: Dictionary) -> void:
 	_broadcast_roster()
 	if not lobby_info.is_empty():
 		_rpc_lobby_info.rpc_id(id, lobby_info)
+	mod_share.greet(id)
 
 
 ## A client changed cars: its name stays as the host gave it.

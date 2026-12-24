@@ -27,6 +27,9 @@ var _address_timer := 0.0
 var _host_options: GridContainer
 var _bots: SpinBox
 var _next_up: Label
+var _mods_heading: Label
+var _mods_scroll: ScrollContainer
+var _mods: ModOffers
 var _style: OptionButton
 var _chat: RichTextLabel
 var _chat_edit: LineEdit
@@ -51,6 +54,17 @@ func setup(menu: Control) -> void:
 	_players = VBoxContainer.new()
 	_players.add_theme_constant_override("separation", 4)
 	column.add_child(_players)
+
+	_mods_heading = _label(column, "", &"Strong")
+	_mods_heading.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_mods_scroll = ScrollContainer.new()
+	_mods_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_mods_scroll.follow_focus = true
+	column.add_child(_mods_scroll)
+	_mods = ModOffers.new()
+	_mods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mods_scroll.add_child(_mods)
+	_mods.wanted.connect(Net.mod_share.fetch)
 
 	var car_row := HBoxContainer.new()
 	column.add_child(car_row)
@@ -102,6 +116,12 @@ func setup(menu: Control) -> void:
 	Net.lobby_info_changed.connect(_refresh)
 	Net.invite_changed.connect(_refresh_invite)
 	Net.chat_received.connect(_on_chat)
+	Net.mod_share.changed.connect(_refresh_mods)
+	Net.mod_share.failed.connect(func(reason): note.emit(reason))
+	Net.mod_share.arrived.connect(func(title):
+		note.emit("%s is in, and on your Mods page." % title)
+		_menu.mods_changed()
+		_menu.list_cars(_style))
 
 
 func enter() -> void:
@@ -119,6 +139,7 @@ func enter() -> void:
 	_address_timer = 0.0
 	_refresh()
 	_refresh_invite()
+	_refresh_mods()
 
 
 func _process(delta: float) -> void:
@@ -249,6 +270,20 @@ func _player_row(id: int, entry: Dictionary, hosting: bool) -> Control:
 		var out := MENU._button(row, "Kick", Net.kick.bind(id))
 		out.tooltip_text = "Remove %s from the game" % entry.name
 	return row
+
+
+## A guest sees which of the host's mods they lack.
+func _refresh_mods() -> void:
+	var share := Net.mod_share
+	var lacking := share.lacking() if Net.is_client() else []
+	_mods_heading.visible = not lacking.is_empty()
+	_mods_heading.text = "The host has %s you don't. You can play without; to see and use everything, get %s:" % (["a mod", "it"] if lacking.size() == 1 else ["%d mods" % lacking.size(), "them"])
+	var held := _mods.is_ancestor_of(get_viewport().gui_get_focus_owner()) if is_inside_tree() and get_viewport().gui_get_focus_owner() != null else false
+	_mods.show_offers(lacking, share.fetching(), share.progress())
+	_mods_scroll.visible = not lacking.is_empty()
+	_mods_scroll.custom_minimum_size.y = minf(lacking.size() * 64.0, 170.0)
+	if held and get_viewport().gui_get_focus_owner() == null:
+		first_control.grab_focus()  # its row is gone
 
 
 func _on_chat(from_name: String, text: String) -> void:

@@ -1,6 +1,6 @@
 # Mod support: plan
 
-Status: stages 1 to 3 are built (`MODDING.md` is the guide). The rest is
+Status: stages 1 to 4 are built (`MODDING.md` is the guide). The rest is
 a plan. "Today" below means before stage 1.
 
 ## Goals
@@ -111,7 +111,7 @@ sign, horns, flag, light bar, stack, spoiler, roof rack, sun visor and so on.
    same way as on load.
 2. Missing models show the base car, and missing accessories aren't drawn. The
    lobby says which mods a player lacks and where to get them.
-3. Later, "Get it from the host": only when the player says yes, with a size
+3. "Get it from the host": only when the player says yes, with a size
    limit, verified by checksum, and removable from the Mods page.
 
 ## Safety
@@ -138,7 +138,7 @@ Each can be released by itself.
 | 1 | **Foundation and recipe cars (built).** Names instead of numbers everywhere, old settings and saves carried over, mods folder, Mods page (on/off, errors, open folder, reload), host sends the data | Large | A JSON car drives, dents, sounds and races online against someone without the mod. Our 14 cars are unchanged |
 | 2 | **Tracks (built).** Checker, props, three examples. Our four layouts stayed in code: moving them gained nothing | Medium | Bots, truck and all contests work on three example tracks. Our own tracks are unchanged to the millimetre |
 | 3 | **Accessories and modelled cars (built).** Mounts, 14 of our own, `.glb` models for accessories and new cars. Paint jobs, ours and from mods, with numbers and pictures | Large | An example of each holds 60 fps on the Deck with 16 cars |
-| 4 | **Sharing.** Get it from the host; a list of community mods to browse in the game | Medium | Two machines, one without the mod, end up playing it |
+| 4 | **Sharing (built).** Get it from the host; a list of community mods to browse in the game | Medium | Two machines, one without the mod, end up playing it |
 | 5 | **Track editor** in the game, usable with a gamepad | Large | A track can be drawn, test-driven and shared from the Deck |
 
 Every stage ships its guide, a template and an example mod. The checker also
@@ -159,5 +159,5 @@ and career: the longer it waits, the more there is to carry over.
 
 ## To decide
 
-1. Where does the community list live? (Suggested: a public GitHub repository,
-   added to by pull request, from stage 4)
+1. The community list lives in `community/` in this repository, added to by pull
+   request. Move it to a repository of its own if it gets busy?

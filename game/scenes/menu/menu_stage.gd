@@ -72,6 +72,15 @@ func show_cars(entries: Array[Dictionary]) -> void:
 	_pending = REBUILD_DELAY
 
 
+## Builds every car anew: what they're made of has changed.
+func start_over() -> void:
+	for car in _cars:
+		car.free()
+	_cars.clear()
+	_shown.clear()
+	_pending = REBUILD_DELAY
+
+
 func _process(delta: float) -> void:
 	_clock += delta
 	if _pending > 0.0:

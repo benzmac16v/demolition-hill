@@ -299,3 +299,22 @@ Animations, lights and cameras are left out.
 - A `.glb` can also replace the look of one of our own cars, on your computer
   only (`CAR_MODELS.md`).
 - No real makes or badges, please, in anything you share.
+
+## Passing mods on
+
+**To friends in your lobby.** While you host, friends see which of your mods they
+don't have and can press **Get**. They receive the recipes, models and pictures
+the game uses, and nothing else from the folder. A mod can be up to 32 MB. It's
+sent while everyone is in the lobby; a round in progress makes it wait. Switch it
+off with **Friends in my lobby can get my mods** on the Mods page. Only the host's
+mods are handed out, so whoever has them should host.
+
+If a friend already has another version, it's moved to `.replaced` in their mods
+folder.
+
+**To everyone.** **Find more** on the Mods page shows the mods in
+[`community/`](../community/README.md), which says how to add yours.
+
+Mods are only data, checked before they're let in. Even so, a flaw in the way
+the game engine reads pictures or models could be abused, so get mods from
+people you know, or from the list.

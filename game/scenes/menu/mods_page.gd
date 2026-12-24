@@ -8,6 +8,8 @@ const MENU := preload("res://scenes/menu/main_menu.gd")
 
 ## What there is to pick from is different now.
 signal changed
+## The player wants to see the community's.
+signal more_wanted
 
 var first_control: Control
 var _list: VBoxContainer
@@ -31,12 +33,21 @@ func _init() -> void:
 	add_child(buttons)
 	first_control = MENU._button(buttons, "Look again", reload)
 	MENU._button(buttons, "Open the folder", Mods.open_folder)
+	MENU._button(buttons, "Find more", func(): more_wanted.emit())
 	_example = MENU._button(buttons, "Add examples", func():
 		var error := Mods.add_example()
 		reload()
 		if error != OK:
 			_hint.text = "Couldn't write the example: %s." % error_string(error)
 		first_control.grab_focus())
+	var share := CheckBox.new()
+	share.text = "Friends in my lobby can get my mods"
+	share.button_pressed = Settings.share_mods
+	share.toggled.connect(func(on):
+		Settings.share_mods = on
+		if DisplayServer.get_name() != "headless":
+			Settings.save())
+	add_child(share)
 
 
 func reload() -> void:
@@ -57,7 +68,16 @@ func show_mods() -> void:
 		box.text = mod.name + (" %s" % mod.version if mod.version != "" else "") + (", by %s" % mod.author if mod.author != "" else "")
 		box.button_pressed = mod.on
 		box.toggled.connect(_switch.bind(mod))
-		_list.add_child(box)
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.clip_text = true
+		var row := HBoxContainer.new()
+		_list.add_child(row)
+		row.add_child(box)
+		var out := Button.new()
+		out.text = "Remove"
+		row.add_child(out)
+		out.pressed.connect(_remove.bind(mod, out))
+		out.focus_exited.connect(func(): out.text = "Remove")
 		if mod.about != "":
 			_line(_list, mod.about, &"Small")
 		if not mod.cars.is_empty():
@@ -70,6 +90,17 @@ func show_mods() -> void:
 			_line(_list, "Paint jobs: %s" % ", ".join(mod.paint.map(PaintCatalog.name_of)), &"Small")
 		for problem in mod.problems.slice(0, 8):
 			_line(_list, problem, &"Small").add_theme_color_override("font_color", FairTheme.MUSTARD)
+
+
+## Asks once more on the button itself.
+func _remove(mod: Dictionary, button: Button) -> void:
+	if button.text == "Remove":
+		button.text = "Sure?"
+		return
+	var error := Mods.remove(mod)
+	reload()
+	_hint.text = "%s is in the trash." % mod.name if error == OK else "Couldn't remove %s: %s." % [mod.name, error_string(error)]
+	first_control.grab_focus()
 
 
 func _switch(on: bool, mod: Dictionary) -> void:

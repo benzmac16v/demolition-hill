@@ -43,6 +43,9 @@ hood, trunk, front, rear and sides. Some add power, strength or weight. They can
 knocked off, and then their effect goes too. In career
 mode you buy them; they fit every car you own, and you pick up what fell off.
 
+**Mods:** the Mods page lists what you have, and **Find more** has more. In a
+lobby you can get the host's mods, but you never need them to play.
+
 **Paint jobs:** pick one under **Your car**, over any colour. In career mode the
 **Paint** tab does the car you drive, for a price.
 
