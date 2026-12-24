@@ -13,6 +13,9 @@ const COLUMN := Vector3(0.0, 0.42, 0.9075)  # as in the shader
 const STEERING_RATIO := 4.0
 ## Metres the head moves per g.
 const SWAY := 0.075
+## Middle of the helmet above the hips.
+const HELMET := Vector3(0.0, 0.768, 0.05)
+const SKINS := [Color(0.5, 0.33, 0.24, 0.04), Color(0.3, 0.18, 0.12, 0.04), Color(0.14, 0.08, 0.055, 0.04)]
 
 static var _material: ShaderMaterial
 
@@ -127,6 +130,7 @@ func _build(truck: bool, rng: RandomNumberGenerator) -> void:
 	material_override = _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_instance_shader_parameter("wheel_pivot", _wheel_centre())
+	set_instance_shader_parameter("head_pivot", layout.hip + HELMET)
 
 
 func _wheel_centre() -> Vector3:
@@ -225,7 +229,7 @@ func _build_driver(truck: bool, rng: RandomNumberGenerator) -> void:
 	_part = Part.BODY
 	# Trunk of the body, pelvis to collar: [height, depth offset, half width, half depth].
 	var trunk := [[-0.05, 0.02, 0.15, 0.11], [0.04, 0.02, 0.175, 0.13], [0.16, 0.04, 0.16, 0.12], [0.3, 0.06, 0.168, 0.12],
-		[0.42, 0.075, 0.19, 0.125], [0.5, 0.085, 0.192, 0.112], [0.55, 0.09, 0.15, 0.09], [0.585, 0.09, 0.085, 0.072], [0.61, 0.09, 0.066, 0.066]]
+		[0.42, 0.075, 0.198, 0.128], [0.5, 0.085, 0.202, 0.114], [0.55, 0.09, 0.15, 0.092], [0.585, 0.09, 0.085, 0.072], [0.61, 0.09, 0.066, 0.066]]
 	var rings := []
 	for t in trunk:
 		rings.append([hip + Vector3(0.0, t[0], t[1]), Vector3(t[2], 0, 0), Vector3(0, 0, t[3])])
@@ -259,6 +263,14 @@ func _build_driver(truck: bool, rng: RandomNumberGenerator) -> void:
 		var elbow := shoulder.lerp(hand, 0.5) + Vector3(side * 0.075, -0.13, 0.03)
 		_limb([shoulder, shoulder.lerp(elbow, 0.5) + Vector3(side * 0.01, 0.01, 0), elbow, elbow.lerp(hand, 0.55), hand + Vector3(0, -0.012, 0.045)],
 			[0.066, 0.056, 0.048, 0.044, 0.034], suit, 12, true)
+		if not truck:
+			# A band round the sleeve, moving with it.
+			var band := []
+			var sleeve := elbow - shoulder
+			for f in [0.5, 0.72]:
+				var u := sleeve.cross(Vector3.UP).normalized()
+				band.append([shoulder + sleeve * f + Vector3(side * 0.008, 0.006, 0), u * 0.0595, sleeve.normalized().cross(u) * 0.0595])
+			_loft(band, stripe, 2.0, 12, true, [0.14, 0.2])
 		_ball(hand, Vector3(0.034, 0.045, 0.045), gloves, 1.0)
 		_ball(hand + Vector3(-side * 0.02, 0.03, 0.01), Vector3(0.013, 0.028, 0.013), gloves, 1.0)
 	_part = Part.WHEEL
@@ -287,15 +299,33 @@ func _build_driver(truck: bool, rng: RandomNumberGenerator) -> void:
 func _build_helmet(hip: Vector3, rng: RandomNumberGenerator, stripe: Color) -> void:
 	var shells := [Color(0.6, 0.6, 0.58, 0.04), Color(0.03, 0.03, 0.035, 0.04), Color(0.5, 0.035, 0.025, 0.04), Color(0.04, 0.1, 0.36, 0.04), Color(0.6, 0.36, 0.02, 0.04), Color(0.07, 0.25, 0.1, 0.04)]
 	var shell: Color = shells[rng.randi_range(0, shells.size() - 1)]
-	var centre := hip + Vector3(0.0, 0.785, 0.05)
+	var centre := hip + HELMET
+	# A padded neck roll, so the helmet sits on the shoulders.
+	_loft([[hip + Vector3(0, 0.578, 0.08), Vector3(0.09, 0, 0), Vector3(0, 0, 0.085)], [hip + Vector3(0, 0.6, 0.075), Vector3(0.112, 0, 0), Vector3(0, 0, 0.108)],
+		[hip + Vector3(0, 0.625, 0.07), Vector3(0.108, 0, 0), Vector3(0, 0, 0.104)], [hip + Vector3(0, 0.642, 0.068), Vector3(0.08, 0, 0), Vector3(0, 0, 0.076)]], Color(0.05, 0.05, 0.055, 0.04), 2.0, 14)
 	_limb([hip + Vector3(0, 0.58, 0.09), centre + Vector3(0, -0.1, 0.01)], [0.062, 0.058], Color(0.04, 0.04, 0.04, 0.04))
 	var striped := rng.randf() < 0.6
+	# Half of them race with the visor up, and you can see who it is.
+	var open := rng.randf() < 0.5
+	var skin: Color = SKINS[rng.randi_range(0, SKINS.size() - 1)]
+	var in_port := func(d: Vector3) -> bool: return d.z < -0.42 and d.y > -0.08 and d.y < 0.36
+	if open:
+		for side in [-1.0, 1.0]:
+			_ball(centre + Vector3(side * 0.033, 0.018, -0.128), Vector3(0.014, 0.009, 0.01), Color(0.55, 0.54, 0.5, 0.5))
+			_ball(centre + Vector3(side * 0.033, 0.018, -0.136), Vector3(0.0065, 0.0065, 0.005), Color(0.02, 0.015, 0.01, 0.8))
+			_box(Vector3(0.036, 0.007, 0.012), centre + Vector3(side * 0.034, 0.037, -0.13), Color(0.04, 0.025, 0.015, 0.04))
+		_ball(centre + Vector3(0, -0.004, -0.134), Vector3(0.012, 0.02, 0.016), skin)
+		# The visor, pushed up over the brow.
+		_loft([[centre + Vector3(0, 0.068, -0.13), Vector3(0.1, 0, 0), Vector3(0, 0.004, 0.035)], [centre + Vector3(0, 0.115, -0.1), Vector3(0.088, 0, 0), Vector3(0, 0.006, 0.035)]], Color(0.012, 0.013, 0.018, 1.0), 2.4, 12)
 	# Full face: longer at the chin, with the eye port cut out by colour.
 	_grid_ball(centre, func(d: Vector3) -> Vector3:
 		var chin := smoothstep(0.1, 0.9, -d.z) * smoothstep(0.1, -0.7, d.y)
-		return Vector3(d.x * 0.126, d.y * (0.147 if d.y > 0.0 else 0.135), d.z * (0.158 + 0.022 * chin)),
+		var sunk := 0.86 if open and in_port.call(d) else 1.0
+		return Vector3(d.x * 0.126, d.y * (0.147 if d.y > 0.0 else 0.135), d.z * (0.158 + 0.022 * chin) * sunk),
 		func(d: Vector3) -> Color:
-			if d.z < -0.42 and d.y > -0.08 and d.y < 0.36:
+			if in_port.call(d):
+				if open:
+					return Color(skin, 0.1)
 				return Color(0.012, 0.013, 0.018, 1.0)
 			if d.z < -0.34 and d.y > -0.16 and d.y < 0.44:
 				return Color(0.02, 0.02, 0.02, 0.2)

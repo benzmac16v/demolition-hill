@@ -8,6 +8,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform vec3 wheel_pivot = vec3(0.0);
+instance uniform vec3 head_pivot = vec3(0.0);
 instance uniform float steer = 0.0;             // steering wheel angle, radians
 instance uniform vec2 sway = vec2(0.0);         // sideways and fore-aft, metres
 
@@ -30,6 +31,13 @@ void vertex() {
 		// The hands ride the rim part of the way, then shuffle.
 		vec3 hand = VERTEX - wheel_pivot;
 		VERTEX += (turn(hand, clamp(steer * 0.45, -0.75, 0.75)) - hand) * UV.y * UV.y;
+	}
+	if (part == 3) {
+		// Eyes on where the car is going, and never quite still.
+		float yaw = clamp(steer * 0.16, -0.5, 0.5) + 0.05 * sin(TIME * 0.9 + head_pivot.z * 40.0);
+		mat2 look = mat2(vec2(cos(yaw), -sin(yaw)), vec2(sin(yaw), cos(yaw)));
+		VERTEX.xz = look * (VERTEX.xz - head_pivot.xz) + head_pivot.xz;
+		NORMAL.xz = look * NORMAL.xz;
 	}
 	VERTEX += vec3(sway.x, -abs(sway.x) * 0.25, sway.y) * UV2.x;
 }
