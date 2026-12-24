@@ -1,0 +1,10 @@
+{
+	"name": "Monster",
+	"base": "suv",
+	"about": "Parks on things.",
+	"price": 6500,
+	"engine": "open_header_v8",
+	"wheels": "alloy",
+	"size": { "wheel_radius": 0.75, "wheel_width": 0.6, "track": 2.5, "lift": 0.35 },
+	"drive": { "mass": 3600, "power": 3.5, "brakes": 2.5, "body": 1.4, "firm": 0.8, "lean": 3.0, "slip": 0.5 }
+}

@@ -205,6 +205,7 @@ const PICKUP := {
 ## What dresses each style's wheels ([kind, whitewall]; see car_tire.gdshader):
 ## 0 vented steel, 1 a full cover with fins, 2 a rally wheel with five slots,
 ## 3 a five-spoke alloy, 4 a plastic cover.
+const WHEEL_KINDS := ["steel", "cover", "rally", "alloy", "plastic"]
 const WHEEL_LOOKS := {
 	Style.SEDAN: Vector2(1, 1), Style.COUPE: Vector2(2, 1), Style.WAGON: Vector2(1, 0),
 	Style.HATCH: Vector2(0, 0), Style.VAN: Vector2(0, 1), Style.MUSCLE: Vector2(2, 0),
@@ -260,6 +261,9 @@ static var _tire_meshes := {}
 
 ## A style's full profile: COMMON overlaid with the style's own values.
 static func profile(style: int) -> Dictionary:
+	if not CarCatalog.is_ours(style):
+		var made := CarCatalog.recipe(style)
+		return profile(Style.SEDAN) if made.is_empty() else (made.profile as Dictionary).duplicate(true)
 	var p := COMMON.duplicate()
 	p.merge(STYLES.get(style, STYLES[Style.SEDAN]), true)
 	# The greenhouse starts just inside the body's shoulders.
@@ -283,8 +287,19 @@ static func period_paint(style: int, rng: RandomNumberGenerator) -> Color:
 
 ## What the menus call a style: its name and decade.
 static func style_label(style: int) -> String:
-	var era: int = profile(style).era
-	return "%s (%s)" % [STYLE_NAMES[clampi(style, 0, STYLE_NAMES.size() - 1)], "2000s" if era == 2000 else "%ds" % (era % 100)]
+	var made := CarCatalog.recipe(style)
+	var decade: int = profile(style).era if made.is_empty() else made.decade
+	return "%s (%s)" % [style_name(style), "%ds" % (decade % 100 if decade / 100 == 19 else decade)]
+
+
+static func style_name(style: int) -> String:
+	var made := CarCatalog.recipe(style)
+	return STYLE_NAMES[clampi(style, 0, STYLE_NAMES.size() - 1)] if made.is_empty() else str(made.name)
+
+
+static func wheel_look(style: int) -> Vector2:
+	var made := CarCatalog.recipe(style)
+	return WHEEL_LOOKS.get(style, Vector2.ZERO) if made.is_empty() else made.wheels
 
 
 ## What each panel is made of (index into PANEL_TINTS): nose, front wing,
@@ -323,7 +338,7 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 	details.name = "Details"
 	car.add_child(details)
 	var arch := arch_for(car)
-	var model := CarModels.find(STYLE_NAMES[clampi(style, 0, STYLE_NAMES.size() - 1)].to_lower())
+	var model := CarModels.find(STYLE_NAMES[style].to_lower()) if CarCatalog.is_ours(style) else {}
 	if not model.is_empty():
 		_apply_model(model, body, cabin, details)
 	else:

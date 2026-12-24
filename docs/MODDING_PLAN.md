@@ -1,6 +1,7 @@
 # Mod support: plan
 
-Status: proposal. Nothing here is built except where it says "today".
+Status: stage 1 is built (see `MODDING.md` for how to make a car). The rest is
+a plan. "Today" below means before stage 1.
 
 ## Goals
 
@@ -19,9 +20,9 @@ player's computer, and Godot has no sandbox for them. We read only JSON, `.glb`
 models, PNG/JPG/WebP images and Ogg sounds, through loaders that can't run
 anything. `load_resource_pack()` and `load()` are never used on a mod's files.
 
-**2. The host sends the numbers, each player supplies the looks.** What a car
-weighs or where a track turns is a few KB of JSON, so the host sends it with
-the round. Models and textures only affect what a player sees: anyone without
+**2. A mod's numbers travel with it, each player supplies the models.** What a
+car weighs or where a track turns is a few KB of JSON, so it's sent with the
+lobby and the round, and kept in saves. Models and textures only affect what a player sees: anyone without
 them sees a stand-in. So a missing mod never keeps anybody out.
 
 ## What's there today
@@ -68,13 +69,10 @@ an old mod gets a clear message instead of breaking.
   with optional nodes `Hood`, `Trunk`, `Door_*`, `Number` and `Driver`, so it
   can open, shed parts and show a number like ours.
 
-All cars keep the shared collision shape and wheel positions for now, so mods
-suit car-sized cars, not buses or karts. Changing that means new physics
-tuning, crush zones and bot testing per car.
-
-**Fairness.** Every number is held to a range a little wider than our own cars
-cover. Online, the host picks: *off*, *looks only* (drives like its base car;
-the default) or *as made*.
+**No limits (decided 2026-12-24).** A mod car drives as it was made, online
+too. It has its own size, wheels, collision shape and crush zones, from a 2.6 m
+microcar to a 14 m bus. The only ranges are what the body builder and the
+physics can work with at all, and a value outside them says so.
 
 ### Accessories
 
@@ -83,8 +81,8 @@ sign, horns, flag, light bar, stack, spoiler, roof rack, sun visor and so on.
 
 - Up to four per car, on fixed mounts: roof, hood, trunk, front and rear
   bumper, both sides, dash. Mounts follow each car's own shape.
-- Looks only: no effect on weight, grip or collisions. They dangle and break
-  off with the panel they're on.
+- They can change how a car drives: weight, grip, power, strength. They dangle
+  and break off with the panel they're on, and take their effect with them.
 - Also here: number and stripe artwork as PNG, and wheel designs.
 - Career mode could sell them later.
 
@@ -109,8 +107,8 @@ sign, horns, flag, light bar, stack, spoiler, roof rack, sun visor and so on.
 
 ## Online
 
-1. The lobby sends each picked car's and track's JSON, held to the same limits
-   on arrival as on load.
+1. The lobby sends each picked car's and track's JSON, checked on arrival the
+   same way as on load.
 2. Missing models show the base car, and missing accessories aren't drawn. The
    lobby says which mods a player lacks and where to get them.
 3. Later, "Get it from the host": only when the player says yes, with a size
@@ -128,9 +126,8 @@ sign, horns, flag, light bar, stack, spoiler, roof rack, sun visor and so on.
 
 ## Career mode
 
-Ours only at first. Later, mod cars can join the used-car lot if the player
-turns that on. A saved car whose mod is gone stays in the garage, unusable but
-not lost.
+Mod cars join the used-car lot at their own price. The save keeps the recipe,
+so a car whose mod is gone still runs.
 
 ## Stages
 
@@ -138,7 +135,7 @@ Each can be released by itself.
 
 | # | Stage | Size | Done when |
 | --- | --- | --- | --- |
-| 1 | **Foundation and recipe cars.** Names instead of numbers everywhere, old settings and saves carried over, mods folder, Mods page (on/off, errors, open folder, reload), host sends the data | Large | A JSON car drives, dents, sounds and races online against someone without the mod. Our 14 cars are unchanged |
+| 1 | **Foundation and recipe cars (built).** Names instead of numbers everywhere, old settings and saves carried over, mods folder, Mods page (on/off, errors, open folder, reload), host sends the data | Large | A JSON car drives, dents, sounds and races online against someone without the mod. Our 14 cars are unchanged |
 | 2 | **Tracks.** Our four layouts moved into the same JSON, checker, props | Medium | Bots, truck and all contests work on three example tracks. Our own tracks are unchanged to the millimetre |
 | 3 | **Accessories and modelled cars.** Mounts, ten of our own, artwork, richer `.glb` cars | Large | An example of each holds 60 fps on the Deck with 16 cars |
 | 4 | **Sharing.** Get it from the host; a list of community mods to browse in the game | Medium | Two machines, one without the mod, end up playing it |
@@ -155,14 +152,12 @@ and career: the longer it waits, the more there is to carry over.
 | Risk | Answer |
 | --- | --- |
 | Heavy models ruin the frame rate | Limits on load, and a warning in the Mods page. Sixteen different models is the case to measure |
-| Unfair cars online | Looks only by default |
+| Unfair cars online | Accepted: mods aren't limited. Friends agree on what to bring |
 | Real brands, or offensive content | The community list follows our no-real-brands rule and is reviewed. What friends share privately is up to them, and any player can hide mods |
 | Extreme recipes break the body builder | Ranges per value, and a test that builds random cars within them |
 | Updates break mods | `format` number, and example mods run in our tests |
 
 ## To decide
 
-1. Do mod cars online default to looks only? (Suggested: yes)
-2. Are accessories looks only, for good? (Suggested: yes)
-3. Where does the community list live? (Suggested: a public GitHub repository,
+1. Where does the community list live? (Suggested: a public GitHub repository,
    added to by pull request, from stage 4)

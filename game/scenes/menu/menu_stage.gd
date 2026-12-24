@@ -110,7 +110,7 @@ func _build_car(i: int) -> Node3D:
 	car.number = entry.number
 	car.tires = entry.get("tires", 0)
 	car.paint = entry.paint
-	car.transform = _place(i)
+	car.transform = _place(i).translated(Vector3.UP * CarCatalog.stands_higher(entry.style))
 	add_child(car)
 	if entry.has("health"):
 		car.arrive_damaged(entry.health)

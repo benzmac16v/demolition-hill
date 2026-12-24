@@ -38,6 +38,8 @@ var lens_effects := true
 var manual_gearbox := false
 ## Which versions the menu offers: "stable", "beta", or "" until chosen.
 var update_channel := ""
+## Mods in the folder that the player has switched off, by id.
+var mods_off: Array = []
 var master_volume := 0.8
 var engine_volume := 1.0
 var pack_volume := 1.0
@@ -295,6 +297,7 @@ func save() -> void:
 	config.set_value("graphics", "lens_effects", lens_effects)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
 	config.set_value("updates", "channel", update_channel)
+	config.set_value("mods", "off", mods_off)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
 	config.set_value("audio", "pack_volume", pack_volume)
@@ -328,6 +331,8 @@ func _load() -> void:
 	motion_blur = bool(config.get_value("graphics", "motion_blur", true))
 	lens_effects = bool(config.get_value("graphics", "lens_effects", true))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
+	var off = config.get_value("mods", "off", [])
+	mods_off = off if typeof(off) == TYPE_ARRAY else []
 	var channel = config.get_value("updates", "channel", "")
 	update_channel = channel if channel in ["stable", "beta"] else ""
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)

@@ -51,10 +51,9 @@ var roster := {}
 var lobby_info := {}
 var _chat_times := {}  # peer id -> times of recent messages
 var local_name := "Driver"
-## The local player's car: paint, body style (CarBodyBuilder.Style), number.
+## The local player's car: paint, which one (see CarCatalog), number.
 var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7, "tires": 0}
 
-const STYLE_COUNT := 14
 const SETTINGS_PATH := "user://settings.cfg"
 
 var _peer: ENetMultiplayerPeer
@@ -223,8 +222,10 @@ func start_round(config: Dictionary) -> void:
 		return
 	for id in roster:
 		roster[id].ready = false  # asked again after the round
+	var packed := config.duplicate()
+	packed.cars = config.cars.map(CarCatalog.pack)
 	for id in _guests():
-		_rpc_start_round.rpc_id(id, config)
+		_rpc_start_round.rpc_id(id, packed)
 	_rpc_start_round(config)
 
 
@@ -242,7 +243,7 @@ func update_look() -> void:
 	if is_host():
 		_change_entry(1, _entry(roster[1].name, local_look))
 	elif is_client():
-		_rpc_update_look.rpc_id(1, local_look)
+		_rpc_update_look.rpc_id(1, CarCatalog.pack(local_look))
 
 
 func set_ready(ready_now: bool) -> void:
@@ -375,7 +376,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-	_rpc_register.rpc_id(1, {"name": local_name, "look": local_look, "version": version()})
+	_rpc_register.rpc_id(1, {"name": local_name, "look": CarCatalog.pack(local_look), "version": version()})
 
 
 ## `hello` is a dictionary so that its fields can change without breaking the
@@ -392,7 +393,7 @@ func _rpc_register(hello: Dictionary) -> void:
 	if not roster.has(id) and roster.size() >= MAX_PLAYERS:
 		_refuse(id, "the game is full")
 		return
-	roster[id] = _entry(_unique_name(str(hello.get("name", "")), id), hello.get("look"))
+	roster[id] = _entry(_unique_name(str(hello.get("name", "")), id), _look_from(hello.get("look")))
 	_broadcast_roster()
 	if not lobby_info.is_empty():
 		_rpc_lobby_info.rpc_id(id, lobby_info)
@@ -403,7 +404,7 @@ func _rpc_register(hello: Dictionary) -> void:
 func _rpc_update_look(look: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if multiplayer.is_server() and roster.has(id):
-		_change_entry(id, _entry(roster[id].name, look))
+		_change_entry(id, _entry(roster[id].name, _look_from(look)))
 
 
 func _change_entry(id: int, entry: Dictionary) -> void:
@@ -494,8 +495,11 @@ func _guests() -> Array:
 func _broadcast_roster() -> void:
 	# Only registered peers; a peer that connected but hasn't sent its name
 	# yet gets the roster once it registers.
+	var packed := {}
+	for id in roster:
+		packed[id] = CarCatalog.pack(roster[id])
 	for id in _guests():
-		_rpc_roster.rpc_id(id, roster)
+		_rpc_roster.rpc_id(id, packed)
 	roster_changed.emit()
 
 
@@ -507,7 +511,7 @@ func _rpc_roster(new_roster: Dictionary) -> void:
 		var entry = new_roster[id]
 		if typeof(id) != TYPE_INT or typeof(entry) != TYPE_DICTIONARY:
 			continue
-		roster[id] = _entry(str(entry.get("name", "")), entry)
+		roster[id] = _entry(str(entry.get("name", "")), _look_from(entry))
 	roster_changed.emit()
 	if first and roster.has(local_id()):
 		_joining = 0.0
@@ -516,12 +520,19 @@ func _rpc_roster(new_roster: Dictionary) -> void:
 
 @rpc("authority", "reliable")
 func _rpc_start_round(config: Dictionary) -> void:
+	if multiplayer.get_remote_sender_id() != 0 and typeof(config.get("cars")) == TYPE_ARRAY and config.cars.size() <= MAX_PLAYERS * 2:
+		config.cars = config.cars.map(func(car): return _look_from(car) if typeof(car) == TYPE_DICTIONARY else car)
 	round_start_requested.emit(config)
 
 
 @rpc("authority", "reliable")
 func _rpc_lobby() -> void:
 	lobby_requested.emit()
+
+
+## A look from another computer, with the car's number on this one.
+static func _look_from(look) -> Dictionary:
+	return CarCatalog.unpack(look) if typeof(look) == TYPE_DICTIONARY else {}
 
 
 ## A roster entry from untrusted values: name sanitized, paint an opaque
@@ -536,7 +547,7 @@ static func _entry(player_name: String, look) -> Dictionary:
 	return {
 		"name": sanitize_name(player_name),
 		"paint": Color(clampf(color.r, 0, 1), clampf(color.g, 0, 1), clampf(color.b, 0, 1)),
-		"style": clampi(style, 0, STYLE_COUNT - 1) if typeof(style) == TYPE_INT else 0,
+		"style": clampi(style, 0, CarCatalog.count() - 1) if typeof(style) == TYPE_INT else 0,
 		"number": clampi(number, 0, 99) if typeof(number) == TYPE_INT else 0,
 		"tires": clampi(tires, 0, Tires.NAMES.size() - 1) if typeof(tires) == TYPE_INT else 0,
 		"ready": typeof(source.get("ready")) == TYPE_BOOL and source.ready,
@@ -549,7 +560,9 @@ func save_settings() -> void:
 	config.load(SETTINGS_PATH)  # keep the graphics and audio sections
 	config.set_value("player", "name", local_name)
 	config.set_value("player", "paint", local_look.paint)
-	config.set_value("player", "style", local_look.style)
+	var packed := CarCatalog.pack(local_look)
+	config.set_value("player", "style", packed.style)
+	config.set_value("player", "car", packed.get("car"))
 	config.set_value("player", "number", local_look.number)
 	config.set_value("player", "tires", local_look.tires)
 	config.save(SETTINGS_PATH)
@@ -572,12 +585,12 @@ func _load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) != OK:
 		local_look.number = _rng.randi_range(1, 99)
-		local_look.style = _rng.randi_range(0, STYLE_COUNT - 1)
+		local_look.style = _rng.randi_range(0, CarCatalog.OURS - 1)
 		return
 	local_name = sanitize_name(str(config.get_value("player", "name", local_name)))
 	var entry := _entry(local_name, {
 		"paint": config.get_value("player", "paint", local_look.paint),
-		"style": config.get_value("player", "style", 0),
+		"style": CarCatalog.unpack_style({"style": config.get_value("player", "style", 0), "car": config.get_value("player", "car", {})}),
 		"number": config.get_value("player", "number", 7),
 		"tires": config.get_value("player", "tires", 0),
 	})

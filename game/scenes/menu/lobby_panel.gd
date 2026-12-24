@@ -56,8 +56,7 @@ func setup(menu: Control) -> void:
 	column.add_child(car_row)
 	_label(car_row, "Your car")
 	_style = OptionButton.new()
-	for style in CarBodyBuilder.STYLE_NAMES.size():
-		_style.add_item(CarBodyBuilder.style_label(style))
+	menu.list_cars(_style)
 	_style.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style.item_selected.connect(_on_style)
 	car_row.add_child(_style)
@@ -115,7 +114,7 @@ func enter() -> void:
 	first_control = _start if hosting else _ready_button
 	_menu._pages.lobby[1] = first_control
 	_bots.set_value_no_signal(Game.bot_count)
-	_style.select(Net.local_look.style)
+	_menu.list_cars(_style)
 	_menu.refresh_round_options()
 	_address_timer = 0.0
 	_refresh()
@@ -198,11 +197,10 @@ func _am_ready() -> bool:
 
 
 func _on_style(index: int) -> void:
-	_menu._style_option.select(index)
-	_menu._save_look()
-	_menu._show_car_facts()
+	var style := _style.get_item_id(index)
+	_menu.pick_car(style)
 	Net.update_look()
-	note.emit(CarSpecs.of(index).about)
+	note.emit(CarSpecs.of(style).about)
 
 
 func _refresh() -> void:
@@ -240,7 +238,7 @@ func _player_row(id: int, entry: Dictionary, hosting: bool) -> Control:
 	var points := int(Game.scores.get(Game.score_key({"kind": "human", "name": entry.name}), 0))
 	if points > 0:
 		_label(row, "%d pts" % points, &"Small")
-	_label(row, CarBodyBuilder.STYLE_NAMES[entry.style], &"Small")
+	_label(row, CarBodyBuilder.style_name(entry.style), &"Small")
 	var state := _label(row, "Host" if id == 1 else ("Ready" if entry.ready else "Not ready"), &"Strong")
 	state.custom_minimum_size = Vector2(92, 0)
 	state.add_theme_color_override("font_color", FairTheme.MUSTARD if id == 1 else (FairTheme.GREEN if entry.ready else FairTheme.FADED))

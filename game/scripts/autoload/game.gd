@@ -169,6 +169,7 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		taken[p.get("number", 0)] = true
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
+	var styles := CarCatalog.choices()
 	for i in clampi(bots, 0, MAX_BOTS):
 		if cars.size() >= HILL_ROUND.MAX_CARS:
 			break
@@ -176,7 +177,7 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		while taken.has(number):
 			number = rng.randi_range(1, 99)
 		taken[number] = true
-		var style := rng.randi_range(0, NET_SESSION.STYLE_COUNT - 1)
+		var style: int = styles[rng.randi_range(0, styles.size() - 1)]
 		cars.append({"kind": "bot", "peer": 0, "name": BOT_NAMES[i % BOT_NAMES.size()],
 			"paint": CarBodyBuilder.period_paint(style, rng), "style": style, "number": number,
 			"tires": Tires.best(paving, weather) if rng.randf() < BOTS_ON_THE_RIGHT_TIRES else 0})

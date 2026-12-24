@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The mods page of the menu: what's in the mods folder, switched on or off,
+# and what's wrong with the ones that don't work.
+class_name ModsPage
+extends VBoxContainer
+
+const MENU := preload("res://scenes/menu/main_menu.gd")
+
+## The cars to pick from are different now.
+signal changed
+
+var first_control: Control
+var _list: VBoxContainer
+var _hint: Label
+var _example: Button
+
+
+func _init() -> void:
+	add_theme_constant_override("separation", 10)
+	_hint = _line(self, "", &"Small")
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 300)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 6)
+	scroll.add_child(_list)
+	var buttons := HBoxContainer.new()
+	add_child(buttons)
+	first_control = MENU._button(buttons, "Look again", reload)
+	MENU._button(buttons, "Open the folder", Mods.open_folder)
+	_example = MENU._button(buttons, "Add example cars", func():
+		var error := Mods.add_example()
+		reload()
+		if error != OK:
+			_hint.text = "Couldn't write the example: %s." % error_string(error)
+		first_control.grab_focus())
+
+
+func reload() -> void:
+	Mods.refresh(Settings.mods_off)
+	show_mods()
+	changed.emit()
+
+
+func show_mods() -> void:
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_hint.text = "Put a mod's folder, .zip or .json in the mods folder. The cars in it join the others everywhere: your car, bots, the career lot and online. Friends don't need the mod." \
+		if not Mods.found.is_empty() else "No mods yet. Add the example cars to try some, then copy one and change it: it's a text file."
+	_example.visible = not Mods.found.any(func(mod): return mod.id == "example")
+	for mod in Mods.found:
+		var box := CheckBox.new()
+		box.text = mod.name + (" %s" % mod.version if mod.version != "" else "") + (", by %s" % mod.author if mod.author != "" else "")
+		box.button_pressed = mod.on
+		box.toggled.connect(_switch.bind(mod))
+		_list.add_child(box)
+		if mod.about != "":
+			_line(_list, mod.about, &"Small")
+		if not mod.cars.is_empty():
+			_line(_list, "Cars: %s" % ", ".join(mod.cars.map(CarBodyBuilder.style_name)), &"Small")
+		for problem in mod.problems.slice(0, 8):
+			_line(_list, problem, &"Small").add_theme_color_override("font_color", FairTheme.MUSTARD)
+
+
+func _switch(on: bool, mod: Dictionary) -> void:
+	Settings.mods_off.erase(mod.id)
+	if not on:
+		Settings.mods_off.append(mod.id)
+	if DisplayServer.get_name() != "headless":
+		Settings.save()
+	Mods.refresh(Settings.mods_off)
+	changed.emit()
+
+
+static func _line(parent: Node, text: String, kind: StringName) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.theme_type_variation = kind
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(label)
+	return label

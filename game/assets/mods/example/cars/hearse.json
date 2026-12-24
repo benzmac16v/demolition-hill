@@ -1,0 +1,16 @@
+{
+	"name": "Hearse",
+	"base": "wagon",
+	"about": "Arrives last. Leaves nobody behind.",
+	"price": 1500,
+	"engine": "straight_six",
+	"wheels": "cover",
+	"size": { "length": 5.9, "wheelbase": 3.3 },
+	"shape": {
+		"cabin": { "height": 0.68, "quarter": 0.5, "rack": false },
+		"finish": 1.0,
+		"grille": "formal",
+		"front": { "emblem": "stand" }
+	},
+	"drive": { "mass": 2450, "power": 1.05, "body": 1.2 }
+}

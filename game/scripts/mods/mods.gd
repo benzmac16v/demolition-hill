@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Finds the player's mods in user://mods and puts their cars in the
+# CarCatalog. A mod is a folder or a .zip holding cars/*.json and, if it
+# likes, a mod.json with its name; one car's .json alone will do too.
+#
+# Mods are only ever read as data. Nothing here may use load(),
+# ResourceLoader or load_resource_pack() on a mod's files: Godot's own
+# formats can carry scripts, and there is nothing to hold those back.
+class_name Mods
+extends RefCounted
+
+const EXAMPLE := "res://assets/mods/example"
+const MAX_MODS := 200
+const MAX_FILES := 256
+const MAX_ZIP := 64 << 20
+
+static var folder := "user://mods"
+## What was found, by name: {id, name, version, author, about, on, cars, problems}.
+static var found: Array[Dictionary] = []
+
+
+## Reads the mods folder again. `off` lists the ids of mods not to use.
+static func refresh(off: Array) -> void:
+	found.clear()
+	CarCatalog.unlist()
+	var dir := DirAccess.open(folder)
+	if dir == null:
+		return
+	var names := Array(dir.get_directories())
+	names.append_array(Array(dir.get_files()).filter(func(n): return n.get_extension().to_lower() in ["zip", "json"]))
+	names.sort()
+	for name: String in names.slice(0, MAX_MODS):
+		if not name.begins_with("."):
+			found.append(_read_mod(folder.path_join(name), off))
+
+
+static func open_folder() -> void:
+	DirAccess.make_dir_recursive_absolute(folder)
+	OS.shell_open(ProjectSettings.globalize_path(folder))
+
+
+## Puts our example mod in the folder, to try and to learn from. Never writes
+## over anything.
+static func add_example() -> Error:
+	var to := folder.path_join("example")
+	if DirAccess.dir_exists_absolute(to):
+		return ERR_ALREADY_EXISTS
+	var error := DirAccess.make_dir_recursive_absolute(to.path_join("cars"))
+	if error != OK:
+		return error
+	var files := ["mod.json"]
+	for name in ResourceLoader.list_directory(EXAMPLE.path_join("cars")):
+		files.append("cars/" + name)
+	for file: String in files:
+		var out := FileAccess.open(to.path_join(file), FileAccess.WRITE)
+		if out == null:
+			return FileAccess.get_open_error()
+		out.store_string(FileAccess.get_file_as_string(EXAMPLE.path_join(file)))
+	return OK
+
+
+static func _read_mod(path: String, off: Array) -> Dictionary:
+	var id := tidy_id(path.get_file().get_basename() if not DirAccess.dir_exists_absolute(path) else path.get_file())
+	var mod := {"id": id, "name": id, "version": "", "author": "", "about": "", "on": not off.has(id), "cars": [], "problems": PackedStringArray()}
+	if found.any(func(other): return other.id == id):
+		mod.problems.append("another mod is already called %s" % id)
+		return mod
+	var files := _files_of(path, mod.problems)
+	if files.has("mod.json"):
+		var json := JSON.new()
+		if json.parse(files["mod.json"]) != OK:
+			mod.problems.append("mod.json, line %d: %s" % [json.get_error_line() + 1, json.get_error_message()])
+		elif typeof(json.data) == TYPE_DICTIONARY:
+			for key in ["name", "version", "author", "about"]:
+				var said := CarCatalog._text(str(json.data.get(key, "")), 160 if key == "about" else 40)
+				if not said.is_empty():
+					mod[key] = said
+	var cars := files.keys().filter(func(file): return file != "mod.json")
+	cars.sort()
+	for file: String in cars:
+		var problems := PackedStringArray()
+		var name := tidy_id(file.get_file().get_basename())
+		var style := CarCatalog.admit(id if cars.size() == 1 and name == id else "%s/%s" % [id, name], files[file], problems, mod.on)
+		if style >= 0:
+			mod.cars.append(style)
+		for problem in problems:
+			mod.problems.append("%s: %s" % [file.get_file(), problem])
+	if cars.is_empty() and mod.problems.is_empty():
+		mod.problems.append("there are no cars in it (looked for cars/*.json)")
+	return mod
+
+
+static func tidy_id(raw: String) -> String:
+	var out := ""
+	for c in raw.to_lower().left(36):
+		out += c if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c in ["-", "_"] else "-"
+	return out if not out.is_empty() else "mod"
+
+
+## The JSON files of a mod we have a use for: "mod.json" and "cars/x.json",
+## with their text.
+static func _files_of(path: String, problems: PackedStringArray) -> Dictionary:
+	var files := {}
+	if DirAccess.dir_exists_absolute(path):
+		if FileAccess.file_exists(path.path_join("mod.json")):
+			_take(files, "mod.json", FileAccess.open(path.path_join("mod.json"), FileAccess.READ), problems)
+		for name in DirAccess.get_files_at(path.path_join("cars")).slice(0, MAX_FILES):
+			if name.get_extension().to_lower() == "json":
+				_take(files, "cars/" + name, FileAccess.open(path.path_join("cars").path_join(name), FileAccess.READ), problems)
+	elif path.get_extension().to_lower() == "json":
+		_take(files, "cars/" + path.get_file(), FileAccess.open(path, FileAccess.READ), problems)
+	else:
+		_unzip(files, path, problems)
+	return files
+
+
+static func _take(files: Dictionary, name: String, file: FileAccess, problems: PackedStringArray) -> void:
+	if file == null:
+		problems.append("%s can't be opened" % name)
+	elif file.get_length() > CarCatalog.MAX_RECIPE:
+		problems.append("%s is too long" % name)
+	else:
+		files[name] = file.get_buffer(file.get_length()).get_string_from_utf8()
+
+
+static func _unzip(files: Dictionary, path: String, problems: PackedStringArray) -> void:
+	var sizes := zip_sizes(path)
+	var zip := ZIPReader.new()
+	if sizes.is_empty() or zip.open(path) != OK:
+		problems.append("the zip can't be read")
+		return
+	for name: String in sizes:
+		# People zip the folder as often as what's in it.
+		var parts := name.split("/")
+		if parts.size() > 1 and parts[0] != "cars":
+			parts.remove_at(0)
+		var inside := "/".join(parts)
+		var wanted := inside == "mod.json" or (parts.size() == 2 and parts[0] == "cars" and inside.get_extension().to_lower() == "json")
+		if not wanted or files.has(inside) or files.size() >= MAX_FILES:
+			continue
+		if sizes[name] > CarCatalog.MAX_RECIPE:
+			problems.append("%s is too long" % inside)
+			continue
+		files[inside] = zip.read_file(name).get_string_from_utf8()
+	zip.close()
+
+
+## Unpacked size of every file in a zip, from its directory, so that a small
+## zip can't unpack into something enormous. Empty if it's no zip.
+static func zip_sizes(path: String) -> Dictionary:
+	var sizes := {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() < 22 or file.get_length() > MAX_ZIP:
+		return sizes
+	var tail_from := maxi(0, file.get_length() - 65557)
+	file.seek(tail_from)
+	var tail := file.get_buffer(file.get_length() - tail_from)
+	var end := tail.size() - 22
+	while end >= 0 and tail.decode_u32(end) != 0x06054b50:
+		end -= 1
+	if end < 0:
+		return sizes
+	var entries := tail.decode_u16(end + 10)
+	file.seek(tail.decode_u32(end + 16))
+	for i in mini(entries, 4096):
+		var head := file.get_buffer(46)
+		if head.size() < 46 or head.decode_u32(0) != 0x02014b50:
+			return {}
+		sizes[file.get_buffer(head.decode_u16(28)).get_string_from_utf8()] = head.decode_u32(24)
+		file.seek(file.get_position() + head.decode_u16(30) + head.decode_u16(32))
+	return sizes

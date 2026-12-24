@@ -70,6 +70,8 @@ var _upnp_thread: Thread
 
 func _ready() -> void:
 	theme = FairTheme.get_theme()
+	Mods.refresh(Settings.mods_off)
+	_keep_up_with_mods()
 	_build_ui()
 	Net.roster_changed.connect(_refresh_stage)
 	Net.joined_session.connect(_show_lobby)
@@ -278,6 +280,7 @@ func _build_ui() -> void:
 	_build_host(column)
 	_build_join(column)
 	_build_garage(column)
+	_build_mods(column)
 
 	_settings_panel = SettingsPage.new()
 	_settings_panel.note.connect(_set_status)
@@ -369,7 +372,7 @@ func _build_home(column: VBoxContainer) -> void:
 	var home := VBoxContainer.new()
 	home.add_theme_constant_override("separation", 6)
 	column.add_child(home)
-	for item in [["career", "Career mode"], ["play", "Quick play"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["settings", "Settings"]]:
+	for item in [["career", "Career mode"], ["play", "Quick play"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["mods", "Mods"], ["settings", "Settings"]]:
 		_nav_buttons[item[0]] = _nav(home, item[1], _open.bind(item[0]))
 	_nav(home, "Quit", func(): get_tree().quit())
 	_pages["home"] = [home, _nav_buttons.career]
@@ -443,9 +446,7 @@ func _build_garage(column: VBoxContainer) -> void:
 	_name_edit.max_length = Net.MAX_NAME_LENGTH
 	_name_edit.text_changed.connect(func(_t): _save_look())
 	_style_option = OptionButton.new()
-	for style in CarBodyBuilder.STYLE_NAMES.size():
-		_style_option.add_item(CarBodyBuilder.style_label(style))
-	_style_option.select(Net.local_look.style)
+	list_cars(_style_option)
 	_style_option.item_selected.connect(func(_i):
 		_save_look()
 		_show_car_facts())
@@ -460,6 +461,43 @@ func _build_garage(column: VBoxContainer) -> void:
 	_number_spin.value_changed.connect(func(_v): _save_look())
 	_build_car_facts(page)
 	_pages.garage[1] = _style_option
+
+
+func _build_mods(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "mods", "Mods")
+	var mods := ModsPage.new()
+	page.add_child(mods)
+	mods.show_mods()
+	mods.changed.connect(func():
+		_keep_up_with_mods()
+		list_cars(_style_option)
+		_show_car_facts()
+		_refresh_stage())
+	_pages.mods[1] = mods.first_control
+
+
+## The player's own car follows its mod: to a new version of it, or to a
+## sedan once the mod is switched off or gone.
+func _keep_up_with_mods() -> void:
+	var style: int = Net.local_look.style
+	if not CarCatalog.is_ours(style) and not CarCatalog.recipe(style).listed:
+		Net.local_look.style = maxi(CarCatalog.find(CarCatalog.id_of(style)), 0)
+
+
+## Fills a list with every car there is to pick, the player's own selected.
+## Item ids are the cars' numbers.
+func list_cars(list: OptionButton) -> void:
+	list.clear()
+	for style in CarCatalog.choices():
+		list.add_item(CarBodyBuilder.style_label(style), style)
+	list.select(maxi(list.get_item_index(Net.local_look.style), 0))
+
+
+func pick_car(style: int) -> void:
+	Net.local_look.style = style
+	list_cars(_style_option)
+	_show_car_facts()
+	_save_look()
 
 
 ## A framed page with a heading and a way back. Returns its column.
@@ -538,15 +576,15 @@ func _build_car_facts(parent: Node) -> void:
 
 
 func _show_car_facts() -> void:
-	_car_about.text = CarSpecs.of(_style_option.selected).about
-	var ratings := CarSpecs.ratings(_style_option.selected)
+	_car_about.text = CarSpecs.of(_style_option.get_selected_id()).about
+	var ratings := CarSpecs.ratings(_style_option.get_selected_id())
 	for rating in ratings:
 		_car_bars[rating].value = ratings[rating]
 
 
 func _save_look() -> void:
 	Net.local_name = Net.sanitize_name(_name_edit.text)
-	Net.local_look = {"paint": _paint_button.color, "style": _style_option.selected, "number": int(_number_spin.value), "tires": Net.local_look.tires}
+	Net.local_look = {"paint": _paint_button.color, "style": _style_option.get_selected_id(), "number": int(_number_spin.value), "tires": Net.local_look.tires}
 	if DisplayServer.get_name() != "headless":
 		Net.save_settings()
 	_refresh_stage()

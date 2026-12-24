@@ -22,7 +22,7 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 		paint = value
 		_apply_paint()
 
-## Procedural body style (CarBodyBuilder.Style), or -1 to keep the scene's meshes.
+## Which car (see CarCatalog), or -1 to keep the scene's meshes.
 @export var body_style := -1
 ## Number painted on the doors and roof.
 @export var number := 0
@@ -54,7 +54,7 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name) ^ number
 	dirt = rng.randf_range(0.2, 0.5)
-	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.WHEEL_LOOKS.get(body_style, Vector2.ZERO), rng, tires)
+	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
 	if audio_enabled:
 		var audio := CarAudio.new()
 		audio.name = "Audio"
@@ -69,6 +69,9 @@ func _ready() -> void:
 	if damage_enabled or show_damage:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"
+		if not CarCatalog.recipe(body_style).is_empty():
+			_damage_visuals.half_length = CarCatalog.length_of(body_style) * 0.5
+			_damage_visuals.half_width = body_size.x * 0.5
 		add_child(_damage_visuals)
 		var loose := LooseParts.new()
 		loose.name = "LooseParts"
@@ -103,7 +106,7 @@ func _bend_wheel(xf: Transform3D, index: int) -> Transform3D:
 ## Puts the car upright at `xform` (raised slightly) and clears all motion.
 func respawn(xform: Transform3D) -> void:
 	var target := xform
-	target.origin += Vector3.UP * 1.0
+	target.origin += Vector3.UP * (1.0 + maxf(CarCatalog.stands_higher(body_style), 0.0))
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, target)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)

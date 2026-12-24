@@ -77,7 +77,7 @@ func test_player_look_from_the_network_is_clamped() -> void:
 
 	# Assert
 	assert_true(entry.paint == Color(1, 0, 0.5, 1), "paint not clamped to an opaque colour: %s" % entry.paint)
-	assert_true(entry.style == NET_SESSION.STYLE_COUNT - 1, "style not clamped: %d" % entry.style)
+	assert_true(entry.style == CarCatalog.count() - 1, "style not clamped: %d" % entry.style)
 	assert_true(entry.number == 0, "number not clamped: %d" % entry.number)
 
 
@@ -433,7 +433,7 @@ func test_styles_span_four_decades() -> void:
 		assert_true(CarBodyBuilder.PERIOD_PAINTS.has(era), "no factory colours for %d" % era)
 
 	assert_true(eras.has(1970) and eras.has(1980) and eras.has(1990) and eras.has(2000), "decades: %s" % eras)
-	assert_true(NET_SESSION.STYLE_COUNT == CarBodyBuilder.STYLE_NAMES.size(), "the network allows %d styles of %d" % [NET_SESSION.STYLE_COUNT, CarBodyBuilder.STYLE_NAMES.size()])
+	assert_true(CarCatalog.OURS == CarBodyBuilder.STYLE_NAMES.size(), "the catalogue counts %d styles of %d" % [CarCatalog.OURS, CarBodyBuilder.STYLE_NAMES.size()])
 	assert_true(CarBodyBuilder.STYLES.size() == CarBodyBuilder.STYLE_NAMES.size(), "a style has no shape")
 
 

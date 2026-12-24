@@ -118,8 +118,13 @@ static func condition(health: PackedByteArray) -> float:
 	return sum
 
 
+## A perfect one's price.
+static func list_price(style: int) -> int:
+	return PRICES[style] if CarCatalog.is_ours(style) else int(CarCatalog.recipe(style).price)
+
+
 static func price_of(style: int, health: PackedByteArray) -> int:
-	return _round_off(PRICES[style] * lerpf(SCRAP, 1.0, condition(health)))
+	return _round_off(list_price(style) * lerpf(SCRAP, 1.0, condition(health)))
 
 
 ## A present isn't for selling on.
@@ -132,7 +137,7 @@ static func repair_cost(car: Dictionary, zones: Array) -> int:
 	var lost := 0.0
 	for zone: int in zones:
 		lost += (100 - car.health[zone]) / 100.0 * WORTH[zone]
-	return maxi(5, _round_off(PRICES[car.style] * REPAIR * lost)) if lost > 0.0 else 0
+	return maxi(5, _round_off(list_price(car.style) * REPAIR * lost)) if lost > 0.0 else 0
 
 
 static func all_zones() -> Array:
@@ -364,7 +369,8 @@ func _new_event(contest: int, in_league: int) -> Dictionary:
 
 ## A car in about the given condition (0-1), worn unevenly.
 func _used_car(shape: float) -> Dictionary:
-	var style := rng.randi_range(0, CarBodyBuilder.STYLE_NAMES.size() - 1)
+	var styles := CarCatalog.choices()
+	var style: int = styles[rng.randi_range(0, styles.size() - 1)]
 	var health := PackedByteArray()
 	for zone in WORTH.size():
 		health.append(clampi(roundi((shape + rng.randf_range(-0.22, 0.22)) * 100.0), 5, 100))
@@ -403,7 +409,7 @@ func to_dict() -> Dictionary:
 
 
 static func _car_to_dict(from: Dictionary) -> Dictionary:
-	var to := from.duplicate()
+	var to := CarCatalog.pack(from)
 	to.paint = (from.paint as Color).to_html(false)
 	to.health = Array(from.health)
 	return to
@@ -474,7 +480,7 @@ static func _car_from(raw) -> Dictionary:
 	var health := PackedByteArray()
 	for value in raw.health:
 		health.append(clampi(int(_number(value)), 0, 100))
-	var found := {"style": _choice(raw, "style", CarBodyBuilder.STYLE_NAMES), "paint": Color.from_string(str(raw.get("paint", "")), Color.GRAY),
+	var found := {"style": CarCatalog.unpack_style(raw), "paint": Color.from_string(str(raw.get("paint", "")), Color.GRAY),
 		"number": clampi(int(_number(raw.get("number"))), 0, 99), "health": health}
 	if raw.get("gift") == true:
 		found.gift = true

@@ -90,12 +90,14 @@ const HIT_BY_WEIGHT := 0.2
 
 
 static func of(style: int) -> Dictionary:
-	return SPECS.get(style, SPECS[CarBodyBuilder.Style.SEDAN])
+	var made := CarCatalog.recipe(style)
+	return SPECS.get(style, SPECS[CarBodyBuilder.Style.SEDAN]) if made.is_empty() else made.spec
 
 
 ## Turns a sedan fresh from its scene into `style`. Call once, before it's
 ## driven: it also makes the body whole.
 static func apply(car: DHVehicle, style: int) -> void:
+	CarCatalog.fit(car, style)
 	var spec := of(style)
 	var weight: float = spec.mass / car.mass
 	car.mass = spec.mass
@@ -117,7 +119,8 @@ static func apply(car: DHVehicle, style: int) -> void:
 	car.cornering_stiffness = spec.tires
 	car.wheelspin_limit = spec.slip
 	# The same hit throws a light car harder, and its driver and engine with it.
-	car.body_strength = spec.body * pow(weight, HIT_BY_WEIGHT)
+	car.body_strength = clampf(spec.body * pow(weight, HIT_BY_WEIGHT), 0.1, 10.0)
+	CarCatalog.tune(car, style)
 
 
 ## Four 0..1 ratings for the menu, from the numbers above.

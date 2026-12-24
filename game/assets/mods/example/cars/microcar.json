@@ -1,0 +1,11 @@
+{
+	"name": "Microcar",
+	"base": "hatch",
+	"about": "Fits in the boot of the others. Often does.",
+	"price": 300,
+	"engine": "buzzy_four",
+	"wheels": "cover",
+	"size": { "length": 3.0, "width": 1.5, "wheelbase": 1.9, "track": 1.25, "wheel_radius": 0.26 },
+	"shape": { "cabin": { "length": 2.0, "z": 0.2, "height": 0.62, "front_rake": 0.45, "rear_rake": 0.4 } },
+	"drive": { "mass": 520, "power": 0.4, "brakes": 0.35, "tires": 14 }
+}

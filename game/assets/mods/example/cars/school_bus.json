@@ -1,0 +1,14 @@
+{
+	"name": "School bus",
+	"base": "van",
+	"about": "Ten metres of somebody else's problem.",
+	"price": 4200,
+	"engine": "holed_six",
+	"wheels": "steel",
+	"size": { "length": 10.5, "width": 2.4, "wheelbase": 5.6, "wheel_radius": 0.48, "lift": 0.1 },
+	"shape": {
+		"cabin": { "height": 1.5, "half_width": 1.16, "front_rake": 0.35 }
+	},
+	"drive": { "mass": 7500, "power": 3.2, "brakes": 4.0, "body": 1.6, "lean": 2.5, "height": 0.35 },
+	"physics": { "max_steer_deg": 45 }
+}

@@ -21,6 +21,7 @@ const ZONE_RADIATOR := 5
 @export var hood_point := Vector3(0.0, 0.45, -1.9)
 ## Half the car's length: the crumple zones at each end give more.
 @export var half_length := 2.72
+@export var half_width := 1.0
 ## Time all cars together may spend crushing metal in one frame. A pile-up
 ## finishes over the next few frames, car by car, instead of hitching one.
 const BUDGET_USEC := 1200
@@ -149,10 +150,10 @@ func batter(health: PackedByteArray) -> void:
 			lost -= damage
 			var along := rng.randf_range(-0.8, 0.8)
 			var out := Vector3.FORWARD if zone == ZONE_FRONT else Vector3.BACK
-			var point := Vector3(along * 0.9, 0.0, out.z * half_length)
+			var point := Vector3(along * 0.9 * half_width, 0.0, out.z * half_length)
 			if zone == ZONE_LEFT or zone == ZONE_RIGHT:
 				out = Vector3.LEFT if zone == ZONE_LEFT else Vector3.RIGHT
-				point = Vector3(out.x * 0.95, 0.0, along * half_length * 0.75)
+				point = Vector3(out.x * 0.95 * half_width, 0.0, along * half_length * 0.75)
 			_on_impacted(point, -out, damage * 300.0, damage)
 
 

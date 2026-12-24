@@ -111,6 +111,9 @@ static var _ranked_msec := -10000
 
 ## The set-ups a body style comes with, likeliest first.
 static func voices_for_style(style: int) -> Array:
+	var made := CarCatalog.recipe(style)
+	if not made.is_empty():
+		return voices_for_style(made.base) if made.engine == "" else [made.engine]
 	match style:
 		CarBodyBuilder.Style.HATCH:
 			return ["buzzy_four", "worn_four"]

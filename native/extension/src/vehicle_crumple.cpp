@@ -60,10 +60,30 @@ void DHVehicle::set_crumple_zones(bool enabled) {
 void DHVehicle::set_body_strength(double strength) {
     ERR_FAIL_COND(!std::isfinite(strength) || strength < 0.1 || strength > 10.0);
     body_strength_ = strength;
+    remake_body();
+}
+
+void DHVehicle::set_body_size(const Vector2& size) {
+    ERR_FAIL_COND(!size.is_finite() || size.x < 0.8f || size.x > 5.0f || size.y < 1.6f || size.y > 20.0f);
+    body_size_ = size;
+    remake_body();
+}
+
+// Whole metal of the car's own size and strength.
+void DHVehicle::remake_body() {
+    const double strength = body_strength_;
+    damage::CrumpleParams metal;
     damage::DamageParams hurt;
+    const double longer = body_size_.y / 5.4f;
+    const double wider = body_size_.x / 2.0f;
+    metal.half_length *= longer;
+    metal.half_width *= wider;
+    hurt.half_length *= longer;
+    hurt.half_width *= wider;
+    hurt.wheel_x = params_.track_width * 0.5;
+    hurt.wheel_z = params_.wheelbase * 0.5;
     hurt.damage_per_impulse /= strength;
     damage_ = damage::DamageModel(hurt);
-    damage::CrumpleParams metal;
     for (damage::CrumpleLaw* law : {&metal.front, &metal.rear, &metal.side}) {
         law->yield_force *= strength;
         law->stiffness *= strength;

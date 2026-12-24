@@ -79,6 +79,7 @@ public:
     DH_PARAM(wheelbase)
     DH_PARAM(track_width)
     DH_PARAM(wheel_radius)
+    DH_PARAM(wheel_inertia)
     DH_PARAM(mount_height)
     DH_PARAM(axle_offset)
     DH_PARAM(rest_length)
@@ -140,6 +141,10 @@ public:
     // Setting it makes the body whole again.
     void set_body_strength(double strength);
     double get_body_strength() const { return body_strength_; }
+    // The undamaged outline: x wide, y long, metres. Set it after the wheels'
+    // places, before the car enters the tree. Makes the body whole again.
+    void set_body_size(const godot::Vector2& size);
+    godot::Vector2 get_body_size() const { return body_size_; }
     bool get_crumple_zones() const { return crumple_zones_; }
     // Faces: 0 front, 1 rear, 2 left, 3 right.
     double get_crushed_share(int face) const;
@@ -262,6 +267,8 @@ private:
     bool crumple_zones_ = false;
     damage::Crumple crumple_;
     double body_strength_ = 1.0;
+    godot::Vector2 body_size_{2.0f, 5.4f};
+    void remake_body();
     std::vector<Crash> crashes_;
     std::vector<CrumplePush> pushes_;  // scratch
     godot::Ref<godot::BoxShape3D> crumple_shape_;

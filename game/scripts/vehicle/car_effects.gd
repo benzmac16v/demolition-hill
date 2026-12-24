@@ -305,7 +305,7 @@ func _tyre_points() -> ImageTexture:
 		var hub: Vector3 = _car.get_wheel_transform(wheel).origin
 		# Off the back of the tread, clear of the ground it would stick to.
 		var turn := rng.randf_range(0.5, 1.5)
-		var at := hub + Vector3(rng.randf_range(-0.11, 0.11), -cos(turn) * TYRE_RADIUS, sin(turn) * TYRE_RADIUS)
+		var at := hub + Vector3(rng.randf_range(-0.11, 0.11), -cos(turn) * _car.wheel_radius, sin(turn) * _car.wheel_radius)
 		image.set_pixel(i, 0, Color(at.x, at.y, at.z))
 	return ImageTexture.create_from_image(image)
 

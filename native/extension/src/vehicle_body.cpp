@@ -621,26 +621,27 @@ void DHVehicle::set_wheel_collision_mask(uint32_t mask) {
 DH_PLAIN(wheelbase, params_.wheelbase, 1.0, 6.0)
 DH_PLAIN(track_width, params_.track_width, 0.8, 3.0)
 DH_PLAIN(wheel_radius, params_.wheel_radius, 0.15, 1.0)
+DH_PLAIN(wheel_inertia, params_.wheel_inertia, 0.05, 10000.0)
 DH_PLAIN(mount_height, mount_height_, -2.0, 2.0)
 DH_PLAIN(axle_offset, axle_offset_, -2.0, 2.0)
 DH_PLAIN(rest_length, params_.suspension.rest_length, 0.05, 1.5)
 DH_PLAIN(travel, params_.suspension.travel, 0.02, 1.0)
-DH_PLAIN(spring_rate, params_.suspension.spring_rate, 1000.0, 1000000.0)
-DH_PLAIN(bump_damping, params_.suspension.bump_damping, 0.0, 100000.0)
-DH_PLAIN(rebound_damping, params_.suspension.rebound_damping, 0.0, 100000.0)
-DH_PLAIN(front_anti_roll, params_.front_anti_roll, 0.0, 200000.0)
-DH_PLAIN(rear_anti_roll, params_.rear_anti_roll, 0.0, 200000.0)
+DH_PLAIN(spring_rate, params_.suspension.spring_rate, 1000.0, 5000000.0)
+DH_PLAIN(bump_damping, params_.suspension.bump_damping, 0.0, 1000000.0)
+DH_PLAIN(rebound_damping, params_.suspension.rebound_damping, 0.0, 1000000.0)
+DH_PLAIN(front_anti_roll, params_.front_anti_roll, 0.0, 5000000.0)
+DH_PLAIN(rear_anti_roll, params_.rear_anti_roll, 0.0, 5000000.0)
 DH_PLAIN(grip_scale, params_.grip_scale, 0.05, 5.0)
 DH_PLAIN(peak_slip_ratio, params_.tire.peak_slip_ratio, 0.01, 1.0)
 DH_DEGREES(peak_slip_angle_deg, params_.tire.peak_slip_angle, 1.0, 45.0)
 DH_PLAIN(sliding_grip, params_.tire.sliding_grip, 0.1, 1.0)
-DH_PLAIN(engine_torque_scale, params_.engine.torque_scale, 0.0, 10.0)
+DH_PLAIN(engine_torque_scale, params_.engine.torque_scale, 0.0, 50.0)
 DH_PLAIN(converter_multiplier, params_.engine.converter_multiplier, 1.0, 4.0)
 DH_PLAIN(engine_brake_torque, params_.engine.engine_brake_torque, 0.0, 500.0)
 DH_PLAIN(wheelspin_limit, params_.wheelspin_limit, 0.0, 10.0)
-DH_PLAIN(brake_torque_front, params_.max_brake_torque_front, 0.0, 20000.0)
-DH_PLAIN(brake_torque_rear, params_.max_brake_torque_rear, 0.0, 20000.0)
-DH_PLAIN(handbrake_torque, params_.handbrake_torque, 0.0, 20000.0)
+DH_PLAIN(brake_torque_front, params_.max_brake_torque_front, 0.0, 200000.0)
+DH_PLAIN(brake_torque_rear, params_.max_brake_torque_rear, 0.0, 200000.0)
+DH_PLAIN(handbrake_torque, params_.handbrake_torque, 0.0, 200000.0)
 DH_DEGREES(max_steer_deg, params_.steering.max_angle, 1.0, 60.0)
 DH_PLAIN(drag_area, params_.drag_area, 0.0, 10.0)
 DH_PLAIN(front_roll_center, params_.front_roll_center, 0.0, 1.0)
@@ -680,6 +681,7 @@ void DHVehicle::_bind_methods() {
     DH_BIND(wheelbase)
     DH_BIND(track_width)
     DH_BIND(wheel_radius)
+    DH_BIND(wheel_inertia)
     DH_BIND(mount_height)
     DH_BIND(axle_offset)
     ADD_GROUP("Suspension", "");
@@ -755,6 +757,9 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_body_strength", "strength"), &DHVehicle::set_body_strength);
     ClassDB::bind_method(D_METHOD("get_body_strength"), &DHVehicle::get_body_strength);
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "body_strength"), "set_body_strength", "get_body_strength");
+    ClassDB::bind_method(D_METHOD("set_body_size", "size"), &DHVehicle::set_body_size);
+    ClassDB::bind_method(D_METHOD("get_body_size"), &DHVehicle::get_body_size);
+    ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "body_size"), "set_body_size", "get_body_size");
     ClassDB::bind_method(D_METHOD("get_crushed_share", "face"), &DHVehicle::get_crushed_share);
     ClassDB::bind_method(D_METHOD("get_dent", "face", "along"), &DHVehicle::get_dent);
     ADD_SIGNAL(MethodInfo("impacted", PropertyInfo(Variant::VECTOR3, "local_point"),

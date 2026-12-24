@@ -234,6 +234,7 @@ func _report_and_quit() -> void:
 		"finished": is_finished(),
 		"winner": winner(),
 		"rtt_ms": net.ping_ms() if net != null else 0.0,
+		"car_ids": cars.map(func(c): return CarCatalog.id_of(c.body_style)),
 		"remote_car_speeds": cars.map(func(c): return snappedf(c.linear_velocity.length(), 0.1)),
 	}
 	print("ROUND_REPORT ", JSON.stringify(report))
@@ -566,7 +567,15 @@ func _grid_transform(front_row: float, slot: int) -> Transform3D:
 	var column := slot % GRID_COLUMNS
 	var columns := mini(GRID_COLUMNS, car_specs.size() - row * GRID_COLUMNS)
 	var lateral := (column - (columns - 1) * 0.5) * GRID_LATERAL_SPACING
-	return _track.transform_at(front_row - row * GRID_ROW_SPACING, lateral)
+	return _track.transform_at(front_row - row * _row_spacing(), lateral)
+
+
+## Room for the longest car there.
+func _row_spacing() -> float:
+	var longest := 0.0
+	for spec in car_specs:
+		longest = maxf(longest, CarCatalog.length_of(int(spec.get("style", 0))))
+	return maxf(GRID_ROW_SPACING, longest + 2.5)
 
 
 ## Fisher-Yates with the round's generator, so host and replays agree.
@@ -585,7 +594,7 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 	car.body_style = int(spec.get("style", 0))
 	car.number = int(spec.get("number", 0))
 	car.tires = clampi(int(spec.get("tires", 0)), 0, Tires.NAMES.size() - 1)
-	car.transform = xform.translated(Vector3.UP * 0.8)
+	car.transform = xform.translated(Vector3.UP * (0.8 + maxf(CarCatalog.stands_higher(car.body_style), 0.0)))
 	if mode == Mode.CLIENT:
 		car.damage_enabled = false  # the host owns damage
 		car.show_damage = true
