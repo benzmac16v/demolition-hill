@@ -6,6 +6,28 @@ any style without code changes: export it as glTF, name it after the style,
 and drop it in a model folder. The game uses it the next time it builds a
 car of that style.
 
+## What the generated cars are based on
+
+Each style follows a kind of car, not one model. All of them share the same
+wheels, colliders and 3.0 m wheelbase, so the outline, pillars and trim do
+the work of telling them apart. The real figures are typical of the period,
+taken from published specifications of several makes, and rounded.
+
+| Style | Modelled on | Real length × height | In the game |
+| --- | --- | --- | --- |
+| Sedan | Late-70s full-size family sedan: three upright boxes, broad rear pillar, skirted rear wheels, five-mph bumpers | 5.4-5.6 × 1.34-1.42 m | 5.44 × 1.56 m |
+| Coupe | Mid-70s personal luxury coupe: long hood, hips, opera windows, half-vinyl roof, upright grille | about 5.4 × 1.34 m | 5.44 × 1.55 m |
+| Wagon | The sedan's estate: wood-grain sides, roof rack, two-way tailgate | 5.5-5.7 × 1.42-1.47 m | 5.44 × 1.63 m |
+| Hatch | Late-70s three-door hatchback: flat sides, thick rear pillar, plastic bumpers | 3.6-3.7 × 1.33-1.41 m | 5.24 × 1.64 m |
+| Van | 70s full-size work van: snub nose, driver over the wheels, sliding door, barn doors | 4.7-5.3 × about 2.0 m | 5.24 × 2.05 m |
+| Muscle | 1970 intermediate fastback: coke-bottle hips, ram-air scoop, ducktail, stripes | 5.15-5.4 × 1.33 m | 5.44 × 1.53 m |
+| Tow truck | 70s three-quarter-ton pickup with a rack and beacon | 4.9-5.4 × 1.77 m | 5.9 × 1.98 m |
+
+The cars are taller than real ones because the shared collider is: a lower
+roof would float above the ground when a car lands on it, and the driver
+wouldn't fit. The hatch has a hatchback's shape at a full-size car's length
+for the same reason.
+
 ## Where models go
 
 | Folder | Use |

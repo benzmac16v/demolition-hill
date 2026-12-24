@@ -8,6 +8,8 @@
 class_name CarParts
 extends RefCounted
 
+## UV for lamps that aren't a lens().
+const PLAIN_LENS := Vector2(9.0, 9.0)
 const LAMP_SHADER := preload("res://shaders/car_lamp.gdshader")
 
 static var _chrome_material: StandardMaterial3D
@@ -37,8 +39,36 @@ func add_mesh(st: SurfaceTool, mesh: Mesh, xform: Transform3D, color: Color) -> 
 	for idx in indices:
 		st.set_color(color)
 		st.set_normal((normal_basis * normals[idx]).normalized())
+		if st == lamps:
+			st.set_uv(PLAIN_LENS)
 		st.add_vertex(xform * vertices[idx])
 	_counts[st] += indices.size()
+
+
+## A headlamp's domed glass facing the nose: an ellipse at `square` 2,
+## squarer above. UV runs -1..1 across it, for car_lamp.gdshader.
+func lens(at: Vector3, half: Vector2, square: float, color: Color) -> void:
+	const RINGS := [0.0, 0.45, 0.8, 1.0]
+	const SEGMENTS := 20
+	var point := func(f: float, segment: int) -> Array:
+		var way := Vector2.from_angle(TAU * segment / SEGMENTS)
+		var uv := way * f / pow(pow(absf(way.x), square) + pow(absf(way.y), square), 1.0 / square)
+		var out := minf(half.x, half.y) * 0.28 * (1.0 - f * f)
+		var normal := Vector3(uv.x * 0.5, uv.y * 0.5, -1.0).normalized()
+		return [at + Vector3(uv.x * half.x, uv.y * half.y, -out), normal, uv]
+	for ring in RINGS.size() - 1:
+		for segment in SEGMENTS:
+			var a: Array = point.call(RINGS[ring], segment)
+			var b: Array = point.call(RINGS[ring + 1], segment)
+			var c: Array = point.call(RINGS[ring + 1], segment + 1)
+			var d: Array = point.call(RINGS[ring], segment + 1)
+			# Clockwise seen from ahead of the car.
+			for corner in ([a, b, c] if ring == 0 else [a, b, c, a, c, d]):
+				lamps.set_color(color)
+				lamps.set_normal(corner[1])
+				lamps.set_uv(corner[2])
+				lamps.add_vertex(corner[0])
+				_counts[lamps] += 1
 
 
 func box(st: SurfaceTool, size: Vector3, position: Vector3, color: Color, basis := Basis.IDENTITY) -> void:

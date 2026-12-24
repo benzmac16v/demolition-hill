@@ -54,7 +54,7 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name) ^ number
 	dirt = rng.randf_range(0.1, 0.35)
-	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)])
+	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.WHEEL_LOOKS.get(body_style, Vector2.ZERO), rng)
 	if audio_enabled:
 		var audio := CarAudio.new()
 		audio.name = "Audio"

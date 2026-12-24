@@ -315,3 +315,83 @@ func test_side_markers_leave_with_their_panel() -> void:
 	# Assert
 	assert_true(amber > 0, "the front wing has no marker lamp")
 	car.free()
+
+
+func test_no_two_styles_share_an_outline() -> void:
+	# Arrange / Act: what you'd recognise a car by from far off.
+	var seen := {}
+	for style in CarBodyBuilder.STYLES:
+		var p := CarBodyBuilder.profile(style)
+		seen[str(p.top)] = true
+		seen[str([p.cabin.length, p.cabin.height, p.cabin.quarter, p.cabin.rear_rake])] = true
+
+	# Assert
+	assert_true(seen.size() == CarBodyBuilder.STYLES.size() * 2, "styles share a body or a cabin")
+
+
+func test_wheel_openings_clear_the_tyre() -> void:
+	const TYRE := 0.36
+	var openings: Array = CarBodyBuilder.STYLES.keys().map(func(style: int) -> Dictionary: return CarBodyBuilder.profile(style))
+	openings.append(CarBodyBuilder.PICKUP)
+	for p in openings:
+		for i in 13:
+			var edge := CarBodyBuilder.arch_edge(p, false, 0.45, PI * i / 12.0)
+			assert_true(edge.length() >= 0.449, "front opening pinches the wheel at %d (%.3f m)" % [i, edge.length()])
+		# Rear wheels don't steer, so metal may hang over them, but not ahead
+		# of or behind them.
+		var ends := [CarBodyBuilder.arch_edge(p, true, 0.45, 0.0), CarBodyBuilder.arch_edge(p, true, 0.45, PI)]
+		for end in ends:
+			assert_true(absf(end.x) > TYRE + 0.05, "rear opening is too short: %s" % end)
+
+
+func test_nose_and_hood_meet_without_holes() -> void:
+	# The nose is filled in with rows straight across, so the outline above
+	# the shoulder must climb all the way to the middle.
+	for style in CarBodyBuilder.STYLES:
+		var p := CarBodyBuilder.profile(style)
+		for end in [-1.0, 1.0]:
+			var z: float = end * p.length * 0.5
+			var section := CarShape._body_section(0.9, -0.35, 0.25, p, z)
+			for i in range(section.size() / 4, section.size() / 2):
+				if section[i].x < 0.88:
+					assert_true(section[i + 1].y >= section[i].y - 0.0005, "%s dips at x = %.2f on end %d" % [CarBodyBuilder.STYLE_NAMES[style], section[i].x, end])
+
+
+func test_van_driver_sits_over_the_front_wheels() -> void:
+	# Arrange
+	var arch := Vector4(-1.5, 1.5, -0.37, 0.45)
+
+	# Act
+	var van := CabInterior.plan(CarBodyBuilder.profile(CarBodyBuilder.Style.VAN), arch)
+
+	# Assert: far forward, on a floor above the wheel wells, behind a window.
+	assert_true(van.hip.z < -0.5, "driver sits back at %.2f" % van.hip.z)
+	assert_true(van.floor > arch.z + arch.w, "the floor is cut by the wheel wells")
+	var c: Dictionary = CarBodyBuilder.profile(CarBodyBuilder.Style.VAN).cabin
+	assert_true(van.hip.z < c.z - c.length * 0.5 + CarBodyBuilder.STYLES[CarBodyBuilder.Style.VAN].doors[2] * c.length, "driver sits behind sheet metal")
+
+
+func test_scoop_and_spoiler_are_part_of_their_lids() -> void:
+	# Arrange / Act
+	var car := _styled_car(CarBodyBuilder.Style.MUSCLE)
+
+	# Assert: raised above the plain lid, in the same mesh.
+	for path in ["Details/HoodPanel", "Details/TrunkPanel"]:
+		assert_true(car.get_node(path).get_child_count() == 1, "%s has extra meshes" % path)
+	var hood := (car.get_node("Details/HoodPanel/Hood") as MeshInstance3D).mesh.get_aabb()
+	assert_true(hood.end.y > 0.4, "no scoop on the hood (%.2f m)" % hood.end.y)
+	car.free()
+
+
+func test_headlamp_glass_faces_forward() -> void:
+	# Arrange
+	var parts := CarParts.new()
+
+	# Act
+	parts.lens(Vector3.ZERO, Vector2(0.1, 0.1), 2.0, Color.WHITE)
+	var arrays := parts.lamps.commit().surface_get_arrays(0)
+
+	# Assert: every triangle clockwise seen from ahead (-Z), Godot's front.
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for t in range(0, v.size(), 3):
+		assert_true((v[t + 1] - v[t]).cross(v[t + 2] - v[t]).z > 0.0, "triangle %d faces into the car" % (t / 3))

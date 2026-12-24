@@ -47,15 +47,18 @@ static func plan(p: Dictionary, arch: Vector4) -> Dictionary:
 	var deck := CarShape._curve(p.top, c.z)
 	var front := cowl + 0.1
 	var rear := back - 0.22
-	if arch.w > 0.0:
+	var floor_y := CarShape._curve(p.bottom, 0.0) + 0.16
+	if p.get("cab_over", false):
+		# The driver sits on top of the front wheels, on a floor above them.
+		floor_y = maxf(floor_y, arch.z + arch.w + 0.03) if arch.w > 0.0 else 0.11
+	elif arch.w > 0.0:
 		# Between the wheel wells.
 		front = maxf(front, arch.x + arch.w + 0.04)
 		rear = minf(rear, arch.y - arch.w - 0.04)
-	var floor_y := CarShape._curve(p.bottom, 0.0) + 0.16
 	var roof: float = deck + c.height - 0.06
 	var hip := Vector3(-float(c.get("half_width", 0.88)) * 0.43,
-		clampf(roof - 0.98, floor_y + 0.13, 0.12),
-		minf(maxf(cowl + 1.0, front + 0.88), rear - 0.3))
+		clampf(roof - 0.98, floor_y + 0.13, maxf(0.12, floor_y + 0.13)),
+		minf(maxf(cowl + (1.08 if p.get("cab_over", false) else 1.0), front + 0.88), rear - 0.3))
 	return {"cowl": cowl, "back": back, "front": front, "rear": rear, "deck": deck, "floor": floor_y,
 		"dash": maxf(deck, CarShape._curve(p.top, cowl + 0.14)) + 0.02,
 		"half": float(c.get("half_width", 0.88)) - 0.13, "hip": hip, "roof": roof}

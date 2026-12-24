@@ -10,6 +10,9 @@ uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform vec3 rim_color : source_color = vec3(0.2);
 instance uniform float dirt_amount = 0.4;
+// x: 0 vented steel, 1 full cover with fins, 2 rally wheel with five slots.
+// y: 1 for a whitewall.
+instance uniform vec2 wheel_look = vec2(0.0);
 
 const float VENTS = 10.0;
 
@@ -43,6 +46,9 @@ void fragment() {
 		caked = clamp((1.0 - caked) * dirt_amount * 1.35 + packed * dirt_amount * 0.35, 0.0, 0.96);
 		vec3 mud = texture(mud_albedo, UV * vec2(5.0, 1.0)).rgb * 0.75;
 		vec3 rubber = vec3(0.022) * mix(0.55, 1.25, h);
+		// A band of white rubber, gone yellow.
+		float band = 1.0 - smoothstep(0.012, 0.016, abs(abs(UV.y - 0.5) - 0.395));
+		rubber = mix(rubber, vec3(0.5, 0.47, 0.38) * mix(0.6, 1.0, grime.r), band * wheel_look.y);
 		ALBEDO = mix(rubber, mud, caked);
 		ROUGHNESS = mix(0.78, 0.62, caked * dirt_amount);
 		SPECULAR = 0.3;
@@ -71,9 +77,34 @@ void fragment() {
 		float corner = smoothstep(0.72, 0.9, r) * smoothstep(0.99, 0.93, r) + smoothstep(0.5, 0.3, r) * 0.45;
 		float caked = clamp(dirt_amount * (0.22 + corner * 0.9 + (grime.r - 0.45) * 1.2), 0.0, 0.95) * (1.0 - hole);
 		vec3 mud = texture(mud_albedo, UV * 1.5).rgb * 0.75;
+		float shine = 0.5;
+		float gloss = 0.42;
+		if (wheel_look.x > 0.5) {
+			float edge = clamp(fwidth(r) * 1.5, 0.004, 0.2);
+			float ring = smoothstep(0.87 - edge, 0.87 + edge, r);
+			worn *= 0.45;
+			shine = 0.9;
+			gloss = 0.28;
+			if (wheel_look.x < 1.5) {
+				// Pressed fins round a plain middle.
+				float fin = 0.5 + 0.5 * cos(atan(c.y, c.x) * 32.0);
+				fin = mix(0.55, fin, clamp(1.2 - fwidth(r) * 26.0, 0.0, 1.0));
+				float finned = smoothstep(0.42, 0.46, r) * (1.0 - smoothstep(0.78, 0.82, r));
+				hole = 0.0;
+				steel = vec3(0.6) * mix(1.0, mix(0.22, 1.0, fin), finned) * (1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.025, abs(r - 0.84))));
+			} else {
+				float turn5 = (fract(atan(c.y, c.x) / TAU * 5.0) - 0.5) * TAU / 5.0 * r;
+				vec2 q = abs(vec2(turn5, r - 0.64)) - vec2(0.075, 0.07);
+				float slot = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.06;
+				hole = 1.0 - smoothstep(-edge, edge, slot);
+				steel = mix(vec3(0.3, 0.3, 0.31), vec3(0.7), max(ring, 1.0 - smoothstep(0.24, 0.26, r)));
+				shine = mix(0.6, 0.95, ring);
+			}
+			steel = mix(steel, rust, worn * 0.8);
+		}
 		ALBEDO = mix(mix(steel, vec3(0.004), hole), mud, caked);
-		ROUGHNESS = mix(mix(0.42, 0.85, worn), 0.75, max(caked, hole));
-		METALLIC = 0.5 * (1.0 - worn) * (1.0 - caked) * (1.0 - hole);
+		ROUGHNESS = mix(mix(gloss, 0.85, worn), 0.75, max(caked, hole));
+		METALLIC = shine * (1.0 - worn) * (1.0 - caked) * (1.0 - hole);
 		SPECULAR = mix(0.5, 0.05, hole);
 	}
 }

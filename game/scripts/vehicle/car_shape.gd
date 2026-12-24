@@ -38,6 +38,8 @@ const LINE_ABOVE := 0.045
 const CREASE_CROWD := 4.0
 ## Where the hood's raised middle ends (m either side of the centreline).
 const HOOD_LINE := 0.34
+## How far the middle of the cowl stands above the `top` curve.
+const COWL_CROWN := 0.03
 
 
 ## Lower body from a style profile (see CarBodyBuilder.STYLES):
@@ -120,11 +122,13 @@ static func _pin_lid_edges(rings: Array[PackedVector3Array], stations: PackedFlo
 		rings[ring] = points
 
 
-## Share of the full width left at `z`: bodies narrow toward both ends.
+## Share of the full width left at `z`: bodies narrow toward both ends, and
+## some swell over the rear wheels (`hip`).
 static func taper(p: Dictionary, z: float) -> float:
 	var half_length: float = p.length * 0.5
 	var t := smoothstep(1.0, half_length, absf(z))
-	return 1.0 - t * float(p.get("nose_taper", 0.06) if z < 0.0 else p.get("tail_taper", 0.05))
+	var hip: float = p.get("hip", 0.0) * smoothstep(0.4, 1.35, z) * (1.0 - smoothstep(1.6, half_length, z))
+	return 1.0 + hip - t * float(p.get("nose_taper", 0.06) if z < 0.0 else p.get("tail_taper", 0.05))
 
 
 ## How far back from the very end the nose (`end` -1) or tail (+1) face
@@ -207,8 +211,10 @@ static func _body_section(half_width: float, bottom: float, top: float, p: Dicti
 		var back: float = cabin.z + cabin.length * 0.5
 		var ahead := smoothstep(0.0, 0.3, cowl - z)
 		var behind := smoothstep(0.0, 0.3, z - back)
-		fender = p.get("fender", 0.032) * (ahead + 0.6 * behind)
-		bulge = p.get("bulge", 0.02) * ahead * (1.0 - 0.6 * smoothstep(1.8, 2.7, -z))
+		# Flat across at the very ends, where the nose and tail faces meet it.
+		var fade := smoothstep(0.0, 0.3, float(p.length) * 0.5 - absf(z))
+		fender = p.get("fender", 0.032) * (ahead + 0.6 * behind) * fade
+		bulge = p.get("bulge", 0.02) * ahead * fade * (1.0 - 0.6 * smoothstep(1.8, 2.7, -z))
 	var shoulder := minf(p.get("shoulder", 0.07), height * 0.35)
 	var sill := minf(0.05, height * 0.2)
 	var dense := PackedVector2Array()

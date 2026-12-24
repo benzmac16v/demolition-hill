@@ -98,7 +98,7 @@ func _build(p: Dictionary, arch: Vector4, wheel_x: float, rng: RandomNumberGener
 func _build_engine(p: Dictionary, arch: Vector4, cowl: float, rng: RandomNumberGenerator) -> void:
 	var front: float = -float(p.length) * 0.5 + 0.24
 	var mid := (front + cowl - 0.06) * 0.5 + 0.08
-	var length := minf(0.62, (cowl - front) * 0.42)
+	var length := clampf((cowl - front) * 0.42, 0.4, 0.62)
 	var top := CarShape._curve(p.top, mid) - 0.08
 	var base := arch.z + 0.02
 	var paint: Color = [Color(0.4, 0.1, 0.02, 0.15), Color(0.03, 0.09, 0.24, 0.15), Color(0.12, 0.12, 0.12, 0.2)][rng.randi_range(0, 2)]

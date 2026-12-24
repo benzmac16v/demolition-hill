@@ -28,7 +28,7 @@ const END_WORN := 24.0
 enum State { ATTACHED, DANGLING, GONE }
 
 ## Per-car paint uniforms (car_paint.gdshaderinc) a torn-off panel keeps.
-const PAINT_PARAMS := ["paint", "rust_amount", "dirt_amount", "wear", "seed", "tear_zone", "seams", "seams2", "panel", "side_panels", "arches"]
+const PAINT_PARAMS := ["paint", "rust_amount", "dirt_amount", "wear", "seed", "tear_zone", "seams", "seams2", "panel", "side_panels", "arches", "style_shape"]
 
 ## Swing damping, 1/s.
 const DAMPING := 2.2

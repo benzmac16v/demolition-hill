@@ -34,6 +34,20 @@ void fragment() {
 	float white = smoothstep(0.5, 0.9, COLOR.g);
 	EMISSION = COLOR.rgb * COLOR.a * energy * mix(mix(0.25, 1.1, ribs) * mix(0.45, 1.25, bulb), headlight, white);
 
+	if (abs(UV.x) < 2.0) {
+		// A sealed beam: a bright bulb in a silvered bowl behind fluted glass.
+		float r = length(UV);
+		float fine = clamp(1.4 - fwidth(UV.x) * 11.0, 0.0, 1.0);
+		float flutes = mix(0.85, 0.7 + 0.3 * abs(sin(UV.x * 17.0)), fine);
+		flutes *= 1.0 - 0.3 * fine * (1.0 - smoothstep(0.02, 0.05, abs(abs(UV.y) - 0.33)));
+		float bowl = mix(1.0, 0.45, smoothstep(0.3, 0.95, r));
+		ALBEDO = mix(vec3(0.62), COLOR.rgb, 0.4) * flutes * bowl;
+		METALLIC = 0.75;
+		ROUGHNESS = 0.16;
+		SPECULAR = 0.8;
+		EMISSION = COLOR.rgb * COLOR.a * energy * flutes * (0.1 + 1.25 * exp(-r * r * 6.0)) * mix(1.0, headlight, white);
+	}
+
 	float wear = local_pos.z < 0.0 ? battered.x : battered.y;
 	float breaks_at = local_pos.x < 0.0 ? 0.55 : 0.88;
 	if (wear > breaks_at - 0.25) {
@@ -45,6 +59,7 @@ void fragment() {
 		if (wear > breaks_at) {
 			// Most of the glass is gone; a few pieces hang on in the rim.
 			float left = step(0.78, hash(floor(at)));
+			METALLIC = 0.0;
 			ALBEDO = mix(vec3(0.012), COLOR.rgb * 0.3, left * (1.0 - crack));
 			ROUGHNESS = mix(0.95, 0.1, left);
 			EMISSION = vec3(0.0);
