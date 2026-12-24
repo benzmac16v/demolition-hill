@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Story mode's page of the menu: the events on offer, the player's cars and
+# Career mode's page of the menu: the events on offer, the player's cars and
 # the ones for sale. The car under discussion is parked behind the menu.
 class_name CareerPage
 extends VBoxContainer
@@ -8,7 +8,7 @@ extends VBoxContainer
 signal shown_changed
 
 const TABS := ["Events", "Garage", "Buy a car"]
-## Longest a second press may take to start the story over.
+## Longest a second press may take to start the career over.
 const SURE_SECONDS := 3.0
 
 ## The car on show, as MenuStage takes it; {} for none.
@@ -55,7 +55,7 @@ func _init() -> void:
 
 ## The page is opening: events if there's a car to enter, or else the lot.
 func enter() -> void:
-	_career = Game.story()
+	_career = Game.get_career()
 	open_tab(0 if not _career.cars.is_empty() else 2)
 
 
@@ -136,7 +136,7 @@ func _build_events() -> void:
 
 
 func _enter(index: int) -> void:
-	if not Game.start_story_event(index):
+	if not Game.start_career_event(index):
 		_refresh()
 
 
@@ -225,7 +225,7 @@ func _repair_button(parent: Node, text: String, index: int, zones: Array) -> voi
 
 
 func _build_start_over() -> void:
-	var button := _choice(_body, "Start the story over", "", Callable())
+	var button := _choice(_body, "Start the career over", "", Callable())
 	button.pressed.connect(func(): _if_sure(button, func():
 		_career.start_over()
 		open_tab(2)))

@@ -8,7 +8,7 @@
 # --name=NAME, --bots=N, --seed=N, --layout="figure 8", --paving=paved,
 # --daytime=sunset, --weather=rain,
 # --autostart=PLAYERS (host starts once that many are in), --offline,
-# --story (open the story page).
+# --career (open the career page).
 # --net-lag/--net-loss are read by Net.
 extends Control
 
@@ -49,7 +49,7 @@ var _status: Label
 var _lan_list: ItemList
 var _lobby: LobbyPanel
 var _settings_panel: SettingsPage
-var _story: CareerPage
+var _career_page: CareerPage
 var _stage: MenuStage
 var _title: Control
 var _version_row: Control
@@ -271,7 +271,7 @@ func _build_ui() -> void:
 	_build_title(column)
 	_build_update_row(column)
 	_build_home(column)
-	_build_story(column)
+	_build_career(column)
 	_build_play(column)
 	_build_host(column)
 	_build_join(column)
@@ -367,10 +367,10 @@ func _build_home(column: VBoxContainer) -> void:
 	var home := VBoxContainer.new()
 	home.add_theme_constant_override("separation", 6)
 	column.add_child(home)
-	for item in [["story", "Story mode"], ["play", "Quick play"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["settings", "Settings"]]:
+	for item in [["career", "Career mode"], ["play", "Quick play"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["settings", "Settings"]]:
 		_nav_buttons[item[0]] = _nav(home, item[1], _open.bind(item[0]))
 	_nav(home, "Quit", func(): get_tree().quit())
-	_pages["home"] = [home, _nav_buttons.story]
+	_pages["home"] = [home, _nav_buttons.career]
 
 
 func _nav(parent: Node, text: String, action: Callable) -> Button:
@@ -387,12 +387,12 @@ func _nav(parent: Node, text: String, action: Callable) -> Button:
 	return button
 
 
-func _build_story(column: VBoxContainer) -> void:
-	var page := _page_panel(column, "story", "Story mode")
-	_story = CareerPage.new()
-	_story.shown_changed.connect(_refresh_stage)
-	page.add_child(_story)
-	_pages.story[1] = _story
+func _build_career(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "career", "Career mode")
+	_career_page = CareerPage.new()
+	_career_page.shown_changed.connect(_refresh_stage)
+	page.add_child(_career_page)
+	_pages.career[1] = _career_page
 
 
 func _build_play(column: VBoxContainer) -> void:
@@ -486,8 +486,8 @@ func _open(page: String) -> void:
 		(_pages[key][0] as Control).visible = key == page
 	_title.visible = page != "lobby"
 	_version_row.visible = page != "lobby"
-	if page == "story":
-		_story.enter()
+	if page == "career":
+		_career_page.enter()
 	var focus: Control = _pages[page][1]
 	if page == "home" and _nav_buttons.has(from):
 		focus = _nav_buttons[from]  # back where the player left off
@@ -506,8 +506,8 @@ func _refresh_stage() -> void:
 		ids.sort()
 		for id in ids:
 			entries.append(Net.roster[id].duplicate())
-	if _page == "story" and not _story.shown.is_empty():
-		entries.append(_story.shown.duplicate())
+	if _page == "career" and not _career_page.shown.is_empty():
+		entries.append(_career_page.shown.duplicate())
 	if entries.is_empty():
 		entries.append(Net.local_look.duplicate())
 	_stage.show_cars(entries)
@@ -664,5 +664,5 @@ func _handle_command_line() -> void:
 			_on_join(arg.get_slice("=", 1))
 		elif arg == "--offline":
 			_on_offline()
-		elif arg == "--story":
-			_open("story")
+		elif arg == "--career":
+			_open("career")

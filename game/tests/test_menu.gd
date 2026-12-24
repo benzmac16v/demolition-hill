@@ -48,7 +48,7 @@ func test_menu_opening_under_a_still_mouse_keeps_the_first_button_selected() -> 
 	quit.mouse_entered.emit()  # the layout moved it under the pointer
 	await tree.process_frame
 
-	assert_true(menu._nav_buttons.story.has_focus(), "%s is selected" % menu.get_viewport().gui_get_focus_owner())
+	assert_true(menu._nav_buttons.career.has_focus(), "%s is selected" % menu.get_viewport().gui_get_focus_owner())
 
 
 func test_moving_the_mouse_over_a_menu_button_selects_it() -> void:

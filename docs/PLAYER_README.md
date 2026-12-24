@@ -24,7 +24,7 @@ players. To stay off those servers, untick the code when you host.
 Everyone in a game needs the same version. If that fails, download the newest
 version from https://github.com/benzmac16v/demo-hill/releases/latest
 
-**Story mode:** buy a car, win prize money and work up from the Backyard to the
+**Career mode:** buy a car, win prize money and work up from the Backyard to the
 National final. Cars in better condition cost more. Damage stays until you pay
 for repairs, and a car whose engine is gone can't enter. You can own four cars.
 Leaving an event early wins nothing.

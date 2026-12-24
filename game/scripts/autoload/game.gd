@@ -36,8 +36,8 @@ var notice := ""
 var seed_override := 0
 ## Set once --restart-after= (a test hook) has restarted the round.
 var test_restarted := false
-const CAREER_PATH := "user://story.json"
-## The player's story, once somebody asks for it (see story()).
+const CAREER_PATH := "user://career.json"
+## The player's career, once somebody asks for it (see get_career()).
 var career: Career
 ## The page the menu opens on, once.
 var open_page := ""
@@ -61,17 +61,17 @@ func start_offline(bots: int) -> void:
 	get_tree().change_scene_to_file(ROUND_SCENE)
 
 
-## The story, loaded the first time. Tests and tools without a screen leave
+## The career, loaded the first time. Tests and tools without a screen leave
 ## the player's own alone.
-func story() -> Career:
+func get_career() -> Career:
 	if career == null:
 		career = Career.new("" if DisplayServer.get_name() == "headless" else CAREER_PATH)
 	return career
 
 
-## Enters one of the story's events. False if the car or the money won't do.
-func start_story_event(index: int) -> bool:
-	var event := story().enter(index)
+## Enters one of the career's events. False if the car or the money won't do.
+func start_career_event(index: int) -> bool:
+	var event := get_career().enter(index)
 	if event.is_empty():
 		return false
 	Net.leave()
@@ -82,8 +82,8 @@ func start_story_event(index: int) -> bool:
 	return true
 
 
-func return_to_story() -> void:
-	open_page = "story"
+func return_to_career() -> void:
+	open_page = "career"
 	return_to_menu()
 
 

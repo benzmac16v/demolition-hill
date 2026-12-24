@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Story mode: what cars and repairs cost, what events pay, that nobody gets
+# Career mode: what cars and repairs cost, what events pay, that nobody gets
 # stuck, and that damage and money carry over.
 extends "res://tests/test_base.gd"
 
@@ -115,7 +115,7 @@ func test_nobody_gets_stuck_without_a_car() -> void:
 		assert_true(Career.resale(career.car()) == 0, "seed %d: the present sells for $%d" % [sd, Career.resale(career.car())])
 
 
-func test_new_story_starts_with_a_car_within_reach() -> void:
+func test_new_career_starts_with_a_car_within_reach() -> void:
 	for sd in range(1, 60):
 		var career := Career.new("", sd)
 		assert_true(career.lot.any(func(offer): return offer.price > 0 and offer.price <= career.money and Career.can_race(offer)), "seed %d: nothing for $%d" % [sd, career.money])
@@ -137,9 +137,9 @@ func test_buying_takes_the_money_and_selling_keeps_the_right_car() -> void:
 	assert_true(career.lot[-1].price == 0 or not career.buy(career.lot.size() - 1), "bought on credit")
 
 
-func test_story_survives_saving_and_nonsense() -> void:
+func test_career_survives_saving_and_nonsense() -> void:
 	# Arrange
-	var path := "user://test_story.json"
+	var path := "user://test_save.json"
 	DirAccess.remove_absolute(path)
 	var career := Career.new(path, 5)
 	career.money = 1234567
@@ -182,7 +182,7 @@ func test_car_arrives_as_damaged_as_it_left() -> void:
 	assert_true(body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] != before, "no dents")
 
 
-func test_round_uses_the_story_car_and_settles_once() -> void:
+func test_round_uses_the_career_car_and_settles_once() -> void:
 	# Arrange
 	var kept: Career = Game.career
 	var career := Career.new("", 5)
@@ -206,7 +206,7 @@ func test_round_uses_the_story_car_and_settles_once() -> void:
 		if car != round_node.player:
 			round_node._stop_engine(car)
 	await physics_frames(5)
-	round_node._settle_story()
+	round_node._settle_career()
 
 	# Assert
 	assert_true(round_node.is_finished() and career.money == money + Career.purse(event, 0), "won $%d" % (career.money - money))
@@ -228,7 +228,7 @@ func test_car_the_officials_stopped_still_has_its_engine() -> void:
 
 	# Act
 	round_node._stop_engine(round_node.player)
-	round_node._settle_story()
+	round_node._settle_career()
 
 	# Assert
 	assert_true(Career.can_race(Game.career.car()), "engine written off")
@@ -236,7 +236,7 @@ func test_car_the_officials_stopped_still_has_its_engine() -> void:
 	Game.career = kept
 
 
-func test_story_page_buys_repairs_and_offers_events() -> void:
+func test_career_page_buys_repairs_and_offers_events() -> void:
 	# Arrange
 	var kept: Career = Game.career
 	Game.career = Career.new("", 5)

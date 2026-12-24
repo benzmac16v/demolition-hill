@@ -79,9 +79,9 @@ var _controls_locked := false
 var _spectate_index := 0
 var _spectating := false
 var _scored := false
-## Story mode: the event being played ({} otherwise), and whether its prize
+## Career mode: the event being played ({} otherwise), and whether its prize
 ## and the damage are in the books.
-var story := {}
+var career_event := {}
 var _settled := false
 ## How good the rivals are, 0-1; below 0 they're a mixed bunch.
 var _rival_skill := -1.0
@@ -246,7 +246,7 @@ func _apply_config(config: Dictionary) -> void:
 	scores_before = config.get("scores", {})
 	round_id = int(config.get("round", 0)) & 0xFF
 	if mode == Mode.OFFLINE:
-		story = config.get("story", {})
+		career_event = config.get("career_event", {})
 		_rival_skill = config.get("skill", -1.0)
 	if config.has("seed"):
 		round_seed = int(config.seed)
@@ -308,17 +308,17 @@ func _physics_process(delta: float) -> void:
 	if is_finished() and not _scored:
 		_scored = true
 		Game.record_result(self)
-		_settle_story()
+		_settle_career()
 
 
-## Story mode: the prize and the damage go in the books, once: when the
+## Career mode: the prize and the damage go in the books, once: when the
 ## event is over, or when the player leaves it.
-func _settle_story() -> void:
-	if story.is_empty() or _settled:
+func _settle_career() -> void:
+	if career_event.is_empty() or _settled:
 		return
 	_settled = true
 	var health := player.get_damage_state() if _stopped_with.is_empty() else _stopped_with
-	Game.story().settle(story, placed().find(player_id) if is_finished() else -1, health, not is_finished())
+	Game.get_career().settle(career_event, placed().find(player_id) if is_finished() else -1, health, not is_finished())
 
 
 ## Out of time in the derby: the officials wave the car off.
@@ -416,10 +416,10 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("restart_round") and not story.is_empty():
+	if event.is_action_pressed("restart_round") and not career_event.is_empty():
 		# What's done is done: no second go at the same event.
 		if is_finished():
-			Game.return_to_story()
+			Game.return_to_career()
 	elif event.is_action_pressed("restart_round") and mode != Mode.CLIENT:
 		# Starting over mid-round (a stalemate, a friend waiting to get in)
 		# takes a second press.
@@ -431,9 +431,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cycle_spectate(-1 if event.is_action_pressed("steer_left") else 1)
 	elif event.is_action_pressed("pause"):
 		# Rounds can't pause (online), so leaving takes a second press.
-		if not story.is_empty() and (is_finished() or leave_armed > 0.0):
-			_settle_story()
-			Game.return_to_story()
+		if not career_event.is_empty() and (is_finished() or leave_armed > 0.0):
+			_settle_career()
+			Game.return_to_career()
 		elif leave_armed > 0.0:
 			Game.leave_round()
 		else:

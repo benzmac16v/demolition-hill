@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Story mode: buy a car, win money with it, and keep it (or the next one)
+# Career mode: buy a car, win money with it, and keep it (or the next one)
 # running from the backyard to the national final. This is the book-keeping;
 # CareerPage shows it and HillRound plays the events.
 #
@@ -281,7 +281,7 @@ func round_config(event: Dictionary) -> Dictionary:
 		rival.health[Car.Zone.RADIATOR] = maxi(rival.health[Car.Zone.RADIATOR], 40)
 		rival.merge({"kind": "bot", "peer": 0, "name": Game.BOT_NAMES[i % Game.BOT_NAMES.size()]})
 		grid.append(rival)
-	return {"seed": rng.randi() | 1, "cars": grid, "story": event, "skill": about.skill,
+	return {"seed": rng.randi() | 1, "cars": grid, "career_event": event, "skill": about.skill,
 		"contest": event.contest, "layout": event.layout, "paving": event.paving, "daytime": event.daytime, "weather": event.weather}
 
 
@@ -359,7 +359,7 @@ func save() -> void:
 	# Written beside the old one first: a crash half way loses nothing.
 	var file := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if file == null:
-		push_warning("can't save the story: %s" % error_string(FileAccess.get_open_error()))
+		push_warning("can't save the career: %s" % error_string(FileAccess.get_open_error()))
 		return
 	var written := file.store_string(JSON.stringify(to_dict(), "\t"))
 	file.close()
@@ -387,11 +387,11 @@ func _load() -> bool:
 		return true
 	# Not ours to throw away: keep it to look at.
 	DirAccess.rename_absolute(path, path + ".broken")
-	push_warning("the saved story couldn't be read; it's kept as %s.broken" % path)
+	push_warning("the saved career couldn't be read; it's kept as %s.broken" % path)
 	return false
 
 
-## False if `raw` isn't a saved story. Numbers out of range are put right.
+## False if `raw` isn't a saved career. Numbers out of range are put right.
 func from_dict(raw) -> bool:
 	if typeof(raw) != TYPE_DICTIONARY or int(_number(raw.get("version"))) != VERSION:
 		return false
