@@ -25,7 +25,7 @@ const PRICE := 100
 ## Metres from the mount.
 const REACH := 8.0
 
-const KEYS := ["name", "mount", "about", "price", "parts", "effect", "loosens", "drops", "stretch", "comment"]
+const KEYS := ["name", "mount", "about", "price", "parts", "effect", "loosens", "drops", "stretch", "model", "comment"]
 ## Kilos, shares, and square metres of drag.
 const EFFECTS := {"weight": [0.0, 10000.0], "power": [0.0, 50.0], "grip": [0.1, 10.0], "drag": [0.0, 20.0], "body": [0.1, 10.0]}
 ## What each kind of part needs, and what it may have besides.
@@ -47,7 +47,7 @@ static func count() -> int:
 	return _all.size()
 
 
-## {id, text, name, about, price, mount, parts, effect, loosens, drops, stretch, listed}, or {}.
+## {id, text, name, about, price, mount, parts, effect, loosens, drops, stretch, model, listed}, or {}.
 static func recipe(number: int) -> Dictionary:
 	return _all[number] if number >= 0 and number < count() else {}
 
@@ -202,9 +202,13 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 		problems.append("\"price\" must be a number from 0 to 1000000")
 	if typeof(raw.get("stretch", false)) != TYPE_BOOL:
 		problems.append("\"stretch\" must be true or false")
+	if raw.has("model") and ModModels.tidy(raw.model) == "":
+		problems.append("\"model\" must be the name of a .glb file beside this one")
 	var parts := []
 	var given = raw.get("parts")
-	if typeof(given) != TYPE_ARRAY or given.is_empty() or given.size() > MAX_PARTS:
+	if given == null and raw.has("model"):
+		pass  # seen only by those who have the mod
+	elif typeof(given) != TYPE_ARRAY or given.is_empty() or given.size() > MAX_PARTS:
 		problems.append("\"parts\" must be a list of 1 to %d parts" % MAX_PARTS)
 	else:
 		for i in given.size():
@@ -214,7 +218,7 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 			parts.append(part)
 	if not problems.is_empty():
 		return {}
-	return {"name": title, "about": CarCatalog._text(raw.get("about", ""), CarCatalog.MAX_ABOUT), "price": int(price), "mount": mount, "parts": parts, "effect": effect,
+	return {"name": title, "model": raw.get("model", ""), "about": CarCatalog._text(raw.get("about", ""), CarCatalog.MAX_ABOUT), "price": int(price), "mount": mount, "parts": parts, "effect": effect,
 		"loosens": when.loosens, "drops": when.drops, "stretch": raw.get("stretch", false)}
 
 

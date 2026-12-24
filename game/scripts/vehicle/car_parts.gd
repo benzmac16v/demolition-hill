@@ -227,6 +227,11 @@ func _tri(st: SurfaceTool, points: Array, normals: Array, color: Color, uvs := [
 	_counts[st] += 3
 
 
+static func lamp_material() -> ShaderMaterial:
+	_ensure_materials()
+	return _lamp_material
+
+
 static func _ensure_materials() -> void:
 	if _chrome_material != null:
 		return

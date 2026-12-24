@@ -58,7 +58,7 @@ func _examples() -> Array:
 
 func test_example_cars_build_and_stand_on_their_wheels() -> void:
 	var cars := _examples()
-	assert_true(cars.size() == 4, "%d example cars" % cars.size())
+	assert_true(cars.size() == 5, "%d example cars" % cars.size())
 	var ground := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()
@@ -78,7 +78,7 @@ func test_example_cars_build_and_stand_on_their_wheels() -> void:
 			assert_true(car.is_wheel_in_contact(wheel), "%s: wheel %d is off the ground" % [title, wheel])
 		var bounds: AABB = (car.get_node("Body") as MeshInstance3D).mesh.get_aabb()
 		var wanted: float = CarBodyBuilder.profile(car.body_style).length
-		assert_almost(bounds.size.z, wanted, "%s's length" % title, 0.1)
+		assert_almost(bounds.size.z, wanted, "%s's length" % title, 0.1 if CarCatalog.recipe(car.body_style).model == "" else ModModels.MISFIT)
 		assert_almost(car.mass, CarSpecs.of(car.body_style).mass, "%s's weight" % title, 0.5)
 
 
@@ -266,7 +266,7 @@ func test_menu_offers_mod_cars() -> void:
 	menu._open("mods")
 	menu._open("garage")
 	var list: OptionButton = menu._style_option
-	assert_true(list.item_count == CarCatalog.OURS + 4, "%d cars listed" % list.item_count)
+	assert_true(list.item_count == CarCatalog.OURS + 5, "%d cars listed" % list.item_count)
 	menu.pick_car(cars[0])
 	assert_true(Net.local_look.style == cars[0] and list.get_selected_id() == cars[0], "picked %d" % Net.local_look.style)
 	Mods.refresh(["example"])

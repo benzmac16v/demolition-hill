@@ -54,6 +54,20 @@ static func install(details: Node3D, body: MeshInstance3D, p: Dictionary, arch: 
 	return cab
 
 
+## Only a driver, belted into a racing seat with a wheel to hold, for a model
+## that has room for nothing else. `hip` is where the driver sits.
+static func seat_driver(details: Node3D, hip: Vector3, p: Dictionary, rng: RandomNumberGenerator) -> CabInterior:
+	var cab := CabInterior.new()
+	cab.name = "Cab"
+	cab.layout = {"era": p.get("era", 1970), "hip": hip, "floor": hip.y - 0.2, "deck": hip.y + 0.3, "hoop": hip.z + 0.36, "harness": hip.y + 0.4}
+	cab._start(rng)
+	cab._build_seat()
+	cab._build_driver(false, rng)
+	cab._finish()
+	details.add_child(cab)
+	return cab
+
+
 ## Where everything sits (car local) for a body profile.
 static func plan(p: Dictionary, arch: Vector4) -> Dictionary:
 	var c: Dictionary = p.cabin
@@ -169,9 +183,7 @@ func give() -> PackedFloat32Array:
 # --- Building ----------------------------------------------------------------------
 
 func _build(truck: bool, rng: RandomNumberGenerator) -> void:
-	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trims: Array = TRIMS[layout.era]
-	_trim = trims[rng.randi_range(0, trims.size() - 1)]
+	_start(rng)
 	# Half keep the seat it was built with; the rest bolt in a racing bucket.
 	var stock := truck or rng.randf() < 0.5
 	var bench: bool = stock and layout.era <= 1980
@@ -185,6 +197,16 @@ func _build(truck: bool, rng: RandomNumberGenerator) -> void:
 	else:
 		_build_seat()
 	_build_driver(truck, rng)
+	_finish()
+
+
+func _start(rng: RandomNumberGenerator) -> void:
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trims: Array = TRIMS[layout.era]
+	_trim = trims[rng.randi_range(0, trims.size() - 1)]
+
+
+func _finish() -> void:
 	_st.index()
 	mesh = _st.commit()
 	if _material == null:

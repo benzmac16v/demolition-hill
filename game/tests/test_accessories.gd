@@ -154,7 +154,7 @@ func test_the_example_mod_brings_some() -> void:
 	Mods.folder = "user://test_accessories"
 	Mods.add_example()
 	Mods.refresh([])
-	assert_true(Mods.found.size() == 1 and Mods.found[0].problems.is_empty() and Mods.found[0].accessories.size() == 3, "found %s" % [Mods.found])
+	assert_true(Mods.found.size() == 1 and Mods.found[0].problems.is_empty() and Mods.found[0].accessories.size() == 4, "found %s" % [Mods.found])
 	assert_true(AccessoryCatalog.find("example/jet_engine") >= 0, "no jet engine to pick")
 	Mods.refresh(["example"])
 	assert_true(AccessoryCatalog.find("example/jet_engine") < 0, "it's still there when switched off")

@@ -21,6 +21,8 @@ A mod is any of these:
   `version`, `author` and `about`
 - that folder as a `.zip`
 
+A car or an accessory can bring a `.glb` model along.
+
 Cars and tracks from mods that are switched on turn up everywhere ours do: your car, bots,
 the career lot and online. Friends don't need the mod. The recipe is sent to
 them, so everyone sees the same car and races on the same track.
@@ -48,6 +50,7 @@ Start from one of ours and write down only what's different:
 | `price` | Dollars for a perfect one, in career mode |
 | `engine` | How it sounds: `buzzy_four`, `worn_four`, `straight_six`, `holed_six`, `stock_v8`, `glasspack_v8`, `cammed_v8`, `open_header_v8` |
 | `wheels` | `steel`, `cover`, `rally`, `alloy` or `plastic` |
+| `model` | A `.glb` file beside this one, shown instead of the generated body. See **Models** |
 | `comment` | For you. The game ignores it |
 
 ### `size`, in metres
@@ -172,7 +175,8 @@ or the mod is gone.
 | --- | --- |
 | `name` | Required. Up to 32 letters |
 | `mount` | Required: `roof`, `hood`, `trunk`, `front`, `rear` or `sides` |
-| `parts` | Required. 1 to 200, see below |
+| `parts` | 1 to 200, see below. Required, unless there's a `model` |
+| `model` | A `.glb` file beside this one, shown instead of the parts. See **Models** |
 | `effect` | What it does to the car, below. Left out, it's only for looks |
 | `loosens`, `drops` | Health (0-100) of that part of the car at which it starts to flap and falls off. 45 and 18 if left out. Only for the roof and sides, and a trunk piece on a roof |
 | `price` | What it costs in career mode, 0 to 1000000. 100 if left out |
@@ -206,10 +210,54 @@ lamps) and `mirror` (`true` puts a second one on the other side).
 how much crushing the car takes. All but `body` end when the piece comes off,
 and what's on the hood, trunk or a bumper leaves with that panel.
 
+## Models
+
+A car or an accessory can have a model from Blender or any program that exports
+glTF. Put the `.glb` beside the `.json`, in the same folder or zip, and name it:
+`"model": "bathtub.glb"`. The example mod's bathtub and rubber duck show how.
+
+**Friends don't need it.** Only the `.json` is sent to them. They see the car
+it's based on, at the same size, or the accessory's `parts`. The model never
+changes how a car drives or what it hits: that's the recipe's. So give the recipe
+the model's `size`; the Mods page warns when they're far apart.
+
+**Cars.** Metres, nose toward Blender's +Y, and the origin where
+`CAR_MODELS.md` says. The names of the objects say what they are (capitals, `_`
+and numbers at the end don't matter):
+
+| Name | What the game does with it |
+| --- | --- |
+| `Body` | Required. Painted, rusted and dented like ours |
+| `Cabin`, `Hood`, `Trunk` | The same. Hood and trunk flap open and fly off. With a `Cabin` and no `Interior`, our own interior goes in, sized by the recipe's `shape` |
+| `FrontBumper...`, `RearBumper...` | All objects whose names start like this hang loose and fall off together |
+| `Headlamp...`, `Taillamp...` | Light up, and break |
+| `Interior` | Yours instead of ours |
+| `Driver` | An empty at the driver's hips: a driver in a racing seat, and nothing else of our interior |
+| `Number` | An empty at the height and distance along the side where the number goes |
+| `MountRoof`, `MountHood`, `MountTrunk`, `MountFront`, `MountRear`, `MountSides` | Empties where accessories go. Left out, the recipe's shape decides |
+| anything else | Bolted on. Bends with the body, keeps its own material |
+
+The wheels are the game's: model the openings for them.
+
+**Colour.** The painted parts take the player's colour. A picture on their
+material goes on top of the paint, wherever it isn't see-through, and fades, rusts
+and scrapes with it. Vertex colours choose primer or bare rust, see
+`CAR_MODELS.md`. Everything else keeps its own material, except one whose name
+starts with `Paint`, or none at all: that's the car's colour too.
+
+**Accessories.** Metres from the mount, as with `parts`, with -Y in Blender
+toward the back. All of it is shown; the names don't matter.
+
+**What fits.** One `.glb` with everything inside, exported without compression.
+Pictures are PNG or JPEG up to 4096 pixels. The most is 64 MB and 500,000
+triangles, but there may be sixteen cars: the page says so when a model is heavy
+(a car over 40,000 triangles or 10 materials, an accessory over 8,000 or 4).
+Animations, lights and cameras are left out.
+
 ## Good to know
 
 - Changing a file makes it a new car. One you already own in career mode stays
   as you bought it.
-- `.glb` models can replace the look of our own cars today (`CAR_MODELS.md`).
-  Models for new cars and accessories come next.
+- A `.glb` can also replace the look of one of our own cars, on your computer
+  only (`CAR_MODELS.md`).
 - No real makes or badges, please, in anything you share.

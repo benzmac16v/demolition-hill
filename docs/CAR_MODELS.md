@@ -94,11 +94,14 @@ File names: `sedan.glb`, `coupe.glb`, `wagon.glb`, `hatch.glb`, `van.glb`,
 - **A mesh node named `Cabin`** (optional). It dents too. If there isn't
   one, the scene's cabin is hidden, so the model's `Body` can include the
   greenhouse.
-- **Any other mesh nodes** become fixed details (bumpers, lamps, mirrors).
-  They keep their own materials and don't dent.
+- **`Hood`, `Trunk`, `FrontBumper`, `RearBumper`, `Headlamp`, `Taillamp`,
+  `Interior`, `Driver`, `Number` and the mounts** (all optional) are described in
+  `MODDING.md`, as for new cars from mods.
+- **Any other mesh nodes** become details (mirrors, exhausts). They keep
+  their own materials and bend with the body, but don't rust.
 
-Node transforms are baked in, and multiple surfaces on `Body` or `Cabin` are
-merged into one.
+Node transforms are baked in. Surfaces on `Body` or `Cabin` are merged into one,
+and details into one for each material.
 
 ## Scale, axes and placement
 
@@ -128,6 +131,9 @@ rust, mud and scrapes. Vertex colours say what each surface is:
 | 0.66 | Primer (flat grey) |
 | 0.33 | Bare rust |
 | 0.0 | Window opening (near-black; derby cars run without glass) |
+
+A picture (base colour texture) on the material goes on top of the paint where
+it isn't see-through.
 
 A model without vertex colours is painted all over.
 

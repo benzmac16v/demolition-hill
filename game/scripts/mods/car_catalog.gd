@@ -20,7 +20,7 @@ const MAX_NAME := 32
 const MAX_ABOUT := 160
 
 const DECADES := [1970, 1980, 1990, 2000]
-const KEYS := ["name", "base", "about", "decade", "price", "engine", "wheels", "size", "shape", "drive", "physics", "comment"]
+const KEYS := ["name", "base", "about", "decade", "price", "engine", "wheels", "size", "shape", "drive", "physics", "model", "comment"]
 ## Metres. The body builder's nose and tail need the shortest.
 const SIZES := {"length": [2.6, 14.0], "width": [1.2, 3.6], "wheelbase": [1.0, 6.0], "track": [0.8, 3.0],
 	"wheel_radius": [0.2, 1.0], "wheel_width": [0.1, 0.8], "lift": [-0.2, 1.2]}
@@ -54,7 +54,7 @@ static func is_ours(style: int) -> bool:
 
 
 ## The recipe behind a car, or {} if it's one of ours (or no car at all):
-## {id, text, name, about, profile, spec, size, physics, wheels, engine, price, listed}.
+## {id, text, name, about, profile, spec, size, physics, wheels, engine, price, model, listed}.
 static func recipe(style: int) -> Dictionary:
 	return _mods[style - OURS] if style >= OURS and style < count() else {}
 
@@ -200,9 +200,11 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 		else:
 			look = Vector2(CarBodyBuilder.WHEEL_KINDS.find(wheels), 0.0)
 	var physics := _physics(_section(raw, "physics", problems), problems)
+	if raw.has("model") and ModModels.tidy(raw.model) == "":
+		problems.append("\"model\" must be the name of a .glb file beside this one")
 	if not problems.is_empty():
 		return {}
-	return {"name": title, "about": spec.about, "decade": int(decade) / 10 * 10, "profile": p, "spec": spec, "size": size, "physics": physics,
+	return {"name": title, "model": raw.get("model", ""), "about": spec.about, "decade": int(decade) / 10 * 10, "profile": p, "spec": spec, "size": size, "physics": physics,
 		"wheels": look, "engine": engine, "price": int(price), "base": base,
 		"length_share": p.length / was.length, "width_share": p.half_width / was.half_width,
 		"cabin_length_share": p.cabin.length / was.cabin.length, "cabin_shift": p.cabin.z - was.cabin.z, "cabin_taller": p.cabin.height - was.cabin.height}

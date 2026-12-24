@@ -14,6 +14,12 @@ uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 // Digits 0-9 side by side: distance to the edge of each figure (0.5 = edge).
 uniform sampler2D digits : filter_linear_mipmap, repeat_disable, hint_default_black;
 
+#ifdef ART
+// Laid over the paint where it isn't see-through; it fades, rusts and scrapes
+// along with it.
+uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_transparent;
+#endif
+
 instance uniform vec3 paint : source_color = vec3(0.6, 0.1, 0.08);
 instance uniform float rust_amount = 0.3;
 instance uniform float dirt_amount = 0.3;
@@ -355,6 +361,10 @@ void fragment() {
 
 	// Paint, sun-faded on the tops; primer is flat grey.
 	vec3 base = paint * tint.rgb;
+#ifdef ART
+	vec4 picture = texture(art, UV);
+	base = mix(base, picture.rgb, picture.a * painted);
+#endif
 	float faded = smoothstep(0.6, 0.95, local_normal.y) * 0.35 + n1 * 0.15;
 	base = mix(base, mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.7) * 1.15 + 0.03, faded);
 	// Pigment goes first: old reds turn brick, blues slate. Then whole areas

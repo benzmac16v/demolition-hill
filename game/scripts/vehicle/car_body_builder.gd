@@ -225,6 +225,8 @@ const PAINT_SHADER := preload("res://shaders/car_paint.gdshader")
 const PAINT_SHADER_LITE := preload("res://shaders/car_paint_lite.gdshader")
 const PANEL_SHADER := preload("res://shaders/car_panel.gdshader")
 const PANEL_SHADER_LITE := preload("res://shaders/car_panel_lite.gdshader")
+const ART_SHADER := preload("res://shaders/car_art.gdshader")
+const ART_SHADER_LITE := preload("res://shaders/car_art_lite.gdshader")
 const TIRE_SHADER := preload("res://shaders/car_tire.gdshader")
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 ## Cars from this year on are built the modern way (see `era` in STYLES).
@@ -255,6 +257,7 @@ const CHROME := Color(0.78, 0.78, 0.8)
 
 static var _paint_material: ShaderMaterial
 static var _panel_material: ShaderMaterial
+static var _art_materials := {}  # picture -> ShaderMaterial
 static var _tire_material: ShaderMaterial
 static var _tire_meshes := {}
 
@@ -338,9 +341,9 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 	details.name = "Details"
 	car.add_child(details)
 	var arch := arch_for(car)
-	var model := CarModels.find(STYLE_NAMES[style].to_lower()) if CarCatalog.is_ours(style) else {}
+	var model := CarModels.find(STYLE_NAMES[style].to_lower()) if CarCatalog.is_ours(style) else ModModels.car(style)
 	if not model.is_empty():
-		_apply_model(model, body, cabin, details)
+		_apply_model(model, body, cabin, details, p, arch, number, rng)
 	else:
 		if body != null:
 			p.panels = pick_panels(rng)
@@ -1839,24 +1842,94 @@ static func _paint_number(body: MeshInstance3D, cabin: MeshInstance3D, number: i
 		cabin.set_instance_shader_parameter("number", Vector4((c.front_rake - c.rear_rake) * 0.5, 0.0, tens, ones))
 
 
-## Uses a hand-made model's meshes (already baked into car space).
-static func _apply_model(model: Dictionary, body: MeshInstance3D, cabin: MeshInstance3D, details: Node3D) -> void:
+## Uses a hand-made model (CarModels.extract) in place of everything generated.
+static func _apply_model(model: Dictionary, body: MeshInstance3D, cabin: MeshInstance3D, details: Node3D, p: Dictionary, arch: Vector4, number: int, rng: RandomNumberGenerator) -> void:
+	# It carries its own wheel openings and panel gaps, so the shader adds none.
+	var skin := func(instance: MeshInstance3D, from: Dictionary) -> void:
+		instance.mesh = from.mesh
+		instance.set_meta("art", from.art)
+	var marks: Dictionary = model.marks
 	if body != null:
-		body.mesh = model.body
+		skin.call(body, model.body)
 		body.transform = Transform3D.IDENTITY
-		body.set_instance_shader_parameter("arches", model.get("arches", Vector4.ZERO))
-		body.set_instance_shader_parameter("seams", Vector4(99.0, 99.0, 99.0, 99.0))
-		body.set_instance_shader_parameter("seams2", Vector4(99.0, -9.0, 0.0, 0.0))
+		for pair in [["arches", Vector4.ZERO], ["seams", Vector4(99.0, 99.0, 99.0, 99.0)], ["seams2", Vector4(99.0, -9.0, 0.0, 0.0)], ["panel", Vector4.ZERO],
+				["side_panels", Vector4.ZERO], ["style_shape", Vector4(2.0, 2.0, 1.0, CLEARCOAT_FLAG if is_modern(p) else 0.0)]]:
+			body.set_instance_shader_parameter(pair[0], pair[1])
+		if marks.has("number"):
+			var value := clampi(number, 0, 99)
+			var at: Vector3 = marks.number.origin
+			body.set_instance_shader_parameter("number", Vector4(at.z, at.y, floorf(value / 10.0) if value > 9 else -1.0, float(value % 10)))
 	if cabin != null:
-		if model.get("cabin") != null:
-			cabin.mesh = model.cabin
+		if model.has("cabin"):
+			skin.call(cabin, model.cabin)
 			cabin.transform = Transform3D.IDENTITY
 			cabin.set_surface_override_material(0, null)
 		else:
 			cabin.visible = false
 		cabin.set_instance_shader_parameter("cabin_dims", Vector4.ZERO)
-	for part in model.get("details", []):
-		details.add_child((part as Node).duplicate())
+	# Lids, hinged where they meet the cabin (see _split_lids).
+	for lid in [["hood", "HoodPanel", "Hood", Car.Zone.FRONT, 60.0, 16.0, 1.45, 1.0], ["trunk", "TrunkPanel", "TrunkLid", Car.Zone.REAR, 55.0, 6.0, 1.3, 0.15]]:
+		if not model.has(lid[0]):
+			continue
+		var instance := MeshInstance3D.new()
+		instance.name = lid[2]
+		skin.call(instance, model[lid[0]])
+		var bounds := instance.mesh.get_aabb()
+		var hood: bool = lid[0] == "hood"
+		var hinge := Vector3(0.0, bounds.get_center().y, bounds.end.z if hood else bounds.position.z)
+		_add_piece(details, lid[1], [instance], {"zone": lid[3], "hinge": hinge, "reach": Vector3(0.0, 0.0, -bounds.size.z if hood else bounds.size.z),
+			"axis": Vector3.RIGHT, "dangle_at": lid[4], "drop_at": lid[5], "max_angle": lid[6], "lift": true, "air": lid[7]})
+	for piece: String in model.parts:
+		var meshes := _model_parts(model.parts[piece])
+		if piece == "":
+			for mesh in meshes:
+				details.add_child(mesh)
+			continue
+		var bounds := meshes[0].mesh.get_aabb()
+		for mesh in meshes:
+			bounds = bounds.merge(mesh.mesh.get_aabb())
+		var front := piece == "FrontBumper"
+		var span := bounds.size.x * 0.5 - 0.06
+		_add_piece(details, piece, meshes, {"zone": Car.Zone.FRONT if front else Car.Zone.REAR, "hinge": bounds.get_center() + Vector3(span, 0.0, 0.0),
+			"reach": Vector3(-2.0 * span, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 50.0, "drop_at": 12.0, "max_angle": 1.0})
+	if model.lamps != null:
+		var lenses := MeshInstance3D.new()
+		lenses.name = "Lamps"
+		lenses.mesh = model.lamps
+		lenses.material_override = CarParts.lamp_material()
+		lenses.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		details.add_child(lenses)
+	if marks.has("driver"):
+		CabInterior.seat_driver(details, marks.driver.origin, p, rng)
+	elif model.has("cabin") and not model.interior:
+		CabInterior.install(details, null, p, arch, false, rng)
+	var mounts := {}
+	for mark: String in marks:
+		if mark.begins_with("mount"):
+			mounts[mark.trim_prefix("mount")] = marks[mark]
+	details.set_meta("mounts", mounts)
+
+
+## Mesh instances for what a model has in one place, one for each material.
+static func _model_parts(from: Array) -> Array[MeshInstance3D]:
+	var made: Array[MeshInstance3D] = []
+	for part: Dictionary in from:
+		var instance := MeshInstance3D.new()
+		instance.name = "PaintTrim" if part.material == null else "Part%d" % made.size()
+		instance.mesh = part.mesh
+		instance.material_override = part.material if part.material != null else paint_material()
+		made.append(instance)
+	return made
+
+
+static func _add_piece(details: Node3D, title: String, meshes: Array, meta: Dictionary) -> void:
+	var node := Node3D.new()
+	node.name = title
+	details.add_child(node)
+	for mesh: MeshInstance3D in meshes:
+		node.add_child(mesh)
+	for key in meta:
+		node.set_meta("loose_" + key, meta[key])
 
 
 ## Wheel arches for car_paint.gdshader: front axle z, rear axle z, arch
@@ -1906,6 +1979,21 @@ static func panel_material() -> ShaderMaterial:
 		for param in ["rust_albedo", "rust_normal", "rust_orh", "mud_albedo", "macro_noise", "digits"]:
 			_panel_material.set_shader_parameter(param, base.get_shader_parameter(param))
 	return _panel_material
+
+
+## The same with a modelled panel's picture laid over the paint, if it has one.
+static func art_material(skin: MeshInstance3D) -> ShaderMaterial:
+	if not skin.has_meta("art"):
+		return panel_material()
+	var art: Texture2D = skin.get_meta("art")
+	var shader := ART_SHADER_LITE if lite_paint else ART_SHADER
+	var made: ShaderMaterial = _art_materials.get(art)
+	if made == null or made.shader != shader:
+		made = panel_material().duplicate() as ShaderMaterial
+		made.shader = shader
+		made.set_shader_parameter("art", art)
+		_art_materials[art] = made
+	return made
 
 
 ## Swaps the scene's plain cylinders for tyres with sidewalls and tread on

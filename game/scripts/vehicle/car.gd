@@ -134,17 +134,17 @@ func _apply_paint() -> void:
 		return
 	# One shared paint shader; this car's colour and grime are per instance.
 	# Built bodies are seen from inside too, once panels come off.
-	var mat := CarBodyBuilder.panel_material() if body_style >= 0 else CarBodyBuilder.paint_material()
+	var mat := CarBodyBuilder.art_material(body) if body_style >= 0 else CarBodyBuilder.paint_material()
 	body.material_override = mat
 	body.set_instance_shader_parameter("paint", paint)
 	# Built bodies have a painted cabin with open windows, seen from both sides.
 	var cabin := get_node_or_null("Cabin") as MeshInstance3D
 	if cabin != null and (body_style >= 0 or truck_body):
-		cabin.material_override = CarBodyBuilder.panel_material()
+		cabin.material_override = CarBodyBuilder.art_material(cabin)
 		cabin.set_surface_override_material(0, null)
 		cabin.set_instance_shader_parameter("paint", paint)
 	for lid in CarBodyBuilder.panels_of(self):
-		lid.material_override = CarBodyBuilder.panel_material()
+		lid.material_override = CarBodyBuilder.art_material(lid)
 		lid.set_instance_shader_parameter("paint", paint)
 		lid.set_instance_shader_parameter("tear_zone", Vector2(99.0, -99.0))
 	for trim in find_children("*PaintTrim", "MeshInstance3D", true, false):

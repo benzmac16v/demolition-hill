@@ -1,6 +1,6 @@
 # Mod support: plan
 
-Status: stages 1 and 2 and the accessories of stage 3 are built (`MODDING.md` is the guide). The rest is
+Status: stages 1 and 2 are built, and stage 3 but for stripe and number artwork on our own cars (`MODDING.md` is the guide). The rest is
 a plan. "Today" below means before stage 1.
 
 ## Goals
@@ -65,7 +65,7 @@ an old mod gets a clear message instead of breaking.
     "about": "Arrives last. Leaves nobody behind." }
   ```
 
-- **Modelled car (`.glb`).** The existing `Body` / `Cabin` contract, extended
+- **Modelled car (`.glb`, built; `MODDING.md` has the final names).** The existing `Body` / `Cabin` contract, extended
   with optional nodes `Hood`, `Trunk`, `Door_*`, `Number` and `Driver`, so it
   can open, shed parts and show a number like ours.
 
@@ -137,7 +137,7 @@ Each can be released by itself.
 | --- | --- | --- | --- |
 | 1 | **Foundation and recipe cars (built).** Names instead of numbers everywhere, old settings and saves carried over, mods folder, Mods page (on/off, errors, open folder, reload), host sends the data | Large | A JSON car drives, dents, sounds and races online against someone without the mod. Our 14 cars are unchanged |
 | 2 | **Tracks (built).** Checker, props, three examples. Our four layouts stayed in code: moving them gained nothing | Medium | Bots, truck and all contests work on three example tracks. Our own tracks are unchanged to the millimetre |
-| 3 | **Accessories (built) and modelled cars.** Mounts, 14 of our own. Still to come: number and stripe artwork, `.glb` models for accessories and new cars | Large | An example of each holds 60 fps on the Deck with 16 cars |
+| 3 | **Accessories and modelled cars (built).** Mounts, 14 of our own, `.glb` models for accessories and new cars. Still to come: number and stripe artwork on our own cars | Large | An example of each holds 60 fps on the Deck with 16 cars |
 | 4 | **Sharing.** Get it from the host; a list of community mods to browse in the game | Medium | Two machines, one without the mod, end up playing it |
 | 5 | **Track editor** in the game, usable with a gamepad | Large | A track can be drawn, test-driven and shared from the Deck |
 

@@ -30,17 +30,24 @@ static func install(car: Car) -> void:
 	for number: int in car.accessories:
 		var made := AccessoryCatalog.recipe(number)
 		if not made.is_empty():
-			fitted._bolt_on(made, p, "Accessory%d" % number)
+			fitted._bolt_on(made, p, "Accessory%d" % number, ModModels.accessory(number))
 
 
-func _bolt_on(made: Dictionary, p: Dictionary, title: String) -> void:
+func _bolt_on(made: Dictionary, p: Dictionary, title: String, model: Dictionary) -> void:
 	var mount: String = made.mount
 	var details := _car.get_node(^"Details") as Node3D
 	var places := places_for(p, mount, _car.get_node_or_null(^"Cabin") as MeshInstance3D, _car.wheelbase - 2.0 * _car.wheel_radius, made.stretch)
+	var own_mounts: Dictionary = details.get_meta("mounts", {})
 	for i in places.size():
 		var place: Transform3D = places[i].xform
+		if own_mounts.has(mount):
+			# A modelled car says where things go.
+			var there: Transform3D = own_mounts[mount]
+			place = Transform3D(there.basis.orthonormalized() * Basis.from_scale(place.basis.get_scale().abs()), there.origin)
+			if i == 1:
+				place = Transform3D(Basis.from_scale(Vector3(-1.0, 1.0, 1.0)), Vector3.ZERO) * place
 		var parts := CarParts.new()
-		for part: Dictionary in made.parts:
+		for part: Dictionary in made.parts if model.is_empty() else []:
 			_add_part(parts, place, part)
 			if part.mirror:
 				_add_part(parts, place * Transform3D(Basis.from_scale(Vector3(-1.0, 1.0, 1.0)), Vector3.ZERO), part)
@@ -52,6 +59,10 @@ func _bolt_on(made: Dictionary, p: Dictionary, title: String) -> void:
 			details.add_child(piece)
 		var made_here := Node3D.new()
 		parts.commit(made_here)
+		for piece_parts: Array in model.get("parts", {}).values():
+			for mesh in CarBodyBuilder._model_parts(piece_parts):
+				mesh.mesh = CarModels.moved(mesh.mesh, place)
+				made_here.add_child(mesh)
 		var bounds := AABB(place.origin, Vector3.ZERO)
 		var biggest: MeshInstance3D
 		for mesh: MeshInstance3D in made_here.get_children():

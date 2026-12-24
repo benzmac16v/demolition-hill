@@ -2,7 +2,8 @@
 # Finds the player's mods in user://mods and puts their cars, tracks
 # and accessories in the catalogs. A mod is a folder or a .zip holding
 # cars/*.json, tracks/*.json, accessories/*.json and, if it likes, a mod.json with its name; one
-# car's or track's .json alone will do too.
+# car's or track's .json alone will do too. A .glb beside a car or an accessory
+# is its model (ModModels).
 #
 # Mods are only ever read as data. Nothing here may use load(),
 # ResourceLoader or load_resource_pack() on a mod's files: Godot's own
@@ -27,6 +28,7 @@ static func refresh(off: Array) -> void:
 	CarCatalog.unlist()
 	TrackCatalog.unlist()
 	AccessoryCatalog.unlist()
+	ModModels.clear()
 	var dir := DirAccess.open(folder)
 	if dir == null:
 		return
@@ -54,13 +56,15 @@ static func add_example() -> Error:
 		var error := DirAccess.make_dir_recursive_absolute(to.path_join(kind))
 		if error != OK:
 			return error
-		for name in ResourceLoader.list_directory(EXAMPLE.path_join(kind)):
-			files.append(kind.path_join(name))
+		# Not ResourceLoader's list: in an exported game that leaves out the models.
+		for name in DirAccess.get_files_at(EXAMPLE.path_join(kind)):
+			if name.get_extension() in ["json", "glb"]:
+				files.append(kind.path_join(name))
 	for file: String in files:
 		var out := FileAccess.open(to.path_join(file), FileAccess.WRITE)
 		if out == null:
 			return FileAccess.get_open_error()
-		out.store_string(FileAccess.get_file_as_string(EXAMPLE.path_join(file)))
+		out.store_buffer(FileAccess.get_file_as_bytes(EXAMPLE.path_join(file)))
 	return OK
 
 
@@ -97,11 +101,27 @@ static func _read_mod(path: String, off: Array) -> Dictionary:
 				number = CarCatalog.admit(full, files[file], problems, mod.on)
 		if number >= 0:
 			mod[kind].append(number)
+			var recipe := {} if kind == "tracks" else (AccessoryCatalog.recipe(number) if kind == "accessories" else CarCatalog.recipe(number))
+			if mod.on and recipe.get("model", "") != "":
+				var beside := _beside(path, kind, recipe.model)
+				ModModels.offer(kind, full, recipe, beside[0], beside[1], problems)
 		for problem in problems:
 			mod.problems.append("%s: %s" % [file.get_file(), problem])
 	if parts.is_empty() and mod.problems.is_empty():
 		mod.problems.append("there's nothing in it (looked for .json files in cars, tracks and accessories)")
 	return mod
+
+
+## Where a mod's model is: [file, name inside it if that's a zip].
+static func _beside(path: String, kind: String, model: String) -> Array:
+	if DirAccess.dir_exists_absolute(path):
+		return [path.path_join(kind).path_join(model), ""]
+	if path.get_extension().to_lower() == "json":
+		return [path.get_base_dir().path_join(model), ""]
+	for name: String in zip_sizes(path):
+		if name == kind.path_join(model) or name.get_slice("/", 1).path_join(name.get_slice("/", 2)) == kind.path_join(model) and name.count("/") == 2:
+			return [path, name]
+	return [path, kind.path_join(model)]
 
 
 static func tidy_id(raw: String) -> String:

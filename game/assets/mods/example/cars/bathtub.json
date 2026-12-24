@@ -1,0 +1,14 @@
+{
+	"name": "Bathtub",
+	"base": "hatch",
+	"about": "Cast iron, claw feet, hot and cold running everything.",
+	"model": "bathtub.glb",
+	"comment": "Friends without this mod see the hatch it's based on, shrunk to the same size.",
+	"price": 900,
+	"decade": 1970,
+	"engine": "holed_six",
+	"wheels": "steel",
+	"size": {"length": 4.5, "width": 1.62, "wheelbase": 2.9, "track": 1.9, "wheel_width": 0.24},
+	"shape": {"cabin": {"length": 2.0, "z": 0.5, "height": 0.5}},
+	"drive": {"mass": 1350, "power": 0.85, "body": 1.15, "height": -0.05}
+}
