@@ -25,6 +25,8 @@ const BOTTOM := [[-2.72, -0.3], [-2.45, -0.45], [-1.9, -0.54], [1.9, -0.54], [2.
 ## trunk lid, lamp and grille types. `front` is how the nose is dressed:
 ## `frame` round the lamps ("chrome", "paint" or none), `fill` for one black
 ## panel from lamp to lamp, `split` for a painted bar down the middle.
+## `fog` for lamps under the bumper line and `emblem` for the badge's shape.
+## `vents` are cut in the front wings, which also carry the `badge`.
 ## `guards` stand on the bumpers. Shared shape values are in COMMON.
 const COMMON := {
 	"length": 5.44, "half_width": 0.99, "bottom": BOTTOM, "plan_radius": 0.18,
@@ -36,42 +38,42 @@ const STYLES := {
 		"cabin": {"length": 2.5, "z": 0.3, "height": 0.62, "front_rake": 0.55, "rear_rake": 0.45, "roof_inset": 0.16},
 		"doors": [0.02, 0.5, 0.93], "trunk": true, "lights": "round2", "grille": "bars", "tail": "wide",
 		"nose_lean": 0.05, "bow": 0.05, "line": 0.66, "plan_radius": 0.09,
-		"front": {"frame": "chrome", "fill": true}, "guards": true,
+		"front": {"frame": "chrome", "fill": true, "emblem": "bar"}, "guards": true, "badge": "script",
 	},
 	Style.COUPE: {
 		"top": [[-2.72, 0.19], [-2.5, 0.23], [-1.5, 0.27], [-0.75, 0.31], [-0.65, 0.35], [1.65, 0.35], [1.75, 0.32], [2.55, 0.3], [2.72, 0.25]],
 		"cabin": {"length": 2.3, "z": 0.5, "height": 0.56, "front_rake": 0.7, "rear_rake": 0.75, "roof_inset": 0.2},
-		"doors": [0.02, -1.0, 0.72], "trunk": true, "lights": "round1", "grille": "mesh", "tail": "round",
+		"doors": [0.02, -1.0, 0.72], "trunk": true, "lights": "round1", "grille": "oval", "tail": "round",
 		"nose_lean": 0.14, "bow": 0.1, "line": 0.58, "plan_radius": 0.16,
-		"front": {},
+		"front": {"fog": true, "emblem": "round"}, "vents": "slots", "badge": "round",
 	},
 	Style.WAGON: {
 		"top": [[-2.72, 0.2], [-2.55, 0.24], [-1.9, 0.27], [-1.1, 0.31], [-1.0, 0.35], [2.55, 0.35], [2.72, 0.32]],
 		"cabin": {"length": 3.5, "z": 0.75, "height": 0.64, "front_rake": 0.55, "rear_rake": 0.08, "roof_inset": 0.14},
-		"doors": [0.02, 0.36, 0.66], "trunk": false, "lights": "rect", "grille": "bars", "tail": "tall",
+		"doors": [0.02, 0.36, 0.66], "trunk": false, "lights": "rect", "grille": "crate", "tail": "tall",
 		"nose_lean": 0.03, "bow": 0.06, "line": 0.72, "plan_radius": 0.1,
-		"front": {"frame": "chrome", "corners": true}, "guards": true,
+		"front": {"frame": "chrome", "corners": true, "emblem": "upright"}, "guards": true, "badge": "script",
 	},
 	Style.HATCH: {
 		"top": [[-2.72, 0.2], [-2.5, 0.24], [-1.4, 0.28], [-0.7, 0.31], [-0.6, 0.35], [2.4, 0.35], [2.72, 0.31]],
 		"cabin": {"length": 3.0, "z": 0.9, "height": 0.66, "front_rake": 0.6, "rear_rake": 0.55, "roof_inset": 0.16},
 		"doors": [0.02, -1.0, 0.55], "trunk": false, "lights": "rect", "grille": "slots", "tail": "wide",
 		"nose_lean": 0.1, "bow": 0.04, "line": 0.7, "plan_radius": 0.11,
-		"front": {"frame": "paint", "fill": true, "corners": true},
+		"front": {"frame": "paint", "fill": true, "corners": true, "emblem": "corner"}, "badge": "block",
 	},
 	Style.VAN: {
 		"top": [[-2.72, 0.22], [-2.5, 0.27], [-1.75, 0.32], [-1.65, 0.35], [2.72, 0.35]],
 		"cabin": {"length": 4.2, "z": 0.45, "height": 0.95, "front_rake": 0.9, "rear_rake": 0.05, "roof_inset": 0.1},
-		"doors": [0.02, -1.0, 0.28], "trunk": false, "lights": "round1", "grille": "bars", "fender": 0.015, "bulge": 0.0, "tail_taper": 0.02, "tail": "tall",
+		"doors": [0.02, -1.0, 0.28], "trunk": false, "lights": "stack", "grille": "stamped", "fender": 0.015, "bulge": 0.0, "tail_taper": 0.02, "tail": "tall",
 		"nose_lean": 0.02, "bow": 0.05, "line": 0.5, "plan_radius": 0.14,
-		"front": {}, "guards": true,
+		"front": {"emblem": "round"}, "guards": true, "badge": "block",
 	},
 	Style.MUSCLE: {
 		"top": [[-2.72, 0.18], [-2.5, 0.23], [-1.3, 0.28], [-0.6, 0.31], [-0.5, 0.35], [1.7, 0.35], [1.8, 0.33], [2.6, 0.33], [2.72, 0.3]],
 		"cabin": {"length": 2.2, "z": 0.6, "height": 0.5, "front_rake": 0.7, "rear_rake": 0.6, "roof_inset": 0.2},
 		"doors": [0.02, -1.0, 0.75], "trunk": true, "lights": "round1", "grille": "mesh", "flare": 0.04, "scoop": true, "bulge": 0.04, "fender": 0.045, "tail": "strip",
 		"nose_lean": 0.16, "bow": 0.06, "line": 0.55, "crease": 0.028, "plan_radius": 0.1,
-		"front": {"frame": "paint", "fill": true, "split": true},
+		"front": {"frame": "paint", "fill": true, "split": true}, "vents": "gills", "badge": "stripe",
 	},
 }
 ## The tow truck: tall flat hood, cab, and a long flat deck under the bed.
@@ -320,6 +322,10 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 				for x in [face - 0.11, face - 0.3]:
 					_round_lamp(parts, at_nose.call(side * x, lamp_y), 0.075, lens)
 				grille_half = face - 0.42
+			"stack":
+				for dy in [-0.075, 0.085]:
+					_round_lamp(parts, at_nose.call(side * (face - 0.12), lamp_y + dy), 0.066, lens)
+				grille_half = face - 0.27
 			"round1":
 				_round_lamp(parts, at_nose.call(side * (face - 0.16), lamp_y), 0.1, lens)
 			_:
@@ -627,6 +633,7 @@ static func _add_wing(details: Node3D, index: int, skin: ArrayMesh, p: Dictionar
 	var marker_z: float = signf(axle) * (p.length * 0.5 - 0.3)
 	var marker := Vector3(side * (CarShape.side_x(p, marker_z, 0.04, arch) + 0.002), 0.04, marker_z)
 	extras.box(extras.paint, Vector3(0.016, 0.045, 0.13), marker, MARKER_AMBER if index < 2 else MARKER_RED)
+	_dress_wing(extras, index, p, arch)
 	var node := Node3D.new()
 	node.name = "Wing" + WHEEL_NAMES[index]
 	details.add_child(node)
@@ -644,6 +651,58 @@ static func _add_wing(details: Node3D, index: int, skin: ArrayMesh, p: Dictionar
 	}
 	for key in meta:
 		node.set_meta("loose_" + key, meta[key])
+
+
+## Vents, badge and aerial on a front wing, the fuel door on a rear quarter.
+## All of it is painted into the panel's own mesh, like the marker lamps.
+static func _dress_wing(extras: CarParts, index: int, p: Dictionary, arch: Vector4) -> void:
+	var side := -1.0 if index % 2 == 0 else 1.0
+	var on_side := func(z: float, y: float, out: float) -> Vector3: return Vector3(side * (CarShape.side_x(p, z, y, arch) + out), y, z)
+	if index >= 2:
+		if index == 3:
+			var z := arch.y + arch.w + 0.16
+			extras.box(extras.paint, Vector3(0.006, 0.15, 0.15), on_side.call(z, 0.12, 0.0), WINDOW_TINT)
+			extras.box(extras.paint, Vector3(0.012, 0.135, 0.135), on_side.call(z, 0.12, 0.001), _panel_color(p, 5))
+		return
+	# Between the wheel and the door seam, if there's room.
+	var from := arch.x + arch.w + 0.05
+	var to: float = wing_cuts(p, arch).x - 0.04
+	var room := to - from
+	match p.get("vents", ""):
+		"gills":
+			for i in 4:
+				var z := from + 0.03 + i * minf(0.055, room / 4.0)
+				extras.box(extras.paint, Vector3(0.01, 0.15, 0.02), on_side.call(z, -0.02, 0.001), WINDOW_TINT)
+		"slots":
+			for i in 3:
+				extras.box(extras.paint, Vector3(0.01, 0.022, clampf(room, 0.06, 0.2)), on_side.call((from + to) * 0.5, -0.06 + i * 0.045, 0.001), WINDOW_TINT)
+	var bright := Color(CHROME, 0.66)
+	var ahead: float = -p.length * 0.5 + 0.52
+	match p.get("badge", ""):
+		"script":
+			# Uneven strokes read as lettering from where anyone sees it.
+			for i in 6:
+				extras.box(extras.paint, Vector3(0.008, [0.036, 0.018, 0.026, 0.018, 0.034, 0.018][i], 0.014), on_side.call(ahead + i * 0.024, 0.13, 0.002), bright)
+			extras.box(extras.paint, Vector3(0.008, 0.005, 0.15), on_side.call(ahead + 0.06, 0.108, 0.002), bright)
+		"block":
+			extras.box(extras.paint, Vector3(0.008, 0.034, 0.12), on_side.call(ahead + 0.05, 0.13, 0.002), bright)
+			extras.box(extras.paint, Vector3(0.01, 0.018, 0.1), on_side.call(ahead + 0.05, 0.13, 0.002), Color(0.03, 0.03, 0.03, 0.66))
+		"round":
+			var disc := CylinderMesh.new()
+			disc.top_radius = 0.028
+			disc.bottom_radius = 0.028
+			disc.height = 0.01
+			disc.radial_segments = 14
+			disc.rings = 0
+			extras.add_mesh(extras.paint, disc, Transform3D(Basis(Vector3.BACK, PI * 0.5), on_side.call(ahead + 0.05, 0.12, 0.002)), bright)
+		"stripe":
+			for i in 3:
+				extras.box(extras.paint, Vector3(0.008, 0.012, 0.16 - i * 0.03), on_side.call(ahead + 0.06, 0.14 - i * 0.022, 0.002), bright)
+	if index == 1:
+		var z: float = -p.length * 0.5 + 1.0
+		var base := Vector3(p.half_width - 0.13, CarShape._curve(p.top, z) - 0.02, z)
+		extras.tube(extras.paint, base, base + Vector3(0.0, 0.05, 0.0), 0.011, bright, 6)
+		extras.tube(extras.paint, base, base + Vector3(0.0, 0.62, 0.16), 0.004, bright, 5)
 
 
 ## Two meshes as one surface, keeping the first one's vertex format.
@@ -793,8 +852,30 @@ static func _dress_nose(parts: CarParts, p: Dictionary, at_nose: Callable, face:
 		# Amber lamps outboard of the headlights.
 		for side in [-1.0, 1.0]:
 			parts.box(parts.lamps, Vector3(0.05, 0.12, 0.025), at_nose.call(side * (face - 0.005), y) + Vector3(0, 0, -0.015), Color(1.0, 0.45, 0.06, 0.05))
-	# A plain badge on the lip of the hood.
-	parts.box(parts.chrome, Vector3(0.12, 0.022, 0.014), at_nose.call(0.0, y + height * 0.5 + 0.062) + Vector3(0, 0, -0.006), CHROME)
+	if front.get("fog", false):
+		for side in [-1.0, 1.0]:
+			_round_lamp(parts, at_nose.call(side * (face - 0.42), y - 0.02) + Vector3(0, 0, -0.012), 0.05, Color(1.0, 0.8, 0.3, 0.12))
+	_emblem(parts, front.get("emblem", ""), at_nose, face, y, height)
+
+
+## The maker's badge on the nose: plain shapes, nobody's real one.
+static func _emblem(parts: CarParts, kind: String, at_nose: Callable, face: float, y: float, height: float) -> void:
+	var red := Color(0.5, 0.03, 0.03)
+	match kind:
+		"round":
+			var at: Vector3 = at_nose.call(0.0, y + height * 0.5 + 0.045) + Vector3(0, 0, -0.01)
+			parts.cylinder_z(parts.dark, 0.03, 0.012, at, red, 14)
+			parts.ring_z(parts.chrome, 0.028, 0.038, at + Vector3(0, 0, -0.004), CHROME)
+		"upright":
+			# A fin standing on the lip of the hood.
+			parts.box(parts.chrome, Vector3(0.014, 0.05, 0.05), at_nose.call(0.0, y + height * 0.5 + 0.07) + Vector3(0, 0, 0.0), CHROME)
+			parts.box(parts.chrome, Vector3(0.07, 0.012, 0.03), at_nose.call(0.0, y + height * 0.5 + 0.05) + Vector3(0, 0, -0.004), CHROME)
+		"corner":
+			# Off to one side, in the grille.
+			parts.box(parts.chrome, Vector3(0.11, 0.03, 0.012), at_nose.call(-(face - 0.46), y) + Vector3(0, 0, -0.034), CHROME)
+			parts.box(parts.dark, Vector3(0.03, 0.02, 0.006), at_nose.call(-(face - 0.43), y) + Vector3(0, 0, -0.042), red)
+		_:
+			parts.box(parts.chrome, Vector3(0.12, 0.022, 0.014), at_nose.call(0.0, y + height * 0.5 + 0.062) + Vector3(0, 0, -0.006), CHROME)
 
 
 ## An upright on a bumper, with a rubber face.
@@ -920,18 +1001,48 @@ static func _grille(parts: CarParts, kind: String, at_nose: Callable, half_width
 		for dy in [-0.045, 0.045]:
 			_strip(parts, parts.dark, at_nose, half_width, y + dy, 0.05, 0.025, -0.012, black)
 		return
+	if kind == "stamped":
+		# Openings pressed straight into the painted front, as on a work van.
+		for k in 9:
+			var x := lerpf(-half_width + 0.05, half_width - 0.05, k / 8.0)
+			parts.box(parts.dark, Vector3(0.05, height, 0.012), at_nose.call(x, y) + Vector3(0, 0, -0.004), black)
+		return
+	if kind == "oval":
+		_oval_grille(parts, at_nose, half_width * 0.62, y, height * 0.5)
+		return
 	_strip(parts, parts.dark, at_nose, half_width, y, height, 0.025, -0.012, black)
 	# Chrome surround.
 	for dy in [-height * 0.5, height * 0.5]:
 		_strip(parts, parts.chrome, at_nose, half_width + 0.015, y + dy, 0.018, 0.02, -0.024, CHROME)
 	for dx in [-half_width, half_width]:
 		parts.box(parts.chrome, Vector3(0.018, height, 0.02), at_nose.call(dx, y) + Vector3(0, 0, -0.024), CHROME)
-	if kind == "bars":
+	if kind == "crate":
+		for k in range(1, 4):
+			_strip(parts, parts.chrome, at_nose, half_width, y - height * 0.5 + height * k / 4.0, 0.008, 0.02, -0.024, CHROME)
+		for k in range(1, 12):
+			parts.box(parts.chrome, Vector3(0.008, height, 0.02), at_nose.call(-half_width + half_width * 2.0 * k / 12.0, y) + Vector3(0, 0, -0.024), CHROME)
+	elif kind == "bars":
 		for k in range(1, 6):
 			_strip(parts, parts.chrome, at_nose, half_width, y - height * 0.5 + height * k / 6.0, 0.007, 0.015, -0.022, CHROME)
 	else:
 		for k in range(1, 18):
 			parts.box(parts.dark, Vector3(0.008, height, 0.02), at_nose.call(-half_width + half_width * 2.0 * k / 18.0, y) + Vector3(0, 0, -0.022), Color(0.09, 0.09, 0.09))
+
+
+## A small mouth with rounded ends, one bright bar and a chrome rim.
+static func _oval_grille(parts: CarParts, at_nose: Callable, half: float, y: float, radius: float) -> void:
+	var rim: Array[Vector3] = []
+	for i in 25:
+		var a := TAU * i / 24.0
+		var x := signf(cos(a)) * (half - radius) + cos(a) * radius if absf(cos(a)) > 0.001 else 0.0
+		rim.append(at_nose.call(x, y + sin(a) * radius) + Vector3(0, 0, -0.016))
+	parts.pipe(parts.chrome, rim, 0.011, CHROME)
+	const ROWS := 6
+	for k in ROWS:
+		var up := (k + 0.5) / ROWS * 2.0 - 1.0
+		var reach := half - radius + radius * sqrt(1.0 - up * up)
+		_strip(parts, parts.dark, at_nose, reach, y + up * radius, radius * 2.0 / ROWS + 0.002, 0.012, -0.006, Color(0.02, 0.02, 0.02))
+	_strip(parts, parts.chrome, at_nose, half - 0.012, y, 0.014, 0.015, -0.018, CHROME)
 
 
 ## Dark inner wheel well: a half tube facing the wheel, closed on the

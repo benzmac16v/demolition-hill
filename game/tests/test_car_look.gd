@@ -282,6 +282,27 @@ func test_no_two_styles_share_a_nose() -> void:
 	assert_true(seen.size() == CarBodyBuilder.STYLES.size(), "only %d different noses" % seen.size())
 
 
+func test_every_style_has_its_own_grille_or_lamps() -> void:
+	var seen := {}
+	for style in CarBodyBuilder.STYLES:
+		var p := CarBodyBuilder.profile(style)
+		seen[p.grille] = seen.get(p.grille, 0) + 1
+
+	assert_true(seen.size() == CarBodyBuilder.STYLES.size(), "grilles shared: %s" % seen)
+
+
+func test_wing_trim_sits_on_the_wing() -> void:
+	# Vents and badges are part of the panel, so nothing may hang off it.
+	for style in CarBodyBuilder.STYLES:
+		var car := _styled_car(style)
+		for wheel in ["FL", "RL", "RR"]:
+			var wing := car.get_node("Details/Wing%s/Wing" % wheel) as MeshInstance3D
+			var bounds := wing.mesh.get_aabb()
+			var furthest := maxf(absf(bounds.position.x), absf(bounds.end.x))
+			assert_true(furthest < 1.06, "%s %s reaches %.2f m out" % [CarBodyBuilder.STYLE_NAMES[style], wheel, furthest])
+		car.free()
+
+
 func test_side_markers_leave_with_their_panel() -> void:
 	# Arrange / Act
 	var car := _styled_car(CarBodyBuilder.Style.SEDAN)
