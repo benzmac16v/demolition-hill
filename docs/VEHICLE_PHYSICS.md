@@ -127,6 +127,69 @@ it the cleaner place to test handling and bots: run with `--paving=paved`.
 Cars then multiply all of it by `grip_scale` 1.18 (truck and trailer 1.4):
 more than real tires give, because playtesters wanted cars that feel planted.
 
+## Tires
+
+`DHVehicle.tires` picks one of six sets. The surface table above is for the
+all-terrains every car comes on. The others change six things about each
+surface (`tire_change` in `surface.cpp`): peak grip, bite, grip kept when
+sliding, plowing, rolling resistance and load loss. On water, each also has a
+speed at which it starts to float. The trailer's steel and wood are the same
+for all of them.
+
+**Water** (`water_grip`): grip falls by half at a speed set by the tread, and
+that speed drops as the water gets deeper (to the power 0.4). This fits the 18
+figures in Bosch's *Automotive Handbook* for new and worn tread, at 50, 90 and
+130 km/h in 0.2, 1 and 2 mm of water, to within 0.17 (0.04 on average). On
+1 mm, slicks are at half grip by 58 km/h, all-terrains by 88, rain tires by
+115. A wet track carries a film of about half a millimetre, and up to 2 mm in
+the middle of the puddles.
+
+**What's measured and what isn't**
+
+| Figure | Published | Here |
+| --- | --- | --- |
+| Smooth tread on dry pavement, against new | [+18%](https://hpwizard.com/tire-friction-coefficient.html) (Bosch, worn tread) | slicks +18% |
+| Smooth tread on a wet film at 50 km/h | -23% (same) | slicks about -30%; they're balder than worn tread |
+| Studs on smooth ice | [0 to +100%](https://libraryarchives.metro.net/DPGTL/usdot/2002-overview-of-studded-and-studless-tire-traction-and-safety-october.pdf) (Swedish tests) | +60% |
+| Studs on packed snow | level to a fifth better (Alaskan tests, same report) | +18% |
+| Studs on bare pavement | level on asphalt, up to 40% longer stops elsewhere (same) | -10% asphalt, -20% concrete |
+| Mud tires in mud, against a road tire | [almost double](https://www.tyrereviews.com/Article/Whats-the-best-type-of-tire-for-your-SUV-or-Pickup-truck-HT-AT-MT.htm) | +45% against all-terrains |
+| Mud tires on pavement | longer stops, wet and dry; loose at the rear on gravel (same) | -8% dry, -14% wet |
+| Smooth tires on slick clay | [can't cut through to grip](https://apps.dtic.mil/sti/pdfs/AD0747099.pdf) (US Army tests; no figure found) | slicks -45% in mud |
+
+No published figures turned up for dirt-track tires on clay, or for rain tires
+anywhere but on wet pavement. Those, and every column but peak grip, are
+estimates from how each tread is built. Real snow and ice also grip less than
+half as well as they do here, for every tire (see `surface_grip`). Tires don't
+heat up, wear or clog as they go.
+
+**Measured on the sedan:** stopping from 40 km/h with the brakes full on, and
+the most it corners at.
+
+| | All-terrain | Dirt | Mud | Slicks | Rain | Snow |
+| --- | --- | --- | --- | --- | --- | --- |
+| Packed clay | 8.2 m, 0.80 g | 7.3 m, 0.85 g | 8.2 m, 0.78 g | 9.4 m, 0.74 g | 8.5 m, 0.79 g | 8.6 m, 0.77 g |
+| Loose dirt | 9.6 m, 0.69 g | 8.7 m, 0.73 g | 9.0 m, 0.72 g | 12.0 m, 0.61 g | 10.3 m, 0.66 g | 9.6 m, 0.70 g |
+| Mud | 13.1 m, 0.56 g | 13.9 m, 0.54 g | 8.7 m, 0.71 g | 25.7 m, 0.38 g | 14.6 m, 0.52 g | 11.7 m, 0.59 g |
+| Grass | 13.3 m, 0.62 g | 12.4 m, 0.63 g | 10.6 m, 0.69 g | 20.7 m, 0.49 g | 14.0 m, 0.59 g | 12.6 m, 0.64 g |
+| Asphalt | 7.3 m, 0.88 g | 7.7 m, 0.84 g | 7.7 m, 0.83 g | 6.4 m, 1.02 g | 7.7 m, 0.85 g | 8.3 m, 0.81 g |
+| Asphalt, 2 mm of water | 10.3 m, 0.60 g | 11.6 m, 0.52 g | 11.9 m, 0.59 g | 18.9 m, 0.24 g | 8.3 m, 0.77 g | 11.0 m, 0.61 g |
+| Packed snow | 11.8 m, 0.64 g | 13.2 m, 0.61 g | 12.1 m, 0.63 g | 24.0 m, 0.43 g | 13.9 m, 0.58 g | 9.7 m, 0.70 g |
+| Ice | 26.7 m, 0.34 g | 31.4 m, 0.31 g | 31.4 m, 0.32 g | 40.1 m, 0.26 g | 28.1 m, 0.34 g | 15.5 m, 0.47 g |
+
+**A bot's lap of the oval, in seconds:**
+
+| | All-terrain | Dirt | Mud | Slicks | Rain | Snow |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dry dirt | 24.7 | **23.8** | 24.7 | 25.4 | 24.9 | 24.8 |
+| Wet dirt | 25.6 | 25.1 | **24.9** | 28.2 | 26.3 | 25.7 |
+| Dry pavement | 21.6 | 22.0 | 22.5 | **20.2** | 22.1 | 22.6 |
+| Wet pavement | 24.6 | 26.0 | 25.8 | 30.1 | **22.8** | 25.2 |
+| Snow | 30.5 | 31.1 | 30.0 | 36.8 | 32.7 | **27.0** |
+
+The menus and the bots ask the physics for all of this through `tires.gd`,
+which holds only the names, the prices and what each track is made of.
+
 ## The six cars
 
 `car_specs.gd` describes each body style against the sedan, which is the bare

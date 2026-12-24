@@ -61,6 +61,7 @@ func setup(menu: Control) -> void:
 	_style.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style.item_selected.connect(_on_style)
 	car_row.add_child(_style)
+	menu.tire_option(column, 74.0)
 
 	_next_up = _label(column, "", &"Strong")
 	_next_up.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -210,6 +211,7 @@ func _refresh() -> void:
 	var hosting := Net.is_host()
 	_heading.text = "%s  %d/%d" % ["Your lobby" if hosting else "In the lobby", Net.roster.size(), Net.MAX_PLAYERS]
 	_next_up.text = describe(Net.lobby_info)
+	_menu.refresh_tires()
 	_ready_button.text = "Not ready" if _am_ready() else "I'm ready"
 	var guests := Net.roster.size() - 1
 	_start.text = "Start round" if guests == 0 else "Start round (%d of %d ready)" % [Net.ready_count(), guests]

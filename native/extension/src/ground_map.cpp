@@ -45,8 +45,9 @@ int DHGroundMap::get_surface(const Vector3& position) const {
     return ground_.sample(position.x, position.z).surface;
 }
 
-double DHGroundMap::get_friction(const Vector3& position) const {
-    return ground_.sample(position.x, position.z).grip.mu;
+double DHGroundMap::get_friction(const Vector3& position, int tires, double speed) const {
+    const vehicle::SurfaceGrip grip = ground_.sample(position.x, position.z, static_cast<vehicle::Tires>(tires)).grip;
+    return grip.mu * vehicle::water_grip(grip, speed);
 }
 
 void DHGroundMap::_bind_methods() {
@@ -55,7 +56,8 @@ void DHGroundMap::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_groove", "center", "half_width", "fade"), &DHGroundMap::set_groove);
     ClassDB::bind_method(D_METHOD("set_damp_map", "values", "columns"), &DHGroundMap::set_damp_map);
     ClassDB::bind_method(D_METHOD("get_surface", "position"), &DHGroundMap::get_surface);
-    ClassDB::bind_method(D_METHOD("get_friction", "position"), &DHGroundMap::get_friction);
+    ClassDB::bind_method(D_METHOD("get_friction", "position", "tires", "speed"), &DHGroundMap::get_friction,
+                         DEFVAL(0), DEFVAL(0.0));
     BIND_ENUM_CONSTANT(CLAY);
     BIND_ENUM_CONSTANT(PAVED);
     BIND_ENUM_CONSTANT(SNOW);

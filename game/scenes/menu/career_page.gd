@@ -7,7 +7,8 @@ extends VBoxContainer
 ## A different car should be on show (`shown`).
 signal shown_changed
 
-const TABS := ["Events", "Garage", "Buy a car"]
+const TABS := ["Events", "Garage", "Tires", "Buy a car"]
+const LOT := 3
 ## Longest a second press may take to start the career over.
 const SURE_SECONDS := 3.0
 
@@ -56,7 +57,7 @@ func _init() -> void:
 ## The page is opening: events if there's a car to enter, or else the lot.
 func enter() -> void:
 	_career = Game.get_career()
-	open_tab(0 if not _career.cars.is_empty() else 2)
+	open_tab(0 if not _career.cars.is_empty() else LOT)
 
 
 func open_tab(tab: int) -> void:
@@ -85,6 +86,8 @@ func _refresh() -> void:
 		1:
 			_build_garage()
 		2:
+			_build_tires()
+		LOT:
 			_build_lot()
 	if held >= 0:
 		var now := _choices()
@@ -108,13 +111,15 @@ func _focus_first() -> void:
 	var choices := _choices()
 	# The garage opens on the car they drive, not the first in the row.
 	var first := _career.current if _tab == 1 and _career.cars.size() > 1 else 0
+	if _tab == 2:
+		first = _career.fitted
 	(choices[first] if first < choices.size() else _tab_buttons[_tab]).grab_focus()
 
 
 func _show(car: Dictionary) -> void:
 	var next := {}
 	if not car.is_empty():
-		next = {"style": car.style, "paint": car.paint, "number": car.number, "health": car.health.duplicate()}
+		next = {"style": car.style, "paint": car.paint, "number": car.number, "health": car.health.duplicate(), "tires": _career.fitted}
 	if next != shown:
 		shown = next
 		shown_changed.emit()
@@ -125,15 +130,24 @@ func _show(car: Dictionary) -> void:
 func _build_events() -> void:
 	_show(_career.car())
 	if not _career.cars.is_empty():
-		_say(_body, "Driving: " + car_line(_career.car()))
+		_say(_body, "Driving: %s, on %s" % [car_line(_career.car()), Tires.NAMES[_career.fitted].to_lower()])
 	for i in _career.events.size():
 		var event := _career.events[i]
 		var hurdle := _career.hurdle(event)
-		var button := _choice(_body, event_title(event), event_details(event), func(): _enter(i))
+		var button := _choice(_body, event_title(event), event_details(event) + "\n" + _tire_advice(event), func(): _enter(i))
 		button.disabled = not hurdle.is_empty()
 	var problem := _career.hurdle(_career.events[-1])
 	if not problem.is_empty():
 		_say(_body, problem)
+
+
+## How the fitted tires suit an event, and what would be better.
+func _tire_advice(event: Dictionary) -> String:
+	var best := Tires.best(event.paving, event.weather)
+	if best == _career.fitted:
+		return "You're on the right tires for it."
+	var more := Tires.grip(best, event.paving, event.weather) / Tires.grip(_career.fitted, event.paving, event.weather)
+	return "%s would give you %d%% more grip%s." % [Tires.NAMES[best], roundi((more - 1.0) * 100.0), ", and you have a set" if _career.tires.has(best) else ""]
 
 
 func _enter(index: int) -> void:
@@ -229,7 +243,7 @@ func _build_start_over() -> void:
 	var button := _choice(_body, "Start the career over", "", Callable())
 	button.pressed.connect(func(): _if_sure(button, func():
 		_career.start_over()
-		open_tab(2)))
+		open_tab(LOT)))
 
 
 ## Runs `action` on the second press.
@@ -243,6 +257,32 @@ func _if_sure(button: Button, action: Callable) -> void:
 	get_tree().create_timer(SURE_SECONDS).timeout.connect(func():
 		if is_instance_valid(button):
 			button.text = before)
+
+
+# --- Tires --------------------------------------------------------------------
+
+func _build_tires() -> void:
+	_show(_career.car())
+	_say(_body, "One set does for every car you own. Grip is against the all-terrains.")
+	var about := _say(_body, "")
+	about.add_theme_color_override("font_color", FairTheme.MUSTARD)
+	for kind in Tires.NAMES.size():
+		var owned := _career.tires.has(kind)
+		var title: String = Tires.NAMES[kind]
+		if kind == _career.fitted:
+			title = "> %s: on the car" % title
+		elif owned:
+			title += ": put them on"
+		else:
+			title = "$%s: %s" % [Career.commas(Tires.PRICES[kind]), title]
+		var details := Tires.summary(kind) if kind > 0 else "What the others are measured against"
+		var button := _choice(_body, title, details, func():
+			if _career.fit_tires(kind) if owned else _career.buy_tires(kind):
+				_refresh())
+		var look := func(): about.text = Tires.ABOUT[kind]
+		button.focus_entered.connect(look)
+		button.mouse_entered.connect(look)
+		button.modulate.a = 1.0 if owned or Tires.PRICES[kind] <= _career.money else 0.55
 
 
 # --- The lot --------------------------------------------------------------------

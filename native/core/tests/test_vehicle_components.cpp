@@ -485,6 +485,74 @@ TEST_SUITE("surface") {
         CHECK(blend_grip(a, b, 7.0).mu == doctest::Approx(b.mu));
     }
 
+    TEST_CASE("each set of tires is the best on its own ground") {
+        const std::pair<Surface, Tires> best[] = {{Surface::PackedDirt, Tires::Dirt}, {Surface::LooseDirt, Tires::Dirt},
+            {Surface::Mud, Tires::Mud}, {Surface::Asphalt, Tires::Slicks}, {Surface::WetAsphalt, Tires::Rain},
+            {Surface::PackedSnow, Tires::Snow}, {Surface::LooseSnow, Tires::Snow}, {Surface::Ice, Tires::Snow}};
+        for (const auto& [surface, right] : best) {
+            for (int t = 0; t < static_cast<int>(Tires::Count); ++t) {
+                if (static_cast<Tires>(t) != right) {
+                    const int on = static_cast<int>(surface);
+                    CHECK(tire_change(right, on).mu > tire_change(static_cast<Tires>(t), on).mu);
+                }
+            }
+        }
+    }
+
+    TEST_CASE("tires change nothing on the trailer, and unknown ones are all-terrains") {
+        for (int t = 0; t < static_cast<int>(Tires::Count); ++t) {
+            CHECK(tire_change(static_cast<Tires>(t), static_cast<int>(Surface::Steel)).mu == doctest::Approx(1.0));
+            CHECK(tire_change(static_cast<Tires>(t), static_cast<int>(Surface::Wood)).mu == doctest::Approx(1.0));
+        }
+        CHECK(tire_change(static_cast<Tires>(77), static_cast<int>(Surface::Mud)).mu == doctest::Approx(1.0));
+    }
+
+    TEST_CASE("wet grip follows Bosch's table for new and worn tread") {
+        const double water[] = {0.2, 1.0, 2.0};
+        const double speeds[] = {50.0, 90.0, 130.0};
+        const double tread_new[3][3] = {{0.65, 0.55, 0.50}, {0.60, 0.30, 0.05}, {0.55, 0.20, 0.0}};
+        const double tread_worn[3][3] = {{0.50, 0.40, 0.25}, {0.20, 0.10, 0.05}, {0.20, 0.10, 0.0}};
+        SurfaceGrip road = surface_grip(static_cast<int>(Surface::WetAsphalt));
+        SurfaceGrip bald = road;
+        bald.mu *= 0.71;
+        bald.drain = 64.0 / 3.6;
+        for (int v = 0; v < 3; ++v) {
+            for (int d = 0; d < 3; ++d) {
+                road.water = bald.water = water[d];
+                CHECK(std::fabs(road.mu * water_grip(road, speeds[v] / 3.6) - tread_new[v][d]) < 0.17);
+                CHECK(std::fabs(bald.mu * water_grip(bald, speeds[v] / 3.6) - tread_worn[v][d]) < 0.17);
+            }
+        }
+    }
+
+    TEST_CASE("slicks aquaplane first, rain tires last, and nothing does in the dry") {
+        const auto left = [](Tires t, Surface s) { return water_grip(surface_grip(static_cast<int>(s), t), 20.0); };
+        CHECK(left(Tires::Slicks, Surface::WetAsphalt) < left(Tires::AllTerrain, Surface::WetAsphalt) - 0.1);
+        CHECK(left(Tires::Rain, Surface::WetAsphalt) > left(Tires::AllTerrain, Surface::WetAsphalt) + 0.1);
+        CHECK(left(Tires::Slicks, Surface::Asphalt) == doctest::Approx(1.0));
+    }
+
+    TEST_CASE("tires keep to the measured ratios") {
+        const auto mu = [](Tires t, Surface s) { return surface_grip(static_cast<int>(s), t).mu; };
+        // Swedish tests: studs up to double the grip of ice, a little on snow.
+        const double ice = mu(Tires::Snow, Surface::Ice) / mu(Tires::AllTerrain, Surface::Ice);
+        CHECK(ice > 1.2);
+        CHECK(ice < 2.1);
+        CHECK(mu(Tires::Snow, Surface::PackedSnow) / mu(Tires::AllTerrain, Surface::PackedSnow) < 1.25);
+        // Smooth or worn tread beats new tread in the dry by a sixth (Bosch).
+        CHECK(mu(Tires::Slicks, Surface::Asphalt) == doctest::Approx(1.0).epsilon(0.02));
+        // Mud tires pull more than twice as hard as smooth ones in mud.
+        CHECK(mu(Tires::Mud, Surface::Mud) > 2.0 * mu(Tires::Slicks, Surface::Mud));
+        for (int t = 0; t < static_cast<int>(Tires::Count); ++t) {
+            for (int s = 0; s < static_cast<int>(Surface::Count); ++s) {
+                const SurfaceGrip g = surface_grip(s, static_cast<Tires>(t));
+                CHECK(g.mu > 0.1);
+                CHECK(g.sliding <= 1.0);
+                CHECK(g.bite > 0.1);
+            }
+        }
+    }
+
     TEST_CASE("unknown surface falls back to loose dirt") {
         CHECK(surface_grip(999).mu == doctest::Approx(surface_grip(0).mu));
         CHECK(surface_grip(-1).mu == doctest::Approx(surface_grip(0).mu));

@@ -29,6 +29,11 @@ National final. Cars in better condition cost more. Damage stays until you pay
 for repairs, and a car whose engine is gone can't enter. You can own four cars.
 Leaving an event early wins nothing.
 
+**Tires:** pick a set in Quick play or in the lobby; the list shows how each
+grips on the chosen track. In career mode you buy them, and a set fits every car
+you own. Dirt tires suit dry clay, mud tires wet clay, slicks dry pavement, rain
+tires wet pavement and snow tires snow and ice. All-terrains are fair anywhere.
+
 **Events:** the host picks one.
 
 - King of the hill: ride the truck's trailer for a full lap.

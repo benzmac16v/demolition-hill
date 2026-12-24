@@ -17,6 +17,9 @@ extends Node
 ## Emitted when the bot is stuck (flipped, high-centred, wedged).
 signal stuck
 
+## Steering (share of full lock) per rad/s of unwanted turning.
+const SPIN_DAMPING := 0.7
+
 var _since_thought := 0.0
 var _think_turn := -1
 var track: RaceTrack
@@ -38,6 +41,8 @@ var _no_progress_for := 0.0
 var _traffic: Traffic
 ## Middle of the packed groove, metres from the centreline.
 var _groove := 0.0
+## What this car's tires do for it on this track (0: not worked out yet).
+var _tire_gain := 0.0
 var _throttle_limit := 1.0
 var _brake_limit := 1.0
 ## Seconds left of shoving through instead of following.
@@ -103,6 +108,7 @@ func _may_dawdle() -> bool:
 ## Steers for `target` at `desired` m/s, minding the traffic and the grip.
 func _drive_to(target: Vector3, desired: float) -> void:
 	var steer := DrivingUtil.steer_toward(_car, target, steer_gain)
+	steer = clampf(steer + _spin_damping(target), -1.0, 1.0)
 	if _traffic != null and _barging_left <= 0.0:
 		desired = _traffic.limit_speed(desired)
 		steer = _traffic.guard_steer(steer)
@@ -113,6 +119,19 @@ func _drive_to(target: Vector3, desired: float) -> void:
 	_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
 	_brake_limit = DrivingUtil.ease_brake(_car, _brake_limit, delta)
 	_car.set_driver_input(minf(throttle, _throttle_limit), minf(pedals[1], _brake_limit), steer, false)
+
+
+## Steering against swinging round faster than the way to `target` asks for.
+## Without it a bot that leaves a turn sideways corrects late, swings the
+## other way and fishtails down the straight.
+func _spin_damping(target: Vector3) -> float:
+	var speed := _car.get_forward_speed()
+	if speed < 6.0:
+		return 0.0
+	var local := _car.global_transform.affine_inverse() * target
+	var wanted := 2.0 * local.x * speed / maxf(local.x * local.x + local.z * local.z, 1.0)
+	var turning := -_car.angular_velocity.dot(_car.global_basis.y)
+	return (wanted - turning) * SPIN_DAMPING
 
 
 ## Nose against a wall or a wreck: back out with the wheels turned the other
@@ -174,7 +193,9 @@ func _corner_limit(here: float, lane: float) -> float:
 	var lateral := track.where(_car).y
 	var off_groove := maxf(absf(lateral - _groove), absf(lane - _groove))
 	var grip := lerpf(0.58, 0.45, smoothstep(3.4, 6.7, off_groove))
-	return track.corner_speed_limit(here, lane, grip, 4.0)
+	if _tire_gain == 0.0:
+		_tire_gain = Tires.gain(_car.tires, track.paving, track.weather)
+	return track.corner_speed_limit(here, lane, grip * _tire_gain, 4.0 * _tire_gain)
 
 
 ## Where to aim to run along `lane`: a second or so ahead, and past the lane

@@ -152,6 +152,10 @@ func _next_seed() -> int:
 	return seed_override if seed_override != 0 else (randi() | 1)
 
 
+## The rest run all-terrains, so nobody has to change tires to keep up.
+const BOTS_ON_THE_RIGHT_TIRES := 0.5
+
+
 func _cars_for(players: Dictionary, bots: int) -> Array:
 	var cars: Array = []
 	var ids := players.keys()
@@ -160,7 +164,8 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 	for id in ids:
 		var p: Dictionary = players[id]
 		cars.append({"kind": "human", "peer": id, "name": p.name, "paint": p.paint,
-			"style": p.get("style", 0), "number": p.get("number", 0)})
+			"style": p.get("style", 0), "number": p.get("number", 0),
+			"tires": p.get("tires", 0)})
 		taken[p.get("number", 0)] = true
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -173,7 +178,8 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		taken[number] = true
 		var style := rng.randi_range(0, NET_SESSION.STYLE_COUNT - 1)
 		cars.append({"kind": "bot", "peer": 0, "name": BOT_NAMES[i % BOT_NAMES.size()],
-			"paint": CarBodyBuilder.period_paint(style, rng), "style": style, "number": number})
+			"paint": CarBodyBuilder.period_paint(style, rng), "style": style, "number": number,
+			"tires": Tires.best(paving, weather) if rng.randf() < BOTS_ON_THE_RIGHT_TIRES else 0})
 	return cars
 
 

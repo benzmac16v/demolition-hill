@@ -49,32 +49,32 @@ const StringName& ground_map_meta_key() {
     return key;
 }
 
-vehicle::GroundSample uniform_ground(int surface) {
-    return {surface, vehicle::surface_grip(surface)};
+vehicle::GroundSample uniform_ground(int surface, vehicle::Tires tires) {
+    return {surface, vehicle::surface_grip(surface, tires)};
 }
 
 // What a contact stands on. A "dh_surface" meta on the CollisionShape3D node
 // wins over the body, so one body can mix materials (trailer deck vs ramp);
 // then a ground map; then the body's own "dh_surface". Defaults to 0 (loose
 // dirt).
-vehicle::GroundSample ground_under(Object* collider, int shape, const Vector3& point) {
+vehicle::GroundSample ground_under(Object* collider, int shape, const Vector3& point, vehicle::Tires tires) {
     if (collider == nullptr) {
-        return uniform_ground(0);
+        return uniform_ground(0, tires);
     }
     if (CollisionObject3D* body = Object::cast_to<CollisionObject3D>(collider)) {
         Object* owner = body->shape_owner_get_owner(body->shape_find_owner(shape));
         if (owner != nullptr && owner->has_meta(surface_meta_key())) {
-            return uniform_ground(static_cast<int>(owner->get_meta(surface_meta_key())));
+            return uniform_ground(static_cast<int>(owner->get_meta(surface_meta_key())), tires);
         }
         if (body->has_meta(ground_map_meta_key())) {
             const Ref<DHGroundMap> map = body->get_meta(ground_map_meta_key());
             if (map.is_valid()) {
                 const Vector3 local = body->get_global_transform().affine_inverse().xform(point);
-                return map->ground().sample(local.x, local.z);
+                return map->ground().sample(local.x, local.z, tires);
             }
         }
     }
-    return uniform_ground(static_cast<int>(collider->get_meta(surface_meta_key(), 0)));
+    return uniform_ground(static_cast<int>(collider->get_meta(surface_meta_key(), 0)), tires);
 }
 
 // Velocity of a point on any physics body (static bodies report zero).
@@ -365,7 +365,7 @@ void DHVehicle::physics_tick(double delta) {
             ws.in_contact = hit.hit;
             ws.compression = hit.hit ? hit.compression : 0.0;
             if (hit.hit) {
-                ws.surface = ground_under(hit.collider, hit.shape, hit.point).surface;  // for sound and dust
+                ws.surface = ground_under(hit.collider, hit.shape, hit.point, tires_).surface;  // for sound and dust
             }
             ws.spin_angle = std::fmod(ws.spin_angle - forward_speed_ / params_.wheel_radius * delta,
                                       2.0 * 3.14159265358979323846);
@@ -398,7 +398,7 @@ void DHVehicle::physics_tick(double delta) {
 
         ws.compression = hit.compression;
         ws.collider_id = hit.collider_id;
-        const vehicle::GroundSample under = ground_under(collider, hit.shape, point);
+        const vehicle::GroundSample under = ground_under(collider, hit.shape, point, tires_);
         ws.surface = under.surface;
 
         const double steer = sim_.wheels()[idx].steer_angle;
@@ -568,6 +568,17 @@ void DHVehicle::rebuild_sim() {
     }
 }
 
+void DHVehicle::set_tires(int tires) {
+    ERR_FAIL_INDEX_MSG(tires, static_cast<int>(vehicle::Tires::Count), "unknown tires");
+    tires_ = static_cast<vehicle::Tires>(tires);
+}
+
+double DHVehicle::surface_friction(int surface, int tires, double speed, double water) {
+    vehicle::SurfaceGrip grip = vehicle::surface_grip(surface, static_cast<vehicle::Tires>(tires));
+    grip.water = std::max(water, 0.0);
+    return grip.mu * vehicle::water_grip(grip, speed);
+}
+
 void DHVehicle::set_tire_model(int model) {
     ERR_FAIL_COND(model < 0 || model > static_cast<int>(vehicle::TireModel::Measured));
     params_.tire.model = static_cast<vehicle::TireModel>(model);
@@ -694,6 +705,12 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_tire_model"), &DHVehicle::get_tire_model);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "tire_model", PROPERTY_HINT_ENUM, "Simple,Measured"),
                  "set_tire_model", "get_tire_model");
+    ClassDB::bind_method(D_METHOD("set_tires", "tires"), &DHVehicle::set_tires);
+    ClassDB::bind_method(D_METHOD("get_tires"), &DHVehicle::get_tires);
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "tires", PROPERTY_HINT_ENUM, "All-terrain,Dirt,Mud,Slicks,Rain,Snow"),
+                 "set_tires", "get_tires");
+    ClassDB::bind_static_method("DHVehicle", D_METHOD("surface_friction", "surface", "tires", "speed", "water"),
+                                &DHVehicle::surface_friction, DEFVAL(0.0), DEFVAL(0.0));
     ADD_GROUP("Drivetrain", "");
     DH_BIND(engine_torque_scale)
     DH_BIND(converter_multiplier)

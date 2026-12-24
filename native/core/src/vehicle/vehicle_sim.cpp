@@ -206,7 +206,8 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         w.inertia = params_.wheel_inertia;
         w.normal_load = load[idx];
         w.ground = c.ground;
-        w.ground.mu *= params_.grip_scale * std::clamp(modifiers_.grip[idx], 0.0, 1.0);
+        w.ground.mu *= params_.grip_scale * std::clamp(modifiers_.grip[idx], 0.0, 1.0) *
+                       water_grip(c.ground, std::hypot(c.ground_vx, c.ground_vy));
         if (!c.in_contact) {
             w.ground.rolling_resistance = 0.0;
         }

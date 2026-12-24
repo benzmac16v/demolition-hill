@@ -1895,7 +1895,7 @@ static func panel_material() -> ShaderMaterial:
 
 ## Swaps the scene's plain cylinders for tyres with sidewalls and tread on
 ## steel wheels (any vehicle with Wheels/<name>/Tire nodes).
-static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rng: RandomNumberGenerator = null) -> void:
+static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rng: RandomNumberGenerator = null, tires := 0) -> void:
 	if _tire_material == null:
 		_tire_material = ShaderMaterial.new()
 		_tire_material.shader = TIRE_SHADER
@@ -1915,6 +1915,7 @@ static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rn
 		tire.transform = Transform3D.IDENTITY
 		tire.material_override = _tire_material
 		tire.set_instance_shader_parameter("rim_color", rim_color)
+		tire.set_instance_shader_parameter("tread_kind", float(tires))
 		# Covers fall off and spares come from the scrapyard.
 		tire.set_instance_shader_parameter("wheel_look", look if rng == null or rng.randf() < 0.7 else Vector2.ZERO)
 		var hub := car.get_node_or_null("Wheels/%s/Spoke" % wheel) as Node3D

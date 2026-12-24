@@ -44,7 +44,7 @@ var sim_jitter_ms := 0
 ## The port of the last game hosted, kept for the lobby between rounds.
 var host_port := DEFAULT_PORT
 
-## peer id -> {"name", "paint", "style", "number", "ready"}
+## peer id -> {"name", "paint", "style", "number", "tires", "ready"}
 var roster := {}
 ## The host's picks for the next round, for clients to show. Untrusted: read
 ## each value through a check.
@@ -52,7 +52,7 @@ var lobby_info := {}
 var _chat_times := {}  # peer id -> times of recent messages
 var local_name := "Driver"
 ## The local player's car: paint, body style (CarBodyBuilder.Style), number.
-var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7}
+var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7, "tires": 0}
 
 const STYLE_COUNT := 14
 const SETTINGS_PATH := "user://settings.cfg"
@@ -532,11 +532,13 @@ static func _entry(player_name: String, look) -> Dictionary:
 	var color: Color = paint if typeof(paint) == TYPE_COLOR else Color.WHITE
 	var style = source.get("style", 0)
 	var number = source.get("number", 0)
+	var tires = source.get("tires", 0)
 	return {
 		"name": sanitize_name(player_name),
 		"paint": Color(clampf(color.r, 0, 1), clampf(color.g, 0, 1), clampf(color.b, 0, 1)),
 		"style": clampi(style, 0, STYLE_COUNT - 1) if typeof(style) == TYPE_INT else 0,
 		"number": clampi(number, 0, 99) if typeof(number) == TYPE_INT else 0,
+		"tires": clampi(tires, 0, Tires.NAMES.size() - 1) if typeof(tires) == TYPE_INT else 0,
 		"ready": typeof(source.get("ready")) == TYPE_BOOL and source.ready,
 	}
 
@@ -549,6 +551,7 @@ func save_settings() -> void:
 	config.set_value("player", "paint", local_look.paint)
 	config.set_value("player", "style", local_look.style)
 	config.set_value("player", "number", local_look.number)
+	config.set_value("player", "tires", local_look.tires)
 	config.save(SETTINGS_PATH)
 
 
@@ -576,8 +579,9 @@ func _load_settings() -> void:
 		"paint": config.get_value("player", "paint", local_look.paint),
 		"style": config.get_value("player", "style", 0),
 		"number": config.get_value("player", "number", 7),
+		"tires": config.get_value("player", "tires", 0),
 	})
-	local_look = {"paint": entry.paint, "style": entry.style, "number": entry.number}
+	local_look = {"paint": entry.paint, "style": entry.style, "number": entry.number, "tires": entry.tires}
 
 
 func _fail(reason: String) -> void:

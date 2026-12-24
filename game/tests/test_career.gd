@@ -246,7 +246,7 @@ func test_career_page_buys_repairs_and_offers_events() -> void:
 
 	# Act / Assert
 	page.enter()
-	assert_true(page._tab == 2 and not page.shown.is_empty(), "doesn't start at the lot")
+	assert_true(page._tab == CareerPage.LOT and not page.shown.is_empty(), "doesn't start at the lot")
 	page._choices()[1].pressed.emit()
 	assert_true(Game.career.cars.size() == 1 and page._tab == 1, "nothing bought")
 	assert_true(page.shown.health == Game.career.car().health, "wrong car on show")

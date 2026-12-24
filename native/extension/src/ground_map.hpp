@@ -28,7 +28,7 @@ public:
     void set_damp_map(const godot::PackedFloat32Array& values, int columns);
 
     int get_surface(const godot::Vector3& position) const;
-    double get_friction(const godot::Vector3& position) const;
+    double get_friction(const godot::Vector3& position, int tires = 0, double speed = 0.0) const;
 
     const vehicle::GroundMap& ground() const { return ground_; }
 

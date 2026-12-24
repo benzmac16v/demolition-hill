@@ -35,6 +35,8 @@ const DESIGN := Vector2(1600.0, 1000.0)
 var _name_edit: LineEdit
 var _paint_button: ColorPickerButton
 var _style_option: OptionButton
+## [list, the line about the chosen set] wherever tires can be picked.
+var _tire_lists: Array[Array] = []
 var _car_about: Label
 var _car_bars := {}
 var _number_spin: SpinBox
@@ -399,6 +401,7 @@ func _build_play(column: VBoxContainer) -> void:
 	var page := _page_panel(column, "play", "Quick play")
 	_bots_spin = _labeled(page, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
 	_round_options(page)
+	tire_option(page)
 	_pages.play[1] = _go(page, "Start your engines", _on_offline)
 
 
@@ -543,7 +546,7 @@ func _show_car_facts() -> void:
 
 func _save_look() -> void:
 	Net.local_name = Net.sanitize_name(_name_edit.text)
-	Net.local_look = {"paint": _paint_button.color, "style": _style_option.selected, "number": int(_number_spin.value)}
+	Net.local_look = {"paint": _paint_button.color, "style": _style_option.selected, "number": int(_number_spin.value), "tires": Net.local_look.tires}
 	if DisplayServer.get_name() != "headless":
 		Net.save_settings()
 	_refresh_stage()
@@ -606,6 +609,40 @@ func refresh_round_options() -> void:
 		# The derby has its own arena.
 		if entry[1] == "layout":
 			(entry[0] as OptionButton).disabled = Game.contest == HILL_ROUND.Contest.DERBY
+	refresh_tires()
+
+
+## A list of tires, each with what it does for grip on the track that's picked.
+func tire_option(parent: Node, label_width := 150.0) -> OptionButton:
+	var list := OptionButton.new()
+	for tires in Tires.NAMES:
+		list.add_item(tires)
+	list.item_selected.connect(func(index):
+		Net.local_look.tires = index
+		_save_look()
+		refresh_tires()
+		if Net.is_online():
+			Net.update_look())
+	_labeled(parent, "Tires", list, label_width)
+	var about := _say(parent, "")
+	_tire_lists.append([list, about])
+	refresh_tires()
+	return list
+
+
+func refresh_tires() -> void:
+	# A guest goes by what the host has picked.
+	var track: Dictionary = Net.lobby_info if Net.is_client() else Game.picks()
+	var paving: int = HILL_ROUND.clean_choice(track.get("paving"), RaceTrack.PAVING_NAMES)
+	var weather: int = HILL_ROUND.clean_choice(track.get("weather"), Conditions.WEATHER_NAMES)
+	var best := Tires.best(paving, weather)
+	for entry in _tire_lists:
+		var list: OptionButton = entry[0]
+		for kind in Tires.NAMES.size():
+			var note := "" if kind == 0 else "  %s grip" % Tires.percent(Tires.gain(kind, paving, weather))
+			list.set_item_text(kind, Tires.NAMES[kind] + note + ("  (best here)" if kind == best else ""))
+		list.select(Net.local_look.tires)
+		entry[1].text = Tires.ABOUT[Net.local_look.tires]
 
 
 static func _button(parent: Node, text: String, action: Callable) -> Button:

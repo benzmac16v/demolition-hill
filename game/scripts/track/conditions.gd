@@ -44,9 +44,9 @@ const THICK_FOG := 0.021
 ## Lamplight hangs in it at night.
 const NIGHT_FOG_COLOR := Color(0.23, 0.23, 0.225)
 
-## What rain leaves of the grip drivers count on, by RaceTrack.Paving. On the
+## What rain leaves of the grip drivers count on at Tires.PACE, by RaceTrack.Paving. On the
 ## snow track it falls as snow.
-const RAIN_GRIP := [0.9, 0.78, 1.0]
+const RAIN_GRIP := [0.88, 0.7, 1.0]
 
 
 ## Everything FairDressing needs, as one dictionary with CLEAR's keys and

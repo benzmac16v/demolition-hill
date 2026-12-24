@@ -31,7 +31,7 @@ static func build(track: RaceTrack) -> DHGroundMap:
 		(GROOVE_LOOSE - GROOVE_PACKED) * groove.y * width,
 	)
 	if track.is_raining() and track.paving == RaceTrack.Paving.DIRT:
-		ground.set_damp_map(damp_map(width, track.lap_length(), SurfaceMaterials.RAIN_PATCHES, 0.35), DAMP_COLUMNS)
+		ground.set_damp_map(damp_map(width, track.lap_length(), SurfaceMaterials.RAIN_PATCHES, 0.55), DAMP_COLUMNS)
 	else:
 		ground.set_damp_map(damp_map(width, track.lap_length()), DAMP_COLUMNS)
 	return ground

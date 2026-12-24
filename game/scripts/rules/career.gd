@@ -64,6 +64,10 @@ var champion := false
 var cars: Array[Dictionary] = []
 ## Which of `cars` goes to the next event.
 var current := 0
+## The sets of tires (Tires.Kind) in the garage, and the one to race on. A set
+## fits every car and never wears out.
+var tires: Array[int] = [Tires.Kind.ALL_TERRAIN]
+var fitted: int = Tires.Kind.ALL_TERRAIN
 ## For sale, each with a "price".
 var lot: Array[Dictionary] = []
 ## On offer: {"contest", "layout", "paving", "daytime", "weather", "league"}.
@@ -94,6 +98,8 @@ func start_over() -> void:
 	champion = false
 	cars.clear()
 	current = 0
+	tires = [Tires.Kind.ALL_TERRAIN]
+	fitted = Tires.Kind.ALL_TERRAIN
 	news = LEAGUES[0].story
 	_new_week()
 	# The first car has to be one they can pay for.
@@ -191,6 +197,26 @@ func repair(index: int, zones: Array) -> bool:
 	return true
 
 
+## Buys a set and fits it.
+func buy_tires(kind: int) -> bool:
+	if kind < 0 or kind >= Tires.NAMES.size() or tires.has(kind) or Tires.PRICES[kind] > money:
+		return false
+	money -= Tires.PRICES[kind]
+	tires.append(kind)
+	fitted = kind
+	_help_out()
+	save()
+	return true
+
+
+func fit_tires(kind: int) -> bool:
+	if not tires.has(kind):
+		return false
+	fitted = kind
+	save()
+	return true
+
+
 # --- Events -----------------------------------------------------------------
 
 static func purse(event: Dictionary, place: int) -> int:
@@ -269,8 +295,10 @@ func round_config(event: Dictionary) -> Dictionary:
 	var about: Dictionary = LEAGUES[event.league]
 	var mine := car()
 	var grid: Array = [{"kind": "human", "peer": 1, "name": "You", "paint": mine.paint, "style": mine.style, "number": mine.number,
-		"health": mine.health.duplicate()}]
+		"health": mine.health.duplicate(), "tires": fitted}]
 	var taken := {mine.number: true}
+	# The better the league, the more of them turn up on the right tires.
+	var right := Tires.best(event.paving, event.weather)
 	for i: int in about.rivals:
 		var rival := _used_car(rng.randf_range(lerpf(0.45, 0.85, about.skill), 1.0))
 		while taken.has(rival.number):
@@ -280,6 +308,7 @@ func round_config(event: Dictionary) -> Dictionary:
 		rival.health[Car.Zone.ENGINE] = maxi(rival.health[Car.Zone.ENGINE], 50)
 		rival.health[Car.Zone.RADIATOR] = maxi(rival.health[Car.Zone.RADIATOR], 40)
 		rival.merge({"kind": "bot", "peer": 0, "name": Game.BOT_NAMES[i % Game.BOT_NAMES.size()]})
+		rival.tires = right if rng.randf() < lerpf(0.15, 0.95, about.skill) else Tires.Kind.ALL_TERRAIN
 		grid.append(rival)
 	return {"seed": rng.randi() | 1, "cars": grid, "career_event": event, "skill": about.skill,
 		"contest": event.contest, "layout": event.layout, "paving": event.paving, "daytime": event.daytime, "weather": event.weather}
@@ -369,7 +398,7 @@ func save() -> void:
 
 func to_dict() -> Dictionary:
 	return {"version": VERSION, "money": money, "league": league, "league_wins": league_wins, "wins": wins, "played": played,
-		"champion": champion, "current": current, "news": news, "events": events.duplicate(true),
+		"champion": champion, "current": current, "tires": tires.duplicate(), "fitted": fitted, "news": news, "events": events.duplicate(true),
 		"cars": cars.map(_car_to_dict), "lot": lot.map(_car_to_dict)}
 
 
@@ -423,6 +452,16 @@ func from_dict(raw) -> bool:
 				"layout": _choice(entry, "layout", RaceTrack.CIRCUIT_NAMES), "paving": _choice(entry, "paving", RaceTrack.PAVING_NAMES),
 				"daytime": _choice(entry, "daytime", Conditions.DAYTIME_NAMES), "weather": _choice(entry, "weather", Conditions.WEATHER_NAMES)})
 	current = clampi(int(_number(raw.get("current"))), 0, maxi(cars.size() - 1, 0))
+	# Careers from before there were tires to buy have none saved.
+	tires = [Tires.Kind.ALL_TERRAIN]
+	if typeof(raw.get("tires")) == TYPE_ARRAY:
+		for value in raw.tires:
+			var kind := int(_number(value))
+			if kind > 0 and kind < Tires.NAMES.size() and not tires.has(kind):
+				tires.append(kind)
+	fitted = _choice(raw, "fitted", Tires.NAMES)
+	if not tires.has(fitted):
+		fitted = Tires.Kind.ALL_TERRAIN
 	if events.is_empty():
 		_new_week()
 	_help_out()

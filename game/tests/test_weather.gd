@@ -27,7 +27,7 @@ func _grip(paving: int, weather: int) -> float:
 	var ground := TrackGround.build(track)
 	var sum := 0.0
 	for i in 200:
-		sum += ground.get_friction(track.point_at(track.lap_length() * i / 200.0, -6.0 + (i % 7) * 2.0))
+		sum += ground.get_friction(track.point_at(track.lap_length() * i / 200.0, -6.0 + (i % 7) * 2.0), 0, Tires.PACE)
 	track.free()
 	return sum / 200.0
 

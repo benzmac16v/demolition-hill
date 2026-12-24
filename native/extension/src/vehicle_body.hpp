@@ -108,6 +108,12 @@ public:
     DH_PARAM(cornering_stiffness)
     DH_PARAM(relaxation_length)
 #undef DH_PARAM
+    // Which set is on the wheels (vehicle::Tires).
+    void set_tires(int tires);
+    int get_tires() const { return static_cast<int>(tires_); }
+    // Peak friction of a set of tires on a surface, for menus and drivers:
+    // at a speed (m/s) with so much water on it (mm).
+    static double surface_friction(int surface, int tires, double speed = 0.0, double water = 0.0);
     void set_tire_model(int model);
     int get_tire_model() const { return static_cast<int>(params_.tire.model); }
     void set_powered(bool powered);
@@ -234,6 +240,7 @@ private:
     bool valid_wheel(int wheel) const;
 
     vehicle::VehicleParams params_;
+    vehicle::Tires tires_ = vehicle::Tires::AllTerrain;
     vehicle::VehicleSim sim_;
     vehicle::DriverInput input_;
     double mount_height_ = -0.1;

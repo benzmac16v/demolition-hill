@@ -25,6 +25,18 @@ enum class Surface : int {
     Count
 };
 
+// What's fitted to the wheels. Saved in careers and sent over the network, so
+// keep the numbering stable.
+enum class Tires : int {
+    AllTerrain = 0,  // what every car comes on; the surface table is for these
+    Dirt = 1,
+    Mud = 2,
+    Slicks = 3,
+    Rain = 4,
+    Snow = 5,  // studded
+    Count
+};
+
 struct SurfaceGrip {
     double mu;                  // peak friction coefficient
     double sliding;             // share of the peak left when fully sliding
@@ -34,10 +46,30 @@ struct SurfaceGrip {
     double rolling_resistance;  // coefficient of rolling resistance
     double bite = 1.0;          // how sharply force builds at small slip, against asphalt
     double load_sensitivity = 0.12;  // grip coefficient lost per extra nominal load
+    double water = 0.0;  // mm standing on it
+    double drain = 24.4;  // m/s at which the tire has lost half its grip to 1 mm of water
 };
 
+// What a set of tires changes about a surface, against the all-terrains the
+// table is for. Everything multiplies.
+struct TireChange {
+    double mu = 1.0;       // rubber on hard ground, tread edges and lugs on the rest
+    double bite = 1.0;     // stiffness: tall blocks squirm on pavement but dig into dirt
+    double sliding = 1.0;  // how much is left past the peak
+    double plow = 1.0;     // lugs and sidewalls shoving loose ground aside
+    double rolling = 1.0;
+    double load_sensitivity = 1.0;
+};
+
+// Unknown tires count as all-terrains.
+TireChange tire_change(Tires tires, int surface);
+
+// Share of the grip left at `speed` (m/s) on ground with water on it: 1 when
+// dry, falling as the tread runs out of time to clear the water.
+double water_grip(const SurfaceGrip& ground, double speed);
+
 // Grip table for a surface. Unknown values fall back to loose dirt.
-SurfaceGrip surface_grip(int surface);
+SurfaceGrip surface_grip(int surface, Tires tires = Tires::AllTerrain);
 
 // Grip part-way between two surfaces (blend 0 = a, 1 = b).
 SurfaceGrip blend_grip(const SurfaceGrip& a, const SurfaceGrip& b, double blend);
@@ -81,7 +113,7 @@ struct GroundMap {
     int damp_rows = 0;
 
     double dampness(double along, double lateral) const;
-    GroundSample sample(double x, double z) const;
+    GroundSample sample(double x, double z, Tires tires = Tires::AllTerrain) const;
 
 private:
     double looseness(double lateral) const;

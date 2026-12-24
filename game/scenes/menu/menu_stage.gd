@@ -63,7 +63,7 @@ func _ready() -> void:
 		lamp.look_at_from_position(_spot * side[0], _spot * Vector3(0.0, 0.3, 0.0))
 
 
-## Which cars to show, first one nearest: {"paint", "style", "number", "name"}.
+## Which cars to show, first one nearest: {"paint", "style", "number", "tires", "name"}.
 ## A name puts a tag over the car.
 func show_cars(entries: Array[Dictionary]) -> void:
 	if entries == _entries:
@@ -108,6 +108,7 @@ func _build_car(i: int) -> Node3D:
 	car.freeze = true
 	car.body_style = entry.style
 	car.number = entry.number
+	car.tires = entry.get("tires", 0)
 	car.paint = entry.paint
 	car.transform = _place(i)
 	add_child(car)
