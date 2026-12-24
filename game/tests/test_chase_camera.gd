@@ -24,7 +24,7 @@ func _watch() -> void:
 
 
 func _settle() -> void:
-	for i in 240:
+	for i in 420:
 		await tree.process_frame
 
 
@@ -82,3 +82,19 @@ func test_swinging_round_never_goes_through_the_car() -> void:
 
 	# Assert
 	assert_true(nearest > 6.0, "came within %.1f m" % nearest)
+
+
+func test_looking_round_is_unhurried_and_can_be_set() -> void:
+	await _watch()
+	var was := Settings.look_speed
+	var turned := []
+	for speed in [60.0, 240.0]:
+		Settings.look_speed = speed
+		_camera._look = 0.0
+		Input.action_press("look_back")
+		for i in 60:
+			_camera._turn_look(1.0 / 120.0)
+		turned.append(absf(rad_to_deg(_camera._look)))
+		Input.action_release("look_back")
+	Settings.look_speed = was
+	assert_true(turned[0] <= 30.5 and turned[1] > turned[0] * 2.0, "half a second turned it %s degrees" % [turned])

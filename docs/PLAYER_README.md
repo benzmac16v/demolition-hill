@@ -56,12 +56,16 @@ makes the track slick, worst on pavement and in the puddles.
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
-| Shift up / down (with **Settings → Transmission** on Manual) | E / Q | RB / LB |
+| Shift up / down (manual gearbox) | E / Q | RB / LB |
+| Switch between automatic and manual | G | D-pad up |
 | Put the car back on the track | R | Y |
 | Camera | C | Back |
 | Look around (let go to look ahead) | I / J / K / L | Right stick |
 | Next round (host; twice to restart early) | Enter | X |
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
+
+Change any of these, the camera speed, shake, vibration and stick feel under
+**Settings → Controls, camera and transmission**.
 
 Free software under the GPL-3.0 (see LICENSE). Source code:
 https://github.com/benzmac16v/demolition-hill. Art credits are in ASSETS.md.

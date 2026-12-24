@@ -31,11 +31,13 @@ double DamageModel::apply_impact(const ImpactEvent& e) {
     if (!std::isfinite(e.impulse) || !std::isfinite(e.px) || !std::isfinite(e.pz) || !alive()) {
         return 0.0;
     }
-    const double excess = e.impulse - params_.impulse_threshold;
+    const double excess = e.impulse - (e.wall ? params_.wall_threshold : params_.impulse_threshold);
     if (excess <= 0.0) {
         return 0.0;
     }
-    const double damage = std::min(excess * params_.damage_per_impulse, params_.max_single_hit);
+    const double damage = e.wall
+        ? std::min(excess * params_.damage_per_impulse * params_.wall_severity, params_.wall_max_single_hit)
+        : std::min(excess * params_.damage_per_impulse, params_.max_single_hit);
     const double before = [&] {
         double sum = 0.0;
         for (double h : health_) sum += h;

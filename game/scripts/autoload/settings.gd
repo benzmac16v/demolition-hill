@@ -11,6 +11,9 @@ enum Quality { LOW, MEDIUM, HIGH, DECK }
 
 const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck"]
 const PATH := "user://settings.cfg"
+const CONTROL_DEFAULTS := {"look_speed": 110.0, "camera_shake": 0.6, "vibration": 0.7, "steering_deadzone": 0.15, "steering_curve": 1.0}
+const CONTROL_RANGES := {"look_speed": [30.0, 360.0], "camera_shake": [0.0, 1.0], "vibration": [0.0, 1.0],
+	"steering_deadzone": [0.0, 0.5], "steering_curve": [1.0, 2.5]}
 ## Set for the copy of the game that _restart_on_wayland() starts.
 const RESTARTED := "DEMO_HILL_RESTARTED"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
@@ -36,6 +39,17 @@ var motion_blur := true
 var lens_effects := true
 ## Shift gears yourself instead of leaving it to the automatic.
 var manual_gearbox := false
+## Keys and buttons the player has picked (see InputSetup.apply_bindings).
+var bindings := {}
+## Degrees a second the camera turns at most while looking around.
+var look_speed := 110.0
+## How much a crash jolts the camera and the gamepad, 0-1.
+var camera_shake := 0.6
+var vibration := 0.7
+## Share of the stick's travel that does nothing, and how gently it starts
+## after that: 1 is straight, higher is finer near the middle.
+var steering_deadzone := 0.15
+var steering_curve := 1.0
 ## Which versions the menu offers: "stable", "beta", or "" until chosen.
 var update_channel := ""
 var master_volume := 0.8
@@ -53,6 +67,11 @@ func _ready() -> void:
 		_restart_on_wayland()
 		return
 	apply()
+	apply_controls()
+
+
+func apply_controls() -> void:
+	InputSetup.apply_bindings(bindings, steering_deadzone)
 
 
 static func is_steam_deck() -> bool:
@@ -294,6 +313,9 @@ func save() -> void:
 	config.set_value("graphics", "motion_blur", motion_blur)
 	config.set_value("graphics", "lens_effects", lens_effects)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
+	config.set_value("controls", "bindings", bindings)
+	for value in CONTROL_RANGES:
+		config.set_value("controls", value, get(value))
 	config.set_value("updates", "channel", update_channel)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
@@ -328,6 +350,12 @@ func _load() -> void:
 	motion_blur = bool(config.get_value("graphics", "motion_blur", true))
 	lens_effects = bool(config.get_value("graphics", "lens_effects", true))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
+	var chosen = config.get_value("controls", "bindings", {})
+	bindings = chosen if typeof(chosen) == TYPE_DICTIONARY else {}
+	for value in CONTROL_RANGES:
+		var saved = config.get_value("controls", value, get(value))
+		if typeof(saved) in [TYPE_INT, TYPE_FLOAT] and is_finite(saved):
+			set(value, clampf(saved, CONTROL_RANGES[value][0], CONTROL_RANGES[value][1]))
 	var channel = config.get_value("updates", "channel", "")
 	update_channel = channel if channel in ["stable", "beta"] else ""
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)

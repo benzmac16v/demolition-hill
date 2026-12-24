@@ -186,6 +186,7 @@ private:
         godot::Vector3 weighted_normal;  // local, impulse-weighted sum
         int ticks = 0;
         bool seen = false;
+        bool wall = false;  // it can't move
     };
     // One strip of metal pressed against something this tick.
     struct CrumplePush {
@@ -212,6 +213,7 @@ private:
         int ticks = 0;
         int quiet = 0;
         bool reported = false;
+        bool wall = false;       // the other one can't move
     };
     void setup_crumple_zones();
     void join_crumple_cars(bool joined);
@@ -235,6 +237,12 @@ private:
     void gather_impacts(godot::PhysicsDirectBodyState3D* state, const godot::Transform3D& xf);
     void flush_impact(const PendingImpact& pending);
     void update_damage_effects();
+    double take_hit(const godot::Vector3& local_point, double impulse, bool wall);
+    // Knocked about by another vehicle: the tires near the hit lose their bite
+    // for a moment, and it twists the car round more than a rigid box would be.
+    void shake(const godot::Vector3& local_point, double speed_change);
+    void settle(double delta);
+    std::array<double, 2> shaken_{};  // 0..1, front and rear axle
     void rebuild_sim();
     godot::Vector3 mount_local(int wheel) const;
     bool valid_wheel(int wheel) const;

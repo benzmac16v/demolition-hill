@@ -49,11 +49,11 @@ func _update_center(delta: float) -> void:
 	if _round.net != null and _round.net.is_quiet():
 		prompt = "Connection trouble: waiting for the host..."
 	if _round.leave_armed > 0.0:
-		prompt = "Press Esc again to take everyone to the lobby" if _round.mode == _round.Mode.HOST else "Press Esc again to leave"
+		prompt = ("Press %s again to take everyone to the lobby" if _round.mode == _round.Mode.HOST else "Press %s again to leave") % InputSetup.hint("pause")
 		if not _round.career_event.is_empty():
 			prompt += " without a prize"
 	elif _round.restart_armed > 0.0:
-		prompt = "Press Enter again to restart the round"
+		prompt = "Press %s again to restart the round" % InputSetup.hint("restart_round")
 	if not prompt.is_empty():
 		_center.text = prompt
 		_center.add_theme_font_size_override("font_size", 48)
@@ -72,7 +72,7 @@ func _update_connection() -> void:
 			if not _round.car_specs.any(func(spec): return spec.kind == "human" and spec.peer == id):
 				waiting.append(Net.roster[id].name)
 		if not waiting.is_empty():
-			text += "\n%s waiting to join: press Enter twice to start a new round" % ", ".join(waiting)
+			text += "\n%s waiting to join: press %s twice to start a new round" % [", ".join(waiting), InputSetup.hint("restart_round")]
 	_truck_label.text = text
 
 
@@ -182,10 +182,10 @@ func _show_result() -> void:
 		for place in range(1, mini(places.size(), 3)):
 			text += "\n%s: %s" % [_ordinal(place), _round.car_name(places[place])]
 		if not _round.career_event.is_empty():
-			_banner.text = "%s\n\n%s\n\nPress Enter / X for the garage" % [text, prize_text(_round.career_event, places.find(me))]
+			_banner.text = "%s\n\n%s\n\nPress %s for the garage" % [text, prize_text(_round.career_event, places.find(me)), InputSetup.hint("restart_round")]
 			return
 		text += "\n\n" + _scoreboard()
-		var again := "Press Enter / X to go again" if _round.mode != _round.Mode.CLIENT else "Waiting for the host to start the next round"
+		var again := "Press %s to go again" % InputSetup.hint("restart_round") if _round.mode != _round.Mode.CLIENT else "Waiting for the host to start the next round"
 		_banner.text = text + "\n\n" + again
 
 

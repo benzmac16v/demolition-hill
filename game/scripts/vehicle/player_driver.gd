@@ -24,6 +24,23 @@ var _time := 0.0
 @onready var _car: DHVehicle = get_parent()
 
 
+func _ready() -> void:
+	_car.impacted.connect(_feel)
+
+
+## A crash in the player's hands.
+func _feel(_point: Vector3, _normal: Vector3, impulse: float, _damage: float) -> void:
+	var hard := clampf(impulse / 14000.0, 0.0, 1.0) * Settings.vibration
+	if InputSetup.using_pad and hard > 0.03:
+		for pad in Input.get_connected_joypads():
+			Input.start_joy_vibration(pad, hard * 0.6, hard, 0.15 + 0.3 * hard)
+
+
+## The stick's middle can be made finer. Keys are all or nothing either way.
+static func eased(steer: float, curve: float) -> float:
+	return signf(steer) * pow(absf(steer), curve)
+
+
 func _physics_process(delta: float) -> void:
 	if not _car.is_alive():
 		_car.set_driver_input(0.0, 0.0, 0.0, false)  # wrecked: coast to a stop
@@ -41,10 +58,15 @@ func _physics_process(delta: float) -> void:
 	_throttle = minf(target, _throttle + throttle_rise_rate * delta)
 	last_throttle = _throttle
 	last_brake = Input.get_action_strength("brake")
-	last_steer = Input.get_axis("steer_left", "steer_right")
+	last_steer = eased(Input.get_axis("steer_left", "steer_right"), Settings.steering_curve)
 	last_handbrake = Input.is_action_pressed("handbrake")
 	_car.set_driver_input(last_throttle, last_brake, last_steer, last_handbrake)
+	if Input.is_action_just_pressed("gearbox"):
+		Settings.manual_gearbox = not Settings.manual_gearbox
+		if DisplayServer.get_name() != "headless":
+			Settings.save()
 	if not Settings.manual_gearbox:
+		gear = _car.get_gear() if _car.get_gear() != 0 else 1  # carry on in this one
 		_car.set_gear_request(DHVehicle.GEAR_AUTOMATIC)
 		return
 	if Input.is_action_just_pressed("shift_up"):

@@ -5,9 +5,16 @@ extends VBoxContainer
 
 ## Something the player should be told.
 signal note(text: String)
+signal controls_wanted
+
+var controls: Button
 
 
 func _init() -> void:
+	controls = Button.new()
+	controls.text = "Controls, camera and transmission"
+	controls.pressed.connect(func(): controls_wanted.emit())
+	add_child(controls)
 	var quality := OptionButton.new()
 	for quality_name in Settings.QUALITY_NAMES:
 		quality.add_item(quality_name)
@@ -52,14 +59,6 @@ func _init() -> void:
 	scale.value_changed.connect(func(value):
 		Settings.render_scale = value
 		_apply())
-	var gearbox := OptionButton.new()
-	gearbox.add_item("Automatic")
-	gearbox.add_item("Manual (E / Q, or RB / LB)")
-	gearbox.select(1 if Settings.manual_gearbox else 0)
-	gearbox.item_selected.connect(func(index):
-		Settings.manual_gearbox = index == 1
-		_apply())
-	_row("Transmission", gearbox)
 	for entry in [["Volume", &"master_volume"], ["Your engine", &"engine_volume"], ["Other engines", &"pack_volume"],
 			["Crashes and tyres", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
 		var volume := HSlider.new()

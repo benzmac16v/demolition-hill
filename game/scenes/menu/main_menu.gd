@@ -59,6 +59,8 @@ var _version_row: Control
 var _pages := {}
 var _page := ""
 var _nav_buttons := {}
+var _pad: MenuPad
+var _pad_help: Label
 
 var _autostart_players := 0
 var _broadcaster: PacketPeerUDP
@@ -71,6 +73,12 @@ var _upnp_thread: Thread
 func _ready() -> void:
 	theme = FairTheme.get_theme()
 	_build_ui()
+	_pad = MenuPad.new()
+	_pad.fallback = func() -> Control: return _pages[_page][1]
+	_pad.tab_turned.connect(func(step):
+		if _page == "career":
+			_career_page.open_tab(posmod(_career_page._tab + step, CareerPage.TABS.size())))
+	add_child(_pad)
 	Net.roster_changed.connect(_refresh_stage)
 	Net.joined_session.connect(_show_lobby)
 	Net.join_failed.connect(func(reason): _set_status("Couldn't join: %s" % reason))
@@ -117,12 +125,13 @@ func _build_stage() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and _page != "home" and _page != "lobby":
-		_open("home")
+		_open(_parent(_page))
 		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
 	_poll_lan()
+	_show_pad_help()
 	if Net.is_host():
 		_broadcast_timer -= delta
 		if _broadcast_timer <= 0.0:
@@ -131,6 +140,34 @@ func _process(delta: float) -> void:
 		if _autostart_players > 0 and Net.roster.size() >= _autostart_players:
 			_autostart_players = 0
 			Game.start_network_round()
+
+
+## What the buttons do here, for whoever's on a gamepad.
+func _show_pad_help() -> void:
+	if _pad_help == null:
+		_pad_help = Label.new()
+		_pad_help.theme_type_variation = &"Small"
+		_pad_help.add_theme_color_override("font_outline_color", Color.BLACK)
+		_pad_help.add_theme_constant_override("outline_size", 8)
+		_pad_help.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_pad_help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_pad_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_pad_help.offset_right = -28.0
+		_pad_help.offset_bottom = -20.0
+		add_child(_pad_help)
+	_pad_help.visible = InputSetup.using_pad
+	var button := func(index: JoyButton) -> String:
+		var event := InputEventJoypadButton.new()
+		event.button_index = index
+		return InputSetup.event_name(event)
+	var help := "%s  Choose" % button.call(JOY_BUTTON_A)
+	if _page != "home":
+		help += "      Left / right  Change"
+		if _page != "lobby":
+			help += "      %s  Back" % button.call(JOY_BUTTON_B)
+	if _page == "career":
+		help += "      %s / %s  Tabs" % [button.call(JOY_BUTTON_LEFT_SHOULDER), button.call(JOY_BUTTON_RIGHT_SHOULDER)]
+	_pad_help.text = help
 
 
 # --- Actions ------------------------------------------------------------------
@@ -282,6 +319,12 @@ func _build_ui() -> void:
 	_settings_panel = SettingsPage.new()
 	_settings_panel.note.connect(_set_status)
 	_page_panel(column, "settings", "Settings").add_child(_settings_panel)
+	_pages.settings[1] = _settings_panel.controls
+	_settings_panel.controls_wanted.connect(_open.bind("controls"))
+	var controls := ControlsPage.new()
+	controls.note.connect(_set_status)
+	_page_panel(column, "controls", "Controls").add_child(controls)
+	_pages.controls[1] = controls._gearbox
 
 	_lobby = LobbyPanel.new()
 	_lobby.setup(self)
@@ -458,6 +501,7 @@ func _build_garage(column: VBoxContainer) -> void:
 	_labeled(page, "Paint", _paint_button)
 	_number_spin = _labeled(page, "Number", _spin(0, 99, Net.local_look.number))
 	_number_spin.value_changed.connect(func(_v): _save_look())
+	_labeled(page, "Gearbox", ControlsPage.gearbox_option())
 	_build_car_facts(page)
 	_pages.garage[1] = _style_option
 
@@ -477,9 +521,14 @@ func _page_panel(column: VBoxContainer, page_name: String, heading: String) -> V
 	label.theme_type_variation = &"Heading"
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(label)
-	var back := _button(top, "Back", _open.bind("home"))
+	var back := _button(top, "Back", _open.bind(_parent(page_name)))
 	_pages[page_name] = [panel, back]
 	return inside
+
+
+## The page that Back goes to.
+static func _parent(page: String) -> String:
+	return "settings" if page == "controls" else "home"
 
 
 func _open(page: String) -> void:

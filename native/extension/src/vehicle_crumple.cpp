@@ -35,6 +35,7 @@ constexpr double kPartingSpeed = 0.4;      // m/s; the most one tick of folding 
 constexpr double kNearCars = 6.5;          // m between centres at which outlines can touch
 constexpr double kBounce = 0.12;           // share of the closing speed a crash gives back
 constexpr double kShoveForce = 10e3;       // N; leaning on something isn't a crash
+constexpr double kTwist = 0.45;            // extra turning a car gets out of another's hit
 constexpr double kReportCrash = 800.0;     // N*s; below this a touch isn't reported
 constexpr double kReportExtra = 1500.0;    // N*s beyond what was reported at first touch
 constexpr int kCrashWindowTicks = 24;
@@ -147,6 +148,17 @@ void DHVehicle::apply_push(const CrumplePush& push, double delta) {
     apply_force(force, arm);
     if (push.other_body != nullptr) {
         push.other_body->apply_force(-force, other_arm);
+        // Off-centre hits swing a car round, and it takes a moment to settle.
+        const auto knock = [&](DHVehicle* car, PhysicsDirectBodyState3D* state, const Vector3& at, const Vector3& by) {
+            const Vector3 from_com = at - state->get_center_of_mass();
+            car->apply_torque(Vector3(0.0f, from_com.cross(by).y * static_cast<real_t>(kTwist), 0.0f));
+            car->shake(state->get_transform().basis.xform_inv(at),
+                       static_cast<double>(by.length()) * delta * static_cast<double>(state->get_inverse_mass()));
+        };
+        knock(this, self, arm, force);
+        if (push.other_car != nullptr && push.other_car->crumple_zones_) {
+            knock(push.other_car, push.other, other_arm, -force);
+        }
     }
     const double inverse_mass = inverse_mass_at(self, arm, push.normal) + inverse_mass_at(push.other, other_arm, push.normal);
     note_crash(push.other_id, push.point, push.normal, push.force, push.closing, inverse_mass, delta);
@@ -315,6 +327,7 @@ void DHVehicle::note_crash(int64_t other_id, const Vector3& point, const Vector3
         crashes_.push_back({});
         it = std::prev(crashes_.end());
         it->other_id = other_id;
+        it->wall = Object::cast_to<RigidBody3D>(ObjectDB::get_instance(static_cast<uint64_t>(other_id))) == nullptr;
     }
     const Transform3D to_local = get_global_transform().affine_inverse();
     const double impulse = std::max(0.0, force) * delta;
@@ -369,7 +382,7 @@ void DHVehicle::report_crash(Crash& crash, double impulse) {
     crash.weight = 0.0;
     crash.weighted_point = Vector3();
     crash.weighted_normal = Vector3();
-    const double dealt = apply_impact(point, impulse);
+    const double dealt = take_hit(point, impulse, crash.wall && std::fabs(normal.y) < kGroundNormal);
     emit_signal("impacted", point, normal, impulse, dealt);
 }
 

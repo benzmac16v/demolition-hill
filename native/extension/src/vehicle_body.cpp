@@ -147,6 +147,9 @@ namespace {
 constexpr int kImpactWindowTicks = 12;
 // Impacts below this are not even reported (resting contact, scrapes).
 constexpr double kReportImpulse = 800.0;
+constexpr double kShakenBy = 3.0;         // m/s knocked into or out of a car that shakes it fully
+constexpr double kShakenSeconds = 0.9;    // to settle again after that
+constexpr double kShakenGripLoss = 0.6;   // share of the grip gone meanwhile
 }  // namespace
 
 void DHVehicle::gather_impacts(PhysicsDirectBodyState3D* state, const Transform3D& xf) {
@@ -170,6 +173,7 @@ void DHVehicle::gather_impacts(PhysicsDirectBodyState3D* state, const Transform3
             pending_impacts_.push_back({});
             it = std::prev(pending_impacts_.end());
             it->collider_id = id;
+            it->wall = Object::cast_to<RigidBody3D>(state->get_contact_collider_object(i)) == nullptr;
         }
         const Vector3 point = to_local.xform(state->get_contact_local_position(i));
         const Vector3 normal = xf.basis.xform_inv(state->get_contact_local_normal(i));
@@ -199,17 +203,39 @@ void DHVehicle::flush_impact(const PendingImpact& p) {
     if (normal.length_squared() > 1e-8f) {
         normal.normalize();
     }
-    const double dealt = apply_impact(point, p.impulse);
+    // Dropping onto the ground isn't driving into a wall.
+    const double dealt = take_hit(point, p.impulse, p.wall && std::fabs(normal.y) < kMinGroundNormalDot);
     emit_signal("impacted", point, normal, p.impulse, dealt);
 }
 
 double DHVehicle::apply_impact(const Vector3& local_point, double impulse) {
+    return take_hit(local_point, impulse, false);
+}
+
+double DHVehicle::take_hit(const Vector3& local_point, double impulse, bool wall) {
     if (!damage_enabled_) {
         return 0.0;
     }
-    const double dealt = damage_.apply_impact({local_point.x, local_point.y, local_point.z, impulse});
+    const double dealt = damage_.apply_impact({local_point.x, local_point.y, local_point.z, impulse, wall});
     update_damage_effects();
     return dealt;
+}
+
+void DHVehicle::shake(const Vector3& local_point, double speed_change) {
+    const double back = std::clamp(static_cast<double>(local_point.z) / 2.4, -1.0, 1.0);  // -1 nose, 1 tail
+    const double much = std::max(0.0, speed_change) / kShakenBy;
+    shaken_[0] = std::min(1.0, shaken_[0] + much * (0.6 - 0.4 * back));
+    shaken_[1] = std::min(1.0, shaken_[1] + much * (0.6 + 0.4 * back));
+}
+
+void DHVehicle::settle(double delta) {
+    if (shaken_[0] <= 0.0 && shaken_[1] <= 0.0) {
+        return;
+    }
+    for (double& axle : shaken_) {
+        axle = std::max(0.0, axle - delta / kShakenSeconds);
+    }
+    update_damage_effects();
 }
 
 void DHVehicle::update_damage_effects() {
@@ -217,7 +243,7 @@ void DHVehicle::update_damage_effects() {
     vehicle::HandlingModifiers mods;
     mods.engine_power = fx.engine_power;
     for (std::size_t i = 0; i < mods.grip.size(); ++i) {
-        mods.grip[i] = fx.wheel_grip[i];
+        mods.grip[i] = fx.wheel_grip[i] * (1.0 - kShakenGripLoss * shaken_[i / 2]);
     }
     mods.steer_offset = fx.steer_pull;
     sim_.set_modifiers(mods);
@@ -242,6 +268,7 @@ void DHVehicle::reset_damage() {
     pending_impacts_.clear();
     crashes_.clear();
     crumple_.reset();
+    shaken_ = {};
     update_damage_effects();
 }
 
@@ -440,6 +467,7 @@ void DHVehicle::physics_tick(double delta) {
     }
 
     ground_relative_speed_ = contact_count > 0 ? relative_speed_sum / contact_count : forward_speed_;
+    settle(delta);
     sim_.step(delta, input_, ground_relative_speed_, contacts, on_moving_ground);
 
     for (int i = 0; i < vehicle::kWheelCount; ++i) {

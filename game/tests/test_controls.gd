@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Picking keys and buttons, the menu from a gamepad, and what a hit does.
+extends "res://tests/test_base.gd"
+
+const InputScript := preload("res://scripts/autoload/input_setup.gd")
+const PlayerDriver := preload("res://scripts/vehicle/player_driver.gd")
+const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
+
+var _was := {}
+
+
+func _keep_settings() -> void:
+	for value in ["bindings", "manual_gearbox"] + Settings.CONTROL_DEFAULTS.keys():
+		_was[value] = Settings.get(value)
+	Settings.bindings = {}
+
+
+func cleanup() -> void:
+	super()
+	for value in _was:
+		Settings.set(value, _was[value])
+	if not _was.is_empty():
+		Settings.apply_controls()
+	_was.clear()
+	ControlsPage.listening = false
+
+
+func _button(index: JoyButton, pressed := true) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = index
+	event.pressed = pressed
+	return event
+
+
+func _key(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	return event
+
+
+## A tap on a real gamepad: down for a few frames, then up.
+func _tap(index: JoyButton, frames := 3) -> void:
+	Input.parse_input_event(_button(index))
+	for i in frames:
+		await tree.process_frame
+	Input.parse_input_event(_button(index, false))
+	for i in 3:
+		await tree.process_frame
+
+
+func _menu(page: String) -> Control:
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	spawn(menu)
+	await tree.process_frame
+	menu._open(page)
+	await tree.process_frame
+	return menu
+
+
+func _focus() -> Control:
+	return tree.root.gui_get_focus_owner()
+
+
+func test_a_new_button_works_and_the_old_one_stops() -> void:
+	_keep_settings()
+	InputScript.rebind(Settings.bindings, "handbrake", _button(JOY_BUTTON_DPAD_DOWN))
+	Settings.apply_controls()
+	assert_true(_button(JOY_BUTTON_DPAD_DOWN).is_action("handbrake") and not _button(JOY_BUTTON_A).is_action("handbrake"), "still on A")
+	assert_true(_key(KEY_SPACE).is_action("handbrake"), "the keyboard lost its handbrake")
+
+
+func test_taking_a_button_in_use_swaps_the_two() -> void:
+	_keep_settings()
+	var other := InputScript.rebind(Settings.bindings, "handbrake", _button(JOY_BUTTON_RIGHT_SHOULDER))
+	Settings.apply_controls()
+	assert_true(other == "shift_up", "it was taken from %s" % other)
+	assert_true(_button(JOY_BUTTON_RIGHT_SHOULDER).is_action("handbrake") and _button(JOY_BUTTON_A).is_action("shift_up"), "not swapped")
+	assert_true(not _button(JOY_BUTTON_RIGHT_SHOULDER).is_action("shift_up"), "one button does both")
+
+
+func test_choices_survive_a_settings_file_and_junk_does_no_harm() -> void:
+	_keep_settings()
+	var trigger := InputEventJoypadMotion.new()
+	trigger.axis = JOY_AXIS_RIGHT_Y
+	trigger.axis_value = -0.9
+	InputScript.rebind(Settings.bindings, "throttle", trigger)
+	var config := ConfigFile.new()
+	config.set_value("controls", "bindings", Settings.bindings)
+	var again := ConfigFile.new()
+	again.parse(config.encode_to_text())
+	InputScript.apply_bindings(again.get_value("controls", "bindings"))
+	assert_true(InputScript.name_of("throttle", true) == "Right stick up", "throttle is on %s" % InputScript.name_of("throttle", true))
+	for junk in [{"throttle": 5}, {"throttle": {"pad": "x"}}, {"throttle": {"pad": {"button": "A"}}}, {"throttle": {"pad": {"axis": 99}}}, {"throttle": {"pad": {"key": 65}}}, {"nothing": {}}]:
+		InputScript.apply_bindings(junk)
+		assert_true(InputScript.name_of("throttle", true) == "RT", "%s left throttle on %s" % [junk, InputScript.name_of("throttle", true)])
+
+
+func test_the_controls_page_listens_for_a_button() -> void:
+	_keep_settings()
+	var menu := await _menu("controls")
+	var page: ControlsPage = menu.find_children("*", "ControlsPage", true, false)[0] if not menu.find_children("*", "ControlsPage", true, false).is_empty() else menu._pages.controls[0].get_child(0).get_child(1)
+	page._keys.camera[1].pressed.emit()
+	assert_true(ControlsPage.listening, "isn't listening")
+	await _tap(JOY_BUTTON_LEFT_STICK)
+	assert_true(_button(JOY_BUTTON_LEFT_STICK).is_action("camera"), "camera is on %s" % InputScript.name_of("camera", true))
+	assert_true(page._keys.camera[1].text == "Left stick click", "the page says %s" % page._keys.camera[1].text)
+	for i in 40:
+		await tree.process_frame
+	assert_true(not ControlsPage.listening, "still listening")
+
+
+func test_every_action_can_be_seen_and_changed() -> void:
+	for action in InputScript.ACTIONS:
+		assert_true(InputScript.NAMES.has(action), "%s isn't on the page" % action)
+
+
+func test_the_pad_walks_through_the_menu_and_back() -> void:
+	var menu := await _menu("home")
+	await _tap(JOY_BUTTON_DPAD_DOWN)
+	assert_true(menu._nav_buttons.play.has_focus(), "down went to %s" % _focus())
+	await _tap(JOY_BUTTON_DPAD_UP)
+	await _tap(JOY_BUTTON_DPAD_UP)
+	assert_true(_focus() is Button and _focus().text == "Quit", "up from the top went to %s" % _focus())
+	menu._open("play")
+	await _tap(JOY_BUTTON_B)
+	assert_true(menu._page == "home" and menu._nav_buttons.play.has_focus(), "B went to %s, %s" % [menu._page, _focus()])
+
+
+func test_every_control_on_every_page_can_be_reached_with_the_pad() -> void:
+	var menu := await _menu("home")
+	for page in ["home", "play", "host", "join", "garage", "settings", "controls"]:
+		menu._open(page)
+		await tree.process_frame
+		var reached := {_focus(): true}
+		var ends := [_focus()]
+		# Everywhere the four ways lead from everywhere they've led.
+		while not ends.is_empty():
+			var from: Control = ends.pop_back()
+			for way in MenuPad.SIDES:
+				if way.x != 0 and (from is OptionButton or from is Range or from is LineEdit or from is ColorPickerButton):
+					continue  # these change instead
+				from.grab_focus()
+				menu._pad.step(way)
+				if not reached.has(_focus()):
+					reached[_focus()] = true
+					ends.append(_focus())
+		for control in menu._pages[page][0].find_children("*", "Control", true, false):
+			if control.is_visible_in_tree() and control.focus_mode == Control.FOCUS_ALL and (control is Button or control is Slider or control is LineEdit) \
+					and not (control is BaseButton and control.disabled):
+				assert_true(reached.has(control), "%s: can't get to %s %s" % [page, control.get_class(), control.get("text")])
+
+
+func test_left_and_right_change_lists_numbers_and_paint() -> void:
+	var menu := await _menu("play")
+	var before := Game.paving
+	var list: OptionButton = menu._round_lists.filter(func(entry): return entry[1] == "paving")[0][0]
+	list.grab_focus()
+	await _tap(JOY_BUTTON_DPAD_RIGHT)
+	assert_true(Game.paving == posmod(before + 1, 3) and list.has_focus(), "surface %d after %d" % [Game.paving, before])
+	Game.paving = before
+	var bots: float = menu._bots_spin.value
+	menu._bots_spin.get_line_edit().grab_focus()
+	await _tap(JOY_BUTTON_DPAD_RIGHT)
+	assert_true(menu._bots_spin.value == bots + 1.0, "%d bots after %d" % [menu._bots_spin.value, bots])
+	var look := Net.local_look.duplicate()
+	menu._open("garage")
+	menu._paint_button.grab_focus()
+	var paint: Color = menu._paint_button.color
+	await _tap(JOY_BUTTON_DPAD_RIGHT)
+	assert_true(menu._paint_button.color != paint, "the paint didn't change")
+	Net.local_look = look
+
+
+func test_holding_a_direction_keeps_going() -> void:
+	var menu := await _menu("play")
+	menu._bots_spin.value = 0
+	menu._bots_spin.get_line_edit().grab_focus()
+	menu._pad.step(Vector2i.RIGHT)
+	menu._pad._held = Vector2i.ZERO
+	Input.parse_input_event(_button(JOY_BUTTON_DPAD_RIGHT))
+	for i in 120:
+		await tree.process_frame
+	Input.parse_input_event(_button(JOY_BUTTON_DPAD_RIGHT, false))
+	for i in 3:
+		await tree.process_frame
+	assert_true(menu._bots_spin.value >= 5.0, "only %d bots after a second" % menu._bots_spin.value)
+
+
+func test_typing_with_the_pad() -> void:
+	var menu := await _menu("join")
+	menu._address_edit.text = ""
+	menu._address_edit.grab_focus()
+	await _tap(JOY_BUTTON_A)
+	assert_true(menu._pad._keyboard != null, "no keys came up")
+	await _tap(JOY_BUTTON_DPAD_RIGHT)
+	await _tap(JOY_BUTTON_A)
+	assert_true(menu._address_edit.text == "W", "typed %s" % menu._address_edit.text)
+	await _tap(JOY_BUTTON_X)
+	await _tap(JOY_BUTTON_B)
+	assert_true(menu._address_edit.text == "" and menu._pad._keyboard == null and menu._page == "join", "%s, on %s" % [menu._address_edit.text, menu._page])
+
+
+func test_the_gearbox_can_be_switched_while_driving() -> void:
+	_keep_settings()
+	Settings.manual_gearbox = false
+	var car: Car = SEDAN.instantiate()
+	car.audio_enabled = false
+	var driver := PlayerDriver.new()
+	car.add_child(driver)
+	car.position.y = 5.0
+	spawn(car)
+	await physics_frames(2)
+	Input.action_press("gearbox")
+	await physics_frames(2)
+	Input.action_release("gearbox")
+	assert_true(Settings.manual_gearbox and car.get_gear_request() == 1, "gear asked for: %d" % car.get_gear_request())
+	Input.action_press("shift_up")
+	await physics_frames(2)
+	Input.action_release("shift_up")
+	assert_true(car.get_gear_request() == 2, "after a shift up: %d" % car.get_gear_request())
+
+
+func test_finer_steering_keeps_full_lock() -> void:
+	assert_almost(PlayerDriver.eased(-1.0, 2.0), -1.0, "full lock", 0.001)
+	assert_almost(PlayerDriver.eased(0.5, 2.0), 0.25, "half way", 0.001)
+
+
+# --- Hits ---------------------------------------------------------------------------
+
+func _box(at: Vector3, size: Vector3, turn := 0.0) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = size
+	body.add_child(shape)
+	body.position = at
+	body.rotation.y = turn
+	body.set_meta("dh_surface", 1)
+	spawn(body)
+
+
+func _car(at: Vector3, yaw := 0.0) -> Car:
+	var car: Car = SEDAN.instantiate()
+	car.audio_enabled = false
+	car.position = at
+	car.rotation.y = yaw
+	spawn(car)
+	return car
+
+
+func test_sliding_along_a_wall_at_speed_costs_something() -> void:
+	_box(Vector3(0, -1, 0), Vector3(400, 2, 400))
+	_box(Vector3(0, 1, -20), Vector3(200, 4, 2), PI / 2 - deg_to_rad(20.0))
+	var car := _car(Vector3(0, 0.62, 0))
+	await physics_frames(40)
+	car.linear_velocity = Vector3(0, 0, -20)
+	await physics_frames(200)
+	var lost := 0.0
+	for zone in 4:
+		lost += 100.0 - car.get_zone_health(zone)
+	assert_true(lost > 20.0 and car.is_alive(), "lost %.0f" % lost)
+
+
+func test_landing_flat_is_not_hitting_a_wall() -> void:
+	_box(Vector3(0, -1, 0), Vector3(400, 2, 400))
+	var car := _car(Vector3(0, 1.4, 0))
+	await physics_frames(200)
+	assert_true(car.get_zone_health(Car.Zone.FRONT) == 100.0 and car.get_zone_health(Car.Zone.ENGINE) == 100.0, "a small drop did damage")
+
+
+func test_a_hit_in_the_rear_quarter_turns_a_car_round_and_it_settles() -> void:
+	_box(Vector3(0, -1, 0), Vector3(600, 2, 600))
+	var hit := _car(Vector3(0, 0.62, 0))
+	var other := _car(Vector3(6, 0.62, 1.9), PI / 2)
+	await physics_frames(40)
+	hit.linear_velocity = Vector3(0, 0, -14)
+	other.linear_velocity = Vector3(-6, 0, -14)
+	var spin := 0.0
+	for i in 240:
+		await physics_frames(1)
+		spin = maxf(spin, absf(hit.angular_velocity.y))
+	assert_true(spin > 1.55, "it only turned at %.2f rad/s" % spin)
+	await physics_frames(300)
+	assert_true(absf(hit.angular_velocity.y) < 0.3, "still spinning at %.2f rad/s" % hit.angular_velocity.y)
