@@ -138,6 +138,10 @@ func _apply_paint() -> void:
 			(trim as MeshInstance3D).set_instance_shader_parameter("style_shape", Vector4(2.0, 2.0, 1.0, CarBodyBuilder.CLEARCOAT_FLAG))
 			(trim as MeshInstance3D).set_instance_shader_parameter("rust_amount", 0.0)
 			(trim as MeshInstance3D).set_instance_shader_parameter("seed", body.get_instance_shader_parameter("seed"))
+	var cab := get_node_or_null("Details/Cab") as MeshInstance3D
+	if cab != null:
+		# Stripped to the metal, a cab is the colour of the car.
+		cab.set_instance_shader_parameter("paint", paint)
 	for bright in find_children("Chrome", "MeshInstance3D", true, false):
 		(bright as MeshInstance3D).set_instance_shader_parameter("seed", float(hash(name) % 97) * 0.1)
 	for panel in find_children("BedPanel*", "MeshInstance3D", true, false):

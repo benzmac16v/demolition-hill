@@ -294,7 +294,7 @@ void fragment() {
 			}
 		} else {
 			float half_w = cabin_shape.x * (1.0 - cabin_shape.y * top);
-			d = abs(local_normal.y) > 0.93 ? 1.0 : rounded_box(vec2(local_pos.x, mid), vec2(half_w - (local_normal.z > 0.0 ? fract(style_shape.z) : 0.085), cabin_dims.y * 0.37), 0.08);
+			d = abs(local_normal.y) > 0.985 ? 1.0 : rounded_box(vec2(local_pos.x, mid), vec2(half_w - (local_normal.z > 0.0 ? fract(style_shape.z) : 0.085), cabin_dims.y * 0.37), 0.08);
 			if (style_shape.z > 0.99 && local_normal.z > 0.0) {
 				d = max(d, 0.045 - abs(local_pos.x));
 				pillar_gap = abs(local_pos.x);

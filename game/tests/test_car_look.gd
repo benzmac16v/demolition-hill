@@ -425,14 +425,14 @@ func test_cabin_skin_has_no_holes() -> void:
 		assert_true(open.size() < 8, "style %d has %d open edges" % [style, open.size()])
 
 
-func test_styles_span_three_decades() -> void:
+func test_styles_span_four_decades() -> void:
 	var eras := {}
 	for style in CarBodyBuilder.STYLES:
 		var era: int = CarBodyBuilder.profile(style).era
 		eras[era] = eras.get(era, 0) + 1
 		assert_true(CarBodyBuilder.PERIOD_PAINTS.has(era), "no factory colours for %d" % era)
 
-	assert_true(eras.has(1970) and eras.has(1990) and eras.has(2000), "decades: %s" % eras)
+	assert_true(eras.has(1970) and eras.has(1980) and eras.has(1990) and eras.has(2000), "decades: %s" % eras)
 	assert_true(NET_SESSION.STYLE_COUNT == CarBodyBuilder.STYLE_NAMES.size(), "the network allows %d styles of %d" % [NET_SESSION.STYLE_COUNT, CarBodyBuilder.STYLE_NAMES.size()])
 	assert_true(CarBodyBuilder.STYLES.size() == CarBodyBuilder.STYLE_NAMES.size(), "a style has no shape")
 

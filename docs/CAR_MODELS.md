@@ -12,7 +12,7 @@ Each style follows a kind of car, not one model. All of them share the same
 wheels, colliders and 3.0 m wheelbase, so the outline, pillars and trim do
 the work of telling them apart. The real figures are typical of the period,
 taken from published specifications of several makes, and rounded; those for
-the five later cars are approximate.
+the eight later cars are approximate.
 
 | Style | Modelled on | Real length × height | In the game |
 | --- | --- | --- | --- |
@@ -22,6 +22,9 @@ the five later cars are approximate.
 | Hatch | Late-70s three-door hatchback: flat sides, thick rear pillar, plastic bumpers | 3.6-3.7 × 1.33-1.41 m | 5.24 × 1.64 m |
 | Van | 70s full-size work van: snub nose, driver over the wheels, sliding door, barn doors | 4.7-5.3 × about 2.0 m | 5.24 × 2.05 m |
 | Muscle | 1970 intermediate fastback: coke-bottle hips, ram-air scoop, ducktail, stripes | 5.15-5.4 × 1.33 m | 5.44 × 1.53 m |
+| Fleet | 80s full-size sedan, the taxi and patrol car: square edges, upright grille, paired square lamps | 5.3-5.4 × 1.4-1.44 m | 5.44 × 1.58 m |
+| Wedge | 80s sport coupe: low nose, black plastic trim, long sloping rear window | 4.5-4.9 × 1.25-1.3 m | 5.24 × 1.56 m |
+| Econobox | 80s front-drive family sedan: small, upright, slatted grille | 4.4-4.6 × 1.35-1.38 m | 5.24 × 1.63 m |
 | Cruiser | 90s full-size, body-on-frame sedan, today's derby regular: soapbar shape, lamps joined across the tail | about 5.4 × 1.44 m | 5.44 × 1.58 m |
 | Compact | 90s economy two-door: rounded off, short tail | 4.4-4.6 × 1.35 m | 5.24 × 1.64 m |
 | Minivan | 90s family minivan: one sweep from nose to roof, upright tail lamps, grey sills | 4.7-5.1 × 1.7-1.75 m | 5.24 × 1.84 m |
@@ -34,12 +37,14 @@ roof would float above the ground when a car lands on it, and the driver
 wouldn't fit. The hatch has a hatchback's shape at a full-size car's length
 for the same reason.
 
-## Three decades of ageing
+## Four decades of ageing
 
 A style's `era` decides how it is built and how it has aged:
 
 - **70s:** chrome or black steel bumpers, drip rails and door-mounted chrome
   mirrors. The enamel has faded and gone chalky, worst on the flats.
+- **80s:** built and aged like the 70s cars, but square-edged, with rectangular
+  lamps and more black plastic.
 - **90s and 2000s:** painted plastic bumper covers (which never rust), lamps
   that wrap round the corners, flush windows, alloys or plastic wheel covers.
   The clearcoat still shines until it peels off in sheets, and the headlamp
@@ -48,6 +53,22 @@ A style's `era` decides how it is built and how it has aged:
 All of them rust from the wheel openings and sills, with blisters round the
 edges, and carry grime in the panel gaps and in runs down the sides. Bots get
 their decade's factory colours, or now and then a loud respray.
+
+## Interiors
+
+`CabInterior` builds the cab as one mesh, so it costs one draw call. A style's
+`era` picks the dash, instruments, steering wheel and trim colours:
+
+- **70s:** flat dash with a bright-edged panel, round dials and a strip of
+  printed wood; thin wheel with a horn bar.
+- **80s:** stacked blocks, a square hood over square dials, two-spoke wheel.
+- **90s:** rounded dash, arched hood, four-spoke airbag wheel.
+- **2000s:** silver centre stack, round vents, pale dials, three-spoke wheel.
+
+Bare metal takes the car's own paint. Each car then gets derby gear: a strapped
+fuel cell, battery box, switch plate, belts to a harness bar, door bars and
+either the stock seat or a racing bucket. Styles without a trunk have a load
+floor above the rear wheels; the rest have a parcel shelf.
 
 ## Where models go
 

@@ -151,8 +151,17 @@ static func end_inset(p: Dictionary, end: float, x: float, y: float) -> float:
 
 ## Where the skin is at height `y` on the +X side at station `z`.
 static func side_x(p: Dictionary, z: float, y: float, arch := Vector4.ZERO) -> float:
+	return side_x_on(section_at(p, z), p, z, y, arch)
+
+
+## The body's cross-section at `z`. Slow to work out: keep it for side_x_on()
+## when you need several heights at one station.
+static func section_at(p: Dictionary, z: float) -> PackedVector2Array:
+	return _body_section(p.half_width * taper(p, z), _curve(p.bottom, z), _curve(p.top, z), p, z)
+
+
+static func side_x_on(section: PackedVector2Array, p: Dictionary, z: float, y: float, arch := Vector4.ZERO) -> float:
 	var half_width: float = p.half_width * taper(p, z)
-	var section := _body_section(half_width, _curve(p.bottom, z), _curve(p.top, z), p, z)
 	var x := half_width
 	for i in section.size() / 2:
 		if section[i].x > half_width * 0.75 and section[i + 1].y >= y:

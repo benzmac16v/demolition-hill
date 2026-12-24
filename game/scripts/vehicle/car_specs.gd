@@ -42,6 +42,21 @@ const SPECS := {
 		"height": -0.04, "balance": -0.1, "tires": 11.0, "slip": 0.4,
 		"about": "The most power, and a tail that never forgets it.",
 	},
+	CarBodyBuilder.Style.FLEET: {
+		"mass": 1780.0, "power": 1.0, "brakes": 1.05, "body": 1.08, "firm": 1.12, "lean": 1.1,
+		"height": 0.0, "balance": -0.02, "tires": 10.2, "slip": 0.22,
+		"about": "Two hundred thousand miles as a taxi. One more won't hurt.",
+	},
+	CarBodyBuilder.Style.WEDGE: {
+		"mass": 1420.0, "power": 0.96, "brakes": 1.0, "body": 0.84, "firm": 1.3, "lean": 1.3,
+		"height": -0.05, "balance": -0.02, "tires": 11.8, "slip": 0.3,
+		"about": "Low, sharp and sideways. The nose is mostly plastic.",
+	},
+	CarBodyBuilder.Style.ECONOBOX: {
+		"mass": 1250.0, "power": 0.7, "brakes": 0.8, "body": 0.83, "firm": 1.15, "lean": 1.05,
+		"height": 0.0, "balance": -0.13, "tires": 11.9, "slip": 0.16,
+		"about": "Slow, simple and cheap to replace.",
+	},
 	CarBodyBuilder.Style.CRUISER: {
 		"mass": 1850.0, "power": 1.08, "brakes": 1.1, "body": 1.05, "firm": 1.1, "lean": 1.15,
 		"height": -0.01, "balance": -0.03, "tires": 10.5, "slip": 0.22,

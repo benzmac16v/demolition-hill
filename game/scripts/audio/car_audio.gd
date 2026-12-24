@@ -113,11 +113,11 @@ static func voices_for_style(style: int) -> Array:
 	match style:
 		CarBodyBuilder.Style.HATCH:
 			return ["buzzy_four", "worn_four"]
-		CarBodyBuilder.Style.COMPACT, CarBodyBuilder.Style.MIDSIZE:
+		CarBodyBuilder.Style.COMPACT, CarBodyBuilder.Style.MIDSIZE, CarBodyBuilder.Style.ECONOBOX:
 			return ["worn_four", "buzzy_four"]
 		CarBodyBuilder.Style.MINIVAN:
 			return ["straight_six", "holed_six"]
-		CarBodyBuilder.Style.CRUISER, CarBodyBuilder.Style.SUV:
+		CarBodyBuilder.Style.CRUISER, CarBodyBuilder.Style.SUV, CarBodyBuilder.Style.FLEET:
 			return ["stock_v8", "glasspack_v8"]
 		CarBodyBuilder.Style.MUSCLE:
 			return ["open_header_v8", "cammed_v8"]

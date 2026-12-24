@@ -11,9 +11,9 @@
 class_name CarBodyBuilder
 extends RefCounted
 
-enum Style { SEDAN, COUPE, WAGON, HATCH, VAN, MUSCLE, CRUISER, COMPACT, MINIVAN, MIDSIZE, SUV }
+enum Style { SEDAN, COUPE, WAGON, HATCH, VAN, MUSCLE, FLEET, WEDGE, ECONOBOX, CRUISER, COMPACT, MINIVAN, MIDSIZE, SUV }
 
-const STYLE_NAMES := ["Sedan", "Coupe", "Wagon", "Hatch", "Van", "Muscle", "Cruiser", "Compact", "Minivan", "Midsize", "SUV"]
+const STYLE_NAMES := ["Sedan", "Coupe", "Wagon", "Hatch", "Van", "Muscle", "Fleet", "Wedge", "Econobox", "Cruiser", "Compact", "Minivan", "Midsize", "SUV"]
 
 ## The sedan's lower collider; the generated bodies are built around it.
 const BODY_SIZE := Vector3(2.0, 0.7, 5.4)
@@ -101,6 +101,36 @@ const STYLES := {
 		"arch": [2.0, 2.0, 1.0], "bumper": {"y": -0.2, "height": 0.11}, "finish": 2.0, "trim": 0.0,
 		"front": {"frame": "paint", "fill": true, "split": true}, "vents": "gills", "badge": "stripe",
 	},
+	# 80s full-size sedan, square as a brick: taxis, patrol cars and derbies.
+	Style.FLEET: {
+		"era": 1980,
+		"top": [[-2.72, 0.25], [-2.62, 0.265], [-1.9, 0.285], [-1.1, 0.305], [-1.0, 0.33], [1.45, 0.34], [1.6, 0.335], [2.6, 0.325], [2.72, 0.3]],
+		"cabin": {"length": 2.55, "z": 0.25, "height": 0.54, "front_rake": 0.68, "rear_rake": 0.32, "roof_inset": 0.15, "quarter": 0.19, "pillar": 0.035, "rear_margin": 0.12, "bow": 0.13, "rear_bow": 0.1},
+		"doors": [0.02, 0.49, 0.92], "trunk": true, "lights": "rect4", "grille": "formal", "tail": "triple",
+		"nose_lean": 0.012, "bow": 0.04, "line": 0.7, "plan_radius": 0.055, "shoulder": 0.035, "tumble": 0.03, "fender": 0.012, "crease": 0.014,
+		"arch": [2.6, 2.7, 0.86], "brightwork": true, "bumper": {"y": -0.22, "height": 0.16, "strip": true}, "trim_y": -0.13, "trim": 2.0,
+		"front": {"frame": "chrome", "corners": true, "emblem": "upright"}, "badge": "block",
+	},
+	# 80s sport coupe: a doorstop with black plastic round the edges.
+	Style.WEDGE: {
+		"era": 1980, "length": 5.24,
+		"top": [[-2.62, 0.13], [-2.5, 0.16], [-1.6, 0.25], [-0.95, 0.305], [-0.85, 0.335], [1.0, 0.355], [1.7, 0.4], [2.45, 0.4], [2.62, 0.37]],
+		"cabin": {"length": 2.75, "z": 0.5, "height": 0.51, "front_rake": 0.88, "rear_rake": 1.05, "roof_inset": 0.18, "quarter": 0.3, "pillar": 0.06, "rear_margin": 0.1, "bow": 0.14, "rear_bow": 0.1},
+		"doors": [0.03, -1.0, 0.6], "trunk": true, "vinyl": false, "lights": "slim4", "grille": "slot", "tail": "band",
+		"nose_lean": 0.09, "bow": 0.05, "line": 0.66, "plan_radius": 0.07, "shoulder": 0.04, "tumble": 0.035, "fender": 0.014, "crease": 0.02,
+		"arch": [2.4, 2.4, 1.0], "bumper": {"y": -0.22, "height": 0.17, "plastic": true}, "trim_y": -0.13, "trim": 2.0, "moulding": false,
+		"front": {"fill": true, "emblem": "corner"}, "vents": "slots", "badge": "stripe",
+	},
+	# 80s front-drive family car: a small upright box.
+	Style.ECONOBOX: {
+		"era": 1980, "length": 5.24,
+		"top": [[-2.62, 0.215], [-2.5, 0.24], [-1.6, 0.29], [-1.2, 0.308], [-1.1, 0.335], [1.45, 0.35], [1.6, 0.345], [2.5, 0.335], [2.62, 0.31]],
+		"cabin": {"length": 2.75, "z": 0.27, "height": 0.58, "front_rake": 0.64, "rear_rake": 0.5, "roof_inset": 0.14, "quarter": 0.17, "pillar": 0.04, "rear_margin": 0.12, "bow": 0.11, "rear_bow": 0.09},
+		"doors": [0.02, 0.48, 0.89], "trunk": true, "vinyl": false, "lights": "rect", "grille": "louver", "tail": "wide",
+		"nose_lean": 0.04, "bow": 0.045, "line": 0.72, "plan_radius": 0.06, "shoulder": 0.035, "tumble": 0.028, "fender": 0.01, "crease": 0.013,
+		"arch": [2.3, 2.3, 1.0], "bumper": {"y": -0.23, "height": 0.15, "plastic": true}, "trim_y": -0.15, "trim": 2.0, "moulding": false,
+		"front": {"frame": "paint", "corners": true, "emblem": "bar"}, "badge": "script",
+	},
 	# 90s full-size sedan, the derby regular: soapbar body, long deck.
 	Style.CRUISER: {
 		"era": 1990,
@@ -174,6 +204,7 @@ const PICKUP := {
 const WHEEL_LOOKS := {
 	Style.SEDAN: Vector2(1, 1), Style.COUPE: Vector2(2, 1), Style.WAGON: Vector2(1, 0),
 	Style.HATCH: Vector2(0, 0), Style.VAN: Vector2(0, 1), Style.MUSCLE: Vector2(2, 0),
+	Style.FLEET: Vector2(0, 0), Style.WEDGE: Vector2(3, 0), Style.ECONOBOX: Vector2(4, 0),
 	Style.CRUISER: Vector2(4, 0), Style.COMPACT: Vector2(4, 0), Style.MINIVAN: Vector2(3, 0),
 	Style.MIDSIZE: Vector2(3, 0), Style.SUV: Vector2(3, 0),
 }
@@ -201,6 +232,8 @@ const BARE_PLASTIC := Color(0.3, 0.3, 0.31, 0.66)
 const PERIOD_PAINTS := {
 	1970: [Color(0.42, 0.3, 0.08), Color(0.2, 0.22, 0.09), Color(0.2, 0.11, 0.06), Color(0.55, 0.49, 0.36), Color(0.27, 0.05, 0.045),
 		Color(0.26, 0.36, 0.44), Color(0.07, 0.15, 0.09), Color(0.48, 0.17, 0.05), Color(0.6, 0.58, 0.52), Color(0.08, 0.11, 0.22)],
+	1980: [Color(0.28, 0.05, 0.06), Color(0.36, 0.34, 0.3), Color(0.1, 0.15, 0.27), Color(0.6, 0.59, 0.55), Color(0.32, 0.23, 0.14),
+		Color(0.45, 0.46, 0.47), Color(0.42, 0.06, 0.04), Color(0.25, 0.33, 0.38), Color(0.03, 0.03, 0.032)],
 	1990: [Color(0.42, 0.37, 0.29), Color(0.05, 0.16, 0.11), Color(0.25, 0.04, 0.06), Color(0.62, 0.62, 0.6), Color(0.05, 0.22, 0.25),
 		Color(0.38, 0.39, 0.4), Color(0.06, 0.09, 0.24), Color(0.45, 0.05, 0.04)],
 	2000: [Color(0.42, 0.43, 0.44), Color(0.17, 0.18, 0.19), Color(0.03, 0.03, 0.033), Color(0.64, 0.64, 0.63), Color(0.05, 0.08, 0.19),
@@ -420,7 +453,7 @@ static func _roof_finish(car: Node, p: Dictionary) -> float:
 		return CLEARCOAT_FLAG
 	if p.finish == 2.0:
 		return 3.0
-	if not p.get("trunk", false):
+	if not p.get("trunk", false) or not p.get("vinyl", true):
 		return 0.0
 	return float(hash(str(car.name) + "roof") % 3)
 
@@ -504,6 +537,18 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 				grille_half = face - 0.27
 			"round1":
 				_round_lamp(parts, at_nose.call(side * (face - 0.16), lamp_y), 0.1, lens)
+			"rect4", "slim4":
+				var slim := lights == "slim4"
+				for dx in [0.1, 0.29]:
+					var at: Vector3 = at_nose.call(side * (face - dx), lamp_y)
+					parts.lens(at + Vector3(0.0, 0.0, -0.02), Vector2(0.082, 0.036 if slim else 0.055), 7.0, lens)
+					if slim:
+						continue
+					for dy in [-0.062, 0.062]:
+						parts.box(parts.chrome, Vector3(0.18, 0.012, 0.03), at + Vector3(0.0, dy, -0.012), CHROME)
+					for ex in [-0.09, 0.09]:
+						parts.box(parts.chrome, Vector3(0.012, 0.13, 0.03), at + Vector3(ex, 0.0, -0.012), CHROME)
+				grille_half = face - 0.42
 			"wrap":
 				_wrap_headlamp(parts, p, side, lamp_y, rng)
 				grille_half = face - float(p.lamp_wrap[0]) - 0.05
@@ -536,7 +581,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 			_wrap_tail_lamp(parts, p, side, tail_y)
 		else:
 			_tail_lamps(parts, p.get("tail", "wide"), at_tail, side, tail_face, tail_y)
-	if not truck and not p.get("tail") in ["tall", "blade", "barn", "wrap"]:
+	if not truck and not p.get("tail") in ["tall", "blade", "barn", "wrap", "triple", "band"]:
 		# The frame stands proud of the lamps, so they sit in a recess.
 		_surround(parts, at_tail, 1.0, tail_face + 0.03, tail_y, 0.095, p.get("front", {}).get("frame", "paint") == "chrome", _panel_color(p, 5))
 	if p.get("tail_band", false):
@@ -661,7 +706,11 @@ static func _add_interior(parts: CarParts, p: Dictionary, arch: Vector4, truck: 
 	var rear_floor := maxf(CarShape._curve(p.bottom, rear_mid) + 0.14, arch.z + 0.2)
 	var tub := Color(0.05, 0.047, 0.043)
 	wall_x = 0.4
-	var rear_height := rear_deck - rear_floor
+	if CabInterior.has_load_floor(p):
+		rear_deck = CabInterior.load_height(p, arch) - 0.03
+	elif p.get("cab_over", false):
+		rear_deck = CabInterior.plan(p, arch).floor - 0.03  # its floor runs right back
+	var rear_height := maxf(rear_deck - rear_floor, 0.05)
 	for side in [-1.0, 1.0]:
 		parts.box(parts.dark, Vector3(0.03, rear_height, rear_to - rear_from), Vector3(side * wall_x, rear_floor + rear_height * 0.5, rear_mid), tub)
 	parts.box(parts.dark, Vector3(wall_x * 2.0, 0.03, rear_to - rear_from), Vector3(0.0, rear_floor, rear_mid), tub)
@@ -673,7 +722,6 @@ static func _add_cage(parts: CarParts, p: Dictionary, arch: Vector4, rng: Random
 	var c: Dictionary = p.cabin
 	var at := CabInterior.plan(p, arch)
 	var front: float = at.cowl
-	var back: float = at.back
 	var half: float = c.get("half_width", 0.88)
 	var base: float = at.deck
 	var roof_half: float = half * (1.0 - c.roof_inset) - 0.07
@@ -681,7 +729,7 @@ static func _add_cage(parts: CarParts, p: Dictionary, arch: Vector4, rng: Random
 	# A hoop behind the driver, legs up the inside of the windscreen pillars
 	# and rails joining them. Nothing crosses the windscreen.
 	var pipe: Color = [Color(0.03, 0.03, 0.032), Color(0.35, 0.33, 0.05), Color(0.3, 0.3, 0.31)][rng.randi_range(0, 2)]
-	var hoop_z := minf(at.hip.z + 0.4, back - c.rear_rake - 0.05)
+	var hoop_z: float = at.hoop
 	# At the corners, where the windscreen has swept back.
 	var screen_z: float = c.z + CarShape.cabin_end(c, -1.0, roof_half + 0.05, 0.9) + 0.08
 	# The same gap behind the glass however far it leans.
@@ -699,6 +747,16 @@ static func _add_cage(parts: CarParts, p: Dictionary, arch: Vector4, rng: Random
 		leg.append(Vector3(side * roof_half, roof, screen_z))
 		parts.pipe(parts.dark, leg, 0.022, pipe)
 		parts.tube(parts.dark, Vector3(side * roof_half, roof, hoop_z), Vector3(side * roof_half, roof, screen_z), 0.024, pipe)
+	# The bar the shoulder belts bolt to, and two along each door.
+	parts.tube(parts.dark, Vector3(-at.half + 0.04, at.harness, hoop_z), Vector3(at.half - 0.04, at.harness, hoop_z), 0.022, pipe)
+	var foam := Color(0.035, 0.035, 0.037)
+	for side in [-1.0, 1.0]:
+		for f in [0.42, 0.78]:
+			var y := lerpf(at.floor, base, f)
+			parts.tube(parts.dark, Vector3(side * (at.half - 0.045), y, hoop_z), Vector3(side * (at.half - 0.045), y - 0.03, at.front + 0.06), 0.021, pipe)
+	# Pipe lagging where the driver's head and elbow would hit.
+	parts.tube(parts.dark, Vector3(-roof_half, roof, minf(maxf(at.hip.z - 0.3, screen_z + 0.06), hoop_z - 0.12)), Vector3(-roof_half, roof, hoop_z - 0.06), 0.032, foam)
+	parts.tube(parts.dark, Vector3(at.hip.x - 0.2, roof, hoop_z), Vector3(at.hip.x + 0.24, roof, hoop_z), 0.034, foam)
 	parts.tube(parts.dark, Vector3(half - 0.09, base, hoop_z), Vector3(-roof_half, roof, hoop_z), 0.02, pipe)
 
 
@@ -1296,13 +1354,15 @@ static func _add_plate(parts: CarParts, at: Vector3, rng: RandomNumberGenerator)
 		var x := (i - 2.5) * 0.043 + (0.008 if i > 2 else -0.008)
 		var tall := Vector3(0.007, 0.07, 0.004)
 		var at_letter := at + Vector3(x, -0.008, 0.017)
-		var kind := rng.randi_range(0, 3)
-		if kind != 0:
-			parts.box(parts.dark, tall, at_letter + Vector3(-0.012, 0.0, 0.0), ink)
-		if kind != 1:
+		# F, A, O, E: a right stroke or none, then the bars. Few enough letters
+		# that chance can't spell anything rude.
+		var letter: Array = [[0, 1, 1, 0], [1, 1, 1, 0], [1, 1, 0, 1], [0, 1, 1, 1]][rng.randi_range(0, 3)]
+		parts.box(parts.dark, tall, at_letter + Vector3(-0.012, 0.0, 0.0), ink)
+		if letter[0]:
 			parts.box(parts.dark, tall, at_letter + Vector3(0.012, 0.0, 0.0), ink)
-		for dy in ([-0.031, 0.031] if kind == 2 else [0.0, 0.031]):
-			parts.box(parts.dark, Vector3(0.024, 0.008, 0.004), at_letter + Vector3(0.0, dy, 0.0), ink)
+		for k in 3:
+			if letter[1 + k]:
+				parts.box(parts.dark, Vector3(0.024, 0.008, 0.004), at_letter + Vector3(0.0, 0.031 * (1 - k), 0.0), ink)
 	parts.box(parts.dark, Vector3(0.12, 0.012, 0.004), at + Vector3(0.0, 0.056, 0.016), Color(0.45, 0.05, 0.04))
 
 
@@ -1380,6 +1440,16 @@ static func _tail_lamps(parts: CarParts, kind: String, at_tail: Callable, side: 
 			# Big square lamps low on the corners, clear of the doors.
 			_framed_lamp(parts, at_tail, side * (face - 0.02), y + 0.02, Vector2(0.15, 0.2), red)
 			parts.box(parts.lamps, Vector3(0.15, 0.06, 0.03), at_tail.call(side * (face - 0.02), y - 0.05) + out * 1.8, clear)
+		"triple":
+			# Three square lamps a side, the middle one for reversing.
+			for i in 3:
+				_framed_lamp(parts, at_tail, side * (face - 0.055 - 0.15 * i), y, Vector2(0.125, 0.13), clear if i == 1 else red)
+		"band":
+			# Ribbed and dark, right across to the plate.
+			_framed_lamp(parts, at_tail, side * (face - 0.24), y, Vector2(0.5, 0.12), red)
+			parts.box(parts.lamps, Vector3(0.09, 0.12, 0.03), at_tail.call(side * (face - 0.42), y) + out * 1.8, clear)
+			for dy in [-0.03, 0.0, 0.03]:
+				parts.box(parts.dark, Vector3(0.5, 0.006, 0.01), at_tail.call(side * (face - 0.24), y + dy) + out * 2.6, Color(0.015, 0.015, 0.015))
 		"strip":
 			for i in 3:
 				parts.box(parts.lamps, Vector3(0.14, 0.075, 0.025), at_tail.call(side * (face - 0.08 - 0.165 * i), y) + out, red)
@@ -1472,6 +1542,23 @@ static func _grille(parts: CarParts, kind: String, at_nose: Callable, half_width
 			_strip(parts, parts.dark, at_nose, half_width - 0.06, y + (k - 1.5) * height * 0.27, height * 0.13, 0.012, -0.004, black)
 		return
 	match kind:
+		"formal":
+			# A temple front: fine uprights under a heavy brow.
+			_strip(parts, parts.dark, at_nose, half_width, y, height * 1.1, 0.02, -0.01, black)
+			for k in range(0, 27):
+				parts.box(parts.chrome, Vector3(0.007, height * 1.1, 0.02), at_nose.call(lerpf(-half_width, half_width, k / 26.0), y) + Vector3(0, 0, -0.022), CHROME)
+			_strip(parts, parts.chrome, at_nose, half_width + 0.015, y + height * 0.58, 0.036, 0.04, -0.024, CHROME)
+			_strip(parts, parts.chrome, at_nose, half_width + 0.01, y - height * 0.55, 0.014, 0.024, -0.02, CHROME)
+			return
+		"slot":
+			_strip(parts, parts.dark, at_nose, half_width, y, 0.05, 0.012, -0.01, Color(0.008, 0.008, 0.008))
+			return
+		"louver":
+			# Slats in the car's own colour, or as near as it got.
+			_strip(parts, parts.dark, at_nose, half_width, y, height, 0.015, -0.006, black)
+			for k in 5:
+				_strip(parts, parts.dark, at_nose, half_width, y + (k - 2) * height * 0.21, height * 0.09, 0.02, -0.016, Color(0.11, 0.11, 0.115))
+			return
 		"slim":
 			_strip(parts, parts.dark, at_nose, half_width, y, height * 0.8, 0.02, -0.01, black)
 			for dy in [-0.4, 0.4]:
@@ -1553,12 +1640,21 @@ static func _bumper_cover(parts: CarParts, p: Dictionary, end: float, paint: Col
 ## where the flat of the face ends: negative on the face, positive round the
 ## corner and back along the side.
 static func corner_point(p: Dictionary, end: float, side: float, along: float, y: float) -> Vector3:
+	return corner_points(p, end, side, along, [y])[0]
+
+
+## The same at several heights, for the price of one.
+static func corner_points(p: Dictionary, end: float, side: float, along: float, heights: Array) -> PackedVector3Array:
 	var radius: float = p.plan_radius
 	var turned := minf(maxf(along, 0.0) / radius, PI * 0.5)
 	var back := radius * (1.0 - cos(turned)) + maxf(along - radius * PI * 0.5, 0.0)
 	var z: float = end * (p.length * 0.5 - back)
-	var x := CarShape.side_x(p, z, y) - radius * (1.0 - sin(turned)) + minf(along, 0.0)
-	return Vector3(side * x, y, z - end * CarShape.end_inset(p, end, x, y) * (1.0 - smoothstep(0.0, CarShape.END_REACH, back)))
+	var section := CarShape.section_at(p, z)
+	var out := PackedVector3Array()
+	for y in heights:
+		var x := CarShape.side_x_on(section, p, z, y) - radius * (1.0 - sin(turned)) + minf(along, 0.0)
+		out.append(Vector3(side * x, y, z - end * CarShape.end_inset(p, end, x, y) * (1.0 - smoothstep(0.0, CarShape.END_REACH, back))))
+	return out
 
 
 ## A lens moulded to a corner of the car, `from`..`to` along it (see
@@ -1575,14 +1671,17 @@ static func _corner_lens(parts: CarParts, p: Dictionary, end: float, side: float
 		var close := 1.0 - taper * smoothstep(whole.x, whole.y, along)
 		var column := PackedVector3Array()
 		var facing := PackedVector3Array()
+		var heights := range(ROWS + 1).map(func(j: int) -> float: return mid + (lerpf(low, high, float(j) / ROWS) - mid) * close)
+		var ahead := corner_points(p, end, side, along + 0.01, heights)
+		var behind := corner_points(p, end, side, along - 0.01, heights)
+		var on_skin := corner_points(p, end, side, along, heights)
 		for j in ROWS + 1:
-			var y := mid + (lerpf(low, high, float(j) / ROWS) - mid) * close
-			var across := corner_point(p, end, side, along + 0.01, y) - corner_point(p, end, side, along - 0.01, y)
+			var across := ahead[j] - behind[j]
 			var normal := Vector3(across.z, 0.0, -across.x).normalized()
 			if normal.dot(Vector3(side, 0.0, end)) < 0.0:
 				normal = -normal
 			facing.append(normal)
-			column.append(corner_point(p, end, side, along, y) + normal * out)
+			column.append(on_skin[j] + normal * out)
 		points.append(column)
 		normals.append(facing)
 	var uv := func(i: int, j: int) -> Vector2:
