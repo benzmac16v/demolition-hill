@@ -12,7 +12,9 @@ extends RefCounted
 const PLAIN_LENS := Vector2(9.0, 9.0)
 const LAMP_SHADER := preload("res://shaders/car_lamp.gdshader")
 
-static var _chrome_material: StandardMaterial3D
+const CHROME_SHADER := preload("res://shaders/car_chrome.gdshader")
+
+static var _chrome_material: ShaderMaterial
 static var _dark_material: StandardMaterial3D
 static var _lamp_material: ShaderMaterial
 
@@ -205,7 +207,7 @@ func commit(parent: Node3D) -> void:
 		parent.add_child(instance)
 
 
-func _tri(st: SurfaceTool, points: Array, normals: Array, color: Color) -> void:
+func _tri(st: SurfaceTool, points: Array, normals: Array, color: Color, uvs := []) -> void:
 	var outward: Vector3 = normals[0] + normals[1] + normals[2]
 	var order := [0, 1, 2]
 	# Clockwise from outside: the right-hand normal points inward.
@@ -216,6 +218,8 @@ func _tri(st: SurfaceTool, points: Array, normals: Array, color: Color) -> void:
 	for i in order:
 		st.set_color(color)
 		st.set_normal(normals[i])
+		if not uvs.is_empty():
+			st.set_uv(uvs[i])
 		st.add_vertex(points[i])
 	_counts[st] += 3
 
@@ -223,10 +227,9 @@ func _tri(st: SurfaceTool, points: Array, normals: Array, color: Color) -> void:
 static func _ensure_materials() -> void:
 	if _chrome_material != null:
 		return
-	_chrome_material = StandardMaterial3D.new()
-	_chrome_material.vertex_color_use_as_albedo = true
-	_chrome_material.metallic = 1.0
-	_chrome_material.roughness = 0.18
+	_chrome_material = ShaderMaterial.new()
+	_chrome_material.shader = CHROME_SHADER
+	_chrome_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	_dark_material = StandardMaterial3D.new()
 	_dark_material.vertex_color_use_as_albedo = true
 	_dark_material.roughness = 0.8

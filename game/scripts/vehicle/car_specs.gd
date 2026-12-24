@@ -42,6 +42,31 @@ const SPECS := {
 		"height": -0.04, "balance": -0.1, "tires": 11.0, "slip": 0.4,
 		"about": "The most power, and a tail that never forgets it.",
 	},
+	CarBodyBuilder.Style.CRUISER: {
+		"mass": 1850.0, "power": 1.08, "brakes": 1.1, "body": 1.05, "firm": 1.1, "lean": 1.15,
+		"height": -0.01, "balance": -0.03, "tires": 10.5, "slip": 0.22,
+		"about": "The derby regular: a frame under it and a V8 in it.",
+	},
+	CarBodyBuilder.Style.COMPACT: {
+		"mass": 1200.0, "power": 0.68, "brakes": 0.8, "body": 0.76, "firm": 1.3, "lean": 1.15,
+		"height": -0.03, "balance": -0.14, "tires": 12.3, "slip": 0.18,
+		"about": "The lightest thing out there. Quick to turn, quick to fold.",
+	},
+	CarBodyBuilder.Style.MINIVAN: {
+		"mass": 1800.0, "power": 0.88, "brakes": 0.95, "body": 0.95, "firm": 1.05, "lean": 1.15,
+		"height": 0.06, "balance": -0.09, "tires": 9.5, "slip": 0.15,
+		"about": "Seats seven, scares nobody. Soaks up more than you'd think.",
+	},
+	CarBodyBuilder.Style.MIDSIZE: {
+		"mass": 1500.0, "power": 0.92, "brakes": 1.0, "body": 0.9, "firm": 1.25, "lean": 1.25,
+		"height": -0.02, "balance": -0.11, "tires": 12.0, "slip": 0.18,
+		"about": "Grips and stops well. Built to crumple, so it does.",
+	},
+	CarBodyBuilder.Style.SUV: {
+		"mass": 2200.0, "power": 1.12, "brakes": 1.1, "body": 1.18, "firm": 1.15, "lean": 1.4,
+		"height": 0.09, "balance": 0.02, "tires": 8.6, "slip": 0.18,
+		"about": "A truck in a suit: heavy, strong and easy to tip.",
+	},
 }
 
 

@@ -246,7 +246,7 @@ replays, Steam Workshop-free mod support (drop-in car packs).
    take 65-125 s with varied winners. Open: knock-off tuning (assumption
    #22) needs a playtest.
 9. ~~M6 art & audio~~ (branch `feat/m6-art-audio`): procedural car bodies
-   (six styles, panels, numbers, lights), the night county fair, and
+   (eleven styles, panels, numbers, lights), the night county fair, and
    synthesized engine, skid and crash audio. Player paint, style and number
    are chosen in the menu and replicated. The fair runs at 145 fps
    (display-capped) at 1440p with 16 cars.

@@ -423,3 +423,52 @@ func test_cabin_skin_has_no_holes() -> void:
 					walked[[from, to]] = true
 		var open := walked.keys().filter(func(edge: Array) -> bool: return not walked.has([edge[1], edge[0]]))
 		assert_true(open.size() < 8, "style %d has %d open edges" % [style, open.size()])
+
+
+func test_styles_span_three_decades() -> void:
+	var eras := {}
+	for style in CarBodyBuilder.STYLES:
+		var era: int = CarBodyBuilder.profile(style).era
+		eras[era] = eras.get(era, 0) + 1
+		assert_true(CarBodyBuilder.PERIOD_PAINTS.has(era), "no factory colours for %d" % era)
+
+	assert_true(eras.has(1970) and eras.has(1990) and eras.has(2000), "decades: %s" % eras)
+	assert_true(NET_SESSION.STYLE_COUNT == CarBodyBuilder.STYLE_NAMES.size(), "the network allows %d styles of %d" % [NET_SESSION.STYLE_COUNT, CarBodyBuilder.STYLE_NAMES.size()])
+	assert_true(CarBodyBuilder.STYLES.size() == CarBodyBuilder.STYLE_NAMES.size(), "a style has no shape")
+
+
+func test_later_cars_have_plastic_bumpers_that_never_rust() -> void:
+	for style in CarBodyBuilder.STYLES:
+		if not CarBodyBuilder.is_modern(CarBodyBuilder.profile(style)):
+			continue
+		for number in 8:
+			# Different numbers get different junkyard panels.
+			var car := load("res://scenes/vehicles/sedan.tscn").instantiate() as Car
+			car.body_style = style
+			car.number = number
+			tree.root.add_child(car)
+			for end in ["FrontBumper", "RearBumper"]:
+				var cover := car.get_node_or_null("Details/%s/PaintTrim" % end) as MeshInstance3D
+				assert_true(cover != null and car.get_node_or_null("Details/%s/Chrome" % end) == null, "%s %s isn't a painted cover" % [CarBodyBuilder.STYLE_NAMES[style], end])
+				if cover == null:
+					continue
+				for color in cover.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] as PackedColorArray:
+					if absf(color.a - 0.33) < 0.02:
+						assert_true(false, "%s has a rusty plastic bumper" % CarBodyBuilder.STYLE_NAMES[style])
+						break
+			car.free()
+
+
+func test_wrapped_lamps_stay_on_the_skin() -> void:
+	for style in CarBodyBuilder.STYLES:
+		var p := CarBodyBuilder.profile(style)
+		if p.lights != "wrap":
+			continue
+		for spec in [[-1.0, p.lamp_wrap], [1.0, p.tail_wrap]]:
+			var last := CarBodyBuilder.corner_point(p, spec[0], 1.0, -spec[1][0], 0.05)
+			for i in range(1, 21):
+				var at := CarBodyBuilder.corner_point(p, spec[0], 1.0, lerpf(-spec[1][0], spec[1][1], i / 20.0), 0.05)
+				# No jump where the face turns into the side.
+				assert_true(at.distance_to(last) < 0.06, "%s lamp jumps %.3f m" % [CarBodyBuilder.STYLE_NAMES[style], at.distance_to(last)])
+				assert_true(absf(at.x) <= p.half_width + 0.03 and absf(at.z) <= p.length * 0.5 + 0.001, "%s lamp leaves the body" % CarBodyBuilder.STYLE_NAMES[style])
+				last = at

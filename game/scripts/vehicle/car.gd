@@ -53,7 +53,7 @@ func _ready() -> void:
 		CarBodyBuilder.build_pickup(self, hash(name))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name) ^ number
-	dirt = rng.randf_range(0.1, 0.35)
+	dirt = rng.randf_range(0.2, 0.5)
 	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.WHEEL_LOOKS.get(body_style, Vector2.ZERO), rng)
 	if audio_enabled:
 		var audio := CarAudio.new()
@@ -133,6 +133,13 @@ func _apply_paint() -> void:
 		lid.set_instance_shader_parameter("tear_zone", Vector2(99.0, -99.0))
 	for trim in find_children("PaintTrim", "MeshInstance3D", true, false):
 		(trim as MeshInstance3D).set_instance_shader_parameter("paint", paint)
+		if body_style >= 0 and CarBodyBuilder.is_modern(CarBodyBuilder.profile(body_style)):
+			# Clearcoat over plastic: it peels but never rusts.
+			(trim as MeshInstance3D).set_instance_shader_parameter("style_shape", Vector4(2.0, 2.0, 1.0, CarBodyBuilder.CLEARCOAT_FLAG))
+			(trim as MeshInstance3D).set_instance_shader_parameter("rust_amount", 0.0)
+			(trim as MeshInstance3D).set_instance_shader_parameter("seed", body.get_instance_shader_parameter("seed"))
+	for bright in find_children("Chrome", "MeshInstance3D", true, false):
+		(bright as MeshInstance3D).set_instance_shader_parameter("seed", float(hash(name) % 97) * 0.1)
 	for panel in find_children("BedPanel*", "MeshInstance3D", true, false):
 		(panel as MeshInstance3D).set_instance_shader_parameter("paint", paint)
 	if _damage_visuals != null:
@@ -150,7 +157,7 @@ func _update_grime(delta: float) -> void:
 	if _grime_timer > 0.0:
 		return
 	_grime_timer = 0.5
-	for path in ["Body", "Cabin", "Details/PaintTrim"]:
+	for path in ["Body", "Cabin", "Details/PaintTrim", "Details/FrontBumper/PaintTrim", "Details/RearBumper/PaintTrim"]:
 		var mesh := get_node_or_null(path) as MeshInstance3D
 		if mesh != null:
 			mesh.set_instance_shader_parameter("dirt_amount", dirt * (0.5 if path == "Cabin" else 1.0))

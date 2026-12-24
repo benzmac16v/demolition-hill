@@ -131,9 +131,9 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		while taken.has(number):
 			number = rng.randi_range(1, 99)
 		taken[number] = true
+		var style := rng.randi_range(0, NET_SESSION.STYLE_COUNT - 1)
 		cars.append({"kind": "bot", "peer": 0, "name": BOT_NAMES[i % BOT_NAMES.size()],
-			"paint": Color.from_hsv(rng.randf(), rng.randf_range(0.3, 0.8), rng.randf_range(0.25, 0.7)),
-			"style": rng.randi_range(0, NET_SESSION.STYLE_COUNT - 1), "number": number})
+			"paint": CarBodyBuilder.period_paint(style, rng), "style": style, "number": number})
 	return cars
 
 

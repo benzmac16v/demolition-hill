@@ -54,7 +54,7 @@ var local_name := "Driver"
 ## The local player's car: paint, body style (CarBodyBuilder.Style), number.
 var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7}
 
-const STYLE_COUNT := 6
+const STYLE_COUNT := 11
 const SETTINGS_PATH := "user://settings.cfg"
 
 var _peer: ENetMultiplayerPeer

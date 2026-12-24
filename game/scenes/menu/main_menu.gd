@@ -425,8 +425,8 @@ func _build_garage(column: VBoxContainer) -> void:
 	_name_edit.max_length = Net.MAX_NAME_LENGTH
 	_name_edit.text_changed.connect(func(_t): _save_look())
 	_style_option = OptionButton.new()
-	for style_name in CarBodyBuilder.STYLE_NAMES:
-		_style_option.add_item(style_name)
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		_style_option.add_item(CarBodyBuilder.style_label(style))
 	_style_option.select(Net.local_look.style)
 	_style_option.item_selected.connect(func(_i):
 		_save_look()

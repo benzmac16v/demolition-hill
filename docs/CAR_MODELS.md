@@ -11,7 +11,8 @@ car of that style.
 Each style follows a kind of car, not one model. All of them share the same
 wheels, colliders and 3.0 m wheelbase, so the outline, pillars and trim do
 the work of telling them apart. The real figures are typical of the period,
-taken from published specifications of several makes, and rounded.
+taken from published specifications of several makes, and rounded; those for
+the five later cars are approximate.
 
 | Style | Modelled on | Real length × height | In the game |
 | --- | --- | --- | --- |
@@ -21,12 +22,32 @@ taken from published specifications of several makes, and rounded.
 | Hatch | Late-70s three-door hatchback: flat sides, thick rear pillar, plastic bumpers | 3.6-3.7 × 1.33-1.41 m | 5.24 × 1.64 m |
 | Van | 70s full-size work van: snub nose, driver over the wheels, sliding door, barn doors | 4.7-5.3 × about 2.0 m | 5.24 × 2.05 m |
 | Muscle | 1970 intermediate fastback: coke-bottle hips, ram-air scoop, ducktail, stripes | 5.15-5.4 × 1.33 m | 5.44 × 1.53 m |
+| Cruiser | 90s full-size, body-on-frame sedan, today's derby regular: soapbar shape, lamps joined across the tail | about 5.4 × 1.44 m | 5.44 × 1.58 m |
+| Compact | 90s economy two-door: rounded off, short tail | 4.4-4.6 × 1.35 m | 5.24 × 1.64 m |
+| Minivan | 90s family minivan: one sweep from nose to roof, upright tail lamps, grey sills | 4.7-5.1 × 1.7-1.75 m | 5.24 × 1.84 m |
+| Midsize | 2000s family sedan: high belt line, arched roof, big lamps | 4.8-4.9 × 1.45 m | 5.3 × 1.63 m |
+| SUV | 2000s body-on-frame sport utility: tall, square, bare grey bumpers and sills, roof rack | 4.8-5.2 × 1.8-1.95 m | 5.3 × 1.82 m |
 | Tow truck | 70s three-quarter-ton pickup with a rack and beacon | 4.9-5.4 × 1.77 m | 5.9 × 1.98 m |
 
 The cars are taller than real ones because the shared collider is: a lower
 roof would float above the ground when a car lands on it, and the driver
 wouldn't fit. The hatch has a hatchback's shape at a full-size car's length
 for the same reason.
+
+## Three decades of ageing
+
+A style's `era` decides how it is built and how it has aged:
+
+- **70s:** chrome or black steel bumpers, drip rails and door-mounted chrome
+  mirrors. The enamel has faded and gone chalky, worst on the flats.
+- **90s and 2000s:** painted plastic bumper covers (which never rust), lamps
+  that wrap round the corners, flush windows, alloys or plastic wheel covers.
+  The clearcoat still shines until it peels off in sheets, and the headlamp
+  plastic has yellowed.
+
+All of them rust from the wheel openings and sills, with blisters round the
+edges, and carry grime in the panel gaps and in runs down the sides. Bots get
+their decade's factory colours, or now and then a loud respray.
 
 ## Where models go
 
@@ -95,5 +116,5 @@ A model without vertex colours is painted all over.
 - **Licence:** CC0, CC-BY 4.0 or CC-BY-SA 4.0. Record the author, source and
   licence in `ASSETS.md`.
 - **No real makes:** no manufacturer names, badges or logos, and no
-  copying of a real model's distinctive styling. Generic 1970s–80s family
-  cars are the goal.
+  copying of a real model's distinctive styling. Generic family cars of the
+  1970s to 2000s are the goal.

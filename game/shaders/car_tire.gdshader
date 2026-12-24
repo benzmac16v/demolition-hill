@@ -10,7 +10,8 @@ uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform vec3 rim_color : source_color = vec3(0.2);
 instance uniform float dirt_amount = 0.4;
-// x: 0 vented steel, 1 full cover with fins, 2 rally wheel with five slots.
+// x: 0 vented steel, 1 full cover with fins, 2 rally wheel with five slots,
+// 3 five-spoke alloy, 4 plastic cover with seven holes.
 // y: 1 for a whitewall.
 instance uniform vec2 wheel_look = vec2(0.0);
 
@@ -92,6 +93,21 @@ void fragment() {
 				float finned = smoothstep(0.42, 0.46, r) * (1.0 - smoothstep(0.78, 0.82, r));
 				hole = 0.0;
 				steel = vec3(0.6) * mix(1.0, mix(0.22, 1.0, fin), finned) * (1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.025, abs(r - 0.84))));
+			} else if (wheel_look.x > 2.5) {
+				// Cast alloy with the lacquer lifting, or a silver plastic cover.
+				bool cast_alloy = wheel_look.x < 3.5;
+				float spokes = cast_alloy ? 5.0 : 7.0;
+				float off = abs(fract(atan(c.y, c.x) / TAU * spokes) - 0.5) * TAU / spokes * r;
+				float half_gap = cast_alloy ? r * 0.36 - 0.03 : 0.1;
+				vec2 q = vec2(off - half_gap, abs(r - (cast_alloy ? 0.59 : 0.66)) - (cast_alloy ? 0.23 : 0.1));
+				float gap = length(max(q + 0.05, vec2(0.0))) + min(max(q.x, q.y) + 0.05, 0.0) - 0.05;
+				hole = 1.0 - smoothstep(-edge, edge, gap);
+				float bevel = 1.0 - smoothstep(0.0, 0.05, abs(gap - 0.03));
+				steel = vec3(cast_alloy ? 0.52 : 0.4) * mix(0.8, 1.05, bevel) * mix(0.75, 1.1, grime.r);
+				steel *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.02, abs(r - 0.18)));
+				worn = 0.0;
+				shine = cast_alloy ? 0.75 : 0.25;
+				gloss = mix(0.35, 0.6, smoothstep(0.45, 0.6, grime.r));
 			} else {
 				float turn5 = (fract(atan(c.y, c.x) / TAU * 5.0) - 0.5) * TAU / 5.0 * r;
 				vec2 q = abs(vec2(turn5, r - 0.64)) - vec2(0.075, 0.07);

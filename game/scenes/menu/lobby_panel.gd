@@ -56,8 +56,8 @@ func setup(menu: Control) -> void:
 	column.add_child(car_row)
 	_label(car_row, "Your car")
 	_style = OptionButton.new()
-	for style_name in CarBodyBuilder.STYLE_NAMES:
-		_style.add_item(style_name)
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		_style.add_item(CarBodyBuilder.style_label(style))
 	_style.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style.item_selected.connect(_on_style)
 	car_row.add_child(_style)
