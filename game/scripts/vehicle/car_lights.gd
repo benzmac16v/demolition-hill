@@ -41,7 +41,8 @@ func _process(_delta: float) -> void:
 	_beam.light_energy = ENERGY * left
 	var lenses := _car.get_node_or_null(^"Details/Lamps") as MeshInstance3D
 	if lenses != null:
-		lenses.set_instance_shader_parameter("headlight", left)
+		# The lamp that's left is as bright as ever; the shader breaks the other.
+		lenses.set_instance_shader_parameter("headlight", 1.0 if left > 0.0 else 0.0)
 	_beam.visible = _beam.light_energy > 0.05
 
 

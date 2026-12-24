@@ -41,3 +41,31 @@ func test_asphalt_smokes_only_in_a_slide_and_never_throws_mud() -> void:
 func test_a_parked_car_and_grass_throw_nothing() -> void:
 	assert_true(CarEffects.thrown_up(DAMP, 0.0, Vector2.ZERO) == Vector3.ZERO, "a parked car throws mud")
 	assert_true(CarEffects.thrown_up(GRASS, RACING, SLIDING) == Vector3.ZERO, "grass throws mud")
+
+
+func test_lamps_break_one_at_a_time_and_with_the_beam() -> void:
+	assert_true(CarEffects.lamps_broken(0.0) == 0 and CarEffects.lamps_broken(0.5) == 0, "broken by a light knock")
+	assert_true(CarEffects.lamps_broken(0.6) == 1 and CarEffects.lamps_broken(0.95) == 2, "lamps don't go one by one")
+	for health in [100.0, 60.0, 40.0, 20.0, 5.0]:
+		var lit := 2 - CarEffects.lamps_broken(1.0 - health / 100.0)
+		assert_almost(CarLights.strength(health, true), lit * 0.5, "beam at %d health" % health, 0.001)
+
+
+func test_smashing_the_nose_throws_glass_once_per_lamp() -> void:
+	var car: Car = load("res://scenes/vehicles/sedan.tscn").instantiate()
+	car.body_style = CarBodyBuilder.Style.SEDAN
+	car.freeze = true
+	spawn(car)
+	var effects: CarEffects = car.get_node("Effects")
+	var state := car.get_damage_state()
+	state[Car.Zone.FRONT] = int(state[Car.Zone.FRONT] * 0.4)
+	car.set_damage_state(state)
+
+	effects._update_lamps()
+
+	assert_true(effects._broken == Vector2i(1, 0), "broken: %s" % effects._broken)
+	assert_true((effects.get_node("Glass") as GPUParticles3D).emitting, "no glass")
+
+
+func test_floodlights_shine_through_dust_and_smoke() -> void:
+	assert_true(CarEffects.puff_material().backlight_enabled, "smoke is only lit from the front")

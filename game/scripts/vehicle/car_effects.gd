@@ -22,12 +22,14 @@ const FRONT_WHEELS := 2
 const FASTEST_THROW := 17.0
 const DUST_COLOR := Color(0.36, 0.27, 0.2, 0.17)
 const SMOKE_COLOR := Color(0.78, 0.78, 0.8, 0.32)
+const PUFF_BACKLIGHT := Color(0.75, 0.75, 0.75)
 const SNOW_COLOR := Color(0.8, 0.86, 0.95, 0.42)
 
 static var _puff_texture: Texture2D
 static var _dust_mesh: QuadMesh
 static var _spark_mesh: BoxMesh
 static var _clod_mesh: ArrayMesh
+static var _shard_mesh: ArrayMesh
 static var _spatter_mesh: QuadMesh
 static var _spatter_texture: Texture2D
 
@@ -39,6 +41,10 @@ var _dust: GPUParticles3D
 var _sparks: GPUParticles3D
 var _clods: GPUParticles3D
 var _spatter: GPUParticles3D
+var _glass: GPUParticles3D
+## Lamps broken so far: nose, tail.
+var _broken := Vector2i.ZERO
+var _battered := Vector2.ZERO
 ## What the haze behind the car is made of just now.
 var _haze_color := DUST_COLOR
 
@@ -73,6 +79,9 @@ static func puff_material() -> StandardMaterial3D:
 	material.proximity_fade_enabled = true
 	material.proximity_fade_distance = 0.8
 	material.disable_receive_shadows = true
+	# Lamps behind it shine through, so a plume glows against the floodlights.
+	material.backlight_enabled = true
+	material.backlight = PUFF_BACKLIGHT
 	return material
 
 
@@ -88,6 +97,8 @@ func _ready() -> void:
 	add_child(_spatter)
 	_sparks = _make_sparks()
 	add_child(_sparks)
+	_glass = _make_glass()
+	add_child(_glass)
 	_car.impacted.connect(_on_impacted)
 
 
@@ -104,6 +115,7 @@ func _process(delta: float) -> void:
 	if _update_timer > 0.0:
 		return
 	_update_timer = UPDATE_INTERVAL
+	_update_lamps()
 	var mud := 0.0
 	var dust := 0.0
 	var smoke := 0.0
@@ -135,6 +147,96 @@ func _process(delta: float) -> void:
 		_haze_color = color
 		(_dust.process_material as ParticleProcessMaterial).color_ramp = _fade(color)
 	_run(_dust, haze)
+
+
+## Cracks and breaks the lamps as the ends of the car get hammered.
+func _update_lamps() -> void:
+	var battered := Vector2(1.0 - _car.get_zone_health(Car.Zone.FRONT) / 100.0, 1.0 - _car.get_zone_health(Car.Zone.REAR) / 100.0)
+	if battered.is_equal_approx(_battered):
+		return
+	_battered = battered
+	var lenses := _car.get_node_or_null(^"Details/Lamps") as MeshInstance3D
+	if lenses == null:
+		return
+	lenses.set_instance_shader_parameter("battered", battered)
+	var broken := Vector2i(lamps_broken(battered.x), lamps_broken(battered.y))
+	var bounds := lenses.get_aabb()
+	if broken.x > _broken.x:
+		_burst_glass(Vector3(0.0, bounds.get_center().y, bounds.position.z))
+	if broken.y > _broken.y:
+		_burst_glass(Vector3(0.0, bounds.get_center().y, bounds.end.z))
+	_broken = broken
+
+
+## How many of the two lamps at one end are gone when it's this battered
+## (0-1). The lamp shader and CarLights.strength go by the same figures.
+static func lamps_broken(battered: float) -> int:
+	return 2 if battered > 0.88 else (1 if battered > 0.55 else 0)
+
+
+func _burst_glass(at: Vector3) -> void:
+	_glass.position = at
+	(_glass.process_material as ParticleProcessMaterial).direction = Vector3(0.0, 0.7, signf(at.z))
+	_glass.restart()
+
+
+## Splinters of lamp glass that glint as they turn.
+func _make_glass() -> GPUParticles3D:
+	var particles := GPUParticles3D.new()
+	particles.name = "Glass"
+	particles.amount = maxi(8, int(48 * density))
+	particles.lifetime = 1.3
+	particles.one_shot = true
+	particles.explosiveness = 0.97
+	particles.local_coords = false
+	particles.emitting = false
+	particles.visibility_aabb = AABB(Vector3(-6, -3, -6), Vector3(12, 8, 12))
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	process.emission_box_extents = Vector3(0.75, 0.06, 0.03)
+	process.spread = 55.0
+	process.initial_velocity_min = 1.0
+	process.initial_velocity_max = 5.0
+	process.inherit_velocity_ratio = 0.7
+	process.gravity = Vector3(0.0, -9.8, 0.0)
+	process.particle_flag_rotate_y = true
+	process.angle_min = -180.0
+	process.angle_max = 180.0
+	process.angular_velocity_min = -900.0
+	process.angular_velocity_max = 900.0
+	process.scale_min = 0.4
+	process.scale_max = 1.3
+	process.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	process.collision_bounce = 0.25
+	process.collision_friction = 0.4
+	particles.process_material = process
+	particles.collision_base_size = 0.015
+	if _shard_mesh == null:
+		_shard_mesh = _make_shards()
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.85, 0.9, 0.92)
+		material.metallic = 0.85
+		material.roughness = 0.12
+		material.emission_enabled = true
+		material.emission = Color(0.5, 0.55, 0.6)
+		material.emission_energy_multiplier = 0.25
+		_shard_mesh.surface_set_material(0, material)
+	particles.draw_pass_1 = _shard_mesh
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return particles
+
+
+## Three uneven slivers a little apart, each lying its own way.
+static func _make_shards() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 3:
+		var prism := PrismMesh.new()
+		prism.left_to_right = [0.1, 0.8, 0.45][i]
+		prism.size = [Vector3(0.016, 0.034, 0.003), Vector3(0.026, 0.018, 0.003), Vector3(0.012, 0.022, 0.003)][i]
+		var lie := Basis.from_euler([Vector3(1.1, 0.4, 0.7), Vector3(-0.5, 2.0, 2.3), Vector3(0.3, 4.1, -1.4)][i])
+		st.append_from(prism, 0, Transform3D(lie, [Vector3(0.05, 0.02, 0.0), Vector3(-0.04, 0.05, 0.03), Vector3(0.0, -0.05, -0.05)][i]))
+	return st.commit()
 
 
 ## What one tyre throws up, each 0-1: (mud, dust or powder, rubber smoke).

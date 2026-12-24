@@ -426,6 +426,19 @@ void fragment() {
 	vec2 flat_at = vec2(local_pos.z * 0.75, abs(local_normal.y) > 0.7 ? local_pos.x : local_pos.y);
 	float spots = max(drops(flat_at * 19.0, splash * 0.5), max(drops(flat_at * 41.0 + 7.3, splash * 0.8), drops(flat_at * 83.0 + 3.1, splash))) * mix(0.5, 1.0, side_face);
 	mud = clamp((mud + specks) * dirt_amount * 1.6 + smoothstep(0.55, 0.95, splash + (fine - 0.5) * 0.7) * side_face, 0.0, 1.0);
+#ifndef LITE
+	// Wet mud runs: streaks that hang down the sides from where it landed,
+	// longer the more of it there is, with a bead at the tip.
+	if (dirt_amount > 0.2 && side_face > 0.1) {
+		float across = (local_pos.z + (noise2(vec2(local_pos.y * 0.7, seed)) - 0.5) * 0.07) * 19.0;
+		vec3 h = fract(sin(floor(across) * vec3(127.1, 269.5, 419.2) + seed * 13.0) * 43758.5);
+		float down = mix(-0.22, 0.24, h.x) - local_pos.y;
+		float reach = (0.05 + 0.5 * h.y * h.y) * smoothstep(0.2, 1.0, dirt_amount);
+		float half_width = mix(0.07, 0.17, h.z) * (0.65 + 0.5 * smoothstep(reach - 0.05, reach - 0.01, down));
+		float run = step(0.0, down) * (1.0 - smoothstep(reach - 0.012, reach, down)) * (1.0 - smoothstep(half_width * 0.6, half_width, abs(fract(across) - 0.5)));
+		mud = max(mud, run * step(fract(h.x * 13.7), 0.18 + 0.7 * splash) * 0.9);
+	}
+#endif
 	mud = max(mud, spots * 0.95) * (1.0 - window);
 	vec3 mud_col = texture(mud_albedo, local_pos.zy * 0.6).rgb * vec3(0.62, 0.5, 0.4);
 	albedo = mix(albedo, mud_col, mud);

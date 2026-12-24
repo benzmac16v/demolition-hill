@@ -8,7 +8,15 @@ uniform float energy = 3.0;
 // Headlights only: 0 once the nose is smashed in (see CarLights).
 instance uniform float headlight = 1.0;
 
+// How battered the nose (x) and the tail (y) are, 0-1. The left lamp cracks
+// and breaks first, then the right (see CarLights.strength).
+instance uniform vec2 battered = vec2(0.0);
+
 varying vec3 local_pos;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5);
+}
 
 void vertex() {
 	local_pos = VERTEX;
@@ -25,4 +33,24 @@ void fragment() {
 	float bulb = 0.5 + 0.5 * cos(local_pos.x * 22.0);
 	float white = smoothstep(0.5, 0.9, COLOR.g);
 	EMISSION = COLOR.rgb * COLOR.a * energy * mix(mix(0.25, 1.1, ribs) * mix(0.45, 1.25, bulb), headlight, white);
+
+	float wear = local_pos.z < 0.0 ? battered.x : battered.y;
+	float breaks_at = local_pos.x < 0.0 ? 0.55 : 0.88;
+	if (wear > breaks_at - 0.25) {
+		// Splinters: slanted cells whose edges are the cracks.
+		vec2 at = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * local_pos.xy * vec2(24.0, 38.0);
+		at.x += 0.6 * sin(at.y * 1.7);
+		vec2 edge = min(fract(at), 1.0 - fract(at));
+		float crack = 1.0 - smoothstep(0.03, 0.09, min(edge.x, edge.y));
+		if (wear > breaks_at) {
+			// Most of the glass is gone; a few pieces hang on in the rim.
+			float left = step(0.78, hash(floor(at)));
+			ALBEDO = mix(vec3(0.012), COLOR.rgb * 0.3, left * (1.0 - crack));
+			ROUGHNESS = mix(0.95, 0.1, left);
+			EMISSION = vec3(0.0);
+		} else {
+			ALBEDO = mix(ALBEDO, vec3(0.5), crack);
+			EMISSION *= 1.0 - 0.7 * crack;
+		}
+	}
 }
