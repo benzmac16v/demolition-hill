@@ -141,6 +141,50 @@ func test_derby_reset_rights_a_car_on_its_roof_where_it_lies() -> void:
 	round_node.free()
 
 
+func test_derby_reset_rights_a_car_on_its_side_with_its_wheels_on_the_wall() -> void:
+	# Arrange
+	var round_node := _round(HILL.Contest.DERBY, 0)
+	await physics_frames(4 * TICKS_PER_SECOND)
+	var track: RaceTrack = round_node.get_node("Track")
+	var car: Car = round_node.player
+	var place := track.transform_at(20.0, track.track_width * 0.5 - 0.5)
+	var up := -place.basis.x
+	car.global_transform = Transform3D(Basis(up.cross(place.basis.z), up, place.basis.z), place.origin + Vector3.UP * 1.0)
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	var touching := 0
+	for i in 2 * TICKS_PER_SECOND:
+		await tree.physics_frame
+		touching = range(4).filter(func(wheel): return car.is_wheel_in_contact(wheel)).size()
+		if touching >= 3 and car.linear_velocity.length() < 2.0:
+			break
+	assert_true(touching >= 3 and car.global_basis.y.y < 0.5, "setup: %d wheels touch, up %.2f" % [touching, car.global_basis.y.y])
+
+	# Act
+	round_node.respawn_car(car)
+	await physics_frames(2)
+
+	# Assert
+	assert_true(car.global_basis.y.y > 0.9, "left on its side (up %.2f)" % car.global_basis.y.y)
+	round_node.free()
+
+
+func test_derby_reset_leaves_a_car_on_its_wheels_alone() -> void:
+	# Arrange
+	var round_node := _round(HILL.Contest.DERBY, 0)
+	await physics_frames(4 * TICKS_PER_SECOND)
+	var car: Car = round_node.player
+	var before := car.global_position
+
+	# Act
+	round_node.respawn_car(car)
+	await physics_frames(2)
+
+	# Assert
+	assert_true(car.global_position.distance_to(before) < 0.1, "moved a car that was fine")
+	round_node.free()
+
+
 func test_wrecked_player_watches_somebody_still_running() -> void:
 	# Arrange
 	var round_node := _round(HILL.Contest.DERBY, 3)
