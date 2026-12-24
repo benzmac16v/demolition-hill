@@ -110,7 +110,7 @@ void fragment() {
 		skin = mix(skin, beard, 0.8 * front * step(abs(at.x - 0.031), 0.017) * (1.0 - smoothstep(0.003, 0.003 + soft, abs(at.y - 0.708))));
 		float mouth = length((at - vec2(0.0, 0.618)) / vec2(0.021 - 0.004 * shouting, mix(0.0035, 0.014, shouting)));
 		skin = mix(skin, vec3(0.09, 0.015, 0.012), front * (1.0 - smoothstep(1.0, 1.0 + soft * 90.0, mouth)));
-		if (pick(17.0) < 0.14) {
+		if (pick(17.0) < 0.04) {
 			// Shades.
 			skin = mix(skin, vec3(0.01), step(abs(at.y - 0.69), 0.015) * step(local_pos.z, -0.02));
 		}
