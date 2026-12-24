@@ -111,6 +111,8 @@ func _build_car(i: int) -> Node3D:
 	car.paint = entry.paint
 	car.transform = _place(i)
 	add_child(car)
+	if entry.has("health"):
+		car.arrive_damaged(entry.health)
 	if not str(entry.get("name", "")).is_empty():
 		var tag := Label3D.new()
 		tag.text = entry.name

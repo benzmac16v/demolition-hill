@@ -136,6 +136,26 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 	_hit = true
 
 
+## Old damage: dents for the health each side has lost, the same ones every
+## time for the same car and damage.
+func batter(health: PackedByteArray) -> void:
+	const HARDEST := 30.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(health)
+	for zone: int in [ZONE_FRONT, ZONE_REAR, ZONE_LEFT, ZONE_RIGHT]:
+		var lost := 100.0 - health[zone]
+		while lost > 4.0:
+			var damage := minf(lost, rng.randf_range(12.0, HARDEST))
+			lost -= damage
+			var along := rng.randf_range(-0.8, 0.8)
+			var out := Vector3.FORWARD if zone == ZONE_FRONT else Vector3.BACK
+			var point := Vector3(along * 0.9, 0.0, out.z * half_length)
+			if zone == ZONE_LEFT or zone == ZONE_RIGHT:
+				out = Vector3.LEFT if zone == ZONE_LEFT else Vector3.RIGHT
+				point = Vector3(out.x * 0.95, 0.0, along * half_length * 0.75)
+			_on_impacted(point, -out, damage * 300.0, damage)
+
+
 ## Crushes the next mesh with queued hits, rebuilding it once. Returns
 ## whether it did; false means there's nothing more to do this frame.
 func _apply_next() -> bool:

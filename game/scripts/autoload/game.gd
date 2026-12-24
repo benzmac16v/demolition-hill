@@ -36,6 +36,11 @@ var notice := ""
 var seed_override := 0
 ## Set once --restart-after= (a test hook) has restarted the round.
 var test_restarted := false
+const CAREER_PATH := "user://story.json"
+## The player's story, once somebody asks for it (see story()).
+var career: Career
+## The page the menu opens on, once.
+var open_page := ""
 
 
 func _ready() -> void:
@@ -54,6 +59,32 @@ func start_offline(bots: int) -> void:
 	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for({1: me}, bots)}
 	round_config.merge(picks())
 	get_tree().change_scene_to_file(ROUND_SCENE)
+
+
+## The story, loaded the first time. Tests and tools without a screen leave
+## the player's own alone.
+func story() -> Career:
+	if career == null:
+		career = Career.new("" if DisplayServer.get_name() == "headless" else CAREER_PATH)
+	return career
+
+
+## Enters one of the story's events. False if the car or the money won't do.
+func start_story_event(index: int) -> bool:
+	var event := story().enter(index)
+	if event.is_empty():
+		return false
+	Net.leave()
+	scores.clear()
+	round_config = career.round_config(event)
+	round_config.mode = HILL_ROUND.Mode.OFFLINE
+	get_tree().change_scene_to_file(ROUND_SCENE)
+	return true
+
+
+func return_to_story() -> void:
+	open_page = "story"
+	return_to_menu()
 
 
 ## Host: start (or restart) a network round with everyone in the roster.

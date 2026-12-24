@@ -197,6 +197,8 @@ before building more.
 | M6 | Art & audio pass ✅ (procedural) | Original car roster (6+ body styles), paint/number customization, night fair track, sound. |
 | M7 | **Public alpha** | 16 players, 120 fps on the reference rig, locked 60 fps on Steam Deck, Linux + Windows builds on itch.io/Flathub. |
 
+Added since: an offline story mode (assumptions 106-109).
+
 Later ideas: player-driven truck role, weather that
 changes during a round,
 replays, Steam Workshop-free mod support (drop-in car packs).

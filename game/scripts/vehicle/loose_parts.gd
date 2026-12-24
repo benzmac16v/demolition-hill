@@ -198,6 +198,14 @@ func _enter(piece: Dictionary, state: int) -> void:
 	piece.state = state
 
 
+## For a car that arrives damaged: what it lost earlier isn't lying about here.
+func already_lost() -> void:
+	for piece in _pieces:
+		if _state_for(piece) == State.GONE:
+			piece.state = State.GONE
+			(piece.node as Node3D).visible = false
+
+
 ## A big hit near a hanging piece knocks it clean off.
 func _on_impacted(local_point: Vector3, _normal: Vector3, _impulse: float, damage: float) -> void:
 	if damage < 25.0:

@@ -50,6 +50,8 @@ func _update_center(delta: float) -> void:
 		prompt = "Connection trouble: waiting for the host..."
 	if _round.leave_armed > 0.0:
 		prompt = "Press Esc again to take everyone to the lobby" if _round.mode == _round.Mode.HOST else "Press Esc again to leave"
+		if not _round.story.is_empty():
+			prompt += " without a prize"
 	elif _round.restart_armed > 0.0:
 		prompt = "Press Enter again to restart the round"
 	if not prompt.is_empty():
@@ -179,9 +181,18 @@ func _show_result() -> void:
 		var places: Array = _round.placed()
 		for place in range(1, mini(places.size(), 3)):
 			text += "\n%s: %s" % [_ordinal(place), _round.car_name(places[place])]
+		if not _round.story.is_empty():
+			_banner.text = "%s\n\n%s\n\nPress Enter / X for the garage" % [text, story_text(_round.story, places.find(me))]
+			return
 		text += "\n\n" + _scoreboard()
 		var again := "Press Enter / X to go again" if _round.mode != _round.Mode.CLIENT else "Waiting for the host to start the next round"
 		_banner.text = text + "\n\n" + again
+
+
+## Story mode: what the player's place is worth.
+static func story_text(event: Dictionary, place: int) -> String:
+	var prize := Career.purse(event, place)
+	return "You won $%s" % Career.commas(prize) if prize > 0 else "No prize this time"
 
 
 ## Session standings including this round, best first.

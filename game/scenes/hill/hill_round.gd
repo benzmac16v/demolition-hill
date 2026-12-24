@@ -79,6 +79,14 @@ var _controls_locked := false
 var _spectate_index := 0
 var _spectating := false
 var _scored := false
+## Story mode: the event being played ({} otherwise), and whether its prize
+## and the damage are in the books.
+var story := {}
+var _settled := false
+## How good the rivals are, 0-1; below 0 they're a mixed bunch.
+var _rival_skill := -1.0
+## What the player's car was like when the officials stopped its engine.
+var _stopped_with := PackedByteArray()
 var _rays: RayLighting
 
 ## Replicated scoring (CLIENT), written by RoundNet.
@@ -237,6 +245,9 @@ func _apply_config(config: Dictionary) -> void:
 	phase = Phase.COUNTDOWN if mode == Mode.OFFLINE else Phase.WAITING
 	scores_before = config.get("scores", {})
 	round_id = int(config.get("round", 0)) & 0xFF
+	if mode == Mode.OFFLINE:
+		story = config.get("story", {})
+		_rival_skill = config.get("skill", -1.0)
 	if config.has("seed"):
 		round_seed = int(config.seed)
 	var specs: Array = config.get("cars", [])
@@ -297,11 +308,24 @@ func _physics_process(delta: float) -> void:
 	if is_finished() and not _scored:
 		_scored = true
 		Game.record_result(self)
+		_settle_story()
+
+
+## Story mode: the prize and the damage go in the books, once: when the
+## event is over, or when the player leaves it.
+func _settle_story() -> void:
+	if story.is_empty() or _settled:
+		return
+	_settled = true
+	var health := player.get_damage_state() if _stopped_with.is_empty() else _stopped_with
+	Game.story().settle(story, placed().find(player_id) if is_finished() else -1, health, not is_finished())
 
 
 ## Out of time in the derby: the officials wave the car off.
 func _stop_engine(car: Car) -> void:
 	var state := car.get_damage_state()
+	if car == player:
+		_stopped_with = state.duplicate()  # stopped, not broken
 	state[Car.Zone.ENGINE] = 0
 	car.set_damage_state(state)
 	car.destroyed.emit()
@@ -392,7 +416,11 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("restart_round") and mode != Mode.CLIENT:
+	if event.is_action_pressed("restart_round") and not story.is_empty():
+		# What's done is done: no second go at the same event.
+		if is_finished():
+			Game.return_to_story()
+	elif event.is_action_pressed("restart_round") and mode != Mode.CLIENT:
 		# Starting over mid-round (a stalemate, a friend waiting to get in)
 		# takes a second press.
 		if is_finished() or restart_armed > 0.0:
@@ -403,7 +431,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cycle_spectate(-1 if event.is_action_pressed("steer_left") else 1)
 	elif event.is_action_pressed("pause"):
 		# Rounds can't pause (online), so leaving takes a second press.
-		if leave_armed > 0.0:
+		if not story.is_empty() and (is_finished() or leave_armed > 0.0):
+			_settle_story()
+			Game.return_to_story()
+		elif leave_armed > 0.0:
 			Game.leave_round()
 		else:
 			leave_armed = LEAVE_CONFIRM_SECONDS
@@ -558,6 +589,8 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 		car.damage_enabled = false  # the host owns damage
 		car.show_damage = true
 	add_child(car)
+	if mode == Mode.OFFLINE and spec.has("health"):
+		car.arrive_damaged(spec.health)
 	if contest == Contest.DERBY and mode != Mode.CLIENT:
 		car.impacted.connect(_on_derby_impact.bind(cars.size()))
 	cars.append(car)
@@ -589,7 +622,7 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 	else:
 		var bot := _attach_bot(car)
 		bot.stuck.connect(respawn_car.bind(car))
-		bot.aggression = _bot_rng.randf_range(0.2, 1.0)
+		bot.aggression = _bot_rng.randf_range(0.2, 1.0) if _rival_skill < 0.0 else clampf(_rival_skill + _bot_rng.randf_range(-0.2, 0.2), 0.0, 1.0)
 		var side := 1.0 if _bot_rng.randf() < 0.5 else -1.0
 		# A spread of lines, mostly in and around the packed groove.
 		bot.favourite_lane = _bot_rng.randf_range(-5.0, 3.0)
@@ -597,7 +630,7 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 			Contest.HILL:
 				bot.charge_side = side
 			Contest.RACE:
-				bot.skill = _bot_rng.randf_range(0.88, 1.04)
+				bot.skill = _bot_rng.randf_range(0.88, 1.04) if _rival_skill < 0.0 else lerpf(0.84, 1.0, _rival_skill) + _bot_rng.randf_range(0.0, 0.04)
 			Contest.DERBY:
 				bot.rng.seed = _bot_rng.randi()
 

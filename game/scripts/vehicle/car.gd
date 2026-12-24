@@ -111,6 +111,17 @@ func respawn(xform: Transform3D) -> void:
 	reset_physics_interpolation()
 
 
+## Sets off with old damage: the zones' health, and dents to match. Call once,
+## straight after adding the car.
+func arrive_damaged(health: PackedByteArray) -> void:
+	set_damage_state(health)
+	if _damage_visuals != null:
+		_damage_visuals.batter(health)
+	var loose := get_node_or_null(^"LooseParts") as LooseParts
+	if loose != null:
+		loose.already_lost()
+
+
 func _apply_paint() -> void:
 	var body := get_node_or_null("Body") as MeshInstance3D
 	if body == null:
