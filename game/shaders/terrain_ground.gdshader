@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/terrain.gdshaderinc"
+#include "res://shaders/include/weather.gdshaderinc"
 
 uniform sampler2D a_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D a_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -78,11 +79,20 @@ void fragment() {
 	}
 	ALBEDO = l.albedo * tint * mix(0.82, 1.1, macro);
 	ROUGHNESS = l.roughness;
+	vec3 normal = l.normal;
+	if (dh_wet > 0.0) {
+		// Soaked, with puddles in the hollows of the gravel.
+		float pooled = smoothstep(0.52, 0.4, macro + (l.height - 0.5) * 0.25) * (1.0 - t) * dh_wet * (use_edge_mask ? 0.0 : 1.0);
+		ALBEDO *= mix(1.0, mix(0.62, 0.45, pooled), dh_wet);
+		ROUGHNESS = mix(mix(ROUGHNESS, ROUGHNESS * (use_edge_mask ? 0.92 : 0.72), dh_wet), 0.06, pooled);
+		normal.xy = mix(normal.xy, vec2(0.5), pooled * 0.95);
+	}
 	AO = l.ao;
 	AO_LIGHT_AFFECT = 0.3;
-	NORMAL_MAP = l.normal;
+	NORMAL_MAP = normal;
 	NORMAL_MAP_DEPTH = 1.2;
 	SPECULAR = 0.4;
+#ifndef THICK_FOG  // see SurfaceMaterials.fog_over
 	// FOG is written on every path: once a shader uses it, Godot's own fog is
 	// replaced and an unwritten FOG is undefined.
 	float far = 0.0;
@@ -98,4 +108,5 @@ void fragment() {
 	}
 	float dist = length(world_pos - CAMERA_POSITION_WORLD);
 	FOG = vec4(fog_color, mix(1.0 - exp(-fog_density * dist), fog_sky_affect, far));
+#endif
 }

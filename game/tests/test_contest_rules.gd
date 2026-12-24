@@ -74,7 +74,7 @@ func test_derby_puts_out_a_car_that_never_hits_anyone() -> void:
 	var fine := PackedFloat64Array([9, 9, 9])
 
 	# Act
-	derby.update(DerbyRules.HIT_SECONDS - 5.0, _alive([1, 1, 1]), fine)
+	derby.update(RoundClock.HIT_SECONDS - 5.0, _alive([1, 1, 1]), fine)
 	var warned := derby.is_warned(0)
 	derby.note_hit(1)
 	derby.note_hit(2)

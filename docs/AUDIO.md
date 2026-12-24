@@ -94,6 +94,8 @@ steams; the wind picks up. Everyone turns the starter as the countdown begins.
 
 The old murmur was a recording of people chatting, close up. Turning it down
 isn't enough: speech draws the ear even when it's quiet. So
+Rain (`rain.wav`) is synthesised by `build-sounds.py`, not recorded.
+
 `build-sounds.py` smears every crowd recording. It keeps each half second's
 spectrum and throws away its phases, which leaves the roar and no syllables.
 

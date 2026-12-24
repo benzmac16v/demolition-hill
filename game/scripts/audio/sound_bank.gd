@@ -33,7 +33,7 @@ static func any(kind: String) -> AudioStream:
 
 
 ## A seamless loop: roll_dirt, roll_asphalt, roll_snow, roll_steel,
-## slide_dirt, gravel_spray, squeal_1 to 3, scrape_metal, rattle, steam, wind,
+## slide_dirt, gravel_spray, squeal_1 to 3, scrape_metal, rattle, steam, wind, rain,
 ## crowd_murmur, crowd_excited.
 static func loop(kind: String) -> AudioStream:
 	return _load(kind, kind, true)

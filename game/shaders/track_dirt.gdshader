@@ -12,6 +12,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/terrain.gdshaderinc"
+#include "res://shaders/include/weather.gdshaderinc"
 
 uniform sampler2D groove_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D groove_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -31,6 +32,9 @@ uniform float tread_tile = 7.0;
 uniform float groove_center = 0.38;
 uniform float groove_width = 0.32;
 uniform float wetness : hint_range(0.0, 1.0) = 0.62;
+// Where in the noise the wet patches fade in (see SurfaceMaterials.soak).
+uniform vec2 patches = vec2(0.56, 0.7);
+uniform float raining = 0.0;
 uniform vec3 clay_tint : source_color = vec3(0.8, 0.68, 0.58);
 uniform vec3 mud_tint = vec3(1.25, 1.2, 1.25);
 uniform float normal_strength = 1.3;
@@ -132,8 +136,8 @@ void fragment() {
 	// truck leaves some stretches wetter, and it collects in the ruts.
 	float damp = groove * wetness * mix(0.6, 1.0, macro);
 	float patchy = texture(macro_noise, vec2(across * 0.035, along * 0.012) + 0.21).r;
-	float wet = smoothstep(0.56, 0.7, patchy + (0.5 - rut) * 0.22 * near) * (1.0 - cushion);
-	damp = clamp(damp + wet * 0.55, 0.0, 1.0);
+	float wet = smoothstep(patches.x, patches.y, patchy + (0.5 - rut) * 0.22 * near) * (1.0 - cushion);
+	damp = clamp(damp + wet * 0.55 + raining * 0.45, 0.0, 1.0);
 	vec3 albedo = l.albedo * mix(clay_tint, vec3(1.0), groove) * mix(0.85, 1.12, macro);
 
 	// Tyre treads pressed into the clay, clearest where it's wet and driven.
@@ -151,7 +155,7 @@ void fragment() {
 	// Loose crumbs catch the light on the ridges; the bottoms stay dark.
 	albedo *= mix(1.0, mix(0.72, 1.18, rut), near);
 	// Standing water only in the low spots of the wet stretches.
-	float level = wet * 0.62 - (mix(0.5, rut, near) - 0.5) * 0.7;
+	float level = wet * (0.62 + raining * 0.12) - (mix(0.5, rut, near) - 0.5) * 0.7;
 	float pooled = wet * smoothstep(level + 0.06, level - 0.1, l.height);
 	albedo *= mix(1.0, 0.55, pooled);
 	roughness = mix(roughness, 0.07, pooled);
@@ -182,6 +186,9 @@ void fragment() {
 	normal.x -= slope * 0.09 * near;
 	// Still water lies flat over whatever is under it.
 	normal.xy = mix(normal.xy, vec2(0.5), pooled * 0.94);
+	if (raining * pooled * print_near > 0.05) {
+		normal.xy += rain_rings(world_pos.xz) * pooled * print_near;
+	}
 	NORMAL_MAP = clamp(normal, 0.0, 1.0);
 	NORMAL_MAP_DEPTH = normal_strength;
 	// Dry clay is all but matt: only the damp parts shine.

@@ -63,10 +63,9 @@ func _ready() -> void:
 	var effects := CarEffects.new()
 	effects.name = "Effects"
 	add_child(effects)
-	if Settings.headlights():
-		var lights := CarLights.new()
-		lights.name = "Lights"
-		add_child(lights)
+	var lights := CarLights.new()
+	lights.name = "Lights"
+	add_child(lights)
 	if damage_enabled or show_damage:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Night at the county fair, built around a RaceTrack: dark sky and moon,
+# The county fair, built around a RaceTrack: the sky and sun or moon for the
+# time of day and weather (see Conditions),
 # light towers over the track, a grandstand with a crowd, string lights on
 # the wall, tyre stacks, an infield, food booths and a turning Ferris wheel.
 # Purely visual: no collision except what the track itself provides.
@@ -23,12 +24,11 @@ void fragment() {
 }
 """
 
-## Night sky: Kloppenheim 02 by Greg Zaal, CC0 (Poly Haven).
-const SKY_HDRI := preload("res://assets/sky/kloppenheim_02_4k.hdr")
-## Where the moon sits in that panorama (u, v), measured from the image.
-const MOON_UV := Vector2(0.599, 0.404)
-const SKY_ENERGY := 0.2
-
+var daytime := Conditions.Daytime.NIGHT
+## The track's.
+var weather := Conditions.Weather.CLEAR
+## What that looks like: Conditions.look().
+var _look := {}
 var _track: RaceTrack
 var _wheel: Node3D
 var _bulb_material: ShaderMaterial
@@ -42,7 +42,13 @@ func _ready() -> void:
 	var shader := Shader.new()
 	shader.code = BULB_SHADER
 	_bulb_material.shader = shader
-	_set_night()
+	weather = _track.weather
+	_look = Conditions.look(daytime, weather)
+	CarLights.lit = not Conditions.is_light(daytime, weather)
+	CarLights.haze = [0.0, 0.4, 1.0][weather]
+	CarEffects.raining = _track.is_raining() and not _snowy()
+	RenderingServer.global_shader_parameter_set("dh_wet", 1.0 if CarEffects.raining else 0.0)
+	_set_sky()
 	# Ground for sparks and debris particles to bounce on.
 	var floor_collision := GPUParticlesCollisionBox3D.new()
 	floor_collision.size = Vector3(800.0, 2.0, 800.0)
@@ -59,6 +65,10 @@ func _ready() -> void:
 	_build_ferris_wheel()
 	if _snowy():
 		_build_christmas()
+	elif _track.is_raining():
+		var rain := Rainfall.new()
+		add_child(rain)
+		rain.build(1.0 - _look.lamps)
 	_build_reflections()
 
 
@@ -71,8 +81,8 @@ func _build_christmas() -> void:
 	christmas.name = "Christmas"
 	add_child(christmas)
 	# Dimmer than the summer ones, or red and green both burn out to white.
-	_bulb_material.set_shader_parameter("brightness", 2.0)
-	christmas.build(_track, _bulb_material, _light_budget() >= 16)
+	_set_bulbs(2.0)
+	christmas.build(_track, _bulb_material, _light_budget() >= 16, _track.is_raining())
 	for booth in find_children("Booth*", "Node3D", false, false):
 		christmas.add_slab(booth, Vector3(4.3, 0.16, 3.2), Transform3D(Basis.IDENTITY, Vector3(0.0, 2.68, 0.1)))
 	var stand := _track.stand()
@@ -86,48 +96,58 @@ func _process(delta: float) -> void:
 		_wheel.rotate_object_local(Vector3.FORWARD, delta * 0.08)
 
 
-# --- Sky and moon ---------------------------------------------------------------
+# --- Sky and light ---------------------------------------------------------------
 
-func _set_night() -> void:
+func _set_sky() -> void:
+	var panorama: Texture2D = load(_look.sky)
 	var world := get_node_or_null(environment_path) as WorldEnvironment
 	if world != null and world.environment != null:
 		var env := world.environment.duplicate() as Environment
 		var sky_material := PanoramaSkyMaterial.new()
-		sky_material.panorama = SKY_HDRI
-		sky_material.energy_multiplier = SKY_ENERGY
+		sky_material.panorama = panorama
+		sky_material.energy_multiplier = _look.sky_energy
 		var sky := Sky.new()
 		sky.sky_material = sky_material
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		env.sky = sky
 		env.background_mode = Environment.BG_SKY
-		# Image-based ambient and reflections from the real night sky.
+		# Image-based ambient and reflections from the real sky.
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 1.4
+		env.ambient_light_energy = _look.ambient
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.tonemap_exposure = 1.0
 		env.fog_enabled = true
 		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_light_color = Color(0.035, 0.04, 0.05)
-		env.fog_density = 0.0035
-		env.fog_sky_affect = 0.15
+		env.fog_light_color = _look.fog_color
+		env.fog_density = _look.fog
+		env.fog_sky_affect = _look.fog_over_sky
 		env.fog_aerial_perspective = 0.5
+		if weather == Conditions.Weather.FOG:
+			# Thick enough to hide the sky, which still lights the place.
+			env.background_mode = Environment.BG_COLOR
+			env.background_color = env.fog_light_color
+			env.fog_aerial_perspective = 0.0
 		var ground := SurfaceMaterials.fairground(_snowy())
-		ground.set_shader_parameter("horizon_panorama", SKY_HDRI)
-		ground.set_shader_parameter("horizon_energy", SKY_ENERGY)
-		ground.set_shader_parameter("fog_color", env.fog_light_color)
-		ground.set_shader_parameter("fog_density", env.fog_density)
-		ground.set_shader_parameter("fog_sky_affect", env.fog_sky_affect)
+		ground.set_shader_parameter("horizon_panorama", panorama)
+		ground.set_shader_parameter("horizon_energy", _look.sky_energy)
+		for material: ShaderMaterial in [ground, SurfaceMaterials.infield()]:
+			if material.shader != null:
+				SurfaceMaterials.fog_over(material, weather == Conditions.Weather.FOG)
+			material.set_shader_parameter("fog_color", env.fog_light_color)
+			material.set_shader_parameter("fog_density", env.fog_density)
+			material.set_shader_parameter("fog_sky_affect", env.fog_sky_affect)
 		# Haze around the tower lamps (Settings turns it off on lower presets).
-		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.0009
+		env.volumetric_fog_enabled = _look.lamps >= 0.5
+		env.volumetric_fog_density = [0.0009, 0.0018, 0.006][weather]
 		env.volumetric_fog_albedo = Color(0.85, 0.85, 0.85)
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_length = 160.0
 		env.volumetric_fog_ambient_inject = 0.0
-		env.volumetric_fog_sky_affect = 0.0
+		# Lamplit fog hides the sky as well, or it would stay black over pale ground.
+		env.volumetric_fog_sky_affect = 1.0 if weather == Conditions.Weather.FOG else 0.0
 		env.glow_enabled = true
-		env.glow_intensity = 0.7
+		env.glow_intensity = lerpf(0.35, 0.7, _look.lamps)
 		env.glow_hdr_threshold = 1.0
 		env.glow_bloom = 0.02
 		env.ssao_enabled = true
@@ -137,18 +157,25 @@ func _set_night() -> void:
 		env.ssr_max_steps = 48
 		env.ssil_enabled = true
 		env.adjustment_enabled = true
-		env.adjustment_contrast = 1.12
+		env.adjustment_contrast = _look.contrast
 		env.adjustment_saturation = 1.04
 		world.environment = env
-	var moon := get_node_or_null(moon_path) as DirectionalLight3D
-	if moon != null:
-		moon.light_color = Color(0.62, 0.7, 0.92)
-		moon.light_energy = 0.12
-		moon.shadow_enabled = true
+	var sun := get_node_or_null(moon_path) as DirectionalLight3D
+	if sun != null:
+		sun.light_color = _look.sun_color
+		sun.light_energy = _look.sun_energy
+		# Behind cloud there's nothing sharp enough to cast one.
+		sun.shadow_enabled = weather == Conditions.Weather.CLEAR
 		# Only the lamps should light the haze; moonlit fog builds a grey wall.
-		moon.light_volumetric_fog_energy = 0.0
-		var toward_moon := panorama_direction(MOON_UV)
-		moon.global_basis = Basis.looking_at(-toward_moon, Vector3.UP if absf(toward_moon.y) < 0.99 else Vector3.FORWARD)
+		sun.light_volumetric_fog_energy = 0.0
+		var toward := panorama_direction(_look.sun)
+		sun.global_basis = Basis.looking_at(-toward, Vector3.UP if absf(toward.y) < 0.99 else Vector3.FORWARD)
+
+
+## The string lights, wheel and stand lamps at `level` when they're lit; in
+## daylight they're coloured glass.
+func _set_bulbs(level: float) -> void:
+	_bulb_material.set_shader_parameter("brightness", level * lerpf(0.13, 1.0, _look.lamps))
 
 
 ## World direction of a point (u, v) in an equirectangular sky panorama, as
@@ -255,10 +282,10 @@ func _build_towers() -> void:
 		panel.rotation = Vector3(deg_to_rad(-30.0), 0, 0)
 		var lamps := _box(head, Vector3(2.9, 1.1, 0.05), Vector3(0, -0.05, -0.18), Color.WHITE)
 		lamps.rotation = panel.rotation
-		lamps.material_override = _glow_material(Color(1.0, 0.95, 0.85), 6.0)
+		lamps.material_override = _glow_material(Color(1.0, 0.95, 0.85), 6.0 * _look.lamps)
 		var spot := SpotLight3D.new()
 		spot.light_color = Color(1.0, 0.94, 0.82)
-		spot.light_energy = 30.0
+		spot.light_energy = 30.0 * _look.lamps
 		spot.light_volumetric_fog_energy = 3.0
 		spot.spot_range = 95.0
 		spot.spot_angle = 58.0
@@ -269,7 +296,7 @@ func _build_towers() -> void:
 		spot.shadow_normal_bias = 1.2
 		spot.shadow_blur = 1.3
 		# Low and Deck presets light every other tower (the lamps still glow).
-		spot.visible = tower_count <= _light_budget() or i % 2 == 0
+		spot.visible = _look.lamps > 0.0 and (tower_count <= _light_budget() or i % 2 == 0)
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
 		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
@@ -329,7 +356,7 @@ func _build_string_lights() -> void:
 			var xform := Transform3D.IDENTITY.looking_at(q - p, Vector3.UP)
 			xform.origin = (p + q) * 0.5
 			wires.set_instance_transform(index, xform.scaled_local(Vector3(1.0, 1.0, p.distance_to(q))))
-	_bulb_material.set_shader_parameter("brightness", 6.0)
+	_set_bulbs(6.0)
 	_add_multimesh("StringLights", bulbs, _bulb_material)
 	_add_multimesh("StringWire", wires, _material(Color(0.02, 0.02, 0.02), 0.6))
 
@@ -563,7 +590,7 @@ func _build_grandstand() -> void:
 		column.global_position = mid + out * (first + tiers * 1.2 + 0.3) + along * at + Vector3.UP * roof_height * 0.5
 	# Work lights under the roof's front edge, turned on the seats.
 	var lights := STAND_LIGHTS if _light_budget() >= 16 else 2
-	for i in lights:
+	for i in (lights if _look.lamps > 0.0 else 0):
 		var spot := along * ((i + 0.5) / lights - 0.5) * stand_length
 		var tube := _box(root, Vector3(0.14, 0.08, 2.4), Vector3.ZERO, Color.WHITE)
 		tube.material_override = _bulb_material
@@ -620,7 +647,7 @@ func _build_booths() -> void:
 			cloth.rotation = Vector3(deg_to_rad(15.0), 0, 0)
 		var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
 		sign.material_override = _glow_material(signs[i], 3.0)
-		if _light_budget() < 16:
+		if _light_budget() < 16 or _look.lamps == 0.0:
 			continue  # booth lights are the first to go on lower presets
 		var light := OmniLight3D.new()
 		light.light_color = signs[i].lerp(Color.WHITE, 0.5)
@@ -670,6 +697,8 @@ func _build_ferris_wheel() -> void:
 		multimesh.set_instance_transform(rim_bulbs + i, t)
 		multimesh.set_instance_color(rim_bulbs + i, Color(1.0, 0.75, 0.35))
 	_add_multimesh("Bulbs", multimesh, _bulb_material, _wheel)
+	if _look.lamps == 0.0:
+		return
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.7, 0.5)
 	glow.light_energy = 3.0

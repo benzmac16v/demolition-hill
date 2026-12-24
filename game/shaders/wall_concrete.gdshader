@@ -5,6 +5,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/include/weather.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orh_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -50,8 +52,8 @@ void fragment() {
 	float rain = texture(macro_noise, vec2(along * 0.9, above * 0.08)).r;
 	albedo *= mix(1.0, 0.8, smoothstep(0.55, 0.75, rain) * smoothstep(0.3, 1.1, above));
 
-	ALBEDO = albedo;
-	ROUGHNESS = mix(orh.g, 0.95, mud);
+	ALBEDO = albedo * mix(1.0, 0.62, dh_wet);
+	ROUGHNESS = mix(orh.g, 0.95, mud) * mix(1.0, 0.55, dh_wet);
 	AO = orh.r;
 	// The bump follows the same projection, not the scaled box's own tangents.
 	vec2 bump = (texture(normal_tex, uv).rg * 2.0 - 1.0) * 0.7;

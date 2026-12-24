@@ -145,9 +145,9 @@ func test_bot_only_round_reaches_an_end() -> void:
 	wrecked.resize(idle.get_damage_state().size())
 	idle.set_damage_state(wrecked)
 
-	# Act: up to eight minutes of game time. Rounds have no time limit and
-	# their length shifts with physics contact order (which depends on how
-	# many bodies earlier tests created).
+	# Act: up to eight minutes of game time, when RoundClock calls it. The
+	# length shifts with physics contact order (which depends on how many
+	# bodies earlier tests created).
 	for i in 480 * TICKS_PER_SECOND:
 		await tree.physics_frame
 		if round_node.rules.is_finished():

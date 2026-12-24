@@ -8,7 +8,7 @@
 
 namespace dh::rules {
 
-HillRules::HillRules(double hold_laps) : hold_laps_(hold_laps > 0.0 ? hold_laps : 1.0) {}
+HillRules::HillRules(double hold_laps) : hold_laps_(hold_laps > 0.0 ? hold_laps : 1.0), needed_(hold_laps_) {}
 
 void HillRules::reset() {
     boarded_at_.clear();
@@ -16,6 +16,7 @@ void HillRules::reset() {
     winner_ = -1;
     second_ = -1;
     truck_total_ = 0.0;
+    needed_ = hold_laps_;
 }
 
 void HillRules::update(double truck_total, const std::vector<CarStatus>& cars) {
@@ -42,18 +43,38 @@ void HillRules::update(double truck_total, const std::vector<CarStatus>& cars) {
         return;
     }
 
-    // Rank current holders by how long they've held (earliest boarding first).
-    std::vector<std::pair<double, int>> holders;
-    for (const auto& [id, boarded] : boarded_at_) {
-        holders.emplace_back(truck_total - boarded, id);
+    const auto ranked = holders();
+    if (!ranked.empty() && ranked.front().first >= needed_) {
+        finish(ranked);
     }
-    std::sort(holders.begin(), holders.end(), [](const auto& a, const auto& b) {
+}
+
+std::vector<std::pair<double, int>> HillRules::holders() const {
+    std::vector<std::pair<double, int>> ranked;
+    for (const auto& [id, boarded] : boarded_at_) {
+        ranked.emplace_back(truck_total_ - boarded, id);
+    }
+    std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
         return a.first != b.first ? a.first > b.first : a.second < b.second;
     });
-    if (!holders.empty() && holders.front().first >= hold_laps_) {
-        finished_ = true;
-        winner_ = holders.front().second;
-        second_ = holders.size() > 1 ? holders[1].second : -1;
+    return ranked;
+}
+
+void HillRules::finish(const std::vector<std::pair<double, int>>& ranked) {
+    finished_ = true;
+    winner_ = !ranked.empty() ? ranked[0].second : -1;
+    second_ = ranked.size() > 1 ? ranked[1].second : -1;
+}
+
+void HillRules::shorten(double hold_laps) {
+    if (std::isfinite(hold_laps) && hold_laps > 0.0) {
+        needed_ = std::min(needed_, hold_laps);
+    }
+}
+
+void HillRules::call_time() {
+    if (!finished_) {
+        finish(holders());
     }
 }
 
@@ -62,7 +83,7 @@ double HillRules::hold_progress(int id) const {
     if (it == boarded_at_.end()) {
         return finished_ && id == winner_ ? 1.0 : 0.0;
     }
-    return std::clamp((truck_total_ - it->second) / hold_laps_, 0.0, 1.0);
+    return std::clamp((truck_total_ - it->second) / needed_, 0.0, 1.0);
 }
 
 bool HillRules::is_holding(int id) const {

@@ -144,6 +144,22 @@ def road_noise(seconds, rms):
     return rms_level(x, rms)
 
 
+def rain(seconds, rms):
+    """Steady rain: a wash of far-off drops with nearer ones pattering over it."""
+    dice = np.random.default_rng(61)
+    n = int(seconds * RATE)
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    gain = 1 / np.sqrt(1 + (500.0 / np.maximum(f, 1.0)) ** 3) / np.sqrt(1 + (f / 5200.0) ** 3)
+    wash = np.fft.irfft(gain * np.exp(2j * np.pi * dice.random(len(f))), n)
+    x = wash / np.sqrt(np.mean(wash ** 2))
+    for _ in range(int(110 * seconds)):
+        length = int(dice.uniform(0.004, 0.014) * RATE)
+        t = np.arange(length) / RATE
+        drop = np.sin(2 * np.pi * dice.uniform(900, 4200) * t) * np.exp(-t * dice.uniform(300, 900)) * dice.uniform(0.6, 3.2) ** 1.4
+        x[(np.arange(length) + dice.integers(n)) % n] += drop  # wraps, so it loops
+    return rms_level(x, rms)
+
+
 def save(out: Path, name, x):
     with wave.open(str(out / f"{name}.wav"), "wb") as f:
         f.setnchannels(1)
@@ -196,6 +212,7 @@ def main():
     gusts = np.fft.rfftfreq(5 * RATE, 1 / RATE)
     gain = 1 / np.sqrt(1 + (90.0 / np.maximum(gusts, 1.0)) ** 4) / np.sqrt(1 + (gusts / 420.0) ** 3)
     save(out, "wind", rms_level(np.fft.irfft(gain * np.exp(2j * np.pi * rng.random(len(gusts))), 5 * RATE), 0.2))
+    save(out, "rain", rain(8.0, 0.2))
     save(out, "rattle", loop(load(src, 344610, 0.3), 7.5, 0.2, low=180.0, high=9000.0))
     save(out, "steam", loop(load(src, 413475, 5.0, 12.0), 5.0, 0.2, low=400.0, high=12000.0))
     save(out, "starter", one_shot(load(src, 32416, 0.75), 1.3, low=90.0))

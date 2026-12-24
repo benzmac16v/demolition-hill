@@ -54,6 +54,11 @@ All of them rust from the wheel openings and sills, with blisters round the
 edges, and carry grime in the panel gaps and in runs down the sides. Bots get
 their decade's factory colours, or now and then a loud respray.
 
+Checked against photographs of mid-80s cars, the three 80s bodies have square
+mirrors in black or body colour on both sides, turn lamps under or beside the
+headlights instead of in the bumper (but not the coupe), rubber strips and
+guards on the bumpers, and a lip on the coupe's trunk.
+
 ## Interiors
 
 `CabInterior` builds the cab as one mesh, so it costs one draw call. A style's
@@ -69,6 +74,9 @@ Bare metal takes the car's own paint. Each car then gets derby gear: a strapped
 fuel cell, battery box, switch plate, belts to a harness bar, door bars and
 either the stock seat or a racing bucket. Styles without a trunk have a load
 floor above the rear wheels; the rest have a parcel shelf.
+
+The interior crushes with the body: the dash is pushed back, doors come in and
+the cage bends, but the cell round the driver holds (`CabInterior.give`).
 
 ## Where models go
 

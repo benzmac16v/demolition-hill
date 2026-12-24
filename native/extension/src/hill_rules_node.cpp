@@ -31,7 +31,14 @@ void DHHillRules::set_hold_laps(double laps) {
     rules_ = rules::HillRules(laps);
 }
 
+void DHHillRules::shorten(double laps) {
+    ERR_FAIL_COND_MSG(!std::isfinite(laps) || laps <= 0.0, "DHHillRules.shorten: laps must be above 0.");
+    rules_.shorten(laps);
+}
+
 void DHHillRules::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("shorten", "laps"), &DHHillRules::shorten);
+    ClassDB::bind_method(D_METHOD("call_time"), &DHHillRules::call_time);
     ClassDB::bind_method(D_METHOD("update", "truck_total", "ids", "alive", "lap_totals", "on_trailer"),
                          &DHHillRules::update);
     ClassDB::bind_method(D_METHOD("get_hold_progress", "id"), &DHHillRules::get_hold_progress);

@@ -6,6 +6,10 @@ Default license for original contributions: CC-BY-SA 4.0.
 | Path | Author | Source | License |
 | --- | --- | --- | --- |
 | `game/assets/sky/kloppenheim_02_4k.hdr` | Greg Zaal | [Poly Haven: Kloppenheim 02](https://polyhaven.com/a/kloppenheim_02) | CC0 1.0 |
+| `game/assets/sky/bambanani_sunset_2k.hdr` (sun capped by `scripts/cap-sky.py`) | Dimitrios Savva, Jarod Guest | [Poly Haven: Bambanani Sunset](https://polyhaven.com/a/bambanani_sunset) | CC0 1.0 |
+| `game/assets/sky/farmland_overcast_2k.hdr` (sun capped by `scripts/cap-sky.py`) | Grzegorz Wronkowski | [Poly Haven: Farmland Overcast](https://polyhaven.com/a/farmland_overcast) | CC0 1.0 |
+| `game/assets/sky/kloppenheim_05_2k.hdr` (sun capped by `scripts/cap-sky.py`) | Greg Zaal | [Poly Haven: Kloppenheim 05](https://polyhaven.com/a/kloppenheim_05) | CC0 1.0 |
+| `game/assets/sky/spruit_sunrise_2k.hdr` (sun capped by `scripts/cap-sky.py`) | Greg Zaal | [Poly Haven: Spruit Sunrise](https://polyhaven.com/a/spruit_sunrise) | CC0 1.0 |
 | `game/assets/textures/ground112/` | ambientCG | [Ground112](https://ambientcg.com/a/Ground112) | CC0 1.0 |
 | `game/assets/textures/grass004/` | ambientCG | [Grass004](https://ambientcg.com/a/Grass004) | CC0 1.0 |
 | `game/assets/textures/ground037/` | ambientCG | [Ground037](https://ambientcg.com/a/Ground037) | CC0 1.0 |

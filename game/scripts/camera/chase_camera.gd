@@ -37,6 +37,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	CarLights.followed = target
 	if target == null:
 		return
 	var xf := target.get_global_transform_interpolated()

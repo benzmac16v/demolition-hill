@@ -10,6 +10,7 @@ const SURFACE_PACKED_DIRT := 1
 const SURFACE_LOOSE_DIRT := 0
 const SURFACE_DAMP := 2
 const SURFACE_ASPHALT := 7
+const SURFACE_WET_ASPHALT := 11
 ## How much each kind of snow gives up.
 const POWDER := {8: 0.55, 9: 1.0}
 ## How much mud each kind of clay gives up; the track is watered, so even the
@@ -23,6 +24,7 @@ const FASTEST_THROW := 17.0
 const DUST_COLOR := Color(0.36, 0.27, 0.2, 0.17)
 const SMOKE_COLOR := Color(0.78, 0.78, 0.8, 0.32)
 const PUFF_BACKLIGHT := Color(0.75, 0.75, 0.75)
+const SPRAY_COLOR := Color(0.62, 0.66, 0.72, 0.2)
 const SNOW_COLOR := Color(0.8, 0.86, 0.95, 0.42)
 
 static var _puff_texture: Texture2D
@@ -35,6 +37,8 @@ static var _spatter_texture: Texture2D
 
 ## Scales particle counts (Settings lowers it on the Deck preset).
 static var density := 1.0
+## Rain keeps the dust down (set by FairDressing).
+static var raining := false
 
 var _car: DHVehicle
 var _dust: GPUParticles3D
@@ -121,6 +125,7 @@ func _process(delta: float) -> void:
 	var smoke := 0.0
 	var spin := 0.0
 	var snowy := false
+	var spray := false
 	var speed := _car.linear_velocity.length()
 	for wheel in WHEELS:
 		if not _car.is_wheel_in_contact(wheel):
@@ -128,7 +133,8 @@ func _process(delta: float) -> void:
 		var slip := _car.get_wheel_slip(wheel)
 		var surface := _car.get_wheel_surface(wheel)
 		snowy = snowy or POWDER.has(surface)
-		var thrown := thrown_up(surface, speed, slip)
+		spray = spray or surface == SURFACE_WET_ASPHALT
+		var thrown := thrown_up(surface, speed, slip, raining)
 		mud += thrown.x / WHEELS
 		dust += thrown.y / WHEELS
 		smoke = maxf(smoke, thrown.z)
@@ -142,7 +148,7 @@ func _process(delta: float) -> void:
 	_run(_clods, mud)
 	_run(_spatter, mud)
 	var haze := maxf(dust, smoke)
-	var color := SMOKE_COLOR if smoke > dust else (SNOW_COLOR if snowy else DUST_COLOR)
+	var color := SMOKE_COLOR if smoke > dust else (SNOW_COLOR if snowy else (SPRAY_COLOR if spray else DUST_COLOR))
 	if haze > 0.05 and _haze_color != color:
 		_haze_color = color
 		(_dust.process_material as ParticleProcessMaterial).color_ramp = _fade(color)
@@ -239,18 +245,21 @@ static func _make_shards() -> ArrayMesh:
 	return st.commit()
 
 
-## What one tyre throws up, each 0-1: (mud, dust or powder, rubber smoke).
-static func thrown_up(surface: int, speed: float, slip: Vector2) -> Vector3:
+## What one tyre throws up, each 0-1: (mud, dust, powder or spray, rubber smoke).
+static func thrown_up(surface: int, speed: float, slip: Vector2, rain := false) -> Vector3:
 	var slide := absf(slip.x) * 0.8 + absf(slip.y) * 1.8
 	if surface == SURFACE_ASPHALT:
 		# Rubber only smokes when it's really sliding.
 		return Vector3(0.0, 0.0, clampf((slide - 0.35) * 1.4, 0.0, 1.0) if speed > 1.0 else 0.0)
+	if surface == SURFACE_WET_ASPHALT:
+		# Water off the tread, whether it slides or not.
+		return Vector3(0.0, clampf((speed - 4.0) / 16.0, 0.0, 1.0), 0.0)
 	var work := clampf(speed / 22.0, 0.0, 0.7) + clampf(slide, 0.0, 1.0) * 0.7
 	if POWDER.has(surface):
 		return Vector3(0.0, minf(work * POWDER[surface], 1.0), 0.0)
 	if not MUDDINESS.has(surface):
 		return Vector3.ZERO
-	var dry := 1.0 if surface == SURFACE_LOOSE_DIRT else 0.0
+	var dry := 1.0 if surface == SURFACE_LOOSE_DIRT and not rain else 0.0
 	return Vector3(minf(work * MUDDINESS[surface], 1.0), minf(work * dry, 1.0) * 0.6, 0.0)
 
 

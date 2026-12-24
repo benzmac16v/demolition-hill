@@ -6,6 +6,7 @@
 # Headless/test flags (after `--`): --host, --internet (host with a code),
 # --join=ADDRESS or CODE, --port=N,
 # --name=NAME, --bots=N, --seed=N, --layout="figure 8", --paving=paved,
+# --daytime=sunset, --weather=rain,
 # --autostart=PLAYERS (host starts once that many are in), --offline.
 # --net-lag/--net-loss are read by Net.
 extends Control
@@ -20,6 +21,8 @@ const ROUND_OPTIONS := [
 	{"setting": "contest", "label": "Event", "names": HILL_ROUND.CONTEST_NAMES},
 	{"setting": "layout", "label": "Track", "names": RaceTrack.CIRCUIT_NAMES},
 	{"setting": "paving", "label": "Surface", "names": RaceTrack.PAVING_NAMES},
+	{"setting": "daytime", "label": "Time", "names": Conditions.DAYTIME_NAMES},
+	{"setting": "weather", "label": "Weather", "names": Conditions.WEATHER_NAMES},
 ]
 
 const PANEL_WIDTH := 640.0

@@ -19,7 +19,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 ## `bulbs` lights up a MultiMesh by its instance colours.
-func build(track: RaceTrack, bulbs: Material, lit: bool) -> void:
+func build(track: RaceTrack, bulbs: Material, lit: bool, blizzard := false) -> void:
 	_track = track
 	_bulbs = bulbs
 	_rng.seed = 25
@@ -27,7 +27,7 @@ func build(track: RaceTrack, bulbs: Material, lit: bool) -> void:
 	_build_wood()
 	_build_snowmen()
 	_build_wall_snow()
-	_build_flakes()
+	_build_flakes(blizzard)
 
 
 func _process(_delta: float) -> void:
@@ -350,10 +350,11 @@ func _build_wall_snow() -> void:
 	_add_multimesh("WallSnow", caps, SurfaceMaterials.fresh_snow())
 
 
-func _build_flakes() -> void:
+## `blizzard`: what rain turns into this cold.
+func _build_flakes(blizzard: bool) -> void:
 	_flakes = GPUParticles3D.new()
 	_flakes.name = "Flakes"
-	_flakes.amount = maxi(200, int(FLAKES * CarEffects.density))
+	_flakes.amount = maxi(200, int(FLAKES * CarEffects.density * (2.0 if blizzard else 1.0)))
 	_flakes.lifetime = 7.0
 	_flakes.preprocess = 7.0
 	_flakes.local_coords = false
@@ -365,6 +366,11 @@ func _build_flakes() -> void:
 	process.spread = 14.0
 	process.initial_velocity_min = 1.0
 	process.initial_velocity_max = 2.0
+	if blizzard:
+		process.direction = Vector3(1.0, -0.8, 0.4)
+		process.initial_velocity_min = 3.0
+		process.initial_velocity_max = 5.0
+		_flakes.lifetime = 4.0
 	process.gravity = Vector3.ZERO
 	process.scale_min = 0.5
 	process.scale_max = 1.3

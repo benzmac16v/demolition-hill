@@ -42,3 +42,7 @@ dh_terrain_detail={
 "type": "float",
 "value": 1.0
 }
+dh_wet={
+"type": "float",
+"value": 0.0
+}

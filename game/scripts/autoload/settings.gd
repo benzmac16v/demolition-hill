@@ -239,8 +239,6 @@ func apply_to_environment(env: Environment) -> void:
 	env.sdfgi_enabled = false
 	if quality == Quality.MEDIUM:
 		env.ssao_intensity = minf(env.ssao_intensity, 1.2)
-	if quality == Quality.DECK or quality == Quality.LOW:
-		env.fog_density = minf(env.fog_density, 0.004)
 
 
 ## Hides costly per-scene lights beyond what the preset allows.
@@ -277,7 +275,8 @@ func wants_betas() -> bool:
 	return update_channel == "beta"
 
 
-## Whether cars light the road ahead of them.
+## Whether every car lights the road ahead of it, or only the one
+## the camera follows.
 func headlights() -> bool:
 	return quality == Quality.HIGH or quality == Quality.MEDIUM
 

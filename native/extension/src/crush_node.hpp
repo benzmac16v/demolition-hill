@@ -28,6 +28,11 @@ public:
                                                 const godot::PackedColorArray& colors, const godot::Vector3& point,
                                                 const godot::Vector3& direction, double depth, double radius,
                                                 double threshold);
+    // Between `before` (weight 0) and `crushed` (weight 1), vertex by vertex: for
+    // things that give less than the metal round them.
+    static godot::PackedVector3Array give(const godot::PackedVector3Array& before,
+                                          const godot::PackedVector3Array& crushed,
+                                          const godot::PackedFloat32Array& weights);
     // Smooth normals for an indexed (or, with no indices, sequential) triangle list.
     static godot::PackedVector3Array normals(const godot::PackedVector3Array& vertices,
                                              const godot::PackedInt32Array& indices);

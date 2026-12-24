@@ -21,6 +21,7 @@ enum class Surface : int {
     PackedSnow = 8,
     LooseSnow = 9,
     Ice = 10,
+    WetAsphalt = 11,
     Count
 };
 
@@ -61,7 +62,7 @@ struct GroundKind {
 };
 
 GroundKind clay_ground();    // watered clay; damp patches are greasy on top but firm below
-GroundKind paved_ground();   // asphalt from wall to wall
+GroundKind paved_ground();   // asphalt from wall to wall; where it's damp, wet asphalt
 GroundKind snow_ground();    // packed snow, drifts at the edges, ice patches
 
 // The ground of a circuit. The surface is packed into a groove where the

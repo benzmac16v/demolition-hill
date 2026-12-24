@@ -37,6 +37,11 @@ func update(delta: float, alive: PackedInt32Array, totals: PackedFloat64Array) -
 	_finished = not still_racing or _grace <= 0.0
 
 
+## Time's up: everyone places by how far they got.
+func call_time() -> void:
+	_finished = true
+
+
 func is_finished() -> bool:
 	return _finished
 

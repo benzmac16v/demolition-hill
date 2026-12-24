@@ -64,6 +64,8 @@ var net: Node  # RoundNet in HOST/CLIENT
 var phase := Phase.WAITING
 var _engines_started := false
 var countdown := COUNTDOWN_SECONDS
+## Seconds since the start, in every mode (see RoundClock).
+var elapsed := 0.0
 ## Which of the session's rounds this is (0-255, wrapping), in every packet.
 var round_id := 0
 ## Seconds left to press Enter again and restart an unfinished round.
@@ -101,6 +103,8 @@ func _enter_tree() -> void:
 	if contest == Contest.DERBY:
 		track.layout = RaceTrack.Layout.ARENA
 	track.paving = clean_choice(Game.round_config.get("paving"), RaceTrack.PAVING_NAMES) as RaceTrack.Paving
+	track.weather = clean_choice(Game.round_config.get("weather"), Conditions.WEATHER_NAMES) as Conditions.Weather
+	$FairDressing.daytime = clean_choice(Game.round_config.get("daytime"), Conditions.DAYTIME_NAMES) as Conditions.Daytime
 
 
 ## An index into `names` from an untrusted value; the first if it isn't one.
@@ -109,7 +113,7 @@ static func clean_choice(raw, names: Array) -> int:
 
 
 func _ready() -> void:
-	# Children (FairDressing) have set up the night environment by now.
+	# Children (FairDressing) have set up the sky and light by now.
 	Settings.apply_to_environment(($WorldEnvironment as WorldEnvironment).environment)
 	SoundBank.preload_all()
 	_apply_config(Game.round_config)
@@ -252,12 +256,15 @@ func _apply_config(config: Dictionary) -> void:
 func _physics_process(delta: float) -> void:
 	_update_phase(delta)
 	_set_controls_locked(phase != Phase.RACING)
+	if phase == Phase.RACING and not is_finished():
+		elapsed += delta
 	if mode == Mode.CLIENT or phase != Phase.RACING:
 		return
 	var alive := PackedInt32Array()
 	var totals := PackedFloat64Array()
 	for i in cars.size():
-		_car_laps[i].update(_track.lap_fraction(cars[i].global_position, cars[i]))
+		if contest != Contest.DERBY:  # nobody counts laps in there
+			_car_laps[i].update(_track.lap_fraction(cars[i].global_position, cars[i]))
 		alive.append(1 if cars[i].is_alive() else 0)
 		totals.append(_car_laps[i].get_total())
 	match contest:
@@ -266,6 +273,8 @@ func _physics_process(delta: float) -> void:
 			var on_trailer := PackedInt32Array()
 			for car in cars:
 				on_trailer.append(1 if rig.trailer.carries(car) else 0)
+			if RoundClock.is_closing(elapsed):
+				rules.shorten(RoundClock.ride_needed(elapsed))
 			rules.update(_truck_lap.get_total(), PackedInt32Array(range(cars.size())), alive, totals, on_trailer)
 			_feed_bots()
 		Contest.RACE:
@@ -278,8 +287,13 @@ func _physics_process(delta: float) -> void:
 			var health := PackedFloat64Array()
 			for car in cars:
 				health.append(car.get_zone_health(Car.Zone.ENGINE))
+			derby.hit_seconds = RoundClock.hit_seconds(elapsed)
 			for id in derby.update(delta, alive, health):
 				_stop_engine(cars[id])
+			if RoundClock.is_over(elapsed):
+				derby.call_time(health)
+	if RoundClock.is_over(elapsed) and not is_finished():
+		(rules if contest == Contest.HILL else race).call_time()
 	if is_finished() and not _scored:
 		_scored = true
 		Game.record_result(self)
@@ -478,6 +492,11 @@ func is_lapped(id: int) -> bool:
 
 func truck_lap_total() -> float:
 	return _truck_lap.get_total()
+
+
+## Officials are hurrying the round along (see RoundClock).
+func is_closing() -> bool:
+	return phase == Phase.RACING and RoundClock.is_closing(elapsed) and not is_finished()
 
 
 func car_name(id: int) -> String:

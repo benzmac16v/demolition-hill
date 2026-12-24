@@ -22,6 +22,8 @@ public:
     bool is_finished() const { return rules_.finished(); }
     int get_winner() const { return rules_.winner(); }
     int get_second() const { return rules_.second(); }
+    void shorten(double laps);
+    void call_time() { rules_.call_time(); }
     void reset() { rules_.reset(); }
     void set_hold_laps(double laps);
     double get_hold_laps() const { return hold_laps_; }

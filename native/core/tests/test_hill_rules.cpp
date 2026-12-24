@@ -166,4 +166,49 @@ TEST_SUITE("HillRules") {
 
         CHECK_FALSE(rules.finished());
     }
+
+    TEST_CASE("a shortened ride wins sooner and counts what was already ridden") {
+        HillRules rules;
+        run_truck(rules, 0.0, 0.4, {riding(1)});
+
+        rules.shorten(0.5);
+        CHECK(rules.hold_progress(1) == doctest::Approx(0.8));
+        rules.shorten(0.9);  // never longer again
+        run_truck(rules, 0.41, 0.51, {riding(1)});
+
+        CHECK(rules.finished());
+        CHECK(rules.winner() == 1);
+    }
+
+    TEST_CASE("when time is called the longest ride wins") {
+        HillRules rules;
+        run_truck(rules, 0.0, 0.2, {riding(1), chasing(2)});
+        run_truck(rules, 0.21, 0.4, {riding(1), riding(2)});
+
+        rules.call_time();
+
+        CHECK(rules.finished());
+        CHECK(rules.winner() == 1);
+        CHECK(rules.second() == 2);
+    }
+
+    TEST_CASE("when time is called on an empty trailer nobody wins") {
+        HillRules rules;
+        run_truck(rules, 0.0, 0.3, {chasing(1)});
+
+        rules.call_time();
+
+        CHECK(rules.finished());
+        CHECK(rules.winner() == -1);
+    }
+
+    TEST_CASE("reset undoes a shortened ride") {
+        HillRules rules;
+        rules.shorten(0.2);
+        rules.reset();
+
+        run_truck(rules, 0.0, 0.5, {riding(1)});
+
+        CHECK_FALSE(rules.finished());
+    }
 }

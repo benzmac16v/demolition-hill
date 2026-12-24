@@ -197,7 +197,8 @@ before building more.
 | M6 | Art & audio pass ✅ (procedural) | Original car roster (6+ body styles), paint/number customization, night fair track, sound. |
 | M7 | **Public alpha** | 16 players, 120 fps on the reference rig, locked 60 fps on Steam Deck, Linux + Windows builds on itch.io/Flathub. |
 
-Later ideas: player-driven truck role, mud/rain weather,
+Later ideas: player-driven truck role, weather that
+changes during a round,
 replays, Steam Workshop-free mod support (drop-in car packs).
 
 ## 7. Risks
@@ -252,7 +253,11 @@ replays, Steam Workshop-free mod support (drop-in car packs).
    (display-capped) at 1440p with 16 cars.
 10. M7 public alpha (in progress): graphics presets with an automatic Deck
     profile, a tag-triggered release workflow and `scripts/export-release.sh`
-    producing Linux and Windows zips. Remaining: measuring on a real Deck,
-    testing on Windows, and publishing to itch.io/Flathub (needs your
+    producing Linux and Windows zips. Measured on a real Deck (Deck
+    preset, 1280×800, 16 cars, derby): 60 fps on average with the cap on, but
+    about one frame in ten comes a few milliseconds late, mostly when an
+    extra physics tick or fresh dents land in it. Uncapped it runs at about
+    75 fps; day, rain and snowfall cost no more than a clear night.
+    Remaining: evening out those late frames, testing on Windows, and publishing to itch.io/Flathub (needs your
     accounts). Open decisions are tracked in
     [ASSUMPTIONS.md](ASSUMPTIONS.md).

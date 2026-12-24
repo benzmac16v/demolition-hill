@@ -21,6 +21,7 @@ extends Node3D
 ## trailer's steel and wood (dh::vehicle::Surface).
 const FIRST_HARD_SURFACE := 4
 const SURFACE_ASPHALT := 7
+const SURFACE_WET_ASPHALT := 11
 const SNOWS := [8, 9]  # soft too, whatever their numbers say
 ## Road noise gains 30 dB for ten times the speed (docs/AUDIO.md); this is the
 ## speed, m/s, at which a rolling loop reaches its full level.
@@ -375,7 +376,7 @@ static func slide_level(speed: float) -> float:
 static func _ground(surface: int) -> String:
 	if surface in SNOWS:
 		return "snow"
-	if surface == SURFACE_ASPHALT:
+	if surface in [SURFACE_ASPHALT, SURFACE_WET_ASPHALT]:
 		return "asphalt"
 	return "dirt" if surface < FIRST_HARD_SURFACE else "deck"
 

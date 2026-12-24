@@ -34,6 +34,12 @@ const BANKING_SHARE := [1.0, 0.7, 0.45, 0.0]
 		paving = v
 		_queue_rebuild()
 
+## Rain makes it as slick as it looks (see TrackGround).
+@export var weather := Conditions.Weather.CLEAR:
+	set(v):
+		weather = v
+		_queue_rebuild()
+
 @export var layout := Layout.OVAL:
 	set(v):
 		layout = v
@@ -175,10 +181,19 @@ func distance_to_turn(distance: float) -> float:
 	return path.distance_to_turn(distance)
 
 
+func is_raining() -> bool:
+	return weather == Conditions.Weather.RAIN
+
+
+## The grip there is today, against dry clay.
+func grip_factor() -> float:
+	return GRIP_FACTORS[paving] * (Conditions.RAIN_GRIP[paving] if is_raining() else 1.0)
+
+
 ## Fastest sensible speed at `distance`: the grip limit of the turns ahead,
 ## plus whatever can still be braked away before them.
 func corner_speed_limit(distance: float, lateral := 0.0, grip := 0.6, braking := 5.0) -> float:
-	var factor: float = GRIP_FACTORS[paving]
+	var factor := grip_factor()
 	return path.speed_limit(distance, lateral, grip * factor, braking * factor)
 
 
@@ -439,6 +454,8 @@ func _build_track_surface() -> void:
 	material.set_shader_parameter("groove_center", groove().x)
 	material.set_shader_parameter("groove_width", groove().y)
 	material.set_shader_parameter("start_line", layout != Layout.ARENA)
+	if is_raining():
+		SurfaceMaterials.soak(material, paving)
 	visual.material_override = material
 	add_child(visual)
 

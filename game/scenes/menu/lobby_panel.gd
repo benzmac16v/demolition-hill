@@ -127,7 +127,9 @@ func _process(delta: float) -> void:
 	_route.visible = Net.is_relayed()
 	if not Net.is_host():
 		return
-	Net.share_lobby_info({"contest": Game.contest, "layout": Game.layout, "paving": Game.paving, "bots": Game.bot_count})
+	var info: Dictionary = Game.picks()
+	info.bots = Game.bot_count
+	Net.share_lobby_info(info)
 	# A VPN can come up after hosting starts.
 	_address_timer -= delta
 	if _address_timer <= 0.0:
@@ -186,7 +188,8 @@ static func describe(info: Dictionary) -> String:
 	var raw_bots = info.get("bots")
 	var bots: int = clampi(raw_bots, 0, Game.MAX_BOTS) if typeof(raw_bots) == TYPE_INT else 0
 	var where := "" if picks.contest == MENU.HILL_ROUND.CONTEST_NAMES[MENU.HILL_ROUND.Contest.DERBY] else ", %s" % picks.layout
-	return "Next: %s%s, %s, %s" % [picks.contest, where, picks.paving, "no bots" if bots == 0 else ("1 bot" if bots == 1 else "%d bots" % bots)]
+	var sky := Conditions.describe(Conditions.DAYTIME_NAMES.find(picks.daytime), Conditions.WEATHER_NAMES.find(picks.weather))
+	return "Next: %s%s, %s, %s, %s" % [picks.contest, where, picks.paving, sky, "no bots" if bots == 0 else ("1 bot" if bots == 1 else "%d bots" % bots)]
 
 
 func _am_ready() -> bool:

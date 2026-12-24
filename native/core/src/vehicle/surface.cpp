@@ -29,6 +29,8 @@ SurfaceGrip surface_grip(int surface) {
         case Surface::Steel: return {0.50, 0.80, 1.0, 0.0, 0.012, 0.9, 0.12};
         case Surface::Wood: return {0.65, 0.85, 1.1, 0.0, 0.015, 0.9, 0.1};
         case Surface::Asphalt: return {0.85, 0.88, 1.0, 0.0, 0.012, 1, 0.14};
+        // Rain takes about a quarter off pavement and it lets go more suddenly.
+        case Surface::WetAsphalt: return {0.62, 0.80, 1.0, 0.0, 0.020, 0.95, 0.12};
         // Real packed snow is about 0.3 and ice 0.1, which is no fun at all: these
         // are sharp-lugged tires in the cold.
         case Surface::PackedSnow: return {0.50, 0.92, 1.7, 0.05, 0.025, 0.45, 0.04};
@@ -52,8 +54,9 @@ GroundKind clay_ground() {
 
 GroundKind paved_ground() {
     GroundKind k;
-    k.line = k.edge = k.patch = Surface::Asphalt;
-    k.patch_strength = 0.0;
+    k.line = k.edge = Surface::Asphalt;
+    k.patch = Surface::WetAsphalt;
+    k.patch_strength = 1.0;
     return k;
 }
 

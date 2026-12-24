@@ -24,6 +24,8 @@ const ZONE_RADIATOR := 5
 ## Time all cars together may spend crushing metal in one frame. A pile-up
 ## finishes over the next few frames, car by car, instead of hitching one.
 const BUDGET_USEC := 1200
+## Dents shallower than this stay in the bodywork and don't reach the cab.
+const CAB_DEPTH := 0.08
 ## A rub against a wall reports about ten times a second; the paint mask is
 ## rebuilt at most this often for rubs alone.
 const SCRAPE_INTERVAL_MS := 100
@@ -60,8 +62,12 @@ func _ready() -> void:
 	if details != null:
 		for node in details.find_children("*", "MeshInstance3D", true, false):
 			var instance := node as MeshInstance3D
-			if instance.mesh is ArrayMesh and not (instance is CabInterior or instance is RunningGear):  # solid
-				_meshes.append(_make_crushable(instance, instance.name == "Lamps"))
+			if not instance.mesh is ArrayMesh or instance is RunningGear:  # solid
+				continue
+			var entry := _make_crushable(instance, instance.name == "Lamps")
+			if instance is CabInterior:
+				entry.give = (instance as CabInterior).give()
+			_meshes.append(entry)
 	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 24, 2.2)
 	_smoke_material = _smoke.process_material
 	_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 16, 1.0)
@@ -125,7 +131,8 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 		"scrape": 1.0,
 	}
 	for entry in _meshes:
-		(entry.hits as Array).append(hit)
+		if hit.depth >= CAB_DEPTH or (entry.give as PackedFloat32Array).is_empty():
+			(entry.hits as Array).append(hit)
 	_hit = true
 
 
@@ -163,7 +170,7 @@ func _apply_next() -> bool:
 					colors = DHCrush.break_colors(current, colors, point, push, hit.depth, hit.radius, 0.45)
 				var crushed := DHCrush.crush(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
 				if not crushed.is_empty():
-					current = crushed
+					current = crushed if (entry.give as PackedFloat32Array).is_empty() else DHCrush.give(current, crushed, entry.give)
 					bent = true
 					moved = true
 			if entry.painted:
@@ -228,6 +235,7 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 		"colors": colors,
 		"lamps": lamps and not colors.is_empty(),
 		"to_car": _to_car(instance),
+		"give": PackedFloat32Array(),  # how far each vertex goes along, if not all the way
 		"hits": [],
 		"painted": painted,
 		"wear": wear,

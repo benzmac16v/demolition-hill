@@ -31,9 +31,15 @@ version from https://github.com/benzmac16v/demo-hill/releases/latest
 - Demo derby: last car running wins. Hit somebody at least once a minute or
   you're out.
 
+After four minutes winning gets easier (shorter rides, a faster hit clock), and
+at eight minutes whoever leads wins.
+
 **Tracks:** the host picks an oval, a figure 8 or a road course, in dirt,
 paved or snow. Snow is the Christmas level: brake early and keep off the dark
 patches, which are ice.
+
+**Time and weather:** night, sunset, day or morning; clear, rain or fog. Rain
+makes the track slick, worst on pavement and in the puddles.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |

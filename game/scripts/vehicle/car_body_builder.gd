@@ -30,6 +30,10 @@ const BOTTOM := [[-2.72, -0.35], [-2.5, -0.42], [-1.95, -0.51], [-1.5, -0.54], [
 ## `brightwork` edges the sills and wheel openings, `vent` is a quarter light
 ## in the front doors.
 ## `guards` stand on the bumpers. Shared shape values are in COMMON.
+## `turn` puts the front turn lamps "under" the headlights or at the "corner"
+## instead of in the bumper, `grey` is the shade of a grey plastic bumper,
+## `high_lamp` a brake lamp in the rear window, `ducktail` a lip on the trunk
+## and `mirror` "body" paints the mirrors.
 ## `era` is the decade it was built in. From the 90s on (`MODERN`) the bumpers
 ## are painted covers, the lamps wrap round the corners (`lamp_wrap` and
 ## `tail_wrap`: [reach inward, reach round the corner, lower edge, upper edge,
@@ -109,7 +113,7 @@ const STYLES := {
 		"doors": [0.02, 0.49, 0.92], "trunk": true, "lights": "rect4", "grille": "formal", "tail": "triple",
 		"nose_lean": 0.012, "bow": 0.04, "line": 0.7, "plan_radius": 0.055, "shoulder": 0.035, "tumble": 0.03, "fender": 0.012, "crease": 0.014,
 		"arch": [2.6, 2.7, 0.86], "brightwork": true, "bumper": {"y": -0.22, "height": 0.16, "strip": true}, "trim_y": -0.13, "trim": 2.0,
-		"front": {"frame": "chrome", "corners": true, "emblem": "upright"}, "badge": "block",
+		"front": {"frame": "chrome", "corners": true, "turn": "under", "emblem": "upright"}, "guards": true, "badge": "block",
 	},
 	# 80s sport coupe: a doorstop with black plastic round the edges.
 	Style.WEDGE: {
@@ -119,7 +123,7 @@ const STYLES := {
 		"doors": [0.03, -1.0, 0.6], "trunk": true, "vinyl": false, "lights": "slim4", "grille": "slot", "tail": "band",
 		"nose_lean": 0.09, "bow": 0.05, "line": 0.66, "plan_radius": 0.07, "shoulder": 0.04, "tumble": 0.035, "fender": 0.014, "crease": 0.02,
 		"arch": [2.4, 2.4, 1.0], "bumper": {"y": -0.22, "height": 0.17, "plastic": true}, "trim_y": -0.13, "trim": 2.0, "moulding": false,
-		"front": {"fill": true, "emblem": "corner"}, "vents": "slots", "badge": "stripe",
+		"front": {"fill": true, "emblem": "corner"}, "vents": "slots", "badge": "stripe", "ducktail": true, "mirror": "body",
 	},
 	# 80s front-drive family car: a small upright box.
 	Style.ECONOBOX: {
@@ -128,8 +132,8 @@ const STYLES := {
 		"cabin": {"length": 2.75, "z": 0.27, "height": 0.58, "front_rake": 0.64, "rear_rake": 0.5, "roof_inset": 0.14, "quarter": 0.17, "pillar": 0.04, "rear_margin": 0.12, "bow": 0.11, "rear_bow": 0.09},
 		"doors": [0.02, 0.48, 0.89], "trunk": true, "vinyl": false, "lights": "rect", "grille": "louver", "tail": "wide",
 		"nose_lean": 0.04, "bow": 0.045, "line": 0.72, "plan_radius": 0.06, "shoulder": 0.035, "tumble": 0.028, "fender": 0.01, "crease": 0.013,
-		"arch": [2.3, 2.3, 1.0], "bumper": {"y": -0.23, "height": 0.15, "plastic": true}, "trim_y": -0.15, "trim": 2.0, "moulding": false,
-		"front": {"frame": "paint", "corners": true, "emblem": "bar"}, "badge": "script",
+		"arch": [2.3, 2.3, 1.0], "bumper": {"y": -0.23, "height": 0.15, "plastic": true, "strip": true, "grey": 0.3}, "trim_y": -0.15, "trim": 2.0, "moulding": false,
+		"front": {"frame": "paint", "corners": true, "turn": "corner", "emblem": "bar"}, "badge": "script", "high_lamp": true,
 	},
 	# 90s full-size sedan, the derby regular: soapbar body, long deck.
 	Style.CRUISER: {
@@ -486,6 +490,10 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var chrome: bool = (rng.randf() < 0.6 or truck) and not bumper.get("plastic", false) and not bumper.get("cover", false)
 	var shade := rng.randf_range(0.04, 0.1)
 	var bumper_color := CHROME if chrome else Color(shade, shade, shade * 1.05)
+	if bumper.has("grey"):
+		# Moulded in grey rather than black.
+		shade = float(bumper.grey) * rng.randf_range(0.85, 1.1)
+		bumper_color = Color(shade, shade, shade)
 	var bumper_height: float = bumper.height
 	# Bumpers hang off one end and then drop; which end is up to LooseParts.
 	var bumper_span := half_width - 0.12
@@ -497,9 +505,9 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 		_bumper_cover(front_parts, p, -1.0, _panel_color(p, 0))
 	else:
 		front_parts.bumper(front_parts.chrome if chrome else front_parts.dark, half_width * CarShape.taper(p, nose) - 0.01, nose - 0.04, 1.0, front_y, bumper_height, 0.12, 0.25, bumper_color, not bumper.get("plastic", false))
-	if chrome and bumper.get("strip", false):
+	if (chrome or bumper.has("grey")) and bumper.get("strip", false):
 		# The rubber strip of a five-mph bumper.
-		front_parts.bumper(front_parts.chrome, half_width * CarShape.taper(p, nose) - 0.004, nose - 0.046, 1.0, front_y, 0.035, 0.12, 0.25, Color(0.02, 0.02, 0.02))
+		front_parts.bumper(front_parts.chrome if chrome else front_parts.dark, half_width * CarShape.taper(p, nose) - 0.004, nose - 0.046, 1.0, front_y, 0.035 if chrome else 0.05, 0.12, 0.25, Color(0.02, 0.02, 0.02))
 	var rear_y: float = bumper.y
 	var rear := _piece(pieces, "RearBumper", Car.Zone.REAR, Vector3(bumper_span, rear_y, tail - 0.06), Vector3(-2.0 * bumper_span, 0.0, 0.0), Vector3.BACK, 50.0, 12.0, 1.0)
 	var rear_parts: CarParts = rear.parts
@@ -507,8 +515,8 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 		_bumper_cover(rear_parts, p, 1.0, _panel_color(p, 5))
 	else:
 		rear_parts.bumper(rear_parts.chrome if chrome else rear_parts.dark, half_width * CarShape.taper(p, tail) - 0.01, tail + 0.04, -1.0, rear_y, bumper_height, 0.12, 0.25, bumper_color, not bumper.get("plastic", false))
-	if chrome and bumper.get("strip", false):
-		rear_parts.bumper(rear_parts.chrome, half_width * CarShape.taper(p, tail) - 0.004, tail + 0.046, -1.0, rear_y, 0.035, 0.12, 0.25, Color(0.02, 0.02, 0.02))
+	if (chrome or bumper.has("grey")) and bumper.get("strip", false):
+		rear_parts.bumper(rear_parts.chrome if chrome else rear_parts.dark, half_width * CarShape.taper(p, tail) - 0.004, tail + 0.046, -1.0, rear_y, 0.035 if chrome else 0.05, 0.12, 0.25, Color(0.02, 0.02, 0.02))
 	if not bumper.get("plastic", false) and not cover:
 		# The bolts that hold them on.
 		for side in [-1.0, 1.0]:
@@ -560,7 +568,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 				for dx in [-0.148, 0.148]:
 					parts.box(parts.chrome, Vector3(0.016, 0.15, 0.03), at + Vector3(dx, 0.0, -0.012), CHROME)
 		# Amber turn lamps in the front bumper ends.
-		if cover:
+		if cover or p.get("front", {}).has("turn"):
 			continue
 		front_parts.box(front_parts.lamps, Vector3(0.12, 0.05, 0.02), Vector3(side * (face - 0.1), front_y, nose - 0.105), Color(1.0, 0.5, 0.08, 0.15))
 	var grille_height := minf(0.24, (front_top - front_y - bumper_height * 0.5) * 0.58)
@@ -587,7 +595,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	if p.get("tail_band", false):
 		# A reflector joining the lamps, behind the plate.
 		_strip(parts, parts.lamps, at_tail, tail_face - float(p.tail_wrap[0]) - 0.012, tail_y, 0.1, 0.012, 0.004, Color(0.5, 0.03, 0.03, 0.02))
-	if is_modern(p):
+	if is_modern(p) or p.get("high_lamp", false):
 		# The high brake lamp, inside the rear window.
 		var high := cabin_position(p) + Vector3(0.0, 0.0, CarShape.cabin_end(p.cabin, 1.0, 0.0, 0.17 if p.trunk else 0.84) - 0.07)
 		high.y += (0.17 if p.trunk else 0.84) * float(p.cabin.height) - float(p.cabin.height) * 0.5
@@ -613,16 +621,17 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var c: Dictionary = p.cabin
 	var cowl: float = c.z - c.length * 0.5
 	var mirror_y := CarShape._curve(p.top, cowl) + 0.1
-	for side in ([-1.0, 1.0] if truck or is_modern(p) else [-1.0]):
+	var late: bool = is_modern(p) or p.get("era", 1970) == 1980
+	for side in ([-1.0, 1.0] if truck or late else [-1.0]):
 		# Mirrors swing down on their cable, then snap off.
 		var zone := Car.Zone.LEFT if side < 0.0 else Car.Zone.RIGHT
 		var mirror := _piece(pieces, "MirrorL" if side < 0.0 else "MirrorR", zone, Vector3(side * (half_width - 0.01), mirror_y, cowl + 0.25), Vector3(side * 0.12, 0.0, 0.0), Vector3.BACK, 70.0, 35.0, 1.75)
 		var mirror_parts: CarParts = mirror.parts
 		var foot := Vector3(side * (half_width - 0.01), mirror_y - 0.02, cowl + 0.25)
-		if is_modern(p):
+		if late:
 			# In the front corner of the door glass.
 			foot = cabin_position(p) + Vector3(side * (CarShape.cabin_side(c, 0.17) - 0.004), -0.33 * c.height, CarShape.cabin_end(c, -1.0, CarShape.cabin_side(c, 0.17), 0.17) + 0.09)
-		_add_mirror(mirror_parts, foot, side, truck, is_modern(p))
+		_add_mirror(mirror_parts, foot, side, truck, late, p.get("era", 1970) == 1980, Color.WHITE if is_modern(p) or p.get("mirror") == "body" else Color(0.035, 0.035, 0.037, 0.66))
 	var doors: Array = p.doors
 	var handle_z: Array = [cowl + doors[2] * c.length - 0.15]
 	if doors[1] >= 0.0:
@@ -869,7 +878,7 @@ static func _split_lids(body: MeshInstance3D, details: Node3D, p: Dictionary, ar
 		var instance := MeshInstance3D.new()
 		instance.name = spec[1]
 		# What stands on a lid is pressed into it, and costs no draw call.
-		instance.mesh = _joined(panel, _hood_scoop(p) if hood else _tail_spoiler(p)) if p.get("scoop", false) else panel
+		instance.mesh = _joined(panel, _hood_scoop(p) if hood else _tail_spoiler(p)) if p.get("scoop", false) or (p.get("ducktail", false) and not hood) else panel
 		node.add_child(instance)
 		var meta := {
 			"zone": spec[4], "hinge": Vector3(0.0, hinge_y, hinge_z), "reach": Vector3(0.0, free_y - hinge_y, free_z - hinge_z),
@@ -1178,6 +1187,10 @@ static func _dress_nose(parts: CarParts, p: Dictionary, at_nose: Callable, face:
 		_surround(parts, at_nose, -1.0, half, y, height * 0.5 + 0.035, front.frame == "chrome", paint)
 	if front.get("split", false):
 		parts.box(parts.paint, Vector3(0.09, height + 0.07, 0.05), at_nose.call(0.0, y) + Vector3(0, 0, -0.018), paint)
+	if front.get("turn") == "under":
+		# Slim turn lamps under the headlights.
+		for side in [-1.0, 1.0]:
+			parts.box(parts.lamps, Vector3(0.36, 0.034, 0.025), at_nose.call(side * (face - 0.21), y - 0.088) + Vector3(0, 0, -0.012), Color(1.0, 0.5, 0.08, 0.1))
 	if front.get("corners", false):
 		# Amber lamps outboard of the headlights.
 		for side in [-1.0, 1.0]:
@@ -1253,10 +1266,11 @@ static func _add_arch_lips(parts: CarParts, p: Dictionary, arch: Vector4, axles:
 
 ## A chrome door mirror on a stalk from `base`: domed back, bezel and glass
 ## facing the driver. All chrome, so a loose one is a single draw call.
-static func _add_mirror(parts: CarParts, base: Vector3, side: float, tall: bool, painted := false) -> void:
+## From the 80s on they're `painted` in `color`, and square at first.
+static func _add_mirror(parts: CarParts, base: Vector3, side: float, tall: bool, painted := false, square := false, color := Color.WHITE) -> void:
 	# Later ones are one painted moulding, glass and all: still one draw call.
 	var st := parts.paint if painted else parts.chrome
-	var shade := Color.WHITE if painted else CHROME
+	var shade := color if painted else CHROME
 	var half := Vector2(0.075, 0.115) if tall else Vector2(0.085, 0.055)
 	var center := base + Vector3(side * 0.14, 0.05, -0.01)
 	if painted:
@@ -1268,6 +1282,13 @@ static func _add_mirror(parts: CarParts, base: Vector3, side: float, tall: bool,
 	else:
 		parts.pipe(st, [base, base + Vector3(side * 0.06, 0.01, 0.0), center + Vector3(0.0, -half.y * 0.5, -0.015)], 0.009, shade)
 		parts.box(st, Vector3(0.012, 0.035, 0.06), base, shade)
+	if square:
+		# A squared-off shell, smaller toward the nose, round a flat glass.
+		var turned := Basis(Vector3.UP, side * 0.22)
+		parts.box(st, Vector3(half.x * 2.0, half.y * 2.0, 0.035), center, shade, turned)
+		parts.box(st, Vector3(half.x * 1.72, half.y * 1.6, 0.035), center + turned * Vector3(0.0, 0.0, -0.032), shade, turned)
+		parts.box(st, Vector3(half.x * 1.78, half.y * 1.72, 0.004), center + turned * Vector3(0.0, 0.0, 0.0185), Color(0.3, 0.34, 0.38, 0.66), turned)
+		return
 	var shell := SphereMesh.new()
 	shell.radius = 1.0
 	shell.height = 1.0

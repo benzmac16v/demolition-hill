@@ -13,6 +13,11 @@ const WALL_SHADER := preload("res://shaders/wall_concrete.gdshader")
 const DECK_SHADER := preload("res://shaders/trailer_deck.gdshader")
 const SIGN_SHADER := preload("res://shaders/wall_sign.gdshader")
 
+## Where in the noise the track's damp patches fade in: watered, and in the
+## rain. The shaders draw them and TrackGround tells the tyres.
+const DAMP_PATCHES := Vector2(0.56, 0.7)
+const RAIN_PATCHES := Vector2(0.44, 0.6)
+
 static var _cache := {}
 
 
@@ -74,6 +79,15 @@ static func track(wear_map: Texture2D = null) -> ShaderMaterial:
 	return material
 
 
+## Rain on a track() or asphalt() material; a snow track only gets more snow.
+static func soak(material: ShaderMaterial, paving: int) -> void:
+	if paving == RaceTrack.Paving.SNOW:
+		return
+	material.set_shader_parameter("patches", RAIN_PATCHES)
+	material.set_shader_parameter("raining", 1.0)
+	material.set_shader_parameter("wetness", 0.95)
+
+
 ## Paved oval, with its own wear map like the clay one.
 static func asphalt(wear_map: Texture2D = null) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
@@ -100,6 +114,19 @@ static func snow_track(wear_map: Texture2D = null) -> ShaderMaterial:
 
 static func fresh_snow() -> StandardMaterial3D:
 	return pbr("snow010a", 0.0, 0.5, Color(0.8, 0.85, 0.92))
+
+
+## The ground mixes in its own haze to match the sky's horizon, which leaves
+## it out of Godot's fog, lamplight and all. In `thick` fog there's no horizon
+## to match, so it has the same fog as everything else.
+static func fog_over(material: ShaderMaterial, thick: bool) -> void:
+	if material.shader != GROUND_SHADER and material.shader != _cache.get("foggy_ground"):
+		return
+	if thick and not _cache.has("foggy_ground"):
+		var shader := Shader.new()
+		shader.code = GROUND_SHADER.code.replace("shader_type spatial;", "shader_type spatial;\n#define THICK_FOG")
+		_cache["foggy_ground"] = shader
+	material.shader = _cache["foggy_ground"] if thick else GROUND_SHADER
 
 
 ## Ground outside the track: gravel with patches of trampled grass, or snow

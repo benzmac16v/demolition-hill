@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tells the physics where the grip is: the same packed groove, loose cushion
 # and damp patches that shaders/track_dirt.gdshader draws, or the ice in
-# track_snow.gdshader. Keep the numbers here in step with those shaders.
+# track_snow.gdshader. Rain spreads the damp patches and wets what's between
+# them (see SurfaceMaterials.soak). Keep the numbers here in step with those shaders.
 class_name TrackGround
 extends RefCounted
 
@@ -18,6 +19,8 @@ static func build(track: RaceTrack) -> DHGroundMap:
 	ground.set_path(track.path)
 	if track.paving == RaceTrack.Paving.PAVED:
 		ground.set_kind(DHGroundMap.PAVED)
+		if track.is_raining():
+			ground.set_damp_map(damp_map(width, track.lap_length(), SurfaceMaterials.RAIN_PATCHES, 0.75, false), DAMP_COLUMNS)
 		return ground
 	if track.paving == RaceTrack.Paving.SNOW:
 		ground.set_kind(DHGroundMap.SNOW)  # the damp patches have frozen
@@ -27,12 +30,17 @@ static func build(track: RaceTrack) -> DHGroundMap:
 		GROOVE_PACKED * groove.y * width,
 		(GROOVE_LOOSE - GROOVE_PACKED) * groove.y * width,
 	)
-	ground.set_damp_map(damp_map(width, track.lap_length()), DAMP_COLUMNS)
+	if track.is_raining() and track.paving == RaceTrack.Paving.DIRT:
+		ground.set_damp_map(damp_map(width, track.lap_length(), SurfaceMaterials.RAIN_PATCHES, 0.35), DAMP_COLUMNS)
+	else:
+		ground.set_damp_map(damp_map(width, track.lap_length()), DAMP_COLUMNS)
 	return ground
 
 
-## How wet the clay is, 0-1, inner wall to outer for each step along the lap.
-static func damp_map(width: float, lap: float) -> PackedFloat32Array:
+## How wet the ground is, 0-1, inner wall to outer for each step along the
+## lap. `patches`: from where to where in the noise the wet patches fade in;
+## `least`: how wet it is between them.
+static func damp_map(width: float, lap: float, patches := SurfaceMaterials.DAMP_PATCHES, least := 0.0, cushioned := true) -> PackedFloat32Array:
 	var noise := SurfaceMaterials.macro_noise_image()
 	var map := PackedFloat32Array()
 	map.resize(DAMP_COLUMNS * DAMP_ROWS)
@@ -42,7 +50,8 @@ static func damp_map(width: float, lap: float) -> PackedFloat32Array:
 			var u := (column + 0.5) / DAMP_COLUMNS
 			var patchy := _sample(noise, Vector2(u * width * 0.035, along * 0.012) + Vector2.ONE * 0.21)
 			var cushion := smoothstep(0.82, 0.98, u) + (1.0 - smoothstep(0.0, 0.06, u)) * 0.6
-			map[row * DAMP_COLUMNS + column] = smoothstep(0.56, 0.7, patchy) * (1.0 - cushion)
+			var wet := smoothstep(patches.x, patches.y, patchy) * (1.0 - cushion if cushioned else 1.0)
+			map[row * DAMP_COLUMNS + column] = maxf(wet, least)
 	return map
 
 

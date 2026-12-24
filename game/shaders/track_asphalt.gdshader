@@ -10,6 +10,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/terrain.gdshaderinc"
+#include "res://shaders/include/weather.gdshaderinc"
 
 uniform sampler2D a_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D a_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -24,6 +25,9 @@ uniform float track_width = 18.0;
 uniform float groove_center = 0.38;
 uniform float groove_width = 0.32;
 uniform bool start_line = true;
+// Where in the noise the puddles fade in (see SurfaceMaterials.soak).
+uniform vec2 patches = vec2(0.44, 0.6);
+uniform float raining = 0.0;
 uniform vec3 tint : source_color = vec3(0.62, 0.61, 0.6);
 
 varying vec3 world_pos;
@@ -91,7 +95,22 @@ void fragment() {
 	ROUGHNESS = clamp(roughness, 0.05, 1.0);
 	AO = l.ao;
 	AO_LIGHT_AFFECT = 0.3;
-	NORMAL_MAP = l.normal;
+	vec3 normal = l.normal;
+	float pooled = 0.0;
+	if (raining > 0.0) {
+		// A film of water all over, and puddles where the old paving has sunk.
+		float patchy = texture(macro_noise, vec2(across * 0.035, along * 0.012) + 0.21).r;
+		float wet = smoothstep(patches.x, patches.y, patchy);
+		pooled = smoothstep(0.35, 0.75, wet - (l.height - 0.5) * 0.5 + (detail - 0.5) * 0.8) * raining;
+		ALBEDO *= mix(1.0, mix(0.55, 0.38, pooled), raining);
+		ROUGHNESS = mix(mix(ROUGHNESS, ROUGHNESS * 0.42, raining), 0.05, pooled);
+		normal.xy = mix(normal.xy, vec2(0.5), max(raining * 0.45, pooled * 0.96));
+		float near = smoothstep(26.0, 9.0, length(VERTEX));
+		if (near > 0.05) {
+			normal.xy += rain_rings(world_pos.xz) * near * mix(0.35, 1.0, pooled);
+		}
+	}
+	NORMAL_MAP = clamp(normal, 0.0, 1.0);
 	NORMAL_MAP_DEPTH = 0.8 * (1.0 - tar * 0.7);
-	SPECULAR = 0.45;
+	SPECULAR = mix(0.45, 0.6, pooled);
 }

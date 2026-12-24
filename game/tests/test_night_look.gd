@@ -7,7 +7,7 @@ const SETTINGS := preload("res://scripts/autoload/settings.gd")
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 
 
-func test_presets_only_high_and_medium_pay_for_lamp_shadows_and_headlights() -> void:
+func test_presets_only_high_and_medium_pay_for_lamp_shadows_and_far_headlights() -> void:
 	var settings := SETTINGS.new()
 	for quality in [SETTINGS.Quality.LOW, SETTINGS.Quality.DECK]:
 		settings.set_quality(quality)
@@ -23,6 +23,72 @@ func test_headlights_fail_as_the_nose_is_smashed() -> void:
 	assert_almost(CarLights.strength(30.0, true), 0.5, "one lamp gone", 1e-6)
 	assert_almost(CarLights.strength(5.0, true), 0.0, "nose flattened", 1e-6)
 	assert_almost(CarLights.strength(100.0, false), 0.0, "dead car", 1e-6)
+
+
+func test_beams_sit_at_the_lamps_of_every_style() -> void:
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		# Arrange / Act
+		var car: Car = SEDAN.instantiate()
+		car.body_style = style
+		car.freeze = true
+		spawn(car)
+		var lamps := CarLights.lamps_of(car.get_node("Details/Lamps"))
+		var nose: float = -CarBodyBuilder.profile(style).length * 0.5
+
+		# Assert
+		var title: String = CarBodyBuilder.STYLE_NAMES[style]
+		assert_true(lamps[0].x < -0.4 and lamps[1].x > 0.4, "%s: lamps at %s" % [title, lamps])
+		assert_true(absf(lamps[0].z - nose) < 0.35 and absf(lamps[0].y - lamps[1].y) < 0.02, "%s: lamps at %s" % [title, lamps])
+		car.free()
+
+
+func test_left_beam_goes_out_first_and_neither_shines_by_day() -> void:
+	for pick: Array in [[100.0, true, true, true], [30.0, true, false, true], [5.0, true, false, false], [100.0, false, false, false]]:
+		# Arrange
+		CarLights.lit = pick[1]
+		var car: Car = SEDAN.instantiate()
+		car.freeze = true
+		CarLights.followed = car  # lit on every preset
+		spawn(car)
+		var state: PackedByteArray = car.get_damage_state()
+		state[Car.Zone.FRONT] = roundi(pick[0])
+		car.set_damage_state(state)
+
+		# Act
+		for i in 2:
+			await tree.process_frame
+
+		# Assert
+		var lights := car.get_node("Lights")
+		var shown := [lights.get_node("BeamLeft").visible, lights.get_node("BeamRight").visible]
+		assert_true(shown == [pick[2], pick[3]], "%s: beams %s" % [pick, shown])
+		car.free()
+	CarLights.lit = true
+
+
+func test_low_presets_light_the_road_only_for_the_followed_car() -> void:
+	var before: int = Settings.quality
+	for quality in [SETTINGS.Quality.DECK, SETTINGS.Quality.HIGH]:
+		# Arrange
+		Settings.quality = quality
+		var cars: Array[Car] = []
+		for i in 2:
+			var car: Car = SEDAN.instantiate()
+			car.freeze = true
+			cars.append(spawn(car))
+		CarLights.followed = cars[0]
+
+		# Act
+		for i in 2:
+			await tree.process_frame
+
+		# Assert
+		assert_true(cars[0].get_node("Lights/BeamRight").visible, "followed car is dark")
+		assert_true(cars[1].get_node("Lights/BeamRight").visible == (quality == SETTINGS.Quality.HIGH), "wrong car lit on %s" % SETTINGS.QUALITY_NAMES[quality])
+		assert_true(cars[1].get_node("Lights/Glare").visible, "no glare on %s" % SETTINGS.QUALITY_NAMES[quality])
+		for car in cars:
+			car.free()
+	Settings.quality = before
 
 
 func test_cab_stays_under_the_roof_in_every_style() -> void:

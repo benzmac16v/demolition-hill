@@ -7,7 +7,7 @@ const MPS_TO_MPH := 2.23694
 const SHIFT_LIGHT_RPM := 4300.0
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood", "asphalt",
-	"packed snow", "loose snow", "ice"]
+	"packed snow", "loose snow", "ice", "wet asphalt"]
 
 @export var car: DHVehicle
 @export var track: RaceTrack

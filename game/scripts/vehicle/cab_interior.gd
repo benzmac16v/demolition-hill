@@ -25,6 +25,9 @@ const STEERING_RATIO := 4.0
 const SWAY := 0.075
 ## Middle of the helmet above the hips.
 const HELMET := Vector3(0.0, 0.768, 0.05)
+## Inside this many metres of the driver nothing gives, by the outer one all
+## of it does: the seat and belts hold while the dash and doors come in.
+const CELL := Vector2(0.26, 0.6)
 const SKINS := [Color(0.5, 0.33, 0.24, 0.04), Color(0.3, 0.18, 0.12, 0.04), Color(0.14, 0.08, 0.055, 0.04)]
 
 static var _material: ShaderMaterial
@@ -143,6 +146,24 @@ func _process(delta: float) -> void:
 ## away from the push, and only as far as the belts allow.
 static func sway_for(pull: Vector3) -> Vector2:
 	return Vector2(clampf(-pull.x * SWAY, -0.1, 0.1), clampf(-pull.z * SWAY, -0.12, 0.05))
+
+
+## How far each vertex goes along when the body round it is crushed (0-1):
+## none of what the shader moves, and little that's close to the driver.
+func give() -> PackedFloat32Array:
+	var arrays := (mesh as ArrayMesh).surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var parts: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var weights := PackedFloat32Array()
+	weights.resize(vertices.size())
+	var hip: Vector3 = layout.hip
+	for i in vertices.size():
+		if roundi(parts[i].x) != Part.FIXED:
+			continue
+		# From the nearest point of a line up the driver's back to the helmet.
+		var nearest := Vector3(hip.x, clampf(vertices[i].y, hip.y, hip.y + HELMET.y), hip.z)
+		weights[i] = smoothstep(CELL.x, CELL.y, vertices[i].distance_to(nearest))
+	return weights
 
 
 # --- Building ----------------------------------------------------------------------

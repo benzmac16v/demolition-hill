@@ -61,6 +61,19 @@ PackedColorArray DHCrush::break_colors(const PackedVector3Array& vertices, const
     return out;
 }
 
+PackedVector3Array DHCrush::give(const PackedVector3Array& before, const PackedVector3Array& crushed,
+                                 const PackedFloat32Array& weights) {
+    ERR_FAIL_COND_V(before.size() != crushed.size() || before.size() != weights.size(), before);
+    PackedVector3Array out = before;
+    Vector3* to = out.ptrw();
+    const Vector3* from = crushed.ptr();
+    const float* weight = weights.ptr();
+    for (int64_t i = 0; i < out.size(); ++i) {
+        to[i] += (from[i] - to[i]) * weight[i];
+    }
+    return out;
+}
+
 PackedVector3Array DHCrush::normals(const PackedVector3Array& vertices, const PackedInt32Array& indices) {
     PackedVector3Array out;
     out.resize(vertices.size());
@@ -137,6 +150,7 @@ void DHCrush::_bind_methods() {
     ClassDB::bind_static_method(
         "DHCrush", D_METHOD("break_colors", "vertices", "colors", "point", "direction", "depth", "radius", "threshold"),
         &DHCrush::break_colors);
+    ClassDB::bind_static_method("DHCrush", D_METHOD("give", "before", "crushed", "weights"), &DHCrush::give);
     ClassDB::bind_static_method("DHCrush", D_METHOD("normals", "vertices", "indices"), &DHCrush::normals);
     ClassDB::bind_static_method("DHCrush",
                                 D_METHOD("scrape", "wear", "vertices", "normals", "point", "direction", "length",

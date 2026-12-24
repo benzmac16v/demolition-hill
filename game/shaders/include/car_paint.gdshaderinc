@@ -4,6 +4,8 @@
 // (car_panel*.gdshader) is a double-sided loose panel or cabin with a primer
 // back and open windows.
 
+#include "res://shaders/include/weather.gdshaderinc"
+
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -626,6 +628,10 @@ void fragment() {
 	roughness = mix(roughness, 0.95, max(window, seam));
 	roughness = mix(mix(roughness, 0.2, bright), 0.7, seal);
 
+	// Rain fills the grain of old paint and darkens what soaks it up.
+	float soaked = dh_wet * (1.0 - max(window, seam));
+	albedo *= 1.0 - soaked * 0.35 * max(max(rust, mud), max(primer, max(chalk, dust)));
+	roughness = mix(roughness, 0.12 + roughness * 0.3, soaked);
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	// Bare steel scuffed matt: half metallic, so it catches the lamps

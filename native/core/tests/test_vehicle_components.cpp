@@ -519,6 +519,19 @@ TEST_SUITE("ground map") {
         CHECK(oval.sample(30.0, 0.0).grip.mu > clay + 0.1);
     }
 
+    TEST_CASE("rain takes grip off asphalt but leaves more than snow") {
+        GroundMap oval;
+        oval.kind = paved_ground();
+        const double dry = oval.sample(30.0, 0.0).grip.mu;
+        oval.damp_columns = oval.damp_rows = 1;
+        oval.damp = {1.0f};
+        const GroundSample wet = oval.sample(30.0, 0.0);
+
+        CHECK(wet.surface == static_cast<int>(Surface::WetAsphalt));
+        CHECK(wet.grip.mu < dry - 0.15);
+        CHECK(wet.grip.mu > surface_grip(static_cast<int>(Surface::PackedSnow)).mu);
+    }
+
     TEST_CASE("snow is slicker than clay but ice patches are the slickest") {
         GroundMap oval;
         const double clay = oval.sample(30.0, 0.0).grip.mu;
