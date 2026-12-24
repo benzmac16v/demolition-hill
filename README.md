@@ -32,6 +32,8 @@ classic last-car-running demo derby too.
   tracing** (off to begin with): real reflections in paint, chrome and
   puddles, and light bouncing off the ground. It needs a graphics card and
   driver with Vulkan ray tracing, and costs about a third of the frame rate.
+  **Motion blur** (Medium and High) and **lens effects** can each be switched
+  off in Settings.
   **HDR** (also off to begin with) makes lamps, sparks and the moon brighter
   than the menu's white on an HDR monitor. Switch HDR on in the system's
   display settings first. On Linux it needs a Wayland desktop, and starts the

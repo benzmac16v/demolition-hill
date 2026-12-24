@@ -29,6 +29,11 @@ var ray_tracing := false
 ## Lamps, sparks and the moon brighter than the menu's white, on a monitor
 ## that can show it. See hdr_offer().
 var hdr := false
+## Streaks on what moves across the screen. See motion_blurred().
+var motion_blur := true
+## What a real lens adds: darker corners, a little grain, and dirt that shows
+## round bright lamps.
+var lens_effects := true
 ## Shift gears yourself instead of leaving it to the automatic.
 var manual_gearbox := false
 var master_volume := 0.8
@@ -74,6 +79,11 @@ func set_quality(value: Quality) -> void:
 ## and the graphics card can.
 func ray_traced() -> bool:
 	return ray_tracing and quality == Quality.HIGH and RayLighting.is_supported()
+
+
+## Whether rounds get motion blur: it costs too much for the lower presets.
+func motion_blurred() -> bool:
+	return motion_blur and (quality == Quality.HIGH or quality == Quality.MEDIUM)
 
 
 ## What the HDR setting can do here.
@@ -265,6 +275,8 @@ func save() -> void:
 	config.set_value("graphics", "max_fps", max_fps)
 	config.set_value("graphics", "ray_tracing", ray_tracing)
 	config.set_value("graphics", "hdr", hdr)
+	config.set_value("graphics", "motion_blur", motion_blur)
+	config.set_value("graphics", "lens_effects", lens_effects)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
@@ -288,6 +300,8 @@ func _load() -> void:
 	max_fps = clampi(int(config.get_value("graphics", "max_fps", 0)), 0, 360)
 	ray_tracing = bool(config.get_value("graphics", "ray_tracing", false))
 	hdr = bool(config.get_value("graphics", "hdr", false))
+	motion_blur = bool(config.get_value("graphics", "motion_blur", true))
+	lens_effects = bool(config.get_value("graphics", "lens_effects", true))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)
 	engine_volume = clampf(float(config.get_value("audio", "engine_volume", 1.0)), 0.0, 1.0)

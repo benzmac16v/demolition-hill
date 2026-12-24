@@ -156,6 +156,7 @@ func _ready() -> void:
 	_overlay.setup(self)
 	if Settings.ray_traced():
 		_rays = RayLighting.attach(self, $WorldEnvironment)
+	add_child(CameraEffects.new($WorldEnvironment))
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--report-after="):
 			get_tree().create_timer(clampf(float(arg.get_slice("=", 1)), 1.0, 600.0)).timeout.connect(_report_and_quit)

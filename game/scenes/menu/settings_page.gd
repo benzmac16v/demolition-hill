@@ -28,9 +28,25 @@ func _init() -> void:
 	rays.toggled.connect(func(on):
 		Settings.ray_tracing = on
 		_apply())
+	var blur := CheckBox.new()
+	blur.text = "Motion blur"
+	blur.button_pressed = Settings.motion_blur
+	blur.disabled = not _can_blur(Settings.quality)
+	blur.tooltip_text = "Streaks at speed. Needs Medium or High quality."
+	blur.toggled.connect(func(on):
+		Settings.motion_blur = on
+		_apply())
+	var lens := CheckBox.new()
+	lens.text = "Lens effects"
+	lens.button_pressed = Settings.lens_effects
+	lens.tooltip_text = "Slightly darker corners, a little film grain, and dirt round bright lamps."
+	lens.toggled.connect(func(on):
+		Settings.lens_effects = on
+		_apply())
 	quality.item_selected.connect(func(index):
 		Settings.set_quality(index)
 		rays.disabled = index != Settings.Quality.HIGH or not RayLighting.is_supported()
+		blur.disabled = not _can_blur(index)
 		scale.set_value_no_signal(Settings.render_scale)
 		_apply())
 	scale.value_changed.connect(func(value):
@@ -84,6 +100,14 @@ func _init() -> void:
 			note.emit("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings."))
 	toggles.add_child(hdr)
 	add_child(toggles)
+	var camera := HBoxContainer.new()
+	camera.add_child(blur)
+	camera.add_child(lens)
+	add_child(camera)
+
+
+static func _can_blur(quality: int) -> bool:
+	return quality == Settings.Quality.HIGH or quality == Settings.Quality.MEDIUM
 
 
 func _row(text: String, control: Control) -> void:
