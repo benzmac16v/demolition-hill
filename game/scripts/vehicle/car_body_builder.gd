@@ -27,6 +27,8 @@ const BOTTOM := [[-2.72, -0.35], [-2.5, -0.42], [-1.95, -0.51], [-1.5, -0.54], [
 ## panel from lamp to lamp, `split` for a painted bar down the middle.
 ## `fog` for lamps under the bumper line and `emblem` for the badge's shape.
 ## `vents` are cut in the front wings, which also carry the `badge`.
+## `brightwork` edges the sills and wheel openings, `vent` is a quarter light
+## in the front doors.
 ## `guards` stand on the bumpers. Shared shape values are in COMMON.
 ## The cabin's `quarter` is the metal behind the last side window, `pillar`
 ## half the post between doors. `arch` is how square the front and rear wheel
@@ -35,60 +37,60 @@ const BOTTOM := [[-2.72, -0.35], [-2.5, -0.42], [-1.95, -0.51], [-1.5, -0.54], [
 const COMMON := {
 	"length": 5.44, "half_width": 0.99, "bottom": BOTTOM, "plan_radius": 0.18,
 	"shoulder": 0.07, "crown": 0.03, "tumble": 0.045, "tuck": 0.07, "flare": 0.022,
-	"arch": [2.0, 2.0, 1.0], "bumper": {"y": -0.22, "height": 0.16, "strip": false}, "finish": 0.0, "trim_y": -0.1,
+	"arch": [2.0, 2.0, 1.0], "bumper": {"y": -0.22, "height": 0.16, "strip": false}, "finish": 0.0, "trim_y": -0.1, "moulding": true,
 }
 const STYLES := {
 	# Late-70s full-size family sedan: three upright boxes, crisp edges.
 	Style.SEDAN: {
 		"top": [[-2.72, 0.215], [-2.6, 0.235], [-1.9, 0.265], [-1.1, 0.295], [-1.0, 0.33], [1.5, 0.335], [1.62, 0.325], [2.55, 0.3], [2.72, 0.275]],
-		"cabin": {"length": 2.45, "z": 0.25, "height": 0.53, "front_rake": 0.62, "rear_rake": 0.38, "roof_inset": 0.15, "quarter": 0.3, "rear_margin": 0.12},
+		"cabin": {"length": 2.45, "z": 0.25, "height": 0.53, "front_rake": 0.62, "rear_rake": 0.38, "roof_inset": 0.15, "quarter": 0.24, "rear_margin": 0.11, "bow": 0.17, "rear_bow": 0.13},
 		"doors": [0.02, 0.5, 0.93], "trunk": true, "lights": "round2", "grille": "bars", "tail": "wide",
 		"nose_lean": 0.03, "bow": 0.04, "line": 0.74, "plan_radius": 0.07, "shoulder": 0.045, "tumble": 0.035, "fender": 0.022,
-		"arch": [2.5, 2.7, 0.78], "bumper": {"y": -0.22, "height": 0.17, "strip": true}, "trim_y": -0.17,
+		"arch": [2.5, 2.7, 0.78], "brightwork": true, "bumper": {"y": -0.22, "height": 0.17, "strip": true}, "trim_y": -0.17,
 		"front": {"frame": "chrome", "fill": true, "emblem": "bar"}, "guards": true, "badge": "script",
 	},
 	# Mid-70s personal luxury coupe: long hood, hips, opera windows.
 	Style.COUPE: {
 		"top": [[-2.72, 0.205], [-2.55, 0.235], [-1.6, 0.275], [-0.7, 0.3], [-0.6, 0.33], [0.55, 0.32], [1.3, 0.37], [1.9, 0.345], [2.55, 0.29], [2.72, 0.25]],
-		"cabin": {"length": 2.3, "z": 0.55, "height": 0.51, "front_rake": 0.72, "rear_rake": 0.6, "roof_inset": 0.18, "quarter": 0.25, "pillar": 0.075, "rear_margin": 0.16},
-		"doors": [0.02, -1.0, 0.62], "trunk": true, "lights": "round1", "grille": "shell", "tail": "round",
+		"cabin": {"length": 2.3, "z": 0.55, "height": 0.51, "front_rake": 0.72, "rear_rake": 0.6, "roof_inset": 0.18, "quarter": 0.2, "pillar": 0.075, "rear_margin": 0.15, "bow": 0.2, "rear_bow": 0.15},
+		"doors": [0.02, -1.0, 0.62], "trunk": true, "lights": "round1", "grille": "shell", "tail": "blade",
 		"nose_lean": 0.1, "bow": 0.12, "line": 0.6, "plan_radius": 0.14, "hip": 0.022, "crease": 0.028,
-		"arch": [2.0, 2.4, 0.76], "bumper": {"y": -0.23, "height": 0.15, "strip": true}, "trim_y": -0.3,
+		"arch": [2.0, 2.4, 0.76], "brightwork": true, "bumper": {"y": -0.23, "height": 0.15, "strip": true}, "trim_y": -0.3,
 		"front": {"fog": true, "emblem": "stand"}, "vents": "slots", "badge": "round",
 	},
 	# The sedan's estate: wood on the sides, a rack on the roof.
 	Style.WAGON: {
 		"top": [[-2.72, 0.215], [-2.6, 0.235], [-1.9, 0.265], [-1.13, 0.295], [-1.03, 0.33], [2.5, 0.34], [2.72, 0.31]],
-		"cabin": {"length": 3.55, "z": 0.77, "height": 0.57, "front_rake": 0.62, "rear_rake": 0.18, "roof_inset": 0.14, "quarter": 0.11, "pillar": 0.045, "rack": true},
+		"cabin": {"length": 3.55, "z": 0.77, "height": 0.57, "front_rake": 0.62, "rear_rake": 0.18, "roof_inset": 0.14, "quarter": 0.11, "pillar": 0.045, "rack": true, "bow": 0.17, "rear_bow": 0.09},
 		"doors": [0.02, 0.36, 0.66], "trunk": false, "lights": "rect", "grille": "crate", "tail": "tall",
 		"nose_lean": 0.03, "bow": 0.05, "line": 0.76, "plan_radius": 0.08, "shoulder": 0.045, "tumble": 0.035, "fender": 0.022,
-		"arch": [2.5, 2.7, 0.8], "bumper": {"y": -0.22, "height": 0.17, "strip": true}, "finish": 1.0, "trim_y": -9.0,
+		"arch": [2.5, 2.7, 0.8], "brightwork": true, "bumper": {"y": -0.22, "height": 0.17, "strip": true}, "finish": 1.0, "trim_y": -9.0,
 		"front": {"frame": "chrome", "corners": true, "emblem": "upright"}, "guards": true, "badge": "script",
 	},
 	# Folded-paper hatchback: short hood, flat sides, black plastic bumpers.
 	Style.HATCH: {
 		"length": 5.24,
 		"top": [[-2.62, 0.215], [-2.52, 0.24], [-1.5, 0.29], [-1.12, 0.305], [-1.02, 0.335], [2.3, 0.345], [2.62, 0.3]],
-		"cabin": {"length": 3.3, "z": 0.65, "height": 0.58, "front_rake": 0.6, "rear_rake": 0.62, "roof_inset": 0.13, "quarter": 0.42, "pillar": 0.05, "rear_margin": 0.12},
+		"cabin": {"length": 3.3, "z": 0.65, "height": 0.58, "front_rake": 0.6, "rear_rake": 0.62, "roof_inset": 0.13, "quarter": 0.36, "pillar": 0.05, "rear_margin": 0.12, "bow": 0.11, "rear_bow": 0.07},
 		"doors": [0.03, -1.0, 0.5], "trunk": false, "lights": "rect", "grille": "slots", "tail": "wide",
 		"nose_lean": 0.07, "bow": 0.035, "line": 0.78, "plan_radius": 0.07, "shoulder": 0.035, "tumble": 0.03, "fender": 0.012, "crease": 0.016,
-		"arch": [2.4, 2.4, 1.0], "bumper": {"y": -0.24, "height": 0.13, "plastic": true}, "trim_y": -0.12, "trim": 2.0,
+		"arch": [2.4, 2.4, 1.0], "bumper": {"y": -0.24, "height": 0.13, "plastic": true}, "trim_y": -0.12, "trim": 2.0, "moulding": false,
 		"front": {"frame": "paint", "fill": true, "corners": true, "emblem": "corner"}, "badge": "block",
 	},
 	# Work van: snub nose, driver over the front wheels, sheet-metal sides.
 	Style.VAN: {
 		"length": 5.24,
 		"top": [[-2.62, 0.22], [-2.5, 0.28], [-1.98, 0.33], [-1.85, 0.36], [2.62, 0.36]],
-		"cabin": {"length": 4.35, "z": 0.375, "height": 0.95, "front_rake": 0.6, "rear_rake": 0.05, "roof_inset": 0.09, "half_width": 0.955, "quarter": 9.0, "rear_margin": 1.13},
-		"doors": [0.07, -1.0, 0.37], "trunk": false, "lights": "round1", "grille": "stamped", "fender": 0.015, "bulge": 0.0, "tail_taper": 0.015, "tail": "tall",
-		"nose_lean": 0.03, "bow": 0.06, "line": 0.5, "plan_radius": 0.12, "shoulder": 0.035, "tumble": 0.03, "crease": 0.014, "cab_over": true,
-		"arch": [2.3, 2.3, 1.0], "bumper": {"y": -0.25, "height": 0.18}, "finish": 3.0, "trim_y": 0.0, "trim": 1.0,
+		"cabin": {"length": 4.35, "z": 0.375, "height": 0.95, "front_rake": 0.6, "rear_rake": 0.05, "roof_inset": 0.09, "half_width": 0.955, "quarter": 9.0, "rear_margin": 1.13, "bow": 0.16, "rear_bow": 0.03},
+		"doors": [0.07, -1.0, 0.37], "trunk": false, "lights": "round1", "grille": "stamped", "fender": 0.015, "bulge": 0.0, "tail_taper": 0.015, "tail": "barn",
+		"nose_lean": 0.03, "bow": 0.06, "line": 0.5, "plan_radius": 0.12, "shoulder": 0.035, "tumble": 0.03, "crease": 0.014, "cab_over": true, "vent": true,
+		"arch": [2.3, 2.3, 1.0], "bumper": {"y": -0.25, "height": 0.18}, "finish": 3.0, "trim_y": 0.0, "trim": 1.0, "moulding": false,
 		"front": {"emblem": "round"}, "badge": "block",
 	},
 	# Turn-of-the-70s intermediate: fastback, big hips, ram-air hood.
 	Style.MUSCLE: {
 		"top": [[-2.72, 0.19], [-2.55, 0.235], [-1.3, 0.28], [-0.62, 0.3], [-0.52, 0.33], [0.45, 0.31], [1.25, 0.38], [1.9, 0.365], [2.5, 0.345], [2.72, 0.325]],
-		"cabin": {"length": 2.35, "z": 0.68, "height": 0.5, "front_rake": 0.72, "rear_rake": 0.95, "roof_inset": 0.19, "quarter": 0.46, "rear_margin": 0.17},
+		"cabin": {"length": 2.35, "z": 0.68, "height": 0.5, "front_rake": 0.72, "rear_rake": 0.95, "roof_inset": 0.19, "quarter": 0.4, "rear_margin": 0.17, "bow": 0.2, "rear_bow": 0.12},
 		"doors": [0.02, -1.0, 0.66], "trunk": true, "lights": "round1", "grille": "mesh", "flare": 0.04, "scoop": true, "bulge": 0.03, "fender": 0.045, "tail": "strip",
 		"nose_lean": 0.14, "bow": 0.06, "line": 0.55, "crease": 0.028, "plan_radius": 0.1, "hip": 0.018,
 		"arch": [2.0, 2.0, 1.0], "bumper": {"y": -0.2, "height": 0.11}, "finish": 2.0, "trim": 0.0,
@@ -101,9 +103,9 @@ const PICKUP := {
 	"tumble": 0.03, "tuck": 0.06, "flare": 0.03,
 	"top": [[-2.95, 0.29], [-2.82, 0.33], [-1.75, 0.375], [-1.55, 0.4], [2.95, 0.4]],
 	"bottom": [[-2.95, -0.4], [-2.6, -0.52], [-2.1, -0.6], [2.1, -0.6], [2.6, -0.52], [2.95, -0.4]],
-	"cabin": {"length": 1.86, "z": -0.6, "height": 0.83, "front_rake": 0.45, "rear_rake": 0.03, "roof_inset": 0.1, "half_width": 0.95, "quarter": 0.14},
+	"cabin": {"length": 1.86, "z": -0.6, "height": 0.83, "front_rake": 0.45, "rear_rake": 0.03, "roof_inset": 0.1, "half_width": 0.95, "quarter": 0.12, "bow": 0.14, "rear_bow": 0.03},
 	"doors": [0.03, -1.0, 0.92], "trunk": false, "lights": "rect", "grille": "bars",
-	"bed": true, "arch": [2.8, 2.8, 1.0], "bumper": {"y": -0.27, "height": 0.2}, "finish": 0.0, "trim_y": -0.1,
+	"bed": true, "vent": true, "arch": [2.8, 2.8, 1.0], "bumper": {"y": -0.27, "height": 0.2}, "finish": 0.0, "trim_y": -0.1,
 }
 ## What dresses each style's wheels ([kind, whitewall]; see car_tire.gdshader):
 ## 0 vented steel, 1 a full cover with fins, 2 a rally wheel with five slots.
@@ -128,6 +130,8 @@ const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 ## Side marker lamps, coded as primer: their own colour whatever the paint.
 const MARKER_AMBER := Color(1.0, 0.42, 0.04, 0.66)
 const MARKER_RED := Color(0.95, 0.05, 0.03, 0.66)
+## Primer and old sealant in the window openings.
+const REVEAL := Color(0.16, 0.155, 0.15)
 const CHROME := Color(0.78, 0.78, 0.8)
 
 static var _paint_material: ShaderMaterial
@@ -271,11 +275,11 @@ static func _shape_cabin(cabin: MeshInstance3D, p: Dictionary) -> void:
 		cabin.mesh = _joined(cabin.mesh, _roof_rack(c))
 	cabin.position = cabin_position(p)
 	cabin.set_instance_shader_parameter("cabin_dims", Vector4(c.length, c.height, c.front_rake, c.rear_rake))
-	cabin.set_instance_shader_parameter("cabin_shape", Vector2(c.get("half_width", 0.88), c.roof_inset))
+	cabin.set_instance_shader_parameter("cabin_shape", Vector4(c.get("half_width", 0.88), c.roof_inset, CarShape.glass_bow(c, -1.0), CarShape.glass_bow(c, 1.0)))
 	# Pillars stand where the doors meet (fractions of the cabin's length).
 	var doors: Array = p.doors
 	var pillars := Vector2(doors[1] if doors[1] > 0.0 else 9.0, doors[2] if doors[2] < 0.86 else 9.0)
-	cabin.set_instance_shader_parameter("panel", Vector4(pillars.x, pillars.y, _trim_type(cabin.get_parent(), p), 0.0))
+	cabin.set_instance_shader_parameter("panel", Vector4(pillars.x, pillars.y, _trim_type(cabin.get_parent(), p), 1.0 if p.get("moulding", false) else 0.0))
 	cabin.set_instance_shader_parameter("style_shape", Vector4(c.get("quarter", 0.085), c.get("pillar", 0.032), c.get("rear_margin", 0.085), _roof_finish(cabin.get_parent(), p)))
 
 
@@ -353,16 +357,23 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var front_y: float = bumper.y
 	var front := _piece(pieces, "FrontBumper", Car.Zone.FRONT, Vector3(bumper_span, front_y, nose + 0.06), Vector3(-2.0 * bumper_span, 0.0, 0.0), Vector3.BACK, 50.0, 12.0, 1.0)
 	var front_parts: CarParts = front.parts
-	front_parts.bumper(front_parts.chrome if chrome else front_parts.dark, half_width * CarShape.taper(p, nose) - 0.01, nose - 0.04, 1.0, front_y, bumper_height, 0.12, 0.25, bumper_color)
+	front_parts.bumper(front_parts.chrome if chrome else front_parts.dark, half_width * CarShape.taper(p, nose) - 0.01, nose - 0.04, 1.0, front_y, bumper_height, 0.12, 0.25, bumper_color, not bumper.get("plastic", false))
 	if chrome and bumper.get("strip", false):
 		# The rubber strip of a five-mph bumper.
 		front_parts.bumper(front_parts.chrome, half_width * CarShape.taper(p, nose) - 0.004, nose - 0.046, 1.0, front_y, 0.035, 0.12, 0.25, Color(0.02, 0.02, 0.02))
 	var rear_y: float = bumper.y
 	var rear := _piece(pieces, "RearBumper", Car.Zone.REAR, Vector3(bumper_span, rear_y, tail - 0.06), Vector3(-2.0 * bumper_span, 0.0, 0.0), Vector3.BACK, 50.0, 12.0, 1.0)
 	var rear_parts: CarParts = rear.parts
-	rear_parts.bumper(rear_parts.chrome if chrome else rear_parts.dark, half_width * CarShape.taper(p, tail) - 0.01, tail + 0.04, -1.0, rear_y, bumper_height, 0.12, 0.25, bumper_color)
+	rear_parts.bumper(rear_parts.chrome if chrome else rear_parts.dark, half_width * CarShape.taper(p, tail) - 0.01, tail + 0.04, -1.0, rear_y, bumper_height, 0.12, 0.25, bumper_color, not bumper.get("plastic", false))
 	if chrome and bumper.get("strip", false):
 		rear_parts.bumper(rear_parts.chrome, half_width * CarShape.taper(p, tail) - 0.004, tail + 0.046, -1.0, rear_y, 0.035, 0.12, 0.25, Color(0.02, 0.02, 0.02))
+	if not bumper.get("plastic", false):
+		# The bolts that hold them on.
+		for side in [-1.0, 1.0]:
+			for x in [0.24, 0.56]:
+				var bolt := Color(0.5, 0.5, 0.52) if chrome else Color(0.2, 0.19, 0.18)
+				front_parts.cylinder_z(front_parts.chrome if chrome else front_parts.dark, 0.014, 0.012, Vector3(side * x, front_y + bumper_height * 0.27, nose - 0.088), bolt, 8)
+				rear_parts.cylinder_z(rear_parts.chrome if chrome else rear_parts.dark, 0.014, 0.012, Vector3(side * x, rear_y + bumper_height * 0.27, tail + 0.088), bolt, 8)
 	# Front: headlamps either side of the grille, on the bowed fascia.
 	var lamp_y := (front_top + front_y + bumper_height * 0.5) * 0.5
 	var at_nose := func(x: float, y: float) -> Vector3: return Vector3(x, y, nose + CarShape.end_inset(p, -1.0, x, y))
@@ -409,17 +420,26 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 			parts.box(parts.chrome, Vector3(0.14, 0.4, 0.01), Vector3(side * (tail_face + 0.02), CarShape._curve(p.top, tail) + 0.18, tail - 0.034), CHROME)
 		else:
 			_tail_lamps(parts, p.get("tail", "wide"), at_tail, side, tail_face, tail_y)
-	if not truck and p.get("tail") != "tall":
+	if not truck and not p.get("tail") in ["tall", "blade", "barn"]:
 		# The frame stands proud of the lamps, so they sit in a recess.
 		_surround(parts, at_tail, 1.0, tail_face + 0.03, tail_y, 0.095, p.get("front", {}).get("frame", "paint") == "chrome", _panel_color(p, 5))
 	# The lock for the trunk or tailgate.
 	if not truck:
 		parts.cylinder_z(parts.chrome, 0.016, 0.02, at_tail.call(0.0, rear_top - 0.03) + Vector3(0.0, 0.0, 0.008), CHROME, 10)
-	_add_plate(parts, at_tail.call(0.0, tail_y - 0.02), rng)
+	var barn: bool = p.get("tail") == "barn"
+	_add_plate(parts, at_tail.call(-0.36 if barn else 0.0, tail_y - 0.02), rng)
+	if barn:
+		_dress_barn_doors(parts, at_tail, 0.66)
+	elif not truck:
+		_lettering(parts, at_tail, 0.36, rear_top - 0.055)
+	if p.get("brightwork", false) and arch.w > 0.0:
+		_add_sill_strips(parts, p, arch)
 	_add_vents(parts, p, at_nose, front_bottom)
 	if arch.w > 0.0 and truck:
 		_add_arch_lips(parts, p, arch, [arch.x, arch.y], [-1.0, 1.0])
 	_add_trim(parts, p)
+	_add_reveals(parts, p)
+	_add_window_fittings(parts, p)
 	# Mirrors (driver's side; both on the truck) and door handles.
 	var c: Dictionary = p.cabin
 	var cowl: float = c.z - c.length * 0.5
@@ -523,21 +543,25 @@ static func _add_cage(parts: CarParts, p: Dictionary, arch: Vector4, rng: Random
 	var half: float = c.get("half_width", 0.88)
 	var base: float = at.deck
 	var roof_half: float = half * (1.0 - c.roof_inset) - 0.07
-	var roof: float = base + c.height - 0.08
+	var roof: float = base + c.height - 0.1
 	# A hoop behind the driver, legs up the inside of the windscreen pillars
 	# and rails joining them. Nothing crosses the windscreen.
 	var pipe: Color = [Color(0.03, 0.03, 0.032), Color(0.35, 0.33, 0.05), Color(0.3, 0.3, 0.31)][rng.randi_range(0, 2)]
 	var hoop_z := minf(at.hip.z + 0.4, back - c.rear_rake - 0.05)
-	var screen_z: float = front + c.front_rake + 0.06
+	# At the corners, where the windscreen has swept back.
+	var screen_z: float = c.z + CarShape.cabin_end(c, -1.0, roof_half + 0.05, 0.9) + 0.08
+	# The same gap behind the glass however far it leans.
+	var clear := 0.065 * sqrt(1.0 + pow(float(c.front_rake) / float(c.height), 2.0))
+	screen_z += clear - 0.08
 	for z in [hoop_z, screen_z]:
 		parts.tube(parts.dark, Vector3(-roof_half, roof, z), Vector3(roof_half, roof, z), 0.024, pipe)
 	for side in [-1.0, 1.0]:
 		parts.tube(parts.dark, Vector3(side * (at.half - 0.04), at.floor, hoop_z), Vector3(side * (at.half - 0.03), base, hoop_z), 0.024, pipe)
 		parts.tube(parts.dark, Vector3(side * (at.half - 0.03), base, hoop_z), Vector3(side * roof_half, roof, hoop_z), 0.024, pipe)
 		var leg: Array[Vector3] = [Vector3(side * (at.half - 0.03), at.floor, at.front + 0.05)]
-		for f in [0.0, 0.3, 0.6]:
-			var x: float = half * (1.0 - c.roof_inset * f) - 0.05
-			leg.append(cabin_position(p) + Vector3(side * x, (f - 0.5) * c.height, CarShape.cabin_end(c, -1.0, x, f) + 0.07))
+		for f in [0.0, 0.2, 0.4, 0.6]:
+			var x: float = CarShape.cabin_side(c, f) - 0.085
+			leg.append(cabin_position(p) + Vector3(side * x, (f - 0.5) * c.height, CarShape.cabin_end(c, -1.0, x, f) + clear))
 		leg.append(Vector3(side * roof_half, roof, screen_z))
 		parts.pipe(parts.dark, leg, 0.022, pipe)
 		parts.tube(parts.dark, Vector3(side * roof_half, roof, hoop_z), Vector3(side * roof_half, roof, screen_z), 0.024, pipe)
@@ -1007,7 +1031,7 @@ static func _bumper_guard(parts: CarParts, chrome: bool, at: Vector3, height: fl
 static func _add_arch_lips(parts: CarParts, p: Dictionary, arch: Vector4, axles: Array, sides: Array) -> void:
 	for z in axles:
 		for side in sides:
-			var lip := _panel_color(p, 1 if z == arch.x else 5)
+			var lip := Color(CHROME, 0.66) if p.get("brightwork", false) else _panel_color(p, 1 if z == arch.x else 5)
 			var points: Array[Vector3] = []
 			for i in 19:
 				var edge := arch_edge(p, z == arch.y, arch.w + 0.014, lerpf(-0.3, PI + 0.3, i / 18.0))
@@ -1054,6 +1078,52 @@ static func _add_trim(parts: CarParts, p: Dictionary) -> void:
 		var from := origin + Vector3(x, -0.4 * c.height, CarShape.cabin_end(c, -1.0, x, 0.1) - 0.02)
 		var to := origin + Vector3(x + 0.4, -0.34 * c.height, CarShape.cabin_end(c, -1.0, x + 0.4, 0.16) - 0.02)
 		parts.tube(parts.dark, from, to, 0.007, Color(0.02, 0.02, 0.02), 5)
+
+
+## The folded metal round each screen, running back into the car from the edge
+## of the opening: without it the pillars look cut from card.
+static func _add_reveals(parts: CarParts, p: Dictionary) -> void:
+	var c: Dictionary = p.cabin
+	var origin := cabin_position(p)
+	for end in [-1.0, 1.0]:
+		var margin: float = 0.085 if end < 0.0 else fmod(float(c.get("rear_margin", 0.085)), 1.0)
+		var split: bool = end > 0.0 and float(c.get("rear_margin", 0.0)) > 1.0
+		for half in ([-1.0, 1.0] if split else [0.0]):
+			var rim: Array[Vector3] = []
+			for corner in 4:
+				for i in 7:
+					var a := (corner + i / 6.0) * PI * 0.5
+					var way := Vector2(1.0 if corner in [0, 3] else -1.0, 1.0 if corner < 2 else -1.0)
+					var y: float = way.y * (float(c.height) * 0.37 - 0.08) + sin(a) * 0.08
+					var f: float = y / c.height + 0.5
+					var edge: float = float(c.get("half_width", 0.88)) * (1.0 - float(c.roof_inset) * f) - margin
+					var x: float = way.x * (edge - 0.08) + cos(a) * 0.08
+					if split:
+						x = half * maxf(half * x, 0.045)
+					rim.append(origin + Vector3(x, y, CarShape.cabin_end(c, end, x, f)))
+			# Points between the corners, so the long edges follow the curve.
+			var fine: Array[Vector3] = []
+			for i in rim.size():
+				var next := rim[(i + 1) % rim.size()]
+				var steps := maxi(1, ceili(rim[i].distance_to(next) / 0.15))
+				for k in steps:
+					var at := rim[i].lerp(next, float(k) / steps)
+					at.z = origin.z + CarShape.cabin_end(c, end, at.x, (at.y - origin.y) / c.height + 0.5)
+					fine.append(at)
+			var middle := Vector3.ZERO
+			for at in fine:
+				middle += at / fine.size()
+			for i in fine.size():
+				var a := fine[i]
+				var b := fine[(i + 1) % fine.size()]
+				if a.distance_to(b) < 1e-4:
+					continue
+				var into := Vector3(0.0, 0.0, -end * 0.045)
+				var facing := (b - a).cross(into).normalized()
+				if facing.dot(middle - a) < 0.0:
+					facing = -facing
+				parts._tri(parts.dark, [a, b, a + into], [facing, facing, facing], REVEAL)
+				parts._tri(parts.dark, [b, b + into, a + into], [facing, facing, facing], REVEAL)
 
 
 ## An embossed plate in a frame, with a made-up number.
@@ -1109,11 +1179,14 @@ static func _roof_rack(c: Dictionary) -> ArrayMesh:
 static func _drip_rails(c: Dictionary) -> ArrayMesh:
 	var parts := CarParts.new()
 	var on_cabin := func(side: float, end: float, f: float) -> Vector3:
-		var x: float = float(c.get("half_width", 0.88)) * (1.0 - c.roof_inset * f)
-		return Vector3(side * (x + 0.004), (f - 0.5) * c.height, CarShape.cabin_end(c, end, x, f) - end * 0.02)
+		var x := CarShape.cabin_side(c, f)
+		return Vector3(side * (x + 0.002), (f - 0.5) * c.height, CarShape.cabin_end(c, end, x, f) - end * 0.03)
 	for side in [-1.0, 1.0]:
-		var rail: Array[Vector3] = [on_cabin.call(side, -1.0, 0.06), on_cabin.call(side, -1.0, 0.5), on_cabin.call(side, -1.0, 0.89),
-			on_cabin.call(side, 1.0, 0.89), on_cabin.call(side, 1.0, 0.5), on_cabin.call(side, 1.0, 0.06)]
+		var rail: Array[Vector3] = []
+		for f in [0.06, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9]:
+			rail.append(on_cabin.call(side, -1.0, f))
+		for f in [0.9, 0.8, 0.65, 0.5, 0.35, 0.2, 0.06]:
+			rail.append(on_cabin.call(side, 1.0, f))
 		# Enough points along it to follow a dent in the roof beside it.
 		var fine: Array[Vector3] = [rail[0]]
 		for i in rail.size() - 1:
@@ -1135,17 +1208,18 @@ static func _tail_lamps(parts: CarParts, kind: String, at_tail: Callable, side: 
 	var clear := Color(0.95, 0.95, 0.9, 0.03)
 	var out := Vector3(0.0, 0.0, 0.012)
 	match kind:
-		"round":
-			for x in [face - 0.1, face - 0.29]:
-				var at: Vector3 = at_tail.call(side * x, y) + out
-				parts.cylinder_z(parts.lamps, 0.07, 0.025, at, _reflector(red))
-				parts.cylinder_z(parts.lamps, 0.04, 0.012, at + out, red)
-				parts.ring_z(parts.chrome, 0.07, 0.083, at + out, CHROME)
-			parts.cylinder_z(parts.lamps, 0.04, 0.025, at_tail.call(side * (face - 0.43), y) + out, clear)
+		"blade":
+			# Upright in the ends of the wings.
+			_framed_lamp(parts, at_tail, side * (face - 0.02), y + 0.01, Vector2(0.1, 0.27), red)
+			parts.box(parts.lamps, Vector3(0.1, 0.05, 0.03), at_tail.call(side * (face - 0.02), y - 0.08) + out * 1.8, clear)
+			parts.box(parts.chrome, Vector3(0.012, 0.27, 0.034), at_tail.call(side * (face - 0.02), y + 0.01) + out * 1.2, CHROME)
 		"tall":
-			parts.box(parts.lamps, Vector3(0.13, 0.14, 0.025), at_tail.call(side * (face - 0.07), y) + out, red)
-			parts.box(parts.lamps, Vector3(0.13, 0.045, 0.03), at_tail.call(side * (face - 0.07), y - 0.02) + out, clear)
-			parts.box(parts.chrome, Vector3(0.012, 0.15, 0.03), at_tail.call(side * (face - 0.142), y) + out, CHROME)
+			_framed_lamp(parts, at_tail, side * (face - 0.005), y + 0.02, Vector2(0.1, 0.33), red)
+			parts.box(parts.lamps, Vector3(0.1, 0.06, 0.03), at_tail.call(side * (face - 0.005), y - 0.09) + out * 1.8, clear)
+		"barn":
+			# Big square lamps low on the corners, clear of the doors.
+			_framed_lamp(parts, at_tail, side * (face - 0.02), y + 0.02, Vector2(0.15, 0.2), red)
+			parts.box(parts.lamps, Vector3(0.15, 0.06, 0.03), at_tail.call(side * (face - 0.02), y - 0.05) + out * 1.8, clear)
 		"strip":
 			for i in 3:
 				parts.box(parts.lamps, Vector3(0.14, 0.075, 0.025), at_tail.call(side * (face - 0.08 - 0.165 * i), y) + out, red)
@@ -1154,6 +1228,68 @@ static func _tail_lamps(parts: CarParts, kind: String, at_tail: Callable, side: 
 		_:
 			parts.box(parts.lamps, Vector3(0.34, 0.12, 0.025), at_tail.call(side * (face - 0.2), y) + out, red)
 			parts.box(parts.lamps, Vector3(0.08, 0.12, 0.025), at_tail.call(side * (face - 0.42), y) + out, clear)
+
+
+## A lens in a bright frame that stands a little proud of the tail.
+static func _framed_lamp(parts: CarParts, at_tail: Callable, x: float, y: float, size: Vector2, lens: Color) -> void:
+	var at: Vector3 = at_tail.call(x, y) + Vector3(0.0, 0.0, 0.012)
+	parts.box(parts.lamps, Vector3(size.x, size.y, 0.025), at, lens)
+	for side in [-1.0, 1.0]:
+		parts.box(parts.chrome, Vector3(0.01, size.y + 0.02, 0.036), at + Vector3(side * (size.x * 0.5 + 0.005), 0.0, 0.0), CHROME)
+		parts.box(parts.chrome, Vector3(size.x, 0.01, 0.036), at + Vector3(0.0, side * (size.y * 0.5 + 0.005), 0.0), CHROME)
+
+
+## The model's name in raised script: uneven strokes that read as lettering.
+static func _lettering(parts: CarParts, at_tail: Callable, x: float, y: float) -> void:
+	for i in 7:
+		var tall: float = [0.036, 0.018, 0.022, 0.034, 0.018, 0.02, 0.018][i]
+		parts.box(parts.chrome, Vector3(0.012, tall, 0.008), at_tail.call(x + i * 0.022, y + tall * 0.5) + Vector3(0.0, 0.0, 0.004), CHROME)
+	parts.box(parts.chrome, Vector3(0.15, 0.005, 0.007), at_tail.call(x + 0.066, y + 0.003) + Vector3(0.0, 0.0, 0.004), CHROME)
+
+
+## Hinges, handle and rods of a van's back doors.
+static func _dress_barn_doors(parts: CarParts, at_tail: Callable, half: float) -> void:
+	for side in [-1.0, 1.0]:
+		for y in [0.24, -0.06]:
+			parts.box(parts.chrome, Vector3(0.09, 0.035, 0.016), at_tail.call(side * half, y) + Vector3(0.0, 0.0, 0.006), Color(0.3, 0.3, 0.31))
+			parts.cylinder_z(parts.chrome, 0.012, 0.03, at_tail.call(side * (half + 0.012), y) + Vector3(0.0, 0.0, 0.008), CHROME, 8)
+	parts.box(parts.dark, Vector3(0.15, 0.05, 0.008), at_tail.call(0.1, 0.17) + Vector3(0.0, 0.0, 0.003), Color(0.02, 0.02, 0.02))
+	parts.box(parts.chrome, Vector3(0.12, 0.022, 0.024), at_tail.call(0.1, 0.17) + Vector3(0.0, 0.0, 0.014), CHROME)
+
+
+## Bright strips along the sills, in lengths that bend with the doors.
+static func _add_sill_strips(parts: CarParts, p: Dictionary, arch: Vector4) -> void:
+	var from := arch.x + arch.w + 0.06
+	var to := arch.y - arch.w - 0.06
+	const STEPS := 8
+	for side in [-1.0, 1.0]:
+		var points: Array[Vector3] = []
+		for i in STEPS + 1:
+			var z := lerpf(from, to, float(i) / STEPS)
+			var y := CarShape._curve(p.bottom, z) + 0.085
+			points.append(Vector3(side * (CarShape.side_x(p, z, y, arch) + 0.001), y, z))
+		for i in STEPS:
+			parts.bar(parts.chrome, points[i], points[i + 1], 0.035, 0.012, CHROME)
+
+
+## What hangs in the window openings: the driver's mirror, and on work
+## vehicles the post of the quarter light in each front door.
+static func _add_window_fittings(parts: CarParts, p: Dictionary) -> void:
+	var c: Dictionary = p.cabin
+	var origin := cabin_position(p)
+	var header := origin + Vector3(0.0, 0.36 * c.height, CarShape.cabin_end(c, -1.0, 0.0, 0.86) + 0.03)
+	parts.tube(parts.dark, header, header + Vector3(0.0, -0.035, 0.05), 0.007, REVEAL, 5)
+	parts.box(parts.dark, Vector3(0.24, 0.055, 0.018), header + Vector3(0.0, -0.05, 0.055), Color(0.025, 0.025, 0.025))
+	parts.box(parts.chrome, Vector3(0.225, 0.043, 0.004), header + Vector3(0.0, -0.05, 0.066), Color(0.35, 0.38, 0.42))
+	if not p.get("vent", false):
+		return
+	for side in [-1.0, 1.0]:
+		var ends: Array[Vector3] = []
+		for f in [0.14, 0.86]:
+			var x := CarShape.cabin_side(c, f)
+			var top_z := CarShape.cabin_end(c, -1.0, CarShape.cabin_side(c, 0.86), 0.86)
+			ends.append(origin + Vector3(side * (x - 0.012), (f - 0.5) * c.height, top_z + 0.12 - 0.1 * (0.86 - f)))
+		parts.tube(parts.dark, ends[0], ends[1], 0.011, Color(0.03, 0.03, 0.03), 6)
 
 
 static func _round_lamp(parts: CarParts, at: Vector3, radius: float, lens: Color) -> void:

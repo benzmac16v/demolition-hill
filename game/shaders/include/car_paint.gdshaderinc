@@ -24,7 +24,7 @@ instance uniform vec4 arches = vec4(0.0);
 // window openings computed here, with pillars, instead of vertex alpha).
 instance uniform vec4 cabin_dims = vec4(0.0);
 // Cabin only: half width at the base and how much narrower the roof is.
-instance uniform vec2 cabin_shape = vec2(0.88, 0.16);
+instance uniform vec4 cabin_shape = vec4(0.88, 0.16, 0.1, 0.1);
 // Body only, car-local z of the panel seams: front door front edge, B seam,
 // last door's rear edge, hood rear edge (99 = none).
 instance uniform vec4 seams = vec4(99.0);
@@ -242,8 +242,10 @@ void fragment() {
 	if (cabin_dims.x > 0.0) {
 		float top = local_pos.y / cabin_dims.y + 0.5;
 		float in_band = step(0.1, top) * (1.0 - step(0.9, top));
-		float front = -cabin_dims.x * 0.5 + cabin_dims.z * top;
-		float rear = cabin_dims.x * 0.5 - cabin_dims.w * top;
+		// The edges of the side, where the screens have wrapped round to it.
+		float swell = 0.035 * 4.0 * top * (1.0 - top);
+		float front = -cabin_dims.x * 0.5 + cabin_dims.z * top + cabin_shape.z - swell;
+		float rear = cabin_dims.x * 0.5 - cabin_dims.w * top - cabin_shape.w + swell;
 		float along = (local_pos.z - front) / max(rear - front, 0.01);
 		float side_face = step(0.5, abs(local_normal.x));
 		// Rounded openings: distance to the nearest edge, negative inside.
@@ -251,7 +253,11 @@ void fragment() {
 		float mid = (top - 0.5) * cabin_dims.y;
 		if (side_face > 0.5) {
 			float len = rear - front;
-			float cuts[4] = { 0.0, min(panel.x, panel.y), max(panel.x, panel.y), 1.0 };
+			// Posts rise from the door seams, leaning only a little.
+			vec2 posts = vec2(min(panel.x, panel.y), max(panel.x, panel.y));
+			vec2 lean = 0.3 * top * (cabin_dims.z * (1.0 - posts) - cabin_dims.w * posts);
+			posts = mix(((posts - 0.5) * cabin_dims.x + lean - front) / len, vec2(9.0), step(1.5, posts));
+			float cuts[4] = { 0.0, posts.x, posts.y, 1.0 };
 			d = 1.0;
 			float from = 0.0;
 			for (int i = 1; i < 4; i++) {
@@ -259,7 +265,7 @@ void fragment() {
 					continue;
 				}
 				// Slim pillars between doors, stouter ones at each end.
-				float a = from * len + (from < 0.01 ? 0.075 : style_shape.y);
+				float a = from * len + (from < 0.01 ? 0.06 : style_shape.y);
 				float b = min(cuts[i] * len - style_shape.y, len - min(style_shape.x, 1.0));
 				if (cuts[i] > 0.99 && style_shape.x > 1.0) {
 					b = a;  // sheet metal all the way back
@@ -285,7 +291,7 @@ void fragment() {
 		}
 		window = step(d, 0.0) * in_band;
 		seal = (1.0 - smoothstep(0.013, 0.017, d)) * (1.0 - window);
-		bright = smoothstep(0.013, 0.017, d) * (1.0 - smoothstep(0.026, 0.03, d)) * step(0.5, panel.z) * step(panel.z, 1.5);
+		bright = smoothstep(0.013, 0.017, d) * (1.0 - smoothstep(0.026, 0.03, d)) * max(step(0.5, panel.z) * step(panel.z, 1.5), panel.w * (1.0 - side_face));
 		// The openings' dark vertex colour isn't for the metal round them, and a
 		// roof rack keeps its own.
 		tint.rgb = local_pos.y > cabin_dims.y * 0.5 ? COLOR.rgb : vec3(1.0);
@@ -352,9 +358,12 @@ void fragment() {
 			base = mix(base, cover * mix(0.75, 1.5, faded + fine * 0.35), vinyl);
 		} else if (style_shape.w < 1.5) {
 			// Printed wood in a pale frame.
-			float d = rounded_box(vec2(local_pos.z - 0.06, local_pos.y + 0.075), vec2(2.42, 0.215), 0.04);
-			float side = step(0.55, abs(local_normal.x)) * on_paint;
-			float grain = noise2(vec2(local_pos.z * 0.22 + seed, local_pos.y * 5.0)) * 0.65 + noise2(vec2(local_pos.z * 0.6, local_pos.y * 19.0)) * 0.35;
+			// On the sides, and again across the tailgate.
+			float gate = step(0.7, local_normal.z) * step(2.0, local_pos.z);
+			float d = gate > 0.5 ? rounded_box(local_pos.xy - vec2(0.0, 0.04), vec2(0.6, 0.15), 0.03) : rounded_box(vec2(local_pos.z - 0.06, local_pos.y + 0.075), vec2(2.42, 0.215), 0.04);
+			float side = max(step(0.55, abs(local_normal.x)), gate) * on_paint;
+			float run = gate > 0.5 ? local_pos.x : local_pos.z;
+			float grain = noise2(vec2(run * 0.22 + seed, local_pos.y * 5.0)) * 0.65 + noise2(vec2(run * 0.6, local_pos.y * 19.0)) * 0.35;
 			float board = smoothstep(0.0, 0.05, abs(fract((local_pos.y + 0.29) / 0.1075) - 0.5) * -1.0 + 0.5);
 			vec3 wood = mix(vec3(0.085, 0.036, 0.016), vec3(0.3, 0.15, 0.065), smoothstep(0.25, 0.75, grain)) * mix(0.5, 1.0, board);
 			float soft = max(fwidth(d), 0.001);
@@ -392,8 +401,8 @@ void fragment() {
 	}
 
 	// Old scrapes through to bare steel, a few more as the zones wear down.
-	// Slanted across the car: straight, a lid shows the same scratch in a row.
-	float streak = noise2(vec2(local_pos.z * 0.6 + local_pos.x * 0.47 + seed, local_pos.y * 9.0 + local_pos.x * 3.0));
+	// Slanted across the panel: straight, it shows the same scratch in a row.
+	float streak = noise2(vec2(local_pos.z * 0.6 + (local_pos.x + local_pos.y * 1.7) * 0.47 + seed, local_pos.y * 9.0 + local_pos.x * 3.0));
 	float scrape = smoothstep(0.8 - wear * 0.12, 0.87 - wear * 0.12, streak) * smoothstep(0.0, 0.15, wear + 0.05);
 
 	// Fresh rubs (damage mask y): fine streaks gouged level along the rub,

@@ -11,8 +11,18 @@ extends RefCounted
 ## Vertices around one body section and one cabin section.
 const RING := 60
 const CABIN_RING := 36
-## Stations along the cabin.
-const CABIN_STATIONS := 18
+## Stations along the cabin between its rounded ends.
+const CABIN_STATIONS := 12
+## Distances from each end of the cabin (m) sampled to round the windscreen
+## pillars and the leading edge of the roof, and how round they are.
+const CABIN_STEPS := [0.0, 0.007, 0.022, 0.05]
+const CABIN_ROUND := 0.05
+## Columns across the windscreen and rear window.
+const GLASS_COLUMNS := 14
+## How far curved glass stands out of the flat, halfway up: the screens and
+## the side windows. car_paint.gdshader lays the openings out on the same curve.
+const GLASS_SWELL := 0.035
+const SIDE_SWELL := 0.018
 ## Distances from each end (m) sampled densely to round the nose and tail.
 const END_STEPS := [0.0, 0.012, 0.045, 0.1, 0.17, 0.25]
 const BODY_SPACING := 0.1
@@ -62,7 +72,6 @@ static func body(p: Dictionary, arch: Vector4, tints: Array, bed_from := INF) ->
 			stations[nearest] = cut
 	var plan_radius: float = p.get("plan_radius", 0.18)
 	var rings: Array[PackedVector3Array] = []
-	var centres: Array[Vector3] = []
 	for z in stations:
 		var d := minf(z + half_length, half_length - z)
 		var inset := _corner_inset(d, plan_radius)
@@ -81,7 +90,6 @@ static func body(p: Dictionary, arch: Vector4, tints: Array, bed_from := INF) ->
 				x += signf(x) * flare * exp(-along * along / 0.3) * exp(-height * height / 0.12)
 			ring.append(Vector3(x, point.y, z - signf(z) * end_inset(p, signf(z), x, point.y) * (1.0 - smoothstep(0.0, END_REACH, d))))
 		rings.append(ring)
-		centres.append(Vector3(0.0, (top + bottom) * 0.5, z))
 	if p.has("cuts"):
 		_pin_lid_edges(rings, stations, p.half_width - LID_INSET)
 	var panels := tints.size()
@@ -90,7 +98,7 @@ static func body(p: Dictionary, arch: Vector4, tints: Array, bed_from := INF) ->
 		var z: float = stations[ring_index]
 		var panel := clampi(int((z + half_length) / p.length * panels), 0, panels - 1)
 		colors.append(tints[panel])
-	return _loft(rings, centres, colors, true, func(v: Vector3, base: Color) -> Color:
+	return _loft(rings, colors, true, func(v: Vector3, base: Color) -> Color:
 		# Pickup bed floor: black liner, flat like primer.
 		if v.z > bed_from and v.y > _curve(p.top, v.z) - 0.03 and absf(v.x) < p.half_width - 0.08:
 			return Color(0.25, 0.25, 0.26, 0.66)
@@ -167,34 +175,61 @@ static func cabin(c: Dictionary) -> ArrayMesh:
 	var height: float = c.height
 	var half_width: float = c.get("half_width", 0.88)
 	var inset: float = c.roof_inset
-	var section := _cabin_section(half_width, height, inset, c.get("crown", 0.035))
+	var section := _cabin_section(half_width, height, inset, c.get("crown", 0.045))
 	var rings: Array[PackedVector3Array] = []
-	var centres: Array[Vector3] = []
 	var colors: Array[Color] = []
-	for i in CABIN_STATIONS:
-		var s := float(i) / (CABIN_STATIONS - 1)
+	var share := func(y: float) -> float: return clampf((y + height * 0.5) / height, 0.0, 1.0)
+	# Distance from the nearer end and which end that is, or how far between.
+	var stations: Array[Vector2] = []
+	for d in CABIN_STEPS:
+		stations.append(Vector2(0.0, d))
+	for i in range(1, CABIN_STATIONS):
+		stations.append(Vector2(float(i) / CABIN_STATIONS, CABIN_STEPS[-1]))
+	for i in CABIN_STEPS.size():
+		stations.append(Vector2(1.0, CABIN_STEPS[-1 - i]))
+	for station in stations:
+		var s := station.x
+		var pull := _corner_inset(station.y, CABIN_ROUND) if s == 0.0 or s == 1.0 else 0.0
 		var ring := PackedVector3Array()
 		for point in section:
-			var f := clampf((point.y + height * 0.5) / height, 0.0, 1.0)
-			var front := cabin_end(c, -1.0, point.x, f)
-			var rear := cabin_end(c, 1.0, point.x, f)
-			ring.append(Vector3(point.x, point.y, lerpf(front, rear, s)))
+			var f: float = share.call(point.y)
+			var front := cabin_end(c, -1.0, point.x, f) + CABIN_STEPS[-1]
+			var rear := cabin_end(c, 1.0, point.x, f) - CABIN_STEPS[-1]
+			var z := lerpf(front, rear, s)
+			if s == 0.0:
+				z -= CABIN_STEPS[-1] - station.y
+			elif s == 1.0:
+				z += CABIN_STEPS[-1] - station.y
+			var x := signf(point.x) * maxf(absf(point.x) - pull * 0.6, 0.0)
+			ring.append(Vector3(x, point.y - pull * 0.6 * smoothstep(0.6, 1.0, f), z))
 		rings.append(ring)
-		centres.append(Vector3(0.0, 0.0, lerpf(-length * 0.5 + c.front_rake * 0.5, length * 0.5 - c.rear_rake * 0.5, s)))
 		colors.append(CarBodyBuilder.PANEL_TINTS[0])
-	return _loft(rings, centres, colors, true, func(v: Vector3, base: Color) -> Color:
+	return _loft(rings, colors, true, func(v: Vector3, base: Color) -> Color:
 		var f := (v.y + height * 0.5) / height
 		return CarBodyBuilder.WINDOW_TINT if f > 0.1 and f < 0.9 else base,
-		func(end: int, y: float) -> float:
-			return cabin_end(c, -1.0 if end == 0 else 1.0, 0.0, clampf((y + height * 0.5) / height, 0.0, 1.0)))
+		Callable(), GLASS_COLUMNS, func(end: int, row: int, across: float) -> float:
+			return cabin_end(c, -1.0 if end == 0 else 1.0, section[row].x * across, share.call(section[row].y)))
+
+
+## Half the cabin's width at height fraction `f`: leaning in, and bulging a
+## little on the way like curved side glass.
+static func cabin_side(c: Dictionary, f: float) -> float:
+	return float(c.get("half_width", 0.88)) * (1.0 - float(c.roof_inset) * f) + SIDE_SWELL * 4.0 * f * (1.0 - f)
 
 
 ## Z of the windscreen (`end` -1) or rear window (+1) at half width `x` and
-## height fraction `f`: raked, and curved in plan like real glass.
+## height fraction `f`: raked, wrapped round toward the pillars in plan (by
+## `bow` or `rear_bow` metres at the very edge), curved from sill to roof, and
+## rolled over into the roof at the top.
 static func cabin_end(c: Dictionary, end: float, x: float, f: float) -> float:
 	var rake: float = c.front_rake if end < 0.0 else c.rear_rake
-	var across: float = x / float(c.get("half_width", 0.88))
-	return end * (c.length * 0.5 - rake * f - float(c.get("bow", 0.1)) * across * across)
+	var across := minf(absf(x) / cabin_side(c, f), 1.0)
+	var wrap := 0.6 * across * across + 0.4 * pow(across, 5.0)
+	return end * (c.length * 0.5 - rake * f + GLASS_SWELL * 4.0 * f * (1.0 - f) - glass_bow(c, end) * wrap)
+
+
+static func glass_bow(c: Dictionary, end: float) -> float:
+	return c.get("bow", 0.16) if end < 0.0 else c.get("rear_bow", 0.12)
 
 
 ## Body section: bottom centre, round the +X side, over the top and back
@@ -275,6 +310,9 @@ static func _cabin_section(half_width: float, height: float, inset: float, crown
 	dense.append(Vector2(0.0, top))
 	for i in dense.size():
 		var v := dense[i]
+		var f := clampf((v.y - bottom) / height, 0.0, 1.0)
+		if i >= 6:
+			v.x += SIDE_SWELL * 4.0 * f * (1.0 - f) * minf(v.x / roof_half, 1.0)
 		if v.y > top - radius:
 			var w := clampf((v.y - (top - radius)) / radius, 0.0, 1.0)
 			v.y += crown * w * (1.0 - (v.x / roof_half) * (v.x / roof_half))
@@ -283,9 +321,10 @@ static func _cabin_section(half_width: float, height: float, inset: float, crown
 
 
 ## Joins rings into a smooth surface and closes both ends with gridded caps
-## (so the faces can curve, and crumple).
+## (so the faces can curve, and crumple). `end_at` gives a cap's z from its
+## end, row and place across (1 to -1); without it caps bow to `middle_of`.
 ## Every triangle is wound clockwise seen from outside (Godot's front).
-static func _loft(rings: Array[PackedVector3Array], centres: Array[Vector3], colors: Array[Color], caps: bool, color_of: Callable, middle_of := Callable()) -> ArrayMesh:
+static func _loft(rings: Array[PackedVector3Array], colors: Array[Color], caps: bool, color_of: Callable, middle_of := Callable(), columns := CAP_COLUMNS, end_at := Callable()) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -313,32 +352,33 @@ static func _loft(rings: Array[PackedVector3Array], centres: Array[Vector3], col
 				var left := ring[(count - j) % count]
 				# The middle column belongs to the bow's furthest point.
 				var middle: float = middle_of.call(end, (right.y + left.y) * 0.5) if middle_of.is_valid() else (right.z + left.z) * 0.5
-				for k in CAP_COLUMNS + 1:
-					var t := float(k) / CAP_COLUMNS
+				for k in columns + 1:
+					var t := float(k) / columns
 					var v := right.lerp(left, t)
 					var across := absf(t * 2.0 - 1.0)
-					v.z = lerpf(middle, right.z, across * across)
+					v.z = end_at.call(end, j, 1.0 - t * 2.0) if end_at.is_valid() else lerpf(middle, right.z, across * across)
 					st.set_color(color_of.call(v, colors[end]))
 					st.set_uv(Vector2(v.x, v.y))
 					st.add_vertex(v)
 			cap_info.append([base, end])
-			base += rows * (CAP_COLUMNS + 1)
+			base += rows * (columns + 1)
 	for i in rings.size() - 1:
-		var axis := (centres[i] + centres[i + 1]) * 0.5
 		for j in count:
 			var a := i * count + j
 			var b := (i + 1) * count + j
 			var c := i * count + (j + 1) % count
 			var d := (i + 1) * count + (j + 1) % count
-			_tri(st, rings, count, a, b, c, axis)
-			_tri(st, rings, count, b, d, c, axis)
+			# Rings run up the +X side and stack toward +Z, so this order is
+			# clockwise from outside whichever way the metal faces.
+			for index in [a, b, c, b, d, c]:
+				st.add_index(index)
 	for info in cap_info:
 		var base: int = info[0]
 		for j in rows - 1:
-			for k in CAP_COLUMNS:
-				var a := base + j * (CAP_COLUMNS + 1) + k
+			for k in columns:
+				var a := base + j * (columns + 1) + k
 				var b := a + 1
-				var c := a + CAP_COLUMNS + 1
+				var c := a + columns + 1
 				var d := c + 1
 				# Rows climb and columns run toward -X: clockwise from outside
 				# depends on which end it is.
@@ -348,23 +388,6 @@ static func _loft(rings: Array[PackedVector3Array], centres: Array[Vector3], col
 	st.generate_normals()
 	st.generate_tangents()
 	return st.commit()
-
-
-static func _tri(st: SurfaceTool, rings: Array[PackedVector3Array], count: int, a: int, b: int, c: int, axis: Vector3) -> void:
-	var pa: Vector3 = rings[a / count][a % count]
-	var pb: Vector3 = rings[b / count][b % count]
-	var pc: Vector3 = rings[c / count][c % count]
-	var centroid := (pa + pb + pc) / 3.0
-	var outward := Vector3(centroid.x - axis.x, centroid.y - axis.y, 0.0)
-	# Clockwise from outside: the right-hand normal points inward.
-	if (pb - pa).cross(pc - pa).dot(outward) < 0.0:
-		st.add_index(a)
-		st.add_index(b)
-		st.add_index(c)
-	else:
-		st.add_index(a)
-		st.add_index(c)
-		st.add_index(b)
 
 
 static func _stations(from: float, to: float, spacing: float) -> PackedFloat32Array:

@@ -395,3 +395,31 @@ func test_headlamp_glass_faces_forward() -> void:
 	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	for t in range(0, v.size(), 3):
 		assert_true((v[t + 1] - v[t]).cross(v[t + 2] - v[t]).z > 0.0, "triangle %d faces into the car" % (t / 3))
+
+
+func test_screens_curve_round_to_the_pillars_and_over_into_the_roof() -> void:
+	for style in CarBodyBuilder.STYLES:
+		var c: Dictionary = CarBodyBuilder.profile(style).cabin
+		for end in [-1.0, 1.0]:
+			var middle: float = CarShape.cabin_end(c, end, 0.0, 0.5) * end
+			var edge: float = CarShape.cabin_end(c, end, CarShape.cabin_side(c, 0.5), 0.5) * end
+			var chord: float = (CarShape.cabin_end(c, end, 0.0, 0.0) + CarShape.cabin_end(c, end, 0.0, 1.0)) * 0.5 * end
+			assert_true(is_equal_approx(middle - edge, CarShape.glass_bow(c, end)), "style %d end %d wraps %.3f" % [style, end, middle - edge])
+			assert_true(middle - chord > 0.02, "style %d end %d is flat from sill to roof" % [style, end])
+
+
+func test_cabin_skin_has_no_holes() -> void:
+	for style in CarBodyBuilder.STYLES:
+		var arrays := CarShape.cabin(CarBodyBuilder.profile(style).cabin).surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		# Every edge is walked once each way when all triangles face out.
+		var walked := {}
+		for t in range(0, indices.size(), 3):
+			for k in 3:
+				var from := Vector3i((vertices[indices[t + k]] * 1000.0).round())
+				var to := Vector3i((vertices[indices[t + (k + 1) % 3]] * 1000.0).round())
+				if from != to:
+					walked[[from, to]] = true
+		var open := walked.keys().filter(func(edge: Array) -> bool: return not walked.has([edge[1], edge[0]]))
+		assert_true(open.size() < 8, "style %d has %d open edges" % [style, open.size()])

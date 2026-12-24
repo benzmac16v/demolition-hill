@@ -126,7 +126,7 @@ func ring_z(st: SurfaceTool, inner: float, outer: float, position: Vector3, colo
 ## Wrap-around bumper: a rounded bar across the face at `face_z` that
 ## curves back along both sides. `inward` is +1 for the front bumper (the
 ## car lies toward +Z) and -1 for the rear.
-func bumper(st: SurfaceTool, half_width: float, face_z: float, inward: float, y: float, height: float, depth: float, wrap: float, color: Color) -> void:
+func bumper(st: SurfaceTool, half_width: float, face_z: float, inward: float, y: float, height: float, depth: float, wrap: float, color: Color, folded := false) -> void:
 	var corner := 0.22
 	var zc := face_z + inward * corner
 	var path: Array = []  # [centre, outward normal]
@@ -145,30 +145,40 @@ func bumper(st: SurfaceTool, half_width: float, face_z: float, inward: float, y:
 		path.append([Vector3(half_width - corner, y, zc) + n * corner, n])
 	for i in 4:
 		path.append([Vector3(half_width, y, zc + inward * wrap * (i / 3.0)), Vector3.RIGHT])
-	# Superellipse section in the (outward, up) plane with exact normals.
-	var section: Array = []  # [offset out, offset up, normal out, normal up]
-	var steps := 16
-	var exponent := 6.0
+	# The section in the (outward, up) plane, a facet at a time:
+	# [offset out, offset up, normal out, normal up] at both of its ends.
+	var facets: Array = []
 	var a_half := depth * 0.5
 	var b_half := height * 0.5
-	for k in steps:
-		var t := TAU * k / steps
-		var c := cos(t)
-		var s := sin(t)
-		var ox := a_half * signf(c) * pow(absf(c), 2.0 / exponent)
-		var oy := b_half * signf(s) * pow(absf(s), 2.0 / exponent)
-		var gx := signf(ox) * pow(absf(ox / a_half), exponent - 1.0) / a_half
-		var gy := signf(oy) * pow(absf(oy / b_half), exponent - 1.0) / b_half
-		var g := Vector2(gx, gy).normalized()
-		section.append([ox, oy, g.x, g.y])
+	if folded:
+		# Pressed steel: a top shelf, a face with a ridge, and a rolled bottom.
+		var fold := [[-1.0, 1.0], [0.3, 1.0], [0.72, 0.74], [1.0, 0.2], [0.88, -0.5], [0.45, -1.0], [-1.0, -1.0]]
+		for k in fold.size() - 1:
+			var from := Vector2(fold[k][0] * a_half, fold[k][1] * b_half)
+			var to := Vector2(fold[k + 1][0] * a_half, fold[k + 1][1] * b_half)
+			var n := Vector2(from.y - to.y, to.x - from.x).normalized()
+			facets.append([[from.x, from.y, n.x, n.y], [to.x, to.y, n.x, n.y]])
+	else:
+		# A superellipse with exact normals.
+		var steps := 16
+		var exponent := 6.0
+		var section: Array = []
+		for k in steps:
+			var t := TAU * k / steps
+			var ox := a_half * signf(cos(t)) * pow(absf(cos(t)), 2.0 / exponent)
+			var oy := b_half * signf(sin(t)) * pow(absf(sin(t)), 2.0 / exponent)
+			var g := Vector2(signf(ox) * pow(absf(ox / a_half), exponent - 1.0) / a_half, signf(oy) * pow(absf(oy / b_half), exponent - 1.0) / b_half).normalized()
+			section.append([ox, oy, g.x, g.y])
+		for k in steps:
+			facets.append([section[k], section[(k + 1) % steps]])
 	for k in path.size() - 1:
-		for j in steps:
-			var corners := [[k, j], [k + 1, j], [k, (j + 1) % steps], [k + 1, j], [k + 1, (j + 1) % steps], [k, (j + 1) % steps]]
+		for facet in facets:
+			var corners := [[k, 0], [k + 1, 0], [k, 1], [k + 1, 0], [k + 1, 1], [k, 1]]
 			var points: Array[Vector3] = []
 			var normals: Array[Vector3] = []
 			for c in corners:
 				var at: Array = path[c[0]]
-				var sec: Array = section[c[1]]
+				var sec: Array = facet[c[1]]
 				var out: Vector3 = at[1]
 				points.append(at[0] + out * sec[0] + Vector3.UP * sec[1])
 				normals.append((out * sec[2] + Vector3.UP * sec[3]).normalized())
