@@ -20,10 +20,12 @@ const MAX_ACCESSORIES := 1024
 const MAX_PARTS := 200
 const MAX_POINTS := 64
 const MAX_SAY := 24
+## What career mode asks for one that doesn't say.
+const PRICE := 100
 ## Metres from the mount.
 const REACH := 8.0
 
-const KEYS := ["name", "mount", "about", "parts", "effect", "loosens", "drops", "stretch", "comment"]
+const KEYS := ["name", "mount", "about", "price", "parts", "effect", "loosens", "drops", "stretch", "comment"]
 ## Kilos, shares, and square metres of drag.
 const EFFECTS := {"weight": [0.0, 10000.0], "power": [0.0, 50.0], "grip": [0.1, 10.0], "drag": [0.0, 20.0], "body": [0.1, 10.0]}
 ## What each kind of part needs, and what it may have besides.
@@ -45,7 +47,7 @@ static func count() -> int:
 	return _all.size()
 
 
-## {id, text, name, about, mount, parts, effect, loosens, drops, stretch, listed}, or {}.
+## {id, text, name, about, price, mount, parts, effect, loosens, drops, stretch, listed}, or {}.
 static func recipe(number: int) -> Dictionary:
 	return _all[number] if number >= 0 and number < count() else {}
 
@@ -129,15 +131,20 @@ static func pack(numbers: Array) -> Array:
 
 ## The numbers here of a set packed anywhere, from untrusted data.
 static func unpack(raw) -> Array:
+	return clean(unpack_all(raw, MOUNTS.size()))
+
+
+## The same for a shelf full, with any number to a mount.
+static func unpack_all(raw, most: int) -> Array:
 	var numbers := []
 	if typeof(raw) == TYPE_ARRAY:
-		for item in raw.slice(0, MOUNTS.size()):
+		for item in raw.slice(0, most):
 			if typeof(item) == TYPE_STRING and OURS.has(item):
 				numbers.append(OURS.find(item))
 			elif typeof(item) == TYPE_DICTIONARY and typeof(item.get("id")) == TYPE_STRING and typeof(item.get("recipe")) == TYPE_STRING \
 					and item.id.length() <= 80 and item.recipe.length() <= MAX_RECIPE:
 				numbers.append(admit(item.id, item.recipe))
-	return clean(numbers)
+	return numbers.filter(func(number): return number >= 0)
 
 
 ## What a bot might have bolted on: usually nothing.
@@ -190,6 +197,9 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 			problems.append("\"%s\" must be a number from 0 to 100" % key)
 		else:
 			when[key] = float(value)
+	var price = raw.get("price", PRICE)
+	if not _is_number(price, 0.0, 1000000.0):
+		problems.append("\"price\" must be a number from 0 to 1000000")
 	if typeof(raw.get("stretch", false)) != TYPE_BOOL:
 		problems.append("\"stretch\" must be true or false")
 	var parts := []
@@ -204,7 +214,7 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 			parts.append(part)
 	if not problems.is_empty():
 		return {}
-	return {"name": title, "about": CarCatalog._text(raw.get("about", ""), CarCatalog.MAX_ABOUT), "mount": mount, "parts": parts, "effect": effect,
+	return {"name": title, "about": CarCatalog._text(raw.get("about", ""), CarCatalog.MAX_ABOUT), "price": int(price), "mount": mount, "parts": parts, "effect": effect,
 		"loosens": when.loosens, "drops": when.drops, "stretch": raw.get("stretch", false)}
 
 

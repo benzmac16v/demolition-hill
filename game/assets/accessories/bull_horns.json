@@ -2,6 +2,7 @@
 	"name": "Bull horns",
 	"mount": "hood",
 	"about": "Every county has one car with these. Now it is yours.",
+	"price": 60,
 	"effect": {"weight": 6},
 	"parts": [
 		{"is": "box", "size": [0.34, 0.08, 0.1], "at": [0, 0.05, -0.35], "color": "#4a2f1c"},

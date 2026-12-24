@@ -2,6 +2,7 @@
 	"name": "Number sign",
 	"mount": "roof",
 	"about": "A plywood wedge with your number on it, so the judges can tell who did it.",
+	"price": 40,
 	"effect": {"weight": 12, "drag": 0.05},
 	"parts": [
 		{"is": "box", "size": [1.0, 0.46, 0.03], "at": [0, 0.26, -0.09], "turn": [14, 0, 0], "color": "#f2ead2"},

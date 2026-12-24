@@ -2,6 +2,7 @@
 	"name": "Spare tire",
 	"mount": "rear",
 	"about": "Chained to the back, where somebody else will use it first.",
+	"price": 25,
 	"effect": {"weight": 18},
 	"parts": [
 		{"is": "cylinder", "radius": 0.33, "height": 0.2, "at": [0, 0.2, 0.12], "turn": [90, 0, 0], "color": "#17171a"},

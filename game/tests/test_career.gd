@@ -263,3 +263,83 @@ func test_career_page_buys_repairs_and_offers_events() -> void:
 	page.open_tab(0)
 	assert_true(page._choices().size() == Game.career.events.size(), "%d events to press" % page._choices().size())
 	Game.career = kept
+
+
+func test_accessories_are_bought_once_and_worn_one_to_a_mount() -> void:
+	# Arrange
+	var career := Career.new("", 5)
+	career.cars = [_car(0, 100), _car(3, 100)] as Array[Dictionary]
+	var blower := AccessoryCatalog.find("blower")
+	var horns := AccessoryCatalog.find("bull_horns")
+	var wing := AccessoryCatalog.find("wing")
+	var price: int = AccessoryCatalog.recipe(blower).price
+	career.money = price - 1
+
+	# Act / Assert
+	assert_true(not career.buy_accessory(blower) and career.worn.is_empty(), "bought without the money")
+	assert_true(not career.wear(blower, true), "wears what isn't theirs")
+	career.money = price + 1000
+	assert_true(career.buy_accessory(blower) and career.money == 1000 and career.worn == [blower], "$%d, wears %s" % [career.money, career.worn])
+	assert_true(not career.buy_accessory(blower) and career.money == 1000, "paid twice")
+	assert_true(career.buy_accessory(horns) and career.buy_accessory(wing), "couldn't buy more")
+	assert_true(career.worn == [horns, wing], "both on the hood: %s" % [career.worn])
+	career.select(1)
+	assert_true(career.round_config(_event(1)).cars[0].accessories == [horns, wing], "left at home")
+	assert_true(career.wear(blower, true) and career.worn == [blower, wing], "didn't swap: %s" % [career.worn])
+	assert_true(career.wear(wing, false) and career.worn == [blower] and career.accessories.size() == 3, "didn't come off")
+
+
+func test_accessories_are_saved_and_outlive_their_mod() -> void:
+	# Arrange
+	var path := "user://test_career_accessories.json"
+	var text := "{\"name\": \"Crate\", \"mount\": \"roof\", \"price\": 30, \"parts\": [{\"is\": \"box\", \"size\": [0.4, 0.3, %s]}]}"
+	var old := AccessoryCatalog.admit("test/crate", text % "0.4", PackedStringArray(), true)
+	var sign := AccessoryCatalog.find("number_sign")
+	var career := Career.new(path, 5)
+	career.money = 1000
+	assert_true(career.buy_accessory(sign) and career.buy_accessory(old) and career.worn == [old], "couldn't buy")
+
+	# Act: gone, and then back with a change.
+	AccessoryCatalog.recipe(old).listed = false
+	var without := Career.new(path)
+	var shelf := without.accessory_shelf()
+	var changed := AccessoryCatalog.admit("test/crate", text % "0.5", PackedStringArray(), true)
+	without.accessory_shelf()
+	var again := Career.new(path)
+
+	# Assert
+	assert_true(without.accessories.size() == 2 and shelf.has(old), "lost with the mod: %s" % [shelf])
+	assert_true(changed != old and without.worn == [changed] and again.worn == [changed], "has to buy it again: %s, %s" % [without.worn, again.worn])
+	var raw := career.to_dict()
+	raw.accessories = [3, "nonsense", {"id": "x", "recipe": "{"}, "flag"]
+	raw.worn = ["blower", "flag"]
+	assert_true(again.from_dict(raw), "choked")
+	assert_true(again.accessories == [AccessoryCatalog.find("flag")] and again.worn == again.accessories, "kept %s" % [again.accessories])
+	raw.erase("accessories")
+	assert_true(again.from_dict(raw) and again.accessories.is_empty() and again.worn.is_empty(), "a career from before them")
+	AccessoryCatalog.recipe(changed).listed = false
+	DirAccess.remove_absolute(path)
+
+
+func test_career_page_sells_accessories() -> void:
+	# Arrange
+	var kept: Career = Game.career
+	Game.career = Career.new("", 5)
+	Game.career.cars = [_car(0, 100)] as Array[Dictionary]
+	Game.career.money = 100
+	var page := CareerPage.new()
+	spawn(page)
+	page.enter()
+
+	# Act / Assert
+	page.open_tab(3)
+	var sign := AccessoryCatalog.find("number_sign")
+	assert_true(page._choices().size() == Game.career.accessory_shelf().size(), "%d on sale" % page._choices().size())
+	assert_true(page.shown.accessories == [sign] and Game.career.worn.is_empty(), "not tried on")
+	page._choices()[0].pressed.emit()
+	assert_true(Game.career.worn == [sign] and page.shown.accessories == [sign], "not bought")
+	page._choices()[0].pressed.emit()
+	assert_true(Game.career.worn.is_empty() and page.shown.accessories.is_empty(), "still on")
+	page.open_tab(CareerPage.LOT)
+	assert_true(page.shown.accessories.is_empty(), "the lot's cars wear them")
+	Game.career = kept

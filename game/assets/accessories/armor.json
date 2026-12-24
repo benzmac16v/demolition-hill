@@ -2,6 +2,7 @@
 	"name": "Door plates",
 	"mount": "sides",
 	"about": "Quarter inch steel off a scrapped silo. Heavy, and worth it.",
+	"price": 450,
 	"effect": {"weight": 110, "body": 1.1},
 	"parts": [
 		{"is": "plate", "points": [[0.03, 0.08, -0.88], [0.03, 0.08, 0.88], [0.03, 0.44, 0.82], [0.03, 0.5, 0.0], [0.03, 0.44, -0.82]], "thick": 0.012, "color": "#4b4641"},

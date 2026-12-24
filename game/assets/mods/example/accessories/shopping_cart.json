@@ -2,6 +2,7 @@
 	"name": "Shopping cart",
 	"mount": "front",
 	"about": "Found it like this.",
+	"price": 20,
 	"effect": {"weight": 16, "drag": 0.05},
 	"loosens": 80,
 	"drops": 40,

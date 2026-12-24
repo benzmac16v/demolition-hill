@@ -40,7 +40,8 @@ tires wet pavement and snow tires snow and ice. All-terrains are fair anywhere.
 
 **Accessories:** under **Your car > Accessories**, bolt something on the roof,
 hood, trunk, front, rear and sides. Some add power, strength or weight. They can be
-knocked off, and then their effect goes too. Career mode doesn't have them yet.
+knocked off, and then their effect goes too. In career
+mode you buy them; they fit every car you own, and you pick up what fell off.
 
 **Events:** the host picks one.
 

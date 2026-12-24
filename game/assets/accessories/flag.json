@@ -2,6 +2,7 @@
 	"name": "Checkered flag",
 	"mount": "roof",
 	"about": "Fly it before the race. Nobody promises you will after.",
+	"price": 15,
 	"effect": {"weight": 2, "drag": 0.02},
 	"loosens": 60,
 	"parts": [

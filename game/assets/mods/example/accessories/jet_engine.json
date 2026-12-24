@@ -2,6 +2,7 @@
 	"name": "Jet engine",
 	"mount": "trunk",
 	"about": "Surplus. No returns.",
+	"price": 2500,
 	"effect": {"weight": 180, "power": 2.2},
 	"drops": 8,
 	"parts": [

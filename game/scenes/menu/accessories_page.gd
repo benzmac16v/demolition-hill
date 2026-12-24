@@ -29,7 +29,7 @@ func _init() -> void:
 	first_control = _lists[0]
 	_about = ModsPage._line(self, "", &"Small")
 	_about.custom_minimum_size = Vector2(0, 62)
-	ModsPage._line(self, "They can be knocked off, and then no longer help or weigh you down. Career mode doesn't have them yet.", &"Small")
+	ModsPage._line(self, "They can be knocked off, and then no longer help or weigh you down. In career mode you buy them.", &"Small")
 	show_choices()
 
 

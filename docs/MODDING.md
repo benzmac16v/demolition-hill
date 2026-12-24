@@ -165,7 +165,8 @@ banking: there are no hills or jumps. The derby keeps its own arena.
 ```
 
 Our own 14 are written the same way, in `game/assets/accessories`. A car wears
-one on each mount.
+one on each mount. In career mode a bought one stays yours when its file changes
+or the mod is gone.
 
 | Key | What it is |
 | --- | --- |
@@ -174,6 +175,7 @@ one on each mount.
 | `parts` | Required. 1 to 200, see below |
 | `effect` | What it does to the car, below. Left out, it's only for looks |
 | `loosens`, `drops` | Health (0-100) of that part of the car at which it starts to flap and falls off. 45 and 18 if left out. Only for the roof and sides, and a trunk piece on a roof |
+| `price` | What it costs in career mode, 0 to 1000000. 100 if left out |
 | `stretch` | `true` makes it as wide as the car (as long, on the sides) |
 | `about`, `comment` | A line for the menu, and one the game ignores |
 

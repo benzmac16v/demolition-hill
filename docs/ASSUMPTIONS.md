@@ -132,4 +132,4 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 123 | P2 | Camera | **Looking round turns at most 110 degrees a second,** adjustable from 30 to 360. Crashes jolt the view a little, which can be turned off. | `Settings.look_speed`, `camera_shake` |
 | 124 | P1 | Mods | **Accessories are for everybody, not only mods:** 14 of ours, one on each of six mounts, free to pick. A bot wears about one. They change little (at most 6% power); mods can do what they like. | `AccessoryCatalog`, `pick` |
 | 125 | P1 | Mods | **An accessory's weight, power, grip and drag go when it's knocked off.** Added strength stays: the metal is made once, at the start. | `Accessories._switch` |
-| 126 | P2 | Career | **Your career car can't wear accessories yet;** rivals do. Selling them comes later. | `Career.round_config` |
+| 126 | P2 | Career | **Accessories are bought once, like tires:** $5 (tin cans) to $900 (blower). They fit every car owned, are never lost, and can't be sold. Rivals still wear some for free. | `Career.buy_accessory`, `"price"` |

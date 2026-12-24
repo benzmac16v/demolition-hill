@@ -2,6 +2,7 @@
 	"name": "Pizza delivery",
 	"mount": "roof",
 	"about": "Thirty minutes or the car is free.",
+	"price": 60,
 	"effect": {"weight": 8, "drag": 0.06},
 	"comment": "A lit box with a red top and bottom, and writing on both sides. x is right, y up, z back, in metres.",
 	"parts": [

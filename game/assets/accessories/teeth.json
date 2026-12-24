@@ -2,6 +2,7 @@
 	"name": "Shark teeth",
 	"mount": "front",
 	"about": "Cut from a filing cabinet. It never bit anyone either.",
+	"price": 45,
 	"effect": {"weight": 7},
 	"parts": [
 		{"is": "plate", "points": [[-0.8, 0.09, 0.0], [0.8, 0.09, 0.0], [0.74, -0.18, 0.0], [-0.74, -0.18, 0.0]], "thick": 0.02, "color": "#6d1512"},

@@ -68,6 +68,11 @@ var current := 0
 ## fits every car and never wears out.
 var tires: Array[int] = [Tires.Kind.ALL_TERRAIN]
 var fitted: int = Tires.Kind.ALL_TERRAIN
+## The accessories (AccessoryCatalog numbers) on the shelf, and those bolted on.
+## They go along to whichever car is raced, and what's knocked off is picked up
+## again afterwards.
+var accessories: Array[int] = []
+var worn: Array[int] = []
 ## For sale, each with a "price".
 var lot: Array[Dictionary] = []
 ## On offer: {"contest", "layout", "paving", "daytime", "weather", "league"}.
@@ -100,6 +105,8 @@ func start_over() -> void:
 	current = 0
 	tires = [Tires.Kind.ALL_TERRAIN]
 	fitted = Tires.Kind.ALL_TERRAIN
+	accessories.clear()
+	worn.clear()
 	news = LEAGUES[0].story
 	_new_week()
 	# The first car has to be one they can pay for.
@@ -222,6 +229,59 @@ func fit_tires(kind: int) -> bool:
 	return true
 
 
+## Everything to show in the shop: what's for sale, and what they own from mods
+## that are gone or switched off.
+func accessory_shelf() -> Array[int]:
+	_follow_mods()
+	var shelf: Array[int] = []
+	for mount: String in AccessoryCatalog.MOUNTS:
+		shelf.append_array(AccessoryCatalog.choices(mount))
+		for number in accessories:
+			if AccessoryCatalog.recipe(number).mount == mount and not shelf.has(number):
+				shelf.append(number)
+	return shelf
+
+
+## Buys one and bolts it on, in place of whatever was there.
+func buy_accessory(number: int) -> bool:
+	_follow_mods()
+	var recipe := AccessoryCatalog.recipe(number)
+	if recipe.is_empty() or accessories.has(number) or recipe.price > money:
+		return false
+	money -= recipe.price
+	accessories.append(number)
+	_help_out()
+	return wear(number, true)
+
+
+func wear(number: int, on: bool) -> bool:
+	if not accessories.has(number):
+		return false
+	worn.erase(number)
+	# The last one on a mount is the one that stays.
+	worn.assign(AccessoryCatalog.clean(worn + ([number] if on else [])))
+	save()
+	return true
+
+
+## A mod's accessory gets another number when its file changes. What they
+## bought is still theirs, as the mod has it now.
+func _follow_mods() -> void:
+	accessories.assign(_as_now(accessories))
+	worn.assign(AccessoryCatalog.clean(_as_now(worn)))
+
+
+static func _as_now(numbers: Array) -> Array:
+	var now := []
+	for number: int in numbers:
+		var found := number if AccessoryCatalog.recipe(number).listed else AccessoryCatalog.find(AccessoryCatalog.recipe(number).id)
+		if found < 0:
+			found = number
+		if not now.has(found):
+			now.append(found)
+	return now
+
+
 # --- Events -----------------------------------------------------------------
 
 static func purse(event: Dictionary, place: int) -> int:
@@ -299,8 +359,9 @@ func _win_in_league() -> void:
 func round_config(event: Dictionary) -> Dictionary:
 	var about: Dictionary = LEAGUES[event.league]
 	var mine := car()
+	_follow_mods()
 	var grid: Array = [{"kind": "human", "peer": 1, "name": "You", "paint": mine.paint, "style": mine.style, "number": mine.number,
-		"health": mine.health.duplicate(), "tires": fitted}]
+		"health": mine.health.duplicate(), "tires": fitted, "accessories": worn.duplicate()}]
 	var taken := {mine.number: true}
 	# The better the league, the more of them turn up on the right tires.
 	var right := Tires.best(event.paving, event.weather)
@@ -406,7 +467,8 @@ func save() -> void:
 
 func to_dict() -> Dictionary:
 	return {"version": VERSION, "money": money, "league": league, "league_wins": league_wins, "wins": wins, "played": played,
-		"champion": champion, "current": current, "tires": tires.duplicate(), "fitted": fitted, "news": news, "events": events.map(TrackCatalog.pack),
+		"champion": champion, "current": current, "tires": tires.duplicate(), "fitted": fitted, "accessories": AccessoryCatalog.pack(accessories),
+		"worn": AccessoryCatalog.pack(worn), "news": news, "events": events.map(TrackCatalog.pack),
 		"cars": cars.map(_car_to_dict), "lot": lot.map(_car_to_dict)}
 
 
@@ -470,6 +532,8 @@ func from_dict(raw) -> bool:
 	fitted = _choice(raw, "fitted", Tires.NAMES)
 	if not tires.has(fitted):
 		fitted = Tires.Kind.ALL_TERRAIN
+	accessories.assign(_as_now(AccessoryCatalog.unpack_all(raw.get("accessories"), AccessoryCatalog.MAX_ACCESSORIES)))
+	worn.assign(AccessoryCatalog.clean(_as_now(AccessoryCatalog.unpack(raw.get("worn"))).filter(accessories.has)))
 	if events.is_empty():
 		_new_week()
 	_help_out()

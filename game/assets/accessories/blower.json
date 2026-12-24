@@ -2,6 +2,7 @@
 	"name": "Blower",
 	"mount": "hood",
 	"about": "A supercharger through the hood. Some of it is even connected.",
+	"price": 900,
 	"effect": {"weight": 35, "power": 1.06, "drag": 0.04},
 	"parts": [
 		{"is": "box", "size": [0.5, 0.1, 0.62], "at": [0, 0.03, 0.0], "color": "#1d1d1f"},

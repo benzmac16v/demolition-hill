@@ -7,8 +7,8 @@ extends VBoxContainer
 ## A different car should be on show (`shown`).
 signal shown_changed
 
-const TABS := ["Events", "Garage", "Tires", "Buy a car"]
-const LOT := 3
+const TABS := ["Events", "Garage", "Tires", "Accessories", "Buy a car"]
+const LOT := 4
 ## Longest a second press may take to start the career over.
 const SURE_SECONDS := 3.0
 
@@ -87,6 +87,8 @@ func _refresh() -> void:
 			_build_garage()
 		2:
 			_build_tires()
+		3:
+			_build_accessories()
 		LOT:
 			_build_lot()
 	if held >= 0:
@@ -116,10 +118,11 @@ func _focus_first() -> void:
 	(choices[first] if first < choices.size() else _tab_buttons[_tab]).grab_focus()
 
 
-func _show(car: Dictionary) -> void:
+func _show(car: Dictionary, wearing: Array = _career.worn) -> void:
 	var next := {}
 	if not car.is_empty():
-		next = {"style": car.style, "paint": car.paint, "number": car.number, "health": car.health.duplicate(), "tires": _career.fitted}
+		next = {"style": car.style, "paint": car.paint, "number": car.number, "health": car.health.duplicate(), "tires": _career.fitted,
+			"accessories": wearing.duplicate()}
 	if next != shown:
 		shown = next
 		shown_changed.emit()
@@ -285,10 +288,42 @@ func _build_tires() -> void:
 		button.modulate.a = 1.0 if owned or Tires.PRICES[kind] <= _career.money else 0.55
 
 
+# --- Accessories --------------------------------------------------------------
+
+func _build_accessories() -> void:
+	_show(_career.car())
+	_say(_body, "One on each place. They fit every car you own, and you pick up what gets knocked off.")
+	var mount := ""
+	for number in _career.accessory_shelf():
+		var recipe := AccessoryCatalog.recipe(number)
+		if recipe.mount != mount:
+			mount = recipe.mount
+			var heading := _say(_body, AccessoryCatalog.MOUNT_NAMES[AccessoryCatalog.MOUNTS.find(mount)])
+			heading.add_theme_color_override("font_color", FairTheme.MUSTARD)
+		var owned := _career.accessories.has(number)
+		var on := _career.worn.has(number)
+		var title: String = recipe.name
+		if on:
+			title = "> %s: on the car" % title
+		elif owned:
+			title += ": put it on"
+		else:
+			title = "%s: %s" % ["$" + Career.commas(recipe.price) if recipe.price > 0 else "Free", title]
+		var effect := AccessoryCatalog.effect_text(number)
+		var button := _choice(_body, title + (" (%s)" % effect if effect != "" else ""), recipe.about, func():
+			if _career.wear(number, not on) if owned else _career.buy_accessory(number):
+				_refresh())
+		# Trying one on is free.
+		var look := func(): _show(_career.car(), _career.worn if owned else AccessoryCatalog.clean(_career.worn + [number]))
+		button.focus_entered.connect(look)
+		button.mouse_entered.connect(look)
+		button.modulate.a = 1.0 if owned or recipe.price <= _career.money else 0.55
+
+
 # --- The lot --------------------------------------------------------------------
 
 func _build_lot() -> void:
-	_show(_career.lot[0] if not _career.lot.is_empty() else {})
+	_show(_career.lot[0] if not _career.lot.is_empty() else {}, [])
 	var full := _career.cars.size() >= Career.MAX_CARS
 	_say(_body, "Your garage is full: sell one first." if full else "Better condition costs more. New ones come in after every event.")
 	var about := _say(_body, "")
@@ -302,7 +337,7 @@ func _build_lot() -> void:
 		button.modulate.a = 1.0 if offer.price <= _career.money and not full else 0.55
 		var look := func():
 			about.text = CarSpecs.of(offer.style).about
-			_show(offer)
+			_show(offer, [])
 		button.focus_entered.connect(look)
 		button.mouse_entered.connect(look)
 

@@ -2,6 +2,7 @@
 	"name": "Oil drum",
 	"mount": "trunk",
 	"about": "Empty, officially.",
+	"price": 30,
 	"effect": {"weight": 24, "drag": 0.05},
 	"parts": [
 		{"is": "cylinder", "radius": 0.24, "height": 0.82, "at": [0, 0.27, 0], "turn": [0, 0, 90], "color": "#a8301c"},

@@ -3,6 +3,7 @@
 	"mount": "trunk",
 	"stretch": true,
 	"about": "At these speeds it presses down about as hard as a sandwich.",
+	"price": 120,
 	"effect": {"weight": 11, "drag": 0.12},
 	"parts": [
 		{"is": "box", "size": [1.5, 0.022, 0.09], "at": [0, 0.4, 0.14], "turn": [0, 0, 0], "look": "paint"},

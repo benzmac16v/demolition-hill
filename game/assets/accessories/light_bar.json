@@ -2,6 +2,7 @@
 	"name": "Light bar",
 	"mount": "roof",
 	"about": "Four big lamps on a rail. They look brighter than they are.",
+	"price": 90,
 	"effect": {"weight": 9, "drag": 0.03},
 	"parts": [
 		{"is": "pipe", "points": [[-0.62, 0.1, 0], [0.62, 0.1, 0]], "radius": 0.02, "look": "chrome"},
