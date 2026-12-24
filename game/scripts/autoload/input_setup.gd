@@ -6,6 +6,8 @@ extends Node
 
 const STICK_DEADZONE := 0.15
 const TRIGGER_DEADZONE := 0.05
+## Only the direction counts for looking around, so it takes a real push.
+const LOOK_DEADZONE := 0.35
 
 ## action name -> {deadzone, keys: [Key], buttons: [JoyButton], axes: [[JoyAxis, direction]]}
 const ACTIONS := {
@@ -48,6 +50,26 @@ const ACTIONS := {
 	"camera": {
 		"keys": [KEY_C],
 		"buttons": [JOY_BUTTON_BACK],
+	},
+	"look_left": {
+		"deadzone": LOOK_DEADZONE,
+		"keys": [KEY_J],
+		"axes": [[JOY_AXIS_RIGHT_X, -1.0]],
+	},
+	"look_right": {
+		"deadzone": LOOK_DEADZONE,
+		"keys": [KEY_L],
+		"axes": [[JOY_AXIS_RIGHT_X, 1.0]],
+	},
+	"look_ahead": {
+		"deadzone": LOOK_DEADZONE,
+		"keys": [KEY_I],
+		"axes": [[JOY_AXIS_RIGHT_Y, -1.0]],
+	},
+	"look_back": {
+		"deadzone": LOOK_DEADZONE,
+		"keys": [KEY_K],
+		"axes": [[JOY_AXIS_RIGHT_Y, 1.0]],
 	},
 	"debug_overlay": {
 		"keys": [KEY_F3],
