@@ -41,14 +41,31 @@ void fragment() {
 	float along = UV.y * lap_length;
 	vec2 wear = texture(wear_map, UV).rg;
 
-	Layer packed = sample_layer(packed_albedo, packed_normal, packed_orh, world_pos.xz / 3.0, detail);
-	Layer loose = sample_layer(loose_albedo, loose_normal, loose_orh, world_pos.xz / 2.4 + vec2(0.17, 0.41), detail);
-
 	float off_groove = abs(UV.x - groove_center) / groove_width + (macro - 0.5) * 0.7;
 	float groove = clamp(1.0 - smoothstep(0.55, 1.05, off_groove) + wear.r * 0.9, 0.0, 1.0);
 	float cushion = smoothstep(0.82, 0.98, UV.x) * COLOR.r + smoothstep(0.06, 0.0, UV.x) * 0.6 * COLOR.g;
 	groove *= 1.0 - cushion;
-	Layer l = blend_layers(loose, packed, groove, 0.2);
+	// Read only the snow that shows.
+	Layer packed;
+	Layer loose;
+	vec2 packed_uv = world_pos.xz / 3.0;
+	vec2 loose_uv = world_pos.xz / 2.4 + vec2(0.17, 0.41);
+	LayerGrads packed_at = layer_grads(packed_uv);
+	LayerGrads loose_at = layer_grads(loose_uv);
+	if (groove > ONLY_A) {
+		packed = sample_layer_at(packed_albedo, packed_normal, packed_orh, packed_uv, detail, packed_at);
+	}
+	if (groove < ONLY_B) {
+		loose = sample_layer_at(loose_albedo, loose_normal, loose_orh, loose_uv, detail, loose_at);
+	}
+	Layer l;
+	if (groove <= ONLY_A) {
+		l = loose;
+	} else if (groove >= ONLY_B) {
+		l = packed;
+	} else {
+		l = blend_layers(loose, packed, groove, 0.2);
+	}
 
 	// Wheel tracks run the length of the lap; the deepest are down to slush.
 	float wander = (texture(macro_noise, vec2(along * 0.004, 0.37)).r - 0.5) * 3.0;

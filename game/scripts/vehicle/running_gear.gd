@@ -83,6 +83,7 @@ func _build(p: Dictionary, arch: Vector4, wheel_x: float, rng: RandomNumberGener
 		_build_front_corner(side, arch, wheel_x, springs)
 	_build_steering(arch, wheel_x, cowl)
 	_build_rear(arch, wheel_x, cowl, springs)
+	_st.index()
 	mesh = _st.commit()
 	if _material == null:
 		_material = ShaderMaterial.new()

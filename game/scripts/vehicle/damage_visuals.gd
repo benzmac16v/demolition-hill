@@ -23,7 +23,7 @@ const ZONE_RADIATOR := 5
 @export var half_length := 2.72
 ## Time all cars together may spend crushing metal in one frame. A pile-up
 ## finishes over the next few frames, car by car, instead of hitching one.
-const BUDGET_USEC := 2500
+const BUDGET_USEC := 1200
 ## A rub against a wall reports about ten times a second; the paint mask is
 ## rebuilt at most this often for rubs alone.
 const SCRAPE_INTERVAL_MS := 100

@@ -1398,6 +1398,9 @@ static func tire_mesh(radius: float, width: float) -> ArrayMesh:
 			_add_lug_nut(st, side, rim, TAU * nut / LUG_NUTS, w)
 	st.generate_normals()
 	st.generate_tangents()
+	# Shared corners: a fifth of the vertices for 64 tyres in the picture.
+	st.index()
+	st.optimize_indices_for_cache()
 	var mesh := st.commit()
 	_tire_meshes[key] = mesh
 	return mesh

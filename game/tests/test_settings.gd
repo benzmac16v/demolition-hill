@@ -19,6 +19,22 @@ func test_deck_preset_caps_at_60_and_upscales() -> void:
 	settings.free()
 
 
+func test_handheld_presets_filter_the_ground_less() -> void:
+	# Arrange
+	var settings := SETTINGS.new()
+
+	# Act
+	settings.set_quality(SETTINGS.Quality.DECK)
+	var deck := settings.anisotropy()
+	settings.set_quality(SETTINGS.Quality.HIGH)
+	var high := settings.anisotropy()
+
+	# Assert
+	assert_true(deck == Viewport.ANISOTROPY_2X, "deck filters at level %d" % deck)
+	assert_true(high == Viewport.ANISOTROPY_4X, "high filters at level %d" % high)
+	settings.free()
+
+
 func test_high_preset_renders_native_and_uncapped() -> void:
 	# Arrange
 	var settings := SETTINGS.new()
@@ -68,3 +84,9 @@ func test_hdr_is_off_by_default_and_not_offered_without_a_screen() -> void:
 	assert_true(not settings.hdr, "on by default")
 	assert_true(settings.hdr_offer() == SETTINGS.HdrOffer.NO, "offered on a headless run")
 	settings.free()
+
+
+func test_an_old_deck_preset_gets_the_sharper_picture() -> void:
+	assert_true(is_equal_approx(SETTINGS.saved_scale(SETTINGS.Quality.DECK, 0.77), 0.85), "old preset kept")
+	assert_true(is_equal_approx(SETTINGS.saved_scale(SETTINGS.Quality.DECK, 0.6), 0.6), "player's own scale lost")
+	assert_true(is_equal_approx(SETTINGS.saved_scale(SETTINGS.Quality.HIGH, 0.77), 0.77), "another preset changed")

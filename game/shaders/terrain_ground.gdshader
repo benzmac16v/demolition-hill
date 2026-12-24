@@ -46,10 +46,6 @@ void vertex() {
 void fragment() {
 	float macro = texture(macro_noise, world_pos.xz * 0.009).r;
 	float detail = texture(macro_noise, world_pos.xz * 0.05 + vec2(0.5, 0.2)).r;
-	Layer a = sample_layer(a_albedo, a_normal, a_orh, world_pos.xz / a_tile, detail);
-	Layer b = sample_layer(b_albedo, b_normal, b_orh, world_pos.xz / b_tile + vec2(0.3, 0.1), detail);
-	a.roughness = mix(a_roughness.x, a_roughness.y, a.roughness);
-	b.roughness = mix(b_roughness.x, b_roughness.y, b.roughness);
 	float t = smoothstep(1.0 - b_amount - 0.15, 1.0 - b_amount + 0.15, macro);
 	if (use_edge_mask) {
 		t = clamp(smoothstep(0.86, 0.99, UV.x) + (macro - 0.5) * 0.5 + t * 0.35, 0.0, 1.0);
@@ -57,7 +53,29 @@ void fragment() {
 	if (field_radius > 0.0) {
 		t = max(t, smoothstep(field_radius, field_radius * 1.5, length(world_pos.xz) + (macro - 0.5) * 40.0));
 	}
-	Layer l = blend_layers(a, b, t, 0.2);
+	// Read only the ground that shows.
+	Layer a;
+	Layer b;
+	vec2 a_uv = world_pos.xz / a_tile;
+	vec2 b_uv = world_pos.xz / b_tile + vec2(0.3, 0.1);
+	LayerGrads a_at = layer_grads(a_uv);
+	LayerGrads b_at = layer_grads(b_uv);
+	if (t < ONLY_B) {
+		a = sample_layer_at(a_albedo, a_normal, a_orh, a_uv, detail, a_at);
+		a.roughness = mix(a_roughness.x, a_roughness.y, a.roughness);
+	}
+	if (t > ONLY_A) {
+		b = sample_layer_at(b_albedo, b_normal, b_orh, b_uv, detail, b_at);
+		b.roughness = mix(b_roughness.x, b_roughness.y, b.roughness);
+	}
+	Layer l;
+	if (t <= ONLY_A) {
+		l = a;
+	} else if (t >= ONLY_B) {
+		l = b;
+	} else {
+		l = blend_layers(a, b, t, 0.2);
+	}
 	ALBEDO = l.albedo * tint * mix(0.82, 1.1, macro);
 	ROUGHNESS = l.roughness;
 	AO = l.ao;

@@ -125,6 +125,7 @@ func _build(truck: bool, rng: RandomNumberGenerator) -> void:
 	_build_shell(truck, rng)
 	_build_seat()
 	_build_driver(truck, rng)
+	_st.index()
 	mesh = _st.commit()
 	if _material == null:
 		_material = ShaderMaterial.new()

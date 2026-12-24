@@ -51,12 +51,14 @@ float rut_height(float across, float along) {
 
 // The rutted clay, laid along the lap. Like sample_layer, but the second
 // sample keeps its direction so every rut still follows the racing line.
-Layer sample_ruts(vec2 metres, float tile, float mask) {
+Layer sample_ruts(vec2 metres, float tile, float mask, LayerGrads at) {
 	float turns = round(lap_length / tile);
 	vec2 uv = vec2(metres.x / tile, metres.y / lap_length * turns);
 	vec2 uv2 = vec2(0.43 - metres.x / tile * 0.77, metres.y / lap_length * round(turns * 0.77) + 0.31);
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
+	// As it is laid out, not as it wraps: the seam at the line stays sharp.
+	vec2 per_metre = vec2(1.0 / tile, turns / lap_length);
+	vec2 dx = at.dx * per_metre;
+	vec2 dy = at.dy * per_metre;
 	float w = smoothstep(0.4, 0.6, mask) * step(0.5, dh_terrain_detail);
 	if (w < 0.01) {
 		return _fetch(groove_albedo, groove_normal, groove_orh, uv, dx, dy);
@@ -89,17 +91,33 @@ void fragment() {
 
 	float across = UV.x * track_width;
 	float along = UV.y * lap_length;
-	Layer packed = sample_ruts(vec2(across, along), mud_tile, detail);
-	packed.albedo = mix(vec3(dot(packed.albedo, vec3(0.3, 0.6, 0.1))), packed.albedo, 0.72) * mud_tint;
-	Layer loose = sample_layer(loose_albedo, loose_normal, loose_orh, wuv * 1.4 + vec2(0.17, 0.41), detail);
-
 	vec2 wear = texture(wear_map, UV).rg;
 	float off_groove = abs(UV.x - groove_center) / groove_width + (macro - 0.5) * 0.7;
 	float groove = clamp(1.0 - smoothstep(0.55, 1.05, off_groove) + wear.r * 0.9, 0.0, 1.0);
 	// Loose dirt piles up against both walls (more on the outside).
 	float cushion = smoothstep(0.82, 0.98, UV.x) * COLOR.r + smoothstep(0.06, 0.0, UV.x) * 0.6 * COLOR.g;
 	groove *= 1.0 - cushion;
-	Layer l = blend_layers(loose, packed, groove, 0.18);
+	// Most of the track is all one or all the other: read only what shows.
+	Layer packed;
+	Layer loose;
+	vec2 loose_uv = wuv * 1.4 + vec2(0.17, 0.41);
+	LayerGrads ruts_at = layer_grads(vec2(across, along));
+	LayerGrads loose_at = layer_grads(loose_uv);
+	if (groove > ONLY_A) {
+		packed = sample_ruts(vec2(across, along), mud_tile, detail, ruts_at);
+		packed.albedo = mix(vec3(dot(packed.albedo, vec3(0.3, 0.6, 0.1))), packed.albedo, 0.72) * mud_tint;
+	}
+	if (groove < ONLY_B) {
+		loose = sample_layer_at(loose_albedo, loose_normal, loose_orh, loose_uv, detail, loose_at);
+	}
+	Layer l;
+	if (groove <= ONLY_A) {
+		l = loose;
+	} else if (groove >= ONLY_B) {
+		l = packed;
+	} else {
+		l = blend_layers(loose, packed, groove, 0.18);
+	}
 
 	// Ruts: only near enough to read, and flattened where it's piled loose.
 	float near = smoothstep(70.0, 25.0, length(VERTEX)) * (1.0 - cushion) * rut_strength;

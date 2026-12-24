@@ -392,7 +392,8 @@ void fragment() {
 	}
 
 	// Old scrapes through to bare steel, a few more as the zones wear down.
-	float streak = noise2(vec2(local_pos.z * 0.6 + seed, local_pos.y * 9.0 + local_pos.x * 3.0));
+	// Slanted across the car: straight, a lid shows the same scratch in a row.
+	float streak = noise2(vec2(local_pos.z * 0.6 + local_pos.x * 0.47 + seed, local_pos.y * 9.0 + local_pos.x * 3.0));
 	float scrape = smoothstep(0.8 - wear * 0.12, 0.87 - wear * 0.12, streak) * smoothstep(0.0, 0.15, wear + 0.05);
 
 	// Fresh rubs (damage mask y): fine streaks gouged level along the rub,

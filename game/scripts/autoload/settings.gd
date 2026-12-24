@@ -67,7 +67,7 @@ func set_quality(value: Quality) -> void:
 	quality = value
 	match quality:
 		Quality.DECK:
-			render_scale = 0.77
+			render_scale = 0.85
 			max_fps = 60
 		Quality.LOW:
 			render_scale = 0.85
@@ -143,6 +143,7 @@ func apply() -> void:
 	viewport.msaa_3d = Viewport.MSAA_2X if multisampled else Viewport.MSAA_DISABLED
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if multisampled \
 		else (Viewport.SCREEN_SPACE_AA_SMAA if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_FXAA)
+	viewport.anisotropic_filtering_level = anisotropy()
 	var shadow_size := 4096 if quality == Quality.HIGH else 2048
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, quality == Quality.HIGH)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
@@ -252,6 +253,12 @@ func light_budget() -> int:
 	return 64
 
 
+## Filtering of ground seen at a slant. The clay fills half the picture, and
+## on the Deck the step from 2x to 4x cost over 2 ms a frame for no visible gain.
+func anisotropy() -> Viewport.AnisotropicFiltering:
+	return Viewport.ANISOTROPY_2X if quality == Quality.DECK or quality == Quality.LOW else Viewport.ANISOTROPY_4X
+
+
 ## Floodlights that cast shadows: each one redraws the cars in its beam.
 func shadowed_lights() -> int:
 	match quality:
@@ -297,6 +304,14 @@ func save() -> void:
 	config.save(PATH)
 
 
+## The render scale from a settings file. The Deck preset was 77% up to 0.5.1:
+## whoever still has exactly that gets the preset's sharper picture.
+static func saved_scale(preset: Quality, saved: float) -> float:
+	if preset == Quality.DECK and is_equal_approx(saved, 0.77):
+		return 0.85
+	return clampf(saved, 0.5, 1.0)
+
+
 func _load() -> void:
 	var config := ConfigFile.new()
 	if config.load(PATH) != OK or not config.has_section("graphics"):
@@ -307,7 +322,7 @@ func _load() -> void:
 	quality = clampi(q, 0, Quality.size() - 1) if typeof(q) == TYPE_INT else Quality.HIGH
 	fullscreen = bool(config.get_value("graphics", "fullscreen", false))
 	vsync = bool(config.get_value("graphics", "vsync", true))
-	render_scale = clampf(float(config.get_value("graphics", "render_scale", 1.0)), 0.5, 1.0)
+	render_scale = saved_scale(quality, float(config.get_value("graphics", "render_scale", 1.0)))
 	max_fps = clampi(int(config.get_value("graphics", "max_fps", 0)), 0, 360)
 	ray_tracing = bool(config.get_value("graphics", "ray_tracing", false))
 	hdr = bool(config.get_value("graphics", "hdr", false))
