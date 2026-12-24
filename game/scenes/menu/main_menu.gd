@@ -52,6 +52,7 @@ var _lan_list: ItemList
 var _lobby: LobbyPanel
 var _settings_panel: SettingsPage
 var _career_page: CareerPage
+var _accessories: AccessoriesPage
 var _stage: MenuStage
 var _title: Control
 var _version_row: Control
@@ -317,6 +318,7 @@ func _build_ui() -> void:
 	_build_host(column)
 	_build_join(column)
 	_build_garage(column)
+	_build_accessories(column)
 	_build_mods(column)
 
 	_settings_panel = SettingsPage.new()
@@ -503,8 +505,17 @@ func _build_garage(column: VBoxContainer) -> void:
 	_number_spin = _labeled(page, "Number", _spin(0, 99, Net.local_look.number))
 	_number_spin.value_changed.connect(func(_v): _save_look())
 	_labeled(page, "Gearbox", ControlsPage.gearbox_option())
+	_button(page, "Accessories", _open.bind("accessories"))
 	_build_car_facts(page)
 	_pages.garage[1] = _style_option
+
+
+func _build_accessories(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "accessories", "Accessories")
+	_accessories = AccessoriesPage.new()
+	page.add_child(_accessories)
+	_accessories.changed.connect(_save_look)
+	_pages.accessories[1] = _accessories.first_control
 
 
 func _build_mods(column: VBoxContainer) -> void:
@@ -515,6 +526,7 @@ func _build_mods(column: VBoxContainer) -> void:
 	mods.changed.connect(func():
 		_keep_up_with_mods()
 		list_cars(_style_option)
+		_accessories.show_choices()
 		_show_car_facts()
 		refresh_round_options()
 		_refresh_stage())
@@ -522,11 +534,16 @@ func _build_mods(column: VBoxContainer) -> void:
 
 
 ## The player's own car follows its mod: to a new version of it, or to a
-## sedan once the mod is switched off or gone. So does the track.
+## sedan once the mod is switched off or gone. So do the accessories and
+## the track.
 func _keep_up_with_mods() -> void:
 	var style: int = Net.local_look.style
 	if not CarCatalog.is_ours(style) and not CarCatalog.recipe(style).listed:
 		Net.local_look.style = maxi(CarCatalog.find(CarCatalog.id_of(style)), 0)
+	var kept := []
+	for number: int in Net.local_look.accessories:
+		kept.append(AccessoryCatalog.find(AccessoryCatalog.recipe(number).id))
+	Net.local_look.accessories = AccessoryCatalog.clean(kept)
 	if not TrackCatalog.is_ours(Game.layout) and not TrackCatalog.recipe(Game.layout).listed:
 		Game.layout = maxi(TrackCatalog.find(TrackCatalog.id_of(Game.layout)), 0)
 
@@ -569,7 +586,7 @@ func _page_panel(column: VBoxContainer, page_name: String, heading: String) -> V
 
 ## The page that Back goes to.
 static func _parent(page: String) -> String:
-	return "settings" if page == "controls" else "home"
+	return {"controls": "settings", "accessories": "garage"}.get(page, "home")
 
 
 func _open(page: String) -> void:
@@ -636,7 +653,7 @@ func _show_car_facts() -> void:
 
 func _save_look() -> void:
 	Net.local_name = Net.sanitize_name(_name_edit.text)
-	Net.local_look = {"paint": _paint_button.color, "style": _style_option.get_selected_id(), "number": int(_number_spin.value), "tires": Net.local_look.tires}
+	Net.local_look = {"paint": _paint_button.color, "style": _style_option.get_selected_id(), "number": int(_number_spin.value), "tires": Net.local_look.tires, "accessories": Net.local_look.accessories}
 	if DisplayServer.get_name() != "headless":
 		Net.save_settings()
 	_refresh_stage()

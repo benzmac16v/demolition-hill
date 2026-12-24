@@ -6,7 +6,7 @@ extends VBoxContainer
 
 const MENU := preload("res://scenes/menu/main_menu.gd")
 
-## The cars and tracks to pick from are different now.
+## What there is to pick from is different now.
 signal changed
 
 var first_control: Control
@@ -49,8 +49,8 @@ func show_mods() -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
-	_hint.text = "Put a mod's folder, .zip or .json in the mods folder. Its cars and tracks join the others everywhere: quick play, career mode and online. Friends don't need the mod." \
-		if not Mods.found.is_empty() else "No mods yet. Add the examples to try some, then copy one and change it: cars and tracks are text files."
+	_hint.text = "Put a mod's folder, .zip or .json in the mods folder. Its cars, tracks and accessories join ours, online too. Friends don't need the mod." \
+		if not Mods.found.is_empty() else "No mods yet. Add the examples to try some, then copy one and change it: they're all text files."
 	_example.visible = not Mods.found.any(func(mod): return mod.id == "example")
 	for mod in Mods.found:
 		var box := CheckBox.new()
@@ -64,6 +64,8 @@ func show_mods() -> void:
 			_line(_list, "Cars: %s" % ", ".join(mod.cars.map(CarBodyBuilder.style_name)), &"Small")
 		if not mod.tracks.is_empty():
 			_line(_list, "Tracks: %s" % ", ".join(mod.tracks.map(TrackCatalog.name_of)), &"Small")
+		if not mod.accessories.is_empty():
+			_line(_list, "Accessories: %s" % ", ".join(mod.accessories.map(func(n): return AccessoryCatalog.recipe(n).name)), &"Small")
 		for problem in mod.problems.slice(0, 8):
 			_line(_list, problem, &"Small").add_theme_color_override("font_color", FairTheme.MUSTARD)
 

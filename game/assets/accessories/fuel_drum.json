@@ -1,0 +1,16 @@
+{
+	"name": "Oil drum",
+	"mount": "trunk",
+	"about": "Empty, officially.",
+	"effect": {"weight": 24, "drag": 0.05},
+	"parts": [
+		{"is": "cylinder", "radius": 0.24, "height": 0.82, "at": [0, 0.27, 0], "turn": [0, 0, 90], "color": "#a8301c"},
+		{"is": "cylinder", "radius": 0.25, "height": 0.02, "at": [-0.4, 0.27, 0], "turn": [0, 0, 90], "color": "#7e2415"},
+		{"is": "cylinder", "radius": 0.25, "height": 0.02, "at": [-0.13, 0.27, 0], "turn": [0, 0, 90], "color": "#7e2415"},
+		{"is": "cylinder", "radius": 0.25, "height": 0.02, "at": [0.13, 0.27, 0], "turn": [0, 0, 90], "color": "#7e2415"},
+		{"is": "cylinder", "radius": 0.25, "height": 0.02, "at": [0.4, 0.27, 0], "turn": [0, 0, 90], "color": "#7e2415"},
+		{"is": "box", "size": [0.9, 0.05, 0.07], "at": [0, 0.02, 0.2], "color": "#5c4a34"},
+		{"is": "box", "size": [0.9, 0.05, 0.07], "at": [0, 0.02, -0.2], "color": "#5c4a34"},
+		{"is": "box", "size": [0.04, 0.02, 0.04], "at": [0.42, 0.4, 0], "look": "chrome"}
+	]
+}

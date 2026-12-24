@@ -1,0 +1,13 @@
+{
+	"name": "Spare tire",
+	"mount": "rear",
+	"about": "Chained to the back, where somebody else will use it first.",
+	"effect": {"weight": 18},
+	"parts": [
+		{"is": "cylinder", "radius": 0.33, "height": 0.2, "at": [0, 0.2, 0.12], "turn": [90, 0, 0], "color": "#17171a"},
+		{"is": "cylinder", "radius": 0.3, "height": 0.22, "at": [0, 0.2, 0.12], "turn": [90, 0, 0], "color": "#1e1e21"},
+		{"is": "cylinder", "radius": 0.19, "height": 0.225, "at": [0, 0.2, 0.12], "turn": [90, 0, 0], "look": "chrome", "color": "#8b8b8e"},
+		{"is": "cylinder", "radius": 0.06, "height": 0.24, "at": [0, 0.2, 0.12], "turn": [90, 0, 0], "color": "#111111"},
+		{"is": "pipe", "points": [[-0.36, 0.3, 0.0], [-0.1, 0.2, 0.25], [0.1, 0.2, 0.25], [0.36, 0.1, 0.0]], "radius": 0.012, "look": "chrome"}
+	]
+}

@@ -196,6 +196,7 @@ func _enter(piece: Dictionary, state: int) -> void:
 			_break_off(piece)
 			node.visible = false
 	piece.state = state
+	_tell_accessories(node, state != State.GONE)
 
 
 ## For a car that arrives damaged: what it lost earlier isn't lying about here.
@@ -204,6 +205,13 @@ func already_lost() -> void:
 		if _state_for(piece) == State.GONE:
 			piece.state = State.GONE
 			(piece.node as Node3D).visible = false
+			_tell_accessories(piece.node, false)
+
+
+func _tell_accessories(node: Node, there: bool) -> void:
+	var fitted := _car.get_node_or_null(^"Accessories") as Accessories
+	if fitted != null:
+		fitted.piece_there(node, there)
 
 
 ## A big hit near a hanging piece knocks it clean off.

@@ -597,6 +597,7 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 	car.body_style = int(spec.get("style", 0))
 	car.number = int(spec.get("number", 0))
 	car.tires = clampi(int(spec.get("tires", 0)), 0, Tires.NAMES.size() - 1)
+	car.accessories = AccessoryCatalog.clean(spec.get("accessories"))
 	car.transform = xform.translated(Vector3.UP * (0.8 + maxf(CarCatalog.stands_higher(car.body_style), 0.0)))
 	if mode == Mode.CLIENT:
 		car.damage_enabled = false  # the host owns damage

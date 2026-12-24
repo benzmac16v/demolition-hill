@@ -1,0 +1,13 @@
+{
+	"name": "Zoomies",
+	"mount": "hood",
+	"about": "Eight open pipes straight up through the hood. Loud is a kind of fast.",
+	"effect": {"weight": 14, "power": 1.02},
+	"parts": [
+		{"is": "pipe", "points": [[0.26, -0.04, -0.36], [0.31, 0.12, -0.33], [0.4, 0.3, -0.27]], "radius": 0.032, "look": "chrome", "color": "#b9a58c", "mirror": true},
+		{"is": "pipe", "points": [[0.26, -0.04, -0.14], [0.31, 0.12, -0.11], [0.4, 0.3, -0.05]], "radius": 0.032, "look": "chrome", "color": "#b9a58c", "mirror": true},
+		{"is": "pipe", "points": [[0.26, -0.04, 0.08], [0.31, 0.12, 0.11], [0.4, 0.3, 0.17]], "radius": 0.032, "look": "chrome", "color": "#b9a58c", "mirror": true},
+		{"is": "pipe", "points": [[0.26, -0.04, 0.3], [0.31, 0.12, 0.33], [0.4, 0.3, 0.39]], "radius": 0.032, "look": "chrome", "color": "#b9a58c", "mirror": true},
+		{"is": "box", "size": [0.1, 0.03, 0.86], "at": [0.26, 0.0, -0.03], "color": "#191919", "mirror": true}
+	]
+}

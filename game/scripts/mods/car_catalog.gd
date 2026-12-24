@@ -123,6 +123,8 @@ static func pack(look: Dictionary) -> Dictionary:
 	if not car.is_empty():
 		out.style = 0
 		out.car = {"id": car.id, "recipe": car.text}
+	if look.has("accessories"):
+		out.accessories = AccessoryCatalog.pack(look.accessories)
 	return out
 
 
@@ -141,6 +143,8 @@ static func unpack(from: Dictionary) -> Dictionary:
 	var out := from.duplicate()
 	out.style = unpack_style(from)
 	out.erase("car")
+	if from.has("accessories"):
+		out.accessories = AccessoryCatalog.unpack(from.accessories)
 	return out
 
 

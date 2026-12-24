@@ -314,6 +314,7 @@ func round_config(event: Dictionary) -> Dictionary:
 		rival.health[Car.Zone.RADIATOR] = maxi(rival.health[Car.Zone.RADIATOR], 40)
 		rival.merge({"kind": "bot", "peer": 0, "name": Game.BOT_NAMES[i % Game.BOT_NAMES.size()]})
 		rival.tires = right if rng.randf() < lerpf(0.15, 0.95, about.skill) else Tires.Kind.ALL_TERRAIN
+		rival.accessories = AccessoryCatalog.pick(hash([rival.number, rival.style]))
 		grid.append(rival)
 	return {"seed": rng.randi() | 1, "cars": grid, "career_event": event, "skill": about.skill,
 		"contest": event.contest, "paving": event.paving, "daytime": event.daytime, "weather": event.weather}.merged(TrackCatalog.pack({"layout": event.layout}))

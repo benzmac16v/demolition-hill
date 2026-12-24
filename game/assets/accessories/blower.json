@@ -1,0 +1,23 @@
+{
+	"name": "Blower",
+	"mount": "hood",
+	"about": "A supercharger through the hood. Some of it is even connected.",
+	"effect": {"weight": 35, "power": 1.06, "drag": 0.04},
+	"parts": [
+		{"is": "box", "size": [0.5, 0.1, 0.62], "at": [0, 0.03, 0.0], "color": "#1d1d1f"},
+		{"is": "box", "size": [0.34, 0.16, 0.5], "at": [0, 0.15, 0], "look": "chrome"},
+		{"is": "box", "size": [0.36, 0.012, 0.5], "at": [0, 0.09, 0], "look": "chrome", "color": "#8e8e94"},
+		{"is": "box", "size": [0.36, 0.012, 0.5], "at": [0, 0.12, 0], "look": "chrome", "color": "#8e8e94"},
+		{"is": "box", "size": [0.36, 0.012, 0.5], "at": [0, 0.15, 0], "look": "chrome", "color": "#8e8e94"},
+		{"is": "box", "size": [0.36, 0.012, 0.5], "at": [0, 0.18, 0], "look": "chrome", "color": "#8e8e94"},
+		{"is": "box", "size": [0.36, 0.012, 0.5], "at": [0, 0.21, 0], "look": "chrome", "color": "#8e8e94"},
+		{"is": "box", "size": [0.44, 0.12, 0.36], "at": [0, 0.3, 0.0], "look": "chrome"},
+		{"is": "box", "size": [0.38, 0.085, 0.02], "at": [0, 0.3, -0.182], "color": "#0b0b0c"},
+		{"is": "cylinder", "radius": 0.036, "height": 0.02, "at": [-0.12, 0.3, -0.195], "turn": [90, 0, 0], "color": "#a3201a"},
+		{"is": "cylinder", "radius": 0.036, "height": 0.02, "at": [0, 0.3, -0.195], "turn": [90, 0, 0], "color": "#a3201a"},
+		{"is": "cylinder", "radius": 0.036, "height": 0.02, "at": [0.12, 0.3, -0.195], "turn": [90, 0, 0], "color": "#a3201a"},
+		{"is": "cylinder", "radius": 0.09, "height": 0.05, "at": [0, 0.15, -0.28], "turn": [90, 0, 0], "color": "#2b2b2e"},
+		{"is": "cylinder", "radius": 0.06, "height": 0.05, "at": [0, 0.0, -0.3], "turn": [90, 0, 0], "color": "#2b2b2e"},
+		{"is": "box", "size": [0.11, 0.17, 0.035], "at": [0, 0.08, -0.29], "color": "#0e0e0e"}
+	]
+}

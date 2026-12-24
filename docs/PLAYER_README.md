@@ -38,6 +38,10 @@ grips on the chosen track. In career mode you buy them, and a set fits every car
 you own. Dirt tires suit dry clay, mud tires wet clay, slicks dry pavement, rain
 tires wet pavement and snow tires snow and ice. All-terrains are fair anywhere.
 
+**Accessories:** under **Your car > Accessories**, bolt something on the roof,
+hood, trunk, front, rear and sides. Some add power, strength or weight. They can be
+knocked off, and then their effect goes too. Career mode doesn't have them yet.
+
 **Events:** the host picks one.
 
 - King of the hill: ride the truck's trailer for a full lap.

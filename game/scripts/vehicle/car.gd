@@ -26,6 +26,8 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 @export var body_style := -1
 ## Number painted on the doors and roof.
 @export var number := 0
+## What's bolted on (AccessoryCatalog numbers). Set before adding the car.
+var accessories: Array = []
 ## Add engine, tyre and crash sounds.
 @export var audio_enabled := true
 ## Tow truck body (CarBodyBuilder.build_pickup) instead of a derby car.
@@ -49,6 +51,7 @@ func _ready() -> void:
 	if body_style >= 0:
 		CarSpecs.apply(self, body_style)
 		CarBodyBuilder.build(self, body_style, number, hash(name) ^ number)
+		Accessories.install(self)
 	elif truck_body:
 		CarBodyBuilder.build_pickup(self, hash(name))
 	var rng := RandomNumberGenerator.new()
@@ -144,7 +147,7 @@ func _apply_paint() -> void:
 		lid.material_override = CarBodyBuilder.panel_material()
 		lid.set_instance_shader_parameter("paint", paint)
 		lid.set_instance_shader_parameter("tear_zone", Vector2(99.0, -99.0))
-	for trim in find_children("PaintTrim", "MeshInstance3D", true, false):
+	for trim in find_children("*PaintTrim", "MeshInstance3D", true, false):
 		(trim as MeshInstance3D).set_instance_shader_parameter("paint", paint)
 		if body_style >= 0 and CarBodyBuilder.is_modern(CarBodyBuilder.profile(body_style)):
 			# Clearcoat over plastic: it peels but never rusts.

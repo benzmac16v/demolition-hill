@@ -1,0 +1,12 @@
+{
+	"name": "Push bar",
+	"mount": "front",
+	"about": "Three inches of pipe between them and your radiator.",
+	"effect": {"weight": 45, "body": 1.04},
+	"parts": [
+		{"is": "pipe", "points": [[0.42, -0.1, 0.06], [0.42, -0.08, -0.1], [0.42, 0.3, -0.12], [0.36, 0.36, -0.12], [0, 0.36, -0.12]], "radius": 0.034, "color": "#1a1a1c", "mirror": true},
+		{"is": "pipe", "points": [[0, 0.12, -0.12], [0.42, 0.12, -0.12]], "radius": 0.028, "color": "#1a1a1c", "mirror": true},
+		{"is": "pipe", "points": [[0.16, 0.36, -0.12], [0.16, -0.06, -0.1]], "radius": 0.024, "color": "#1a1a1c", "mirror": true},
+		{"is": "pipe", "points": [[0.42, -0.08, -0.1], [0, -0.08, -0.1]], "radius": 0.028, "color": "#1a1a1c", "mirror": true}
+	]
+}

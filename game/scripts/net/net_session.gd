@@ -52,7 +52,7 @@ var lobby_info := {}
 var _chat_times := {}  # peer id -> times of recent messages
 var local_name := "Driver"
 ## The local player's car: paint, which one (see CarCatalog), number.
-var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7, "tires": 0}
+var local_look := {"paint": Color(0.6, 0.1, 0.07), "style": 0, "number": 7, "tires": 0, "accessories": []}
 
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -550,6 +550,7 @@ static func _entry(player_name: String, look) -> Dictionary:
 		"style": clampi(style, 0, CarCatalog.count() - 1) if typeof(style) == TYPE_INT else 0,
 		"number": clampi(number, 0, 99) if typeof(number) == TYPE_INT else 0,
 		"tires": clampi(tires, 0, Tires.NAMES.size() - 1) if typeof(tires) == TYPE_INT else 0,
+		"accessories": AccessoryCatalog.clean(source.get("accessories")),
 		"ready": typeof(source.get("ready")) == TYPE_BOOL and source.ready,
 	}
 
@@ -565,6 +566,7 @@ func save_settings() -> void:
 	config.set_value("player", "car", packed.get("car"))
 	config.set_value("player", "number", local_look.number)
 	config.set_value("player", "tires", local_look.tires)
+	config.set_value("player", "accessories", packed.get("accessories", []))
 	config.save(SETTINGS_PATH)
 
 
@@ -593,8 +595,9 @@ func _load_settings() -> void:
 		"style": CarCatalog.unpack_style({"style": config.get_value("player", "style", 0), "car": config.get_value("player", "car", {})}),
 		"number": config.get_value("player", "number", 7),
 		"tires": config.get_value("player", "tires", 0),
+		"accessories": AccessoryCatalog.unpack(config.get_value("player", "accessories", [])),
 	})
-	local_look = {"paint": entry.paint, "style": entry.style, "number": entry.number, "tires": entry.tires}
+	local_look = {"paint": entry.paint, "style": entry.style, "number": entry.number, "tires": entry.tires, "accessories": entry.accessories}
 
 
 func _fail(reason: String) -> void:

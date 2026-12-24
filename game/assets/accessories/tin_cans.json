@@ -1,0 +1,20 @@
+{
+	"name": "Just married",
+	"mount": "rear",
+	"about": "Somebody borrowed the wrong car.",
+	"effect": {"weight": 2},
+	"parts": [
+		{"is": "box", "size": [1.3, 0.24, 0.012], "at": [0, 0.26, 0.05], "color": "#f4efe2"},
+		{"is": "text", "say": "JUST MARRIED", "height": 0.13, "at": [0, 0.26, 0.062], "color": "#a3201a"},
+		{"is": "pipe", "points": [[-0.336, -0.05, 0], [-0.378, -0.24, 0.25], [-0.42, -0.33, 0.44]], "radius": 0.005, "color": "#b8a888"},
+		{"is": "cylinder", "radius": 0.05, "height": 0.13, "at": [-0.42, -0.33, 0.5], "turn": [78, -25.2, 0], "look": "chrome", "color": "#b23a2a"},
+		{"is": "pipe", "points": [[-0.16, -0.05, 0], [-0.18, -0.24, 0.36], [-0.2, -0.36, 0.66]], "radius": 0.005, "color": "#b8a888"},
+		{"is": "cylinder", "radius": 0.05, "height": 0.13, "at": [-0.2, -0.36, 0.72], "turn": [78, -12.0, 0], "look": "chrome", "color": "#c9c4b8"},
+		{"is": "pipe", "points": [[0.016, -0.05, 0], [0.018, -0.24, 0.28], [0.02, -0.34, 0.5]], "radius": 0.005, "color": "#b8a888"},
+		{"is": "cylinder", "radius": 0.05, "height": 0.13, "at": [0.02, -0.34, 0.56], "turn": [78, 1.2, 0], "look": "chrome", "color": "#3f6b8c"},
+		{"is": "pipe", "points": [[0.192, -0.05, 0], [0.216, -0.24, 0.4], [0.24, -0.36, 0.74]], "radius": 0.005, "color": "#b8a888"},
+		{"is": "cylinder", "radius": 0.05, "height": 0.13, "at": [0.24, -0.36, 0.8], "turn": [78, 14.4, 0], "look": "chrome", "color": "#c9c4b8"},
+		{"is": "pipe", "points": [[0.36, -0.05, 0], [0.405, -0.24, 0.3], [0.45, -0.33, 0.54]], "radius": 0.005, "color": "#b8a888"},
+		{"is": "cylinder", "radius": 0.05, "height": 0.13, "at": [0.45, -0.33, 0.6], "turn": [78, 27.0, 0], "look": "chrome", "color": "#c99a2e"}
+	]
+}

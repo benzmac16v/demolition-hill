@@ -1,0 +1,13 @@
+{
+	"name": "Bull horns",
+	"mount": "hood",
+	"about": "Every county has one car with these. Now it is yours.",
+	"effect": {"weight": 6},
+	"parts": [
+		{"is": "box", "size": [0.34, 0.08, 0.1], "at": [0, 0.05, -0.35], "color": "#4a2f1c"},
+		{"is": "pipe", "points": [[0.12, 0.08, -0.35], [0.34, 0.1, -0.36], [0.52, 0.14, -0.38]], "radius": 0.05, "color": "#d9c9a3", "mirror": true},
+		{"is": "pipe", "points": [[0.52, 0.14, -0.38], [0.64, 0.22, -0.41]], "radius": 0.038, "color": "#cbb88e", "mirror": true},
+		{"is": "pipe", "points": [[0.64, 0.22, -0.41], [0.69, 0.33, -0.45]], "radius": 0.026, "color": "#8a7350", "mirror": true},
+		{"is": "pipe", "points": [[0.69, 0.33, -0.45], [0.69, 0.42, -0.49]], "radius": 0.013, "color": "#2d241a", "mirror": true}
+	]
+}

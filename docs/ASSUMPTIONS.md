@@ -130,3 +130,6 @@ gets built next; P2 = noticeable, easy to change later; P3 = minor/tuning.
 | 121 | P1 | Damage | **A hit from another vehicle unsettles a car:** 45% more turning than a rigid box would get, and up to 60% less grip at the end that was hit, gone in under a second. The truck isn't affected. | `kTwist`, `DHVehicle::shake` |
 | 122 | P2 | Controls | **One key and one pad button per action can be changed;** taking one that's in use swaps the two. Menu buttons (d-pad, A, B) are fixed, so nobody can lock themselves out. | `InputSetup.rebind` |
 | 123 | P2 | Camera | **Looking round turns at most 110 degrees a second,** adjustable from 30 to 360. Crashes jolt the view a little, which can be turned off. | `Settings.look_speed`, `camera_shake` |
+| 124 | P1 | Mods | **Accessories are for everybody, not only mods:** 14 of ours, one on each of six mounts, free to pick. A bot wears about one. They change little (at most 6% power); mods can do what they like. | `AccessoryCatalog`, `pick` |
+| 125 | P1 | Mods | **An accessory's weight, power, grip and drag go when it's knocked off.** Added strength stays: the metal is made once, at the start. | `Accessories._switch` |
+| 126 | P2 | Career | **Your career car can't wear accessories yet;** rivals do. Selling them comes later. | `Career.round_config` |

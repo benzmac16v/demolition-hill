@@ -1,0 +1,20 @@
+{
+	"name": "Door plates",
+	"mount": "sides",
+	"about": "Quarter inch steel off a scrapped silo. Heavy, and worth it.",
+	"effect": {"weight": 110, "body": 1.1},
+	"parts": [
+		{"is": "plate", "points": [[0.03, 0.08, -0.88], [0.03, 0.08, 0.88], [0.03, 0.44, 0.82], [0.03, 0.5, 0.0], [0.03, 0.44, -0.82]], "thick": 0.012, "color": "#4b4641"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.13, -0.78], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.39, -0.78], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.13, -0.4], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.39, -0.4], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.13, 0], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.39, 0], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.13, 0.4], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.39, 0.4], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.13, 0.78], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "cylinder", "radius": 0.018, "height": 0.02, "at": [0.042, 0.39, 0.78], "turn": [0, 0, 90], "look": "chrome", "color": "#77736c"},
+		{"is": "box", "size": [0.008, 0.05, 1.5], "at": [0.04, 0.26, 0], "color": "#c99a2e"}
+	]
+}

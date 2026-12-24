@@ -1,0 +1,14 @@
+{
+	"name": "Light bar",
+	"mount": "roof",
+	"about": "Four big lamps on a rail. They look brighter than they are.",
+	"effect": {"weight": 9, "drag": 0.03},
+	"parts": [
+		{"is": "pipe", "points": [[-0.62, 0.1, 0], [0.62, 0.1, 0]], "radius": 0.02, "look": "chrome"},
+		{"is": "pipe", "points": [[0.55, -0.05, 0], [0.55, 0.1, 0]], "radius": 0.018, "look": "chrome", "mirror": true},
+		{"is": "cylinder", "radius": 0.1, "height": 0.09, "at": [0.18, 0.22, 0], "top": 0.07, "turn": [90, 0, 0], "color": "#1b1b1b", "mirror": true},
+		{"is": "cylinder", "radius": 0.088, "height": 0.02, "at": [0.18, 0.22, -0.045], "turn": [90, 0, 0], "look": "lamp", "color": "#ffe2a0", "glow": 0.7, "mirror": true},
+		{"is": "cylinder", "radius": 0.1, "height": 0.09, "at": [0.48, 0.22, 0], "top": 0.07, "turn": [90, 0, 0], "color": "#1b1b1b", "mirror": true},
+		{"is": "cylinder", "radius": 0.088, "height": 0.02, "at": [0.48, 0.22, -0.045], "turn": [90, 0, 0], "look": "lamp", "color": "#ffe2a0", "glow": 0.7, "mirror": true}
+	]
+}

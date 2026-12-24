@@ -38,6 +38,9 @@ func add_mesh(st: SurfaceTool, mesh: Mesh, xform: Transform3D, color: Color) -> 
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var normal_basis := xform.basis.inverse().transposed()
+	if xform.basis.determinant() < 0.0:
+		# Mirrored: wound the other way, or it would show its inside.
+		indices.reverse()
 	for idx in indices:
 		st.set_color(color)
 		st.set_normal((normal_basis * normals[idx]).normalized())

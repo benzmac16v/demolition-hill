@@ -1,6 +1,6 @@
 # Making a mod
 
-So far mods add cars and tracks. Accessories come later (`MODDING_PLAN.md`).
+Mods add cars, tracks and accessories. What's next is in `MODDING_PLAN.md`.
 
 ## Quick start
 
@@ -8,15 +8,16 @@ So far mods add cars and tracks. Accessories come later (`MODDING_PLAN.md`).
 2. Press **Open the folder** and copy `example/cars/hearse.json` next to the
    `example` folder, under a new name.
 3. Change something, save, and press **Look again**. Your car is now in the
-   list under **Your car**, a track under **Quick play**. If something's wrong, the page says what.
+   list under **Your car**, an accessory under **Your car > Accessories**, a
+   track under **Quick play**. If something's wrong, the page says what.
 
 The folder is `~/.local/share/godot/app_userdata/Demo Hill/mods/` on Linux and
 the Steam Deck, and `%APPDATA%\Godot\app_userdata\Demo Hill\mods\` on Windows.
 
 A mod is any of these:
 
-- one car's or track's `.json` file
-- a folder with `cars/*.json`, `tracks/*.json` and, if you like, a `mod.json` holding `name`,
+- one car's, track's or accessory's `.json` file
+- a folder with `cars/*.json`, `tracks/*.json`, `accessories/*.json` and, if you like, a `mod.json` holding `name`,
   `version`, `author` and `about`
 - that folder as a `.zip`
 
@@ -148,10 +149,65 @@ A track may cross itself, on level straights and at 35 degrees or more. It
 can't touch itself otherwise. A lap is 200-2400 m. The ground is flat apart from
 banking: there are no hills or jumps. The derby keeps its own arena.
 
+## An accessory
+
+```json
+{
+	"name": "Pizza delivery",
+	"mount": "roof",
+	"about": "Thirty minutes or the car is free.",
+	"effect": { "weight": 8, "drag": 0.06 },
+	"parts": [
+		{ "is": "box", "size": [0.7, 0.36, 0.26], "at": [0, 0.2, 0], "look": "lamp", "color": "#fff0c8", "glow": 0.25 },
+		{ "is": "text", "say": "PIZZA", "height": 0.16, "at": [0, 0.2, 0.135], "color": "#b0281c" }
+	]
+}
+```
+
+Our own 14 are written the same way, in `game/assets/accessories`. A car wears
+one on each mount.
+
+| Key | What it is |
+| --- | --- |
+| `name` | Required. Up to 32 letters |
+| `mount` | Required: `roof`, `hood`, `trunk`, `front`, `rear` or `sides` |
+| `parts` | Required. 1 to 200, see below |
+| `effect` | What it does to the car, below. Left out, it's only for looks |
+| `loosens`, `drops` | Health (0-100) of that part of the car at which it starts to flap and falls off. 45 and 18 if left out. Only for the roof and sides, and a trunk piece on a roof |
+| `stretch` | `true` makes it as wide as the car (as long, on the sides) |
+| `about`, `comment` | A line for the menu, and one the game ignores |
+
+**Where it sits.** Measure in metres from the mount: x to the right, y up and z
+to the **back**. The mount is the middle of the roof, hood or trunk lid, or of
+the bumper's face. For `sides`, draw the right-hand one from the sill between
+the wheels; the left is made for you. Everything shrinks on a car too small for
+it. A wagon or van has no trunk lid, so its trunk piece goes on the back of the
+roof.
+
+**Parts.** Each has an `is`:
+
+| `is` | Needs | Can have |
+| --- | --- | --- |
+| `box`, `ball` | `size` `[x, y, z]` | `at`, `turn` |
+| `cylinder` | `radius`, `height` | `top` (radius up there; 0 makes a cone), `at`, `turn` |
+| `pipe` | `points` (2 to 64), `radius` | |
+| `plate` | `points` (3 to 64) round the edge of a flat sheet without dents | `thick` |
+| `text` | `say` (up to 24 letters; `{number}` is the car's number), `height` | `at`, `turn` |
+
+`turn` is in degrees round x, y and z. Text faces the back; `[0, 180, 0]` turns
+it to the front. All of them can have `look` (`matte`, `chrome`, `paint` for the
+car's own paint, or `lamp`), `color` (`"#b0281c"` or a name), `glow` (0-1, for
+lamps) and `mirror` (`true` puts a second one on the other side).
+
+**Effects.** `weight` in kg, up to 10000. `power` and `grip` are shares: 1.06 is
+6% more. `drag` adds square metres; a sedan has about 1. `body` is a share of
+how much crushing the car takes. All but `body` end when the piece comes off,
+and what's on the hood, trunk or a bumper leaves with that panel.
+
 ## Good to know
 
 - Changing a file makes it a new car. One you already own in career mode stays
   as you bought it.
 - `.glb` models can replace the look of our own cars today (`CAR_MODELS.md`).
-  Models for new cars are the third stage of the plan.
+  Models for new cars and accessories come next.
 - No real makes or badges, please, in anything you share.
