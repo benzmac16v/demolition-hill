@@ -20,6 +20,7 @@ through a relay, which is a little slower and only suits two or three such
 players. To stay off those servers, untick the code when you host.
 
 **Update:** the menu shows **Update and restart** when a new version is out.
+**Settings → Version** picks stable or beta versions; you can switch back.
 Everyone in a game needs the same version. If that fails, download the newest
 version from https://github.com/benzmac16v/demo-hill/releases/latest
 

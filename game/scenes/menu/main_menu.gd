@@ -337,11 +337,16 @@ func _build_update_row(column: VBoxContainer) -> void:
 	add_child(updater)
 	var button := _button(row, "Update and restart", updater.download_and_install)
 	button.visible = false
-	updater.update_found.connect(func(found):
-		label.text = "Version %s is out (you have %s)" % [found, Net.version()]
+	updater.releases_known.connect(func(): _settings_panel.offer_channels(updater))
+	updater.update_found.connect(func(found, newer):
+		label.text = ("Version %s is out (you have %s)" if newer else "Stable is %s (you have %s)") % [found, Net.version()]
 		label.modulate = Color(1.0, 0.8, 0.35)
+		button.text = "Update and restart" if newer else "Go back and restart"
 		button.visible = true)
-	updater.up_to_date.connect(func(): label.text = "Version %s (newest)" % Net.version())
+	updater.up_to_date.connect(func():
+		label.text = "Version %s (newest)" % Net.version()
+		label.modulate = Color.WHITE
+		button.visible = false)
 	updater.progress.connect(func(fraction):
 		button.disabled = true
 		label.text = "Downloading: %d%%" % roundi(fraction * 100.0) if fraction < 1.0 else "Installing...")

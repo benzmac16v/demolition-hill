@@ -61,3 +61,30 @@ func test_moving_the_mouse_over_a_menu_button_selects_it() -> void:
 	menu._nav_buttons.garage.gui_input.emit(moved)
 
 	assert_true(menu._nav_buttons.garage.has_focus(), "hovering didn't select it")
+
+
+func test_choosing_a_channel_changes_what_is_offered() -> void:
+	# Arrange
+	var before := Settings.update_channel
+	var updater := Updater.new()
+	updater.stable = {"version": "0.0.1"}
+	updater.beta = {"version": "99.0.0-beta.1"}
+	var offered: Array[String] = []
+	updater.update_found.connect(func(version, _newer): offered.append(version))
+	updater.up_to_date.connect(func(): offered.append("nothing"))
+	var page := SettingsPage.new()
+	spawn(page)
+	Settings.update_channel = "stable"
+	page.offer_channels(updater)
+	var channel: OptionButton = page.find_child("Channel", true, false)
+
+	# Act: what a player's click does, without writing their settings file.
+	for index in [1, 0]:
+		Settings.update_channel = ["stable", "beta"][index]
+		updater.choose(Settings.wants_betas())
+
+	# Assert
+	assert_true(channel.selected == 0 and channel.get_item_text(1).contains("99.0.0-beta.1"), "shows %s" % channel.get_item_text(1))
+	assert_true(offered[0] == "99.0.0-beta.1" and offered[1] != "99.0.0-beta.1", "offered %s" % [offered])
+	Settings.update_channel = before
+	updater.free()

@@ -106,6 +106,21 @@ func _init() -> void:
 	add_child(camera)
 
 
+## Adds the choice between stable and beta versions, once they're known.
+func offer_channels(updater: Updater) -> void:
+	var channel := OptionButton.new()
+	channel.name = "Channel"
+	channel.add_item("Stable: %s" % updater.stable.get("version", "none"))
+	channel.add_item("Beta: %s" % updater.beta.get("version", "none right now"))
+	channel.select(1 if Settings.wants_betas() else 0)
+	channel.tooltip_text = "Betas are newer but less tested. Everyone in a game needs the same version."
+	channel.item_selected.connect(func(index):
+		Settings.update_channel = "beta" if index == 1 else "stable"
+		Settings.save()
+		updater.choose(index == 1))
+	_row("Version", channel)
+
+
 static func _can_blur(quality: int) -> bool:
 	return quality == Settings.Quality.HIGH or quality == Settings.Quality.MEDIUM
 

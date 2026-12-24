@@ -9,18 +9,26 @@
 class_name Updater
 extends Node
 
-signal update_found(version: String)
+## The latest of each channel is known (see `stable` and `beta`).
+signal releases_known
+## There's something to install for the chosen channel. `newer` is false for
+## going back from a beta to the stable version.
+signal update_found(version: String, newer: bool)
 signal up_to_date
 signal progress(fraction: float)
 signal failed(reason: String)
 
-const RELEASES_URL := "https://api.github.com/repos/benzmac16v/demo-hill/releases/latest"
+const RELEASES_URL := "https://api.github.com/repos/benzmac16v/demo-hill/releases?per_page=50"
 const DOWNLOAD_PREFIX := "https://github.com/benzmac16v/demo-hill/releases/download/"
 const DOWNLOADS_PAGE := "https://github.com/benzmac16v/demo-hill/releases/latest"
 const MAX_DOWNLOAD := 1 << 30
 const OLD_SUFFIX := ".old"
 const DOWNLOAD_PATH := "user://update.zip"
 
+## Newest download of each channel, as from pick_asset(); {} if there's none.
+## `beta` is only filled in while a beta is ahead of the stable version.
+var stable := {}
+var beta := {}
 var _asset := {}
 var _http: HTTPRequest
 var _downloading := false
@@ -93,13 +101,58 @@ func _on_release_info(result: int, code: int, _response: PackedStringArray, body
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		failed.emit("couldn't check for updates")
 		return
-	var release = JSON.parse_string(body.get_string_from_utf8())
-	_asset = pick_asset(release, OS.get_name())
-	if _asset.is_empty() or not is_newer(_asset.version, str(ProjectSettings.get_setting("application/config/version", "0"))):
-		_asset = {}
-		up_to_date.emit()
+	var found := pick_channels(JSON.parse_string(body.get_string_from_utf8()), OS.get_name())
+	stable = found.stable
+	beta = found.beta
+	releases_known.emit()
+	choose(Settings.wants_betas())
+
+
+## Offers what the channel has, if that's not what is running.
+func choose(betas: bool) -> void:
+	if _downloading or _install_thread != null:
 		return
-	update_found.emit(_asset.version)
+	var running := str(ProjectSettings.get_setting("application/config/version", "0"))
+	_asset = offer(stable, beta, betas, running)
+	if _asset.is_empty():
+		up_to_date.emit()
+	else:
+		update_found.emit(_asset.version, is_newer(_asset.version, running))
+
+
+## What to install on this channel when `running` this version, or {}. Beta
+## players get the stable version whenever it's the newest. Leaving the betas
+## goes back to the stable version, even though it's older.
+static func offer(stable_asset: Dictionary, beta_asset: Dictionary, betas: bool, running: String) -> Dictionary:
+	var target := beta_asset if betas and not beta_asset.is_empty() else stable_asset
+	if target.is_empty() or target.version == running:
+		return {}
+	var going_back := not betas and is_beta(running)
+	return target if going_back or is_newer(target.version, running) else {}
+
+
+static func is_beta(version: String) -> bool:
+	return version.contains("-")
+
+
+## The newest stable and beta downloads in GitHub's list of releases, as
+## {stable, beta}. A release is a beta if GitHub or its name says so.
+static func pick_channels(releases, os_name: String) -> Dictionary:
+	var found := {"stable": {}, "beta": {}}
+	if typeof(releases) != TYPE_ARRAY:
+		return found
+	for release in releases:
+		if typeof(release) != TYPE_DICTIONARY or release.get("draft", false) == true:
+			continue
+		var asset := pick_asset(release, os_name)
+		if asset.is_empty():
+			continue
+		var channel := "beta" if release.get("prerelease", false) == true or is_beta(asset.version) else "stable"
+		if found[channel].is_empty() or is_newer(asset.version, found[channel].version):
+			found[channel] = asset
+	if not found.beta.is_empty() and not found.stable.is_empty() and not is_newer(found.beta.version, found.stable.version):
+		found.beta = {}  # finished since
+	return found
 
 
 func _on_downloaded(result: int, code: int, _response: PackedStringArray, _body: PackedByteArray) -> void:
@@ -119,7 +172,7 @@ func _restart() -> void:
 
 
 ## True if version `a` ("1.2.3", with or without a leading v) is after `b`.
-## "1.2.3-beta.1" comes before "1.2.3".
+## "1.2.3-beta.1" comes before "1.2.3-beta.2", and both before "1.2.3".
 static func is_newer(a: String, b: String) -> bool:
 	var left := a.trim_prefix("v").get_slice("-", 0).split(".")
 	var right := b.trim_prefix("v").get_slice("-", 0).split(".")
@@ -128,7 +181,9 @@ static func is_newer(a: String, b: String) -> bool:
 		var r := int(right[i]) if i < right.size() else 0
 		if l != r:
 			return l > r
-	return b.contains("-") and not a.contains("-")
+	if is_beta(a) and is_beta(b):
+		return int(a.get_slice("-beta.", 1)) > int(b.get_slice("-beta.", 1))
+	return is_beta(b) and not is_beta(a)
 
 
 ## The download for this system from GitHub's release description, as
@@ -137,7 +192,7 @@ static func pick_asset(release, os_name: String) -> Dictionary:
 	if typeof(release) != TYPE_DICTIONARY or typeof(release.get("assets")) != TYPE_ARRAY:
 		return {}
 	var version := str(release.get("tag_name", "")).trim_prefix("v")
-	if RegEx.create_from_string("^\\d+(\\.\\d+){1,3}$").search(version) == null:
+	if RegEx.create_from_string("^\\d+(\\.\\d+){1,3}(-beta\\.\\d+)?$").search(version) == null:
 		return {}
 	var ending := "-%s.zip" % os_name.to_lower()
 	for asset in release.assets:

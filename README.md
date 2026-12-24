@@ -63,7 +63,9 @@ classic last-car-running demo derby too.
 | Spectate: switch car | A / D | Left stick |
 
 **Updating:** the menu says when a new version is out; press **Update and
-restart**. Everyone in a game needs the same version.
+restart**. **Settings → Version** picks between the latest stable and the
+latest beta version, and you can switch back and forth. Everyone in a game
+needs the same version.
 
 ## Building
 
@@ -105,7 +107,8 @@ scripts/release.sh 0.2.1 "What changed, in a line or two"
 
 This sets the version, builds Linux and Windows downloads in a container and
 publishes them on the GitHub releases page. Players then see an **Update and
-restart** button in the menu. `BUILD_ONLY=1` stops before publishing, leaving
+restart** button in the menu. A version like `0.6.0-beta.1` only goes to players
+who chose betas in Settings. `BUILD_ONLY=1` stops before publishing, leaving
 the zips in `dist/`.
 
 ### Network test

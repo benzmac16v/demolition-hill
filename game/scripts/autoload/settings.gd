@@ -36,6 +36,8 @@ var motion_blur := true
 var lens_effects := true
 ## Shift gears yourself instead of leaving it to the automatic.
 var manual_gearbox := false
+## Which versions the menu offers: "stable", "beta", or "" until chosen.
+var update_channel := ""
 var master_volume := 0.8
 var engine_volume := 1.0
 var pack_volume := 1.0
@@ -260,6 +262,14 @@ func shadowed_lights() -> int:
 	return 0
 
 
+## Whether to offer beta versions. Until the player chooses, whoever runs a
+## beta stays on them.
+func wants_betas() -> bool:
+	if update_channel.is_empty():
+		return Updater.is_beta(str(ProjectSettings.get_setting("application/config/version", "")))
+	return update_channel == "beta"
+
+
 ## Whether cars light the road ahead of them.
 func headlights() -> bool:
 	return quality == Quality.HIGH or quality == Quality.MEDIUM
@@ -278,6 +288,7 @@ func save() -> void:
 	config.set_value("graphics", "motion_blur", motion_blur)
 	config.set_value("graphics", "lens_effects", lens_effects)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
+	config.set_value("updates", "channel", update_channel)
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "engine_volume", engine_volume)
 	config.set_value("audio", "pack_volume", pack_volume)
@@ -303,6 +314,8 @@ func _load() -> void:
 	motion_blur = bool(config.get_value("graphics", "motion_blur", true))
 	lens_effects = bool(config.get_value("graphics", "lens_effects", true))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
+	var channel = config.get_value("updates", "channel", "")
+	update_channel = channel if channel in ["stable", "beta"] else ""
 	master_volume = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)
 	engine_volume = clampf(float(config.get_value("audio", "engine_volume", 1.0)), 0.0, 1.0)
 	pack_volume = clampf(float(config.get_value("audio", "pack_volume", 1.0)), 0.0, 1.0)

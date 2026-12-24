@@ -88,3 +88,51 @@ func test_install_leaves_the_game_alone_when_the_download_is_bad() -> void:
 	assert_true(not checksum.is_empty(), "wrong checksum installed")
 	assert_true(not odd_paths.is_empty(), "path outside the folder installed")
 	assert_true(FileAccess.get_file_as_string(FOLDER.path_join("game.bin")) == "old", "game was changed")
+
+
+func _listed(version: String, changes := {}) -> Dictionary:
+	var name := "demo-hill-%s-linux.zip" % version
+	var release := {"tag_name": "v" + version, "prerelease": version.contains("-"), "draft": false, "assets": [
+		{"name": name, "size": 10, "digest": "sha256:ab", "browser_download_url": Updater.DOWNLOAD_PREFIX + "v%s/%s" % [version, name]}]}
+	release.merge(changes, true)
+	return release
+
+
+func test_betas_of_one_version_are_in_order() -> void:
+	assert_true(Updater.is_newer("0.6.0-beta.10", "0.6.0-beta.9"), "beta.10 is after beta.9")
+	assert_true(not Updater.is_newer("0.6.0-beta.2", "0.6.0-beta.2"), "the same beta isn't newer")
+	assert_true(Updater.is_newer("0.6.0-beta.1", "0.5.9"), "a beta of the next version is after this one")
+
+
+func test_channels_hold_the_newest_of_each() -> void:
+	var list := [_listed("0.5.0"), _listed("0.6.0-beta.1"), _listed("0.6.0-beta.2"), _listed("0.5.1"), _listed("9.0.0", {"draft": true}), "junk"]
+
+	var found := Updater.pick_channels(list, "Linux")
+
+	assert_true(found.stable.version == "0.5.1", "stable is %s" % found.stable)
+	assert_true(found.beta.version == "0.6.0-beta.2", "beta is %s" % found.beta)
+	assert_true(Updater.pick_channels({"message": "rate limited"}, "Linux") == {"stable": {}, "beta": {}}, "error answer accepted")
+
+
+func test_a_beta_that_has_been_finished_is_not_offered() -> void:
+	var found := Updater.pick_channels([_listed("0.5.0"), _listed("0.5.0-beta.2")], "Linux")
+
+	assert_true(found.beta.is_empty(), "offered %s" % found.beta)
+	assert_true(Updater.offer(found.stable, found.beta, true, "0.5.0-beta.2").version == "0.5.0", "beta players miss the finished version")
+
+
+func test_a_release_github_calls_a_prerelease_is_a_beta_whatever_its_name() -> void:
+	var found := Updater.pick_channels([_listed("0.6.0", {"prerelease": true}), _listed("0.5.0")], "Linux")
+
+	assert_true(found.stable.version == "0.5.0" and found.beta.version == "0.6.0", "got %s" % found)
+
+
+func test_players_can_go_to_the_betas_and_back() -> void:
+	var stable := {"version": "0.5.1"}
+	var beta := {"version": "0.6.0-beta.1"}
+
+	assert_true(Updater.offer(stable, beta, false, "0.5.1").is_empty(), "stable player pushed to something")
+	assert_true(Updater.offer(stable, beta, true, "0.5.1") == beta, "no way to the beta")
+	assert_true(Updater.offer(stable, beta, true, "0.6.0-beta.1").is_empty(), "offered what's running")
+	assert_true(Updater.offer(stable, beta, false, "0.6.0-beta.1") == stable, "no way back")
+	assert_true(Updater.offer(stable, {}, false, "0.7.0").is_empty(), "an unreleased version is sent back")

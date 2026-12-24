@@ -8,7 +8,7 @@
 # git push --follow-tags.
 #
 # A version like 0.3.0-beta.1 is published as a pre-release, which the updater
-# doesn't offer to anyone.
+# only offers to players who chose betas in Settings.
 #
 # usage: [BUILD_ONLY=1] scripts/release.sh VERSION [notes]      e.g. 0.2.1 "Fixes the start"
 # SPDX-License-Identifier: GPL-3.0-or-later
@@ -55,8 +55,8 @@ if [[ ${BUILD_ONLY:-} == 1 ]]; then
     echo "built dist/demo-hill-$VERSION-*.zip; not published"; exit 0
 fi
 
-# Betas are only for those who fetch them: the updater looks at the latest
-# full release.
+# Betas go to those who chose them in Settings. Versions up to 0.5.0 only look
+# at the release marked latest.
 if [[ $VERSION == *-beta.* ]]; then KIND=--prerelease; else KIND=--latest; fi
 git tag -a "v$VERSION" -m "Demo Hill $VERSION"
 gh release create "v$VERSION" --repo "$REPO" --title "Demo Hill $VERSION" --notes "$NOTES" "$KIND" \
