@@ -30,7 +30,10 @@ func _ready() -> void:
 	_car.impacted.connect(_on_impacted)
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(tick: float) -> void:
+	var delta := _time_to_think(tick)
+	if delta <= 0.0:
+		return
 	if track == null or not _fit_to_drive(delta):
 		return
 	_choose_left -= delta

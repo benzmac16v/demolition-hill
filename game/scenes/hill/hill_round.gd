@@ -308,6 +308,9 @@ func _on_derby_impact(_point: Vector3, _normal: Vector3, _impulse: float, damage
 ## Tells each bot how close someone else is to winning, so it can decide to
 ## go and knock them off.
 func _feed_bots() -> void:
+	var held := PackedFloat32Array()
+	for i in cars.size():
+		held.append(rules.get_hold_progress(i) if rules.is_holding(i) else 0.0)
 	for i in cars.size():
 		var bot := cars[i].get_node_or_null("Chaser")
 		if bot == null:
@@ -315,8 +318,8 @@ func _feed_bots() -> void:
 		var threat := 0.0
 		var threat_car: Car = null
 		for j in cars.size():
-			if j != i and rules.is_holding(j) and rules.get_hold_progress(j) > threat:
-				threat = rules.get_hold_progress(j)
+			if j != i and held[j] > threat:
+				threat = held[j]
 				threat_car = cars[j]
 		bot.threat = threat
 		bot.threat_car = threat_car

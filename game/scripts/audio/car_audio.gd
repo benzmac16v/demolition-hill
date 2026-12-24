@@ -95,6 +95,8 @@ var _glass_left := 3
 var _pack_db := 0.0
 ## 0 is the nearest car after the followed one, which is -1.
 var _rank := -1
+var _since_update := 0.0
+var _skip := get_instance_id() % 4 < 2  # half the cars on each frame
 var _loads := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _shake := 0.0  # how hard the wheels are being jolted, 0..1
 var _since_clunk := 0.0
@@ -231,8 +233,15 @@ func start_up(delay: float) -> void:
 	engine_sound.set_rpm(0.0)
 
 
-func _process(delta: float) -> void:
+func _process(frame: float) -> void:
 	var followed := _is_followed()
+	# Everyone else's sound changes slowly enough for every other frame.
+	_since_update += frame
+	_skip = not followed and not _skip
+	if _skip:
+		return
+	var delta := _since_update
+	_since_update = 0.0
 	if followed:
 		_rank = -1
 	_update_engine(delta, followed)

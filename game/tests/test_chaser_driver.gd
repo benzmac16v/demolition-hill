@@ -81,3 +81,20 @@ func test_lapped_bot_passes_the_truck_instead_of_boarding() -> void:
 	assert_true(not boarded, "lapped bot boarded the trailer")
 	assert_true(ahead > 3.0, "lapped bot never got past the truck (%.1f m, state %s)" % [ahead, chaser.state])
 	round_node.free()
+
+
+func test_bots_think_every_other_tick_and_lose_no_time() -> void:
+	var car: Car = load("res://scenes/vehicles/sedan.tscn").instantiate()
+	var bot: Node = load("res://scripts/vehicle/derby_driver.gd").new()
+	car.add_child(bot)
+	car.freeze = true
+	spawn(car)
+	var thoughts := 0
+	var total := 0.0
+	for i in 20:
+		var step: float = bot._time_to_think(0.01)
+		thoughts += 1 if step > 0.0 else 0
+		total += step
+
+	assert_true(thoughts == 10, "%d thoughts in 20 ticks" % thoughts)
+	assert_true(total > 0.189, "only %.3f s of 0.2 s counted" % total)

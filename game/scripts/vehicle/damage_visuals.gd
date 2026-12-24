@@ -41,6 +41,10 @@ var _car: DHVehicle
 var _meshes: Array[Dictionary] = []  # see _make_crushable
 var _next_mesh := 0  # round-robin start, so no mesh starves
 var _smoke: GPUParticles3D
+## New hits since the last frame.
+var _hit := false
+## Engine and radiator health and alive, as last shown by smoke and steam.
+var _shown_health := Vector3(-1.0, -1.0, -1.0)
 var _steam: GPUParticles3D
 var _smoke_material: ParticleProcessMaterial
 var _base_paint := Color.WHITE
@@ -67,8 +71,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_refresh_effects()
-	if not self in _waiting and _meshes.any(func(entry): return not entry.hits.is_empty()):
-		_waiting.append(self)
+	if _hit:
+		_hit = false
+		if not self in _waiting:
+			_waiting.append(self)
 	if _worked_frame != Engine.get_process_frames():
 		_worked_frame = Engine.get_process_frames()
 		_work()
@@ -106,6 +112,7 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 			for entry in _meshes:
 				if entry.painted:
 					(entry.hits as Array).append(rub)
+			_hit = true
 		return
 	# Seeded from the contact so a network client folds the metal the same way.
 	var seed_value := hash(Vector3i(local_point * 100.0))
@@ -119,6 +126,7 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 	}
 	for entry in _meshes:
 		(entry.hits as Array).append(hit)
+	_hit = true
 
 
 ## Crushes the next mesh with queued hits, rebuilding it once. Returns
@@ -138,6 +146,7 @@ func _apply_next() -> bool:
 		var now := Time.get_ticks_msec()
 		var rubs_only := hits.all(func(hit: Dictionary) -> bool: return not hit.has("depth"))
 		if rubs_only and now - int(entry.rebuilt_at) < SCRAPE_INTERVAL_MS:
+			_hit = true  # not yet: ask again next frame
 			continue
 		var to_mesh: Transform3D = (entry.to_car as Transform3D).affine_inverse()
 		var current: PackedVector3Array = entry.current
@@ -302,6 +311,10 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 func _refresh_effects() -> void:
 	var engine := _car.get_zone_health(ZONE_ENGINE)
 	var alive := _car.is_alive()
+	var now := Vector3(engine, _car.get_zone_health(ZONE_RADIATOR), 1.0 if alive else 0.0)
+	if now == _shown_health:
+		return
+	_shown_health = now
 	_smoke.emitting = engine < 60.0 or not alive
 	if _smoke.emitting:
 		var darkness := clampf(1.0 - engine / 60.0, 0.0, 1.0)

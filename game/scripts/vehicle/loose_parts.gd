@@ -116,9 +116,15 @@ func _make_piece(node: Node3D) -> Dictionary:
 	}
 
 
-func _physics_process(delta: float) -> void:
-	if _pieces.is_empty() or delta <= 0.0:
+func _physics_process(tick: float) -> void:
+	if _pieces.is_empty() or tick <= 0.0:
 		return
+	# With nothing hanging there's only the damage to watch.
+	_since_look += tick
+	if not _busy and not _recheck and _since_look < IDLE_LOOK_SECONDS:
+		return
+	var delta := _since_look
+	_since_look = 0.0
 	var velocity := _car.linear_velocity
 	var accel := ((velocity - _last_velocity) / delta).limit_length(80.0)
 	_last_velocity = velocity
@@ -131,8 +137,10 @@ func _physics_process(delta: float) -> void:
 	var hurt := healths != _last_healths
 	_last_healths = healths
 	var ground := INF  # looked up once something hangs near it
+	_busy = false
 	for piece in _pieces:
 		if piece.torn_in > 0.0:
+			_busy = true
 			piece.torn_in -= delta
 			if piece.torn_in <= 0.0:
 				piece.drop_at = 101.0
@@ -142,10 +150,17 @@ func _physics_process(delta: float) -> void:
 			if target != piece.state:
 				_enter(piece, target)
 		if piece.state == State.DANGLING:
+			_busy = true
 			if ground == INF:
 				ground = _ground_height()
 			_swing(piece, felt, ground, delta)
 	_recheck = false
+
+
+const IDLE_LOOK_SECONDS := 0.05
+var _since_look := 0.0
+## Something is hanging or about to come off: update every tick.
+var _busy := true
 
 
 func _zone_healths() -> PackedFloat32Array:
@@ -187,6 +202,7 @@ func _enter(piece: Dictionary, state: int) -> void:
 func _on_impacted(local_point: Vector3, _normal: Vector3, _impulse: float, damage: float) -> void:
 	if damage < 25.0:
 		return
+	_busy = true  # look at once
 	for piece in _pieces:
 		if piece.tears:
 			if piece.state == State.ATTACHED and tears_off(local_point, piece.hinge, piece.reach, damage):

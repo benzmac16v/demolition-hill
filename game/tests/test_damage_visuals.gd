@@ -168,6 +168,27 @@ func test_battered_wheel_leans() -> void:
 	car.free()
 
 
+func test_a_rub_right_after_a_repaint_still_shows() -> void:
+	# Arrange: just repainted, so the next rub has to wait its turn.
+	var car := _damaged_car()
+	await tree.process_frame
+	var visuals: DamageVisuals = car.get_node("DamageVisuals")
+	for entry in visuals._meshes:
+		entry.rebuilt_at = Time.get_ticks_msec()
+
+	# Act
+	car.impacted.emit(Vector3(-0.95, 0.0, 0.0), Vector3(1.0, 0.0, 0.0), 6000.0, 0.0)
+	await tree.process_frame
+	await tree.process_frame
+	assert_true(visuals._meshes.any(func(entry): return not entry.hits.is_empty()), "the rub didn't have to wait")
+	OS.delay_msec(DamageVisuals.SCRAPE_INTERVAL_MS)
+	for i in 30:
+		await tree.process_frame
+
+	# Assert
+	assert_true(_mask_peak(_mask(car), 1) > 100, "the rub was forgotten")
+
+
 func test_a_rub_wears_paint_without_reshading_the_metal() -> void:
 	# Arrange
 	var car: Car = SEDAN.instantiate()

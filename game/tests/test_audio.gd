@@ -91,8 +91,8 @@ func test_car_engine_sound_tracks_engine_rpm() -> void:
 	car.add_child(audio)
 
 	# Act
-	await tree.process_frame
-	await tree.process_frame
+	for i in 3:  # it's updated every other frame
+		await tree.process_frame
 
 	# Assert
 	assert_true(audio.engine_sound.get_rpm() > 100.0, "engine sound rpm %f" % audio.engine_sound.get_rpm())

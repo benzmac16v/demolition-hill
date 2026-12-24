@@ -41,9 +41,15 @@ var _queue_ahead_z := 0.0
 ## Seconds leaning on the trailer's side, and left before ramming again.
 var _leaning_for := 0.0
 var _ram_rest := 0.0
+## How long since the last thought.
+var _step := 0.0
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(tick: float) -> void:
+	var delta := _time_to_think(tick)
+	if delta <= 0.0:
+		return
+	_step = delta
 	if truck == null or trailer == null or not _fit_to_drive(delta):
 		return
 	var tr := trailer.global_transform
@@ -160,7 +166,7 @@ func _flank_attack(local: Vector3, tr: Transform3D, truck_speed: float) -> bool:
 	var level := absf(local.z - rider.z) < 1.8
 	# One good hit, then back off for another run: leaning on the trailer
 	# doesn't reach the rider, it only folds up the rig.
-	var delta := get_physics_process_delta_time()
+	var delta := _step
 	_ram_rest = maxf(_ram_rest - delta, 0.0)
 	_leaning_for = _leaning_for + delta if absf(local.x) < half_width + 1.4 else 0.0
 	if _leaning_for > 0.4:

@@ -16,7 +16,10 @@ var finished := false
 var _held_up_for := 0.0
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(tick: float) -> void:
+	var delta := _time_to_think(tick)
+	if delta <= 0.0:
+		return
 	if track == null or not _fit_to_drive(delta):
 		return
 	_traffic.update(delta)

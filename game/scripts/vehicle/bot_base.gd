@@ -17,6 +17,8 @@ extends Node
 ## Emitted when the bot is stuck (flipped, high-centred, wedged).
 signal stuck
 
+var _since_thought := 0.0
+var _think_turn := -1
 var track: RaceTrack
 ## The line round the track this bot likes, metres from the centreline.
 var favourite_lane := 0.0
@@ -42,6 +44,21 @@ var _brake_limit := 1.0
 var _barging_left := 0.0
 
 @onready var _car: DHVehicle = get_parent()
+
+
+## Bots think every other physics tick, half of them on each: the car keeps
+## the last inputs in between. Returns the time since the last thought, or 0
+## when it's not this bot's turn.
+func _time_to_think(delta: float) -> float:
+	if _think_turn < 0:
+		_think_turn = hash(_car.name) % 2  # by name, so a seeded round replays
+	_since_thought += delta
+	_think_turn = 1 - _think_turn
+	if _think_turn == 1:
+		return 0.0
+	var step := _since_thought
+	_since_thought = 0.0
+	return step
 
 
 ## Call first every tick. False when there's nothing to drive: wrecked, or

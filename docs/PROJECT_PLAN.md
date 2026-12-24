@@ -217,8 +217,8 @@ replays, Steam Workshop-free mod support (drop-in car packs).
 3. M1 (merged to main): vehicle model,
    `DHVehicle` node, greybox oval, chase camera, HUD, benchmark with 16 real
    cars. Details in [VEHICLE_PHYSICS.md](VEHICLE_PHYSICS.md). Remaining:
-   **hands-on playtest tuning (gamepad)**, Steam Deck measurement (we need a
-   Deck), and the M1 fun gate.
+   **hands-on playtest tuning (gamepad)**, a *locked* 60 fps
+   on the Steam Deck (it averages 60; see ASSUMPTIONS 34), and the M1 fun gate.
 4. ~~Fix the benchmark's physics-time metric~~: it now reports vehicle-sim
    time per tick separately from the whole physics frame.
 5. ~~M2 truck & trailer~~ (branch `feat/m2-truck-trailer`): AI pickup with
