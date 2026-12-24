@@ -17,4 +17,4 @@ if ! command -v rustup >/dev/null; then
     chmod +x "$work/rustup-init"
     "$work/rustup-init" -y -q --no-modify-path --profile minimal --default-toolchain "$RUST_VERSION" >&2
 fi
-rustup toolchain install -q "$RUST_VERSION" --profile minimal --target x86_64-pc-windows-gnu >&2
+rustup -q toolchain install "$RUST_VERSION" --profile minimal --target x86_64-pc-windows-gnu >&2
