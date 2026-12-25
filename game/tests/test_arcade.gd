@@ -184,6 +184,33 @@ func test_oil_and_bombs_get_whoever_is_there() -> void:
 	assert_true(front.is_alive(), "one bomb wrecked a sound car")
 
 
+func test_a_bomb_thrown_at_speed_stays_ahead_of_the_thrower() -> void:
+	var round_node: Node = await _start(1)
+	round_node._track.place(round_node.cars[1], 900.0)
+	round_node.cars[1].respawn(round_node._track.transform_at(900.0))
+	var car: Car = round_node.player
+	round_node._track.place(car, 5.0)
+	car.respawn(round_node._track.transform_at(5.0))
+	await physics_frames(60)
+	var arcade: ArcadeRace = round_node.arcade
+	var way := -car.global_basis.z
+	var bang := [Vector3.INF, 0.0]
+	arcade.thing_ended.connect(func(at, _thing, how):
+		if how == ArcadeRace.End.BANG:
+			bang[0] = at
+			bang[1] = (at - car.global_position).dot(way))
+	arcade._carry(0, Kind.BOMB, 1, 0.0)
+	car.linear_velocity = way * 24.0
+	arcade.use(0)
+
+	for i in int(ArcadeRace.LIFE[Thing.BOMB] * 120.0) + 10:
+		car.linear_velocity = Vector3(way.x * 24.0, car.linear_velocity.y, way.z * 24.0)
+		await physics_frames(1)
+
+	assert_true((bang[0] as Vector3).is_finite() and bang[1] > ArcadeRace.BANG_REACH, "went off %.1f m ahead" % bang[1])
+	assert_true(not arcade.has(0, Effect.SPIN), "blew up whoever threw it")
+
+
 func test_armor_stops_one_hit() -> void:
 	var round_node: Node = await _start(1)
 	var arcade: ArcadeRace = round_node.arcade

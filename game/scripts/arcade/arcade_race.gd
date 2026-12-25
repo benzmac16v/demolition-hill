@@ -587,7 +587,11 @@ func _keep_on_track(it: Dictionary) -> void:
 		it.pos.y = ground
 	elif it.pos.y < ground:
 		it.pos.y = ground
-		it.vel = Vector3(it.vel.x * 0.7, absf(it.vel.y) * 0.35, it.vel.z * 0.7)
+		# It hops on and then rolls, hardly slower: whoever threw it is right
+		# behind at full speed.
+		var hop: float = absf(it.vel.y) * 0.35
+		var kept := 0.93 if hop > 0.5 else 0.998
+		it.vel = Vector3(it.vel.x * kept, hop if hop > 0.5 else 0.0, it.vel.z * kept)
 
 
 ## The car a thing is touching, or -1.
