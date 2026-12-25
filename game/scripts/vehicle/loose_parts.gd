@@ -97,7 +97,8 @@ func _make_piece(node: Node3D) -> Dictionary:
 		"reach": reach,
 		"axis": axis,
 		"dangle_at": dangle_at + jitter * 16.0,
-		"drop_at": maxf(2.0, drop_at + jitter * 12.0),
+		"drop_at": maxf(2.0, drop_at + jitter * 12.0),  # over 100: knocked off
+		"gives_at": maxf(2.0, drop_at + jitter * 12.0),
 		"max_angle": float(node.get_meta("loose_max_angle")),
 		"lift": lift,
 		"air": float(node.get_meta("loose_air", 0.0)),
@@ -135,6 +136,10 @@ func _physics_process(tick: float) -> void:
 	# Pieces only change state with the car's damage, which is rare.
 	var healths := _zone_healths()
 	var hurt := healths != _last_healths
+	if hurt and not _last_healths.is_empty():
+		for piece in _pieces:
+			if healths[piece.zone] > _last_healths[piece.zone]:
+				piece.drop_at = piece.gives_at  # repaired: what was knocked off is back on
 	_last_healths = healths
 	var ground := INF  # looked up once something hangs near it
 	_busy = false

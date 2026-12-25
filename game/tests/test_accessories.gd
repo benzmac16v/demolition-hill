@@ -69,6 +69,7 @@ func test_an_effect_goes_with_its_piece() -> void:
 	for mount in AccessoryCatalog.MOUNTS:
 		var plain := _car(0, [])
 		var car := _car(0, [AccessoryCatalog.admit("test/" + mount, HEAVY % mount)])
+		plain.global_position.x += 20.0  # in one spot they would crash
 		assert_almost(car.mass, plain.mass + 300.0, "weight on the %s" % mount, 0.1)
 		assert_almost(car.engine_torque_scale, plain.engine_torque_scale * 1.5, "power on the %s" % mount, 0.001)
 		assert_almost(car.grip_scale, plain.grip_scale * 1.2, "grip on the %s" % mount, 0.001)
@@ -91,6 +92,35 @@ func test_an_effect_goes_with_its_piece() -> void:
 		for each in [plain, car]:
 			each.free()
 		_spawned.clear()
+
+
+func test_a_piece_knocked_off_by_a_hit_is_back_after_repairs() -> void:
+	# Arrange
+	var car := _car(0, [AccessoryCatalog.admit("test/sides", HEAVY % "sides")])
+	var whole := car.mass
+	var health := PackedByteArray()
+	for zone in Car.Zone.size():
+		health.append(100)
+	await physics_frames(3)
+	var loose: LooseParts = car.find_children("*", "LooseParts", true, false)[0]
+	for piece in loose._pieces:
+		if (piece.node as Node).name.begins_with("Accessory"):
+			piece.drop_at = 101.0
+			loose._enter(piece, LooseParts.State.GONE)
+	assert_true(car.mass < whole - 299.0, "the pieces are still on")
+
+	# Act
+	health[Car.Zone.LEFT] = 50
+	health[Car.Zone.RIGHT] = 50
+	car.set_damage_state(health)
+	await physics_frames(20)
+	health[Car.Zone.LEFT] = 100
+	health[Car.Zone.RIGHT] = 100
+	car.set_damage_state(health)
+	await physics_frames(20)
+
+	# Assert
+	assert_almost(car.mass, whole, "weight after repairs", 0.1)
 
 
 func test_what_is_on_a_panel_moves_with_it() -> void:
