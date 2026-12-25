@@ -13,15 +13,23 @@ const SLIDERS := [
 	["Camera speed", &"look_speed", 30.0, 360.0, 10.0, "%d°/s"],
 	["Camera shake", &"camera_shake", 0.0, 1.0, 0.1, "%d%%"],
 	["Vibration", &"vibration", 0.0, 1.0, 0.1, "%d%%"],
+	["Engine vibration", &"engine_vibration", 0.0, 1.0, 0.1, "%d%%"],
 	["Stick dead zone", &"steering_deadzone", 0.0, 0.5, 0.05, "%d%%"],
 	["Finer steering", &"steering_curve", 1.0, 2.5, 0.1, "%d%%"],
+	["Tilt for full lock", &"gyro_degrees", 15.0, 70.0, 5.0, "%d°"],
 ]
+## What to do about a gamepad that doesn't say how it's held.
+const NO_TILT := "No tilt from this gamepad. On a Steam Deck, Steam keeps the gyro to itself: open this game's controller settings in Steam and set the gyro to work as the left stick, or use a gamepad with motion sensors."
 
 ## Waiting for the key or button to use: nothing else may act on it.
 static var listening := false
 
 var _gearbox: OptionButton
 var _help: CheckButton
+var _gyro: CheckButton
+var _tilt_bar: ProgressBar
+var _tilt_note: Label
+var _sensing := false
 var _sliders := {}
 var _keys := {}  # action -> [keyboard button, pad button]
 var _action := ""
@@ -53,6 +61,26 @@ func _init() -> void:
 			value.text = _in_words(entry, now)
 			_save())
 		_sliders[entry[1]] = [slider, value, entry]
+	_gyro = CheckButton.new()
+	_gyro.text = "Turn the gamepad like a wheel"
+	_gyro.toggled.connect(func(on):
+		Settings.gyro_steering = on
+		_save())
+	_row(self, "Gyro steering", _gyro)
+	_tilt_bar = ProgressBar.new()
+	_tilt_bar.min_value = -1.0
+	_tilt_bar.max_value = 1.0
+	_tilt_bar.step = 0.01
+	_tilt_bar.show_percentage = false
+	_tilt_bar.custom_minimum_size = Vector2(0, 18)
+	_row(self, "Your tilt", _tilt_bar)
+	_tilt_note = Label.new()
+	_tilt_note.theme_type_variation = &"Small"
+	_tilt_note.text = NO_TILT
+	_tilt_note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	add_child(_tilt_note)
+	_tilt_note.hide()
+	(_tilt_bar.get_parent() as Control).hide()
 	var hint := Label.new()
 	hint.theme_type_variation = &"Small"
 	hint.text = "Choose one, then press the key or button you want for it."
@@ -91,6 +119,8 @@ func _init() -> void:
 
 func _exit_tree() -> void:
 	_stop()
+	if _sensing:
+		PadFeel.sense(false)
 
 
 ## A list to pick the gearbox from; it's on the car's page as well.
@@ -108,6 +138,7 @@ static func gearbox_option() -> OptionButton:
 
 func show_controls() -> void:
 	_help.set_pressed_no_signal(Settings.driving_help)
+	_gyro.set_pressed_no_signal(Settings.gyro_steering)
 	_gearbox.select(1 if Settings.manual_gearbox else 0)
 	for property in _sliders:
 		var entry: Array = _sliders[property]
@@ -119,7 +150,7 @@ func show_controls() -> void:
 
 
 static func _in_words(entry: Array, value: float) -> String:
-	if entry[1] == &"look_speed":
+	if entry[1] in [&"look_speed", &"gyro_degrees"]:
 		return entry[5] % roundi(value)
 	return entry[5] % roundi((value - (1.0 if entry[1] == &"steering_curve" else 0.0)) * 100.0)
 
@@ -153,7 +184,20 @@ func _stop() -> void:
 		listening = false
 
 
+## The tilt as it is now, to try it out.
+func _show_tilt() -> void:
+	var on := Settings.gyro_steering and is_visible_in_tree()
+	if on != _sensing:
+		_sensing = on
+		PadFeel.sense(on)
+	var pull := PadFeel.gravity() if on else Vector3.ZERO
+	(_tilt_bar.get_parent() as Control).visible = on and pull != Vector3.ZERO
+	_tilt_note.visible = on and pull == Vector3.ZERO
+	_tilt_bar.value = PadFeel.tilt_steer(PadFeel.tilt(pull), Settings.gyro_degrees)
+
+
 func _process(delta: float) -> void:
+	_show_tilt()
 	if _action == "":
 		return
 	_time -= delta
@@ -199,6 +243,7 @@ func _reset() -> void:
 		Settings.set(value, Settings.CONTROL_DEFAULTS[value])
 	Settings.manual_gearbox = false
 	Settings.driving_help = true
+	Settings.gyro_steering = false
 	Settings.apply_controls()
 	_save()
 	show_controls()

@@ -20,6 +20,9 @@ var gear := 1
 
 var _autopilot := "--autopilot" in OS.get_cmdline_user_args()
 var _time := 0.0
+var _pad := PadFeel.new()
+var _tilt_check := 0.0
+var _tilt := 0.0
 
 @onready var _car: DHVehicle = get_parent()
 
@@ -28,12 +31,36 @@ func _ready() -> void:
 	_car.impacted.connect(_feel)
 
 
+func _exit_tree() -> void:
+	_pad.stop()
+	PadFeel.sense(false)
+
+
+## Not only while driving: the engine is running on the grid as well.
+func _process(delta: float) -> void:
+	_pad.update(_car.get_engine_rpm() if _car.is_alive() else 0.0, last_throttle, delta)
+
+
+## The stick, plus the tilt of the gamepad if that's switched on.
+func _steering(delta: float) -> float:
+	var stick := eased(Input.get_axis("steer_left", "steer_right"), Settings.steering_curve)
+	_tilt_check -= delta
+	if _tilt_check <= 0.0:  # gamepads come and go
+		_tilt_check = 1.0
+		PadFeel.sense(Settings.gyro_steering)
+	if not Settings.gyro_steering or not InputSetup.using_pad:
+		_tilt = 0.0
+		return stick
+	# Evened out a little, or shaking hands and crashes get into the steering.
+	_tilt = lerpf(_tilt, PadFeel.tilt(PadFeel.gravity()), 1.0 - exp(-25.0 * delta))
+	return clampf(stick + PadFeel.tilt_steer(_tilt, Settings.gyro_degrees), -1.0, 1.0)
+
+
 ## A crash in the player's hands.
 func _feel(_point: Vector3, _normal: Vector3, impulse: float, _damage: float) -> void:
-	var hard := clampf(impulse / 14000.0, 0.0, 1.0) * Settings.vibration
-	if InputSetup.using_pad and hard > 0.03:
-		for pad in Input.get_connected_joypads():
-			Input.start_joy_vibration(pad, hard * 0.6, hard, 0.15 + 0.3 * hard)
+	var hard := clampf(impulse / 14000.0, 0.0, 1.0)
+	if hard > 0.03:
+		_pad.hit(hard)
 
 
 ## The stick's middle can be made finer. Keys are all or nothing either way.
@@ -58,7 +85,7 @@ func _physics_process(delta: float) -> void:
 	_throttle = minf(target, _throttle + throttle_rise_rate * delta)
 	last_throttle = _throttle
 	last_brake = Input.get_action_strength("brake")
-	last_steer = eased(Input.get_axis("steer_left", "steer_right"), Settings.steering_curve)
+	last_steer = _steering(delta)
 	last_handbrake = Input.is_action_pressed("handbrake")
 	_car.set_driver_input(last_throttle, last_brake, last_steer, last_handbrake)
 	_car.set_driving_help(Settings.driving_help)

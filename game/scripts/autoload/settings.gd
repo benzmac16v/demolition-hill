@@ -11,9 +11,10 @@ enum Quality { LOW, MEDIUM, HIGH, DECK }
 
 const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck"]
 const PATH := "user://settings.cfg"
-const CONTROL_DEFAULTS := {"look_speed": 110.0, "camera_shake": 0.6, "vibration": 0.7, "steering_deadzone": 0.15, "steering_curve": 1.0}
+const CONTROL_DEFAULTS := {"look_speed": 110.0, "camera_shake": 0.6, "vibration": 0.7, "engine_vibration": 0.5,
+	"steering_deadzone": 0.15, "steering_curve": 1.0, "gyro_degrees": 35.0}
 const CONTROL_RANGES := {"look_speed": [30.0, 360.0], "camera_shake": [0.0, 1.0], "vibration": [0.0, 1.0],
-	"steering_deadzone": [0.0, 0.5], "steering_curve": [1.0, 2.5]}
+	"steering_deadzone": [0.0, 0.5], "steering_curve": [1.0, 2.5], "engine_vibration": [0.0, 1.0], "gyro_degrees": [15.0, 70.0]}
 ## Set for the copy of the game that _restart_on_wayland() starts.
 const RESTARTED := "DEMO_HILL_RESTARTED"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
@@ -48,6 +49,11 @@ var look_speed := 110.0
 ## How much a crash jolts the camera and the gamepad, 0-1.
 var camera_shake := 0.6
 var vibration := 0.7
+## How much of the engine is felt in the gamepad, as a share of `vibration`.
+var engine_vibration := 0.5
+## Steer by tilting the gamepad, and the degrees that make full lock.
+var gyro_steering := false
+var gyro_degrees := 35.0
 ## Share of the stick's travel that does nothing, and how gently it starts
 ## after that: 1 is straight, higher is finer near the middle.
 var steering_deadzone := 0.15
@@ -323,6 +329,7 @@ func save() -> void:
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
 	config.set_value("driving", "driving_help", driving_help)
 	config.set_value("controls", "bindings", bindings)
+	config.set_value("controls", "gyro_steering", gyro_steering)
 	for value in CONTROL_RANGES:
 		config.set_value("controls", value, get(value))
 	config.set_value("updates", "channel", update_channel)
@@ -368,6 +375,7 @@ func _load() -> void:
 	share_mods = bool(config.get_value("mods", "share", true))
 	var mine := str(config.get_value("mods", "tracks_folder", ""))
 	tracks_folder = mine if mine == "" or mine == Mods.tidy_id(mine) else ""
+	gyro_steering = bool(config.get_value("controls", "gyro_steering", false))
 	var chosen = config.get_value("controls", "bindings", {})
 	bindings = chosen if typeof(chosen) == TYPE_DICTIONARY else {}
 	for value in CONTROL_RANGES:

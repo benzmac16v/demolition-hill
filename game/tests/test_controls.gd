@@ -10,7 +10,7 @@ var _was := {}
 
 
 func _keep_settings() -> void:
-	for value in ["bindings", "manual_gearbox", "driving_help"] + Settings.CONTROL_DEFAULTS.keys():
+	for value in ["bindings", "manual_gearbox", "driving_help", "gyro_steering"] + Settings.CONTROL_DEFAULTS.keys():
 		_was[value] = Settings.get(value)
 	Settings.bindings = {}
 
@@ -298,3 +298,49 @@ func test_driving_help_can_be_turned_off() -> void:
 	Settings.driving_help = true
 	await physics_frames(2)
 	assert_true(car.get_driving_help(), "not helping")
+
+
+func test_the_engine_is_felt_but_never_drowns_a_crash() -> void:
+	assert_true(PadFeel.engine_level(0.0, 1.0, 0.0) == 0.0, "a dead engine shakes")
+	var most := 0.0
+	var before := 0.0
+	for rpm in range(2000, 5001, 500):
+		var level := PadFeel.engine_level(rpm, 1.0, 0.3)
+		assert_true(level > before, "no stronger at %d rpm" % rpm)
+		before = level
+	for step in 200:
+		for rpm: float in [700.0, 1500.0, 5000.0]:
+			most = maxf(most, PadFeel.engine_level(rpm, 1.0, step * 0.02))
+	assert_true(most <= PadFeel.ENGINE_MOST + 0.001, "the engine shakes %.2f" % most)
+	assert_true(PadFeel.engine_level(3000.0, 0.0, 0.0) < PadFeel.engine_level(3000.0, 1.0, 0.0), "the same with the foot off")
+	assert_true(PadFeel.mix(1.0, most) == Vector2(0.6, 1.0), "the engine changes a big crash")
+
+
+func test_tilting_steers_the_way_it_is_tilted() -> void:
+	# Held flat, leant back and upright, with the right side 20 degrees down.
+	for lean: float in [0.0, 45.0, 90.0]:
+		var level := Basis(Vector3.RIGHT, deg_to_rad(lean)) * Vector3(0.0, -9.8, 0.0)
+		assert_almost(PadFeel.tilt(level), 0.0, "level, leant %d" % lean, 0.01)
+		var down := Vector3(9.8 * sin(deg_to_rad(20.0)), level.y * cos(deg_to_rad(20.0)), level.z * cos(deg_to_rad(20.0)))
+		assert_almost(PadFeel.tilt(down), 20.0, "right side down, leant %d" % lean, 0.01)
+	assert_true(PadFeel.tilt(Vector3.ZERO) == 0.0, "no sensor steers")
+
+	assert_true(PadFeel.tilt_steer(1.0, 35.0) == 0.0 and PadFeel.tilt_steer(-1.5, 35.0) == 0.0, "steers when held straight")
+	assert_true(PadFeel.tilt_steer(35.0, 35.0) == 1.0 and PadFeel.tilt_steer(-60.0, 35.0) == -1.0, "no full lock")
+	assert_true(PadFeel.tilt_steer(15.0, 20.0) > PadFeel.tilt_steer(15.0, 50.0), "the setting does nothing")
+
+
+func test_gyro_steering_explains_a_gamepad_without_a_gyro() -> void:
+	_keep_settings()
+	Settings.gyro_steering = false
+	var page := ControlsPage.new()
+	spawn(page)
+	await tree.process_frame
+	assert_true(not page._tilt_note.visible, "advice nobody asked for")
+	page._gyro.button_pressed = true
+	await tree.process_frame
+	await tree.process_frame
+	assert_true(Settings.gyro_steering, "not switched on")
+	assert_true(page._tilt_note.visible == (PadFeel.gravity() == Vector3.ZERO), "no word about the missing gyro")
+	page._reset()
+	assert_true(not Settings.gyro_steering, "still on after a reset")
