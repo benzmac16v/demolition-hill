@@ -48,6 +48,25 @@ const COMMON := {
 	"shoulder": 0.07, "crown": 0.03, "tumble": 0.045, "tuck": 0.07, "flare": 0.022,
 	"arch": [2.0, 2.0, 1.0], "bumper": {"y": -0.22, "height": 0.16, "strip": false}, "finish": 0.0, "trim_y": -0.1, "moulding": true,
 }
+## How big each one really is, metres: typical of its kind, taken from published
+## specifications and rounded. STYLES draws them all about 5.4 m long; profile()
+## then stretches them to this.
+const SIZES := {
+	Style.SEDAN: {"length": 5.44, "width": 1.98, "wheelbase": 3.0, "track": 1.6, "wheel_radius": 0.36},
+	Style.COUPE: {"length": 5.4, "width": 1.96, "wheelbase": 2.92, "track": 1.57, "wheel_radius": 0.355},
+	Style.WAGON: {"length": 5.55, "width": 1.98, "wheelbase": 3.08, "track": 1.6, "wheel_radius": 0.36},
+	Style.HATCH: {"length": 3.95, "width": 1.6, "wheelbase": 2.4, "track": 1.36, "wheel_radius": 0.29},
+	Style.VAN: {"length": 5.24, "width": 2.0, "wheelbase": 3.2, "track": 1.68, "wheel_radius": 0.36},
+	Style.MUSCLE: {"length": 5.2, "width": 1.92, "wheelbase": 2.95, "track": 1.54, "wheel_radius": 0.345},
+	Style.FLEET: {"length": 5.38, "width": 1.96, "wheelbase": 2.92, "track": 1.58, "wheel_radius": 0.345},
+	Style.WEDGE: {"length": 4.6, "width": 1.75, "wheelbase": 2.55, "track": 1.45, "wheel_radius": 0.315},
+	Style.ECONOBOX: {"length": 4.45, "width": 1.69, "wheelbase": 2.5, "track": 1.44, "wheel_radius": 0.295},
+	Style.CRUISER: {"length": 5.4, "width": 1.97, "wheelbase": 2.92, "track": 1.6, "wheel_radius": 0.345},
+	Style.COMPACT: {"length": 4.5, "width": 1.71, "wheelbase": 2.63, "track": 1.45, "wheel_radius": 0.3},
+	Style.MINIVAN: {"length": 4.85, "width": 1.92, "wheelbase": 2.96, "track": 1.6, "wheel_radius": 0.325},
+	Style.MIDSIZE: {"length": 4.88, "width": 1.84, "wheelbase": 2.72, "track": 1.55, "wheel_radius": 0.325},
+	Style.SUV: {"length": 4.9, "width": 1.85, "wheelbase": 2.85, "track": 1.55, "wheel_radius": 0.375},
+}
 const STYLES := {
 	# Late-70s full-size family sedan: three upright boxes, crisp edges.
 	Style.SEDAN: {
@@ -273,7 +292,14 @@ static func profile(style: int) -> Dictionary:
 	var cabin: Dictionary = p.cabin.duplicate()
 	cabin.half_width = cabin.get("half_width", p.half_width - 0.07)
 	p.cabin = cabin
+	p = p.duplicate(true)
+	CarCatalog.resize(p, SIZES.get(style, SIZES[Style.SEDAN]))
 	return p
+
+
+## The shape as it's drawn, before it's stretched to its real size.
+static func drawn_cabin(style: int) -> Dictionary:
+	return STYLES.get(style, STYLES[Style.SEDAN]).cabin
 
 
 static func is_modern(p: Dictionary) -> bool:
@@ -456,7 +482,7 @@ static func _set_seams(body: MeshInstance3D, p: Dictionary) -> void:
 	body.set_instance_shader_parameter("panel", Vector4(minf(rear_door + 0.32, p.length * 0.5 - 0.35), 0.12, p.panels[4] if p.has("panels") else 0, p.panels[5] if p.has("panels") else 0))
 	# The nose and the tail behind the last door can tear open: there's an
 	# engine bay and a trunk behind them (see _add_interior).
-	body.set_instance_shader_parameter("tear_zone", Vector2(cowl - 0.03, rear_door + 0.1))
+	body.set_instance_shader_parameter("tear_zone", Vector4(cowl - 0.03, rear_door + 0.1, 0.0, 0.0))
 
 
 static func _panel_color(p: Dictionary, panel: int) -> Color:

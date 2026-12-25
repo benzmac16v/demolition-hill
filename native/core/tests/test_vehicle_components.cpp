@@ -245,6 +245,36 @@ TEST_SUITE("gearbox") {
         CHECK(box.gear() == 1);
     }
 
+    TEST_CASE("the automatic doesn't hunt between two gears, whatever the speed") {
+        // Regression: at light throttle it shifted up at 2400 rpm, landed under
+        // the downshift point, and went straight back.
+        for (double road = 200.0; road < 4000.0; road += 50.0) {  // rpm in top
+            for (const double throttle : {0.0, 0.3, 0.6, 1.0}) {
+                Gearbox box;
+                int changes = 0;
+                int last = 1;
+                for (int i = 0; i < 1200; ++i) {
+                    const double rpm = road * box.overall_ratio() / GearboxParams{}.final_drive;
+                    box.update(kDt, pedals(throttle, 0.0), 10.0, rpm);
+                    if (i > 300 && box.gear() != last) ++changes;
+                    last = box.gear();
+                }
+                CHECK(changes == 0);
+            }
+        }
+    }
+
+    TEST_CASE("floored at low revs, it kicks down a gear") {
+        Gearbox box;
+        box.update(kDt, pedals(0.0, 0.0), 10.0, 2600.0);
+        for (int i = 0; i < 60; ++i) box.update(kDt, pedals(0.2, 0.0), 10.0, 1800.0);
+        REQUIRE(box.gear() == 2);
+
+        box.update(kDt, pedals(1.0, 0.0), 10.0, 1800.0);
+
+        CHECK(box.gear() == 1);
+    }
+
     TEST_CASE("holding brake at a standstill engages reverse after a delay") {
         Gearbox box;
         PedalCommand cmd;

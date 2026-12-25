@@ -73,6 +73,15 @@ bool Gearbox::can_engage(int gear, double forward_speed, double wheel_rpm, doubl
     return std::fabs(wheel_rpm * ratio_of(gear)) < redline_rpm;
 }
 
+bool Gearbox::wants_lower(double rpm, double upshift_at, double throttle) const {
+    const double lower = rpm * ratio_of(gear_ - 1) / ratio_of(gear_);
+    if (lower > 0.9 * upshift_at) {
+        return false;  // it would only shift straight back up
+    }
+    const bool kickdown = throttle > 0.95 && lower < 0.8 * params_.upshift_rpm;
+    return kickdown || rpm < params_.downshift_rpm;
+}
+
 PedalCommand Gearbox::update_manual(double dt, const DriverInput& raw, double forward_speed, double wheel_rpm,
                                     double redline_rpm) {
     const DriverInput input = sanitize(raw);
@@ -121,7 +130,7 @@ PedalCommand Gearbox::update(double dt, const DriverInput& raw, double forward_s
         if (gear_ < top && rpm > upshift_at) {
             ++gear_;
             shift_timer_ = params_.shift_time;
-        } else if (gear_ > 1 && rpm < params_.downshift_rpm) {
+        } else if (gear_ > 1 && wants_lower(rpm, upshift_at, input.throttle)) {
             --gear_;
             shift_timer_ = params_.shift_time;
         }

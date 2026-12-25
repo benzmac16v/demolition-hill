@@ -4,6 +4,10 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/include/body_twist.gdshaderinc"
+
+instance uniform vec2 body_twist = vec2(0.0);
+
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform float seed = 0.0;
 
@@ -13,6 +17,7 @@ varying vec3 local_normal;
 void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
+	twist_body(VERTEX, NORMAL, body_twist);
 }
 
 void fragment() {

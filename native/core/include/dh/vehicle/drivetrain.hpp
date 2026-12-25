@@ -108,6 +108,8 @@ public:
     const GearboxParams& params() const { return params_; }
 
 private:
+    // Whether the automatic drops a gear, from the engine speed the road gives it.
+    bool wants_lower(double rpm, double upshift_at, double throttle) const;
     double ratio_of(int gear) const;
 
     GearboxParams params_;

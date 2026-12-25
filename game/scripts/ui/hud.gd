@@ -18,12 +18,10 @@ var _lap := DHLapProgress.new()
 var _lap_started := false
 var _sim_ms := 0.0
 
-@onready var _speed: Label = %Speed
-@onready var _gear: Label = %Gear
+var _dial := Tachometer.new()
 var _gearbox: Label
 var _was_manual := false
 var _gearbox_time := 0.0
-@onready var _rpm: ProgressBar = %Rpm
 @onready var _lap_label: Label = %Lap
 @onready var _debug: Label = %Debug
 
@@ -33,6 +31,8 @@ var _damage_panel: VBoxContainer
 
 
 func _ready() -> void:
+	_dial.size_flags_horizontal = Control.SIZE_SHRINK_END
+	$Dash.add_child(_dial)
 	_damage_panel = VBoxContainer.new()
 	_damage_panel.name = "DamagePanel"
 	_damage_panel.anchor_top = 1.0
@@ -84,14 +84,11 @@ func _physics_process(_delta: float) -> void:
 func _process(_delta: float) -> void:
 	if car == null:
 		return
-	_speed.text = "%d mph" % roundi(absf(car.get_forward_speed()) * MPS_TO_MPH)
-	var gear := car.get_gear()
-	_gear.text = "R" if gear < 0 else ("N" if gear == 0 else str(gear))
 	_show_gearbox(_delta)
-	_rpm.value = car.get_engine_rpm()
-	# Driving a manual: the bar goes red when it's time to shift up.
-	var manual := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC
-	_rpm.modulate = Color(1.0, 0.35, 0.25) if manual and _rpm.value > SHIFT_LIGHT_RPM else Color.WHITE
+	# Driving a manual: the gear goes red when it's time to shift up.
+	var revs := car.get_engine_rpm()
+	var shift := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC and revs > SHIFT_LIGHT_RPM
+	_dial.show_engine(revs, car.get_gear(), roundi(absf(car.get_forward_speed()) * MPS_TO_MPH), shift, _delta)
 	if _laps > 0:
 		_lap_label.text = "Lap %d / %d" % [clampi(_lap.get_completed_laps() + 1, 1, _laps), _laps]
 	else:

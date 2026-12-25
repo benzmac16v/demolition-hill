@@ -39,6 +39,16 @@ struct VehicleParams {
     // (includes the front wheels leaning over with the body).
     double front_roll_steer = 0.0;
     double rear_roll_steer = 0.0;
+    // The body between the axles is a spring too: 5500 N*m a degree for an old
+    // car on a frame. Damage softens it (HandlingModifiers::body).
+    double body_twist_rate = 315000.0;  // N*m/rad; 0 = perfectly rigid
+    double body_twist_time = 0.06;      // s, how fast it gives
+    // A leaning car stands on the edges of its tires. The measured grip already
+    // has a sound car's lean in it; past that, each degree costs this much.
+    double lean_free = 0.065;       // rad, about 3.7 degrees
+    double lean_grip_loss = 2.0;    // share of the grip per rad beyond it, 3.5% a degree
+    double lean_grip_floor = 0.6;   // what's left however far it leans
+    double lean_drag = 0.35;        // added rolling resistance per rad beyond it
     // How far side force bends the front wheels out of the turn, through worn
     // bushings and a soft steering box: rad per unit of side force over load.
     double front_give = 0.0;
@@ -100,6 +110,10 @@ struct WheelOutput {
 struct HandlingModifiers {
     double engine_power = 1.0;                               // 0 = dead engine (coasts)
     std::array<double, kWheelCount> grip{1.0, 1.0, 1.0, 1.0};  // per-wheel friction multiplier
+    std::array<double, kWheelCount> structure{1.0, 1.0, 1.0, 1.0};  // stiffness left of each corner, spring and body together
+    std::array<bool, kWheelCount> broken{};                  // the corner's spring has snapped
+    double standing = 0.0;                                   // m the springs are squashed at rest; a bashed corner settles from there
+    double body = 1.0;                                       // stiffness left against twisting end to end
     double steer_offset = 0.0;                               // added to steering input, + = right
 };
 
@@ -130,6 +144,9 @@ public:
     // Whether a manual driver could put it in `gear` at this speed.
     bool can_engage(int gear, double forward_speed) const;
 
+    // How far the front of the body leans right of the rear, rad.
+    double body_twist() const { return body_twist_; }
+
     // Aerodynamic drag magnitude at `speed`, N.
     double drag_force(double speed) const;
 
@@ -146,7 +163,7 @@ private:
     // Angle the rear axle travels sideways of the nose, + = to the right.
     double rear_slide(const std::array<WheelContact, kWheelCount>& contacts) const;
     // Share of engine torque let through, 0..1 (see wheelspin_limit).
-    double wheelspin_factor(double pedal, double driven_omega,
+    double wheelspin_factor(double pedal, double steer, double driven_omega,
                             const std::array<WheelContact, kWheelCount>& contacts) const;
 
     double relax_side_slip(std::size_t i, const WheelContact& contact, double dt);
@@ -159,6 +176,7 @@ private:
     std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
     std::array<double, kWheelCount> brake_ease_{1.0, 1.0, 1.0, 1.0};  // 0..1, share of the pedal let through
     std::array<double, kWheelCount> lagged_vy_{};            // m/s, side slip the carcass has caught up with
+    double body_twist_ = 0.0;                                // rad, + = front leans right of the rear
     std::array<WheelOutput, kWheelCount> wheels_{};
     VehicleTelemetry telemetry_;
 };

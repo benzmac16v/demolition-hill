@@ -91,6 +91,23 @@ DamageEffects DamageModel::effects() const {
         const double h = health_[static_cast<std::size_t>(kWheelFL) + i] / kFullHealth;
         fx.wheel_grip[i] = 0.6 + 0.4 * h;  // a bent wheel still rolls, badly
     }
+    // Every corner stands on the metal round it: the end, the side and what
+    // holds the wheel. Bashed in, it gives like a second spring under the first.
+    const auto lost = [this](Zone zone) { return 1.0 - health(zone) / kFullHealth; };
+    for (std::size_t i = 0; i < 4; ++i) {
+        const Zone end = i < 2 ? kFront : kRear;
+        const Zone side = i % 2 == 0 ? kLeft : kRight;
+        const double sound = std::max(
+            0.3, 1.0 - 0.4 * lost(end) - 0.3 * lost(side) - 0.4 * lost(static_cast<Zone>(static_cast<int>(kWheelFL) + static_cast<int>(i))));
+        const auto gone = [this](Zone zone) { return health(zone) <= 0.0; };
+        const Zone wheel = static_cast<Zone>(static_cast<int>(kWheelFL) + static_cast<int>(i));
+        fx.spring_broken[i] = gone(wheel) || (gone(end) && gone(side));
+        const double firm = params_.corner_firmness;
+        fx.corner_stiffness[i] = (1.0 + 1.0 / firm) / (1.0 + 1.0 / (firm * sound * sound));
+    }
+    // The sills and roof along the sides hold it straight; the ends close the box.
+    const double box = 1.0 - 0.35 * (lost(kLeft) + lost(kRight)) - 0.15 * (lost(kFront) + lost(kRear));
+    fx.body_stiffness = std::max(0.05, box * box * box);
     // A bent front wheel drags the car toward its side.
     const double left_bend = 1.0 - health(kWheelFL) / kFullHealth;
     const double right_bend = 1.0 - health(kWheelFR) / kFullHealth;

@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/physics_direct_body_state3d.hpp>
 #include <godot_cpp/classes/physics_direct_space_state3d.hpp>
+#include <godot_cpp/classes/physics_ray_query_parameters3d.hpp>
 #include <godot_cpp/classes/physics_server3d.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/world3d.hpp>
@@ -245,6 +246,10 @@ void DHVehicle::update_damage_effects() {
     for (std::size_t i = 0; i < mods.grip.size(); ++i) {
         mods.grip[i] = fx.wheel_grip[i] * (1.0 - kShakenGripLoss * shaken_[i / 2]);
     }
+    mods.structure = fx.corner_stiffness;
+    mods.broken = fx.spring_broken;
+    mods.body = fx.body_stiffness;
+    mods.standing = get_mass() * 9.81 / 4.0 / std::max(params_.suspension.spring_rate, 1.0);
     mods.steer_offset = fx.steer_pull;
     sim_.set_modifiers(mods);
     if (was_alive_ && !fx.alive) {
@@ -330,6 +335,39 @@ DHVehicle::WheelHit DHVehicle::probe_wheel(PhysicsDirectSpaceState3D* space, con
         hit = sweep_wheel(space, xf, up, wheel, params_.wheel_radius, params_.wheel_radius);
         hit.compression = rest;
     }
+    if (!hit.hit) {
+        // The tire is up against a wall or another car, which hides the ground
+        // under it. Left without support the corner would drop onto its belly
+        // and never get up. Look straight down through the hub.
+        hit = ray_under_wheel(space, xf, up, wheel);
+    }
+    return hit;
+}
+
+DHVehicle::WheelHit DHVehicle::ray_under_wheel(PhysicsDirectSpaceState3D* space, const Transform3D& xf,
+                                               const Vector3& up, int wheel) {
+    WheelHit hit;
+    const double rest = params_.suspension.rest_length;
+    const double reach = rest + 2.0 * params_.wheel_radius;
+    const Vector3 from = xf.xform(mount_local(wheel)) + up * static_cast<real_t>(params_.wheel_radius);
+    const Ref<PhysicsRayQueryParameters3D> ray = PhysicsRayQueryParameters3D::create(
+        from, from - up * static_cast<real_t>(reach), wheel_query_->get_collision_mask(), wheel_query_->get_exclude());
+    const Dictionary info = space->intersect_ray(ray);
+    if (info.is_empty()) {
+        return hit;
+    }
+    const Vector3 normal = info["normal"];
+    if (normal.dot(up) < kMinGroundNormalDot) {
+        return hit;
+    }
+    hit.hit = true;
+    hit.point = info["position"];
+    hit.normal = normal;
+    hit.rid = info["rid"];
+    hit.shape = info["shape"];
+    hit.collider_id = info["collider_id"];
+    hit.collider = ObjectDB::get_instance(static_cast<uint64_t>(hit.collider_id));
+    hit.compression = std::clamp(reach - static_cast<double>((from - hit.point).dot(up)), 0.0, rest);
     return hit;
 }
 
@@ -545,6 +583,15 @@ bool DHVehicle::is_wheel_in_contact(int wheel) const {
     return wheels_[static_cast<std::size_t>(wheel)].in_contact;
 }
 
+bool DHVehicle::is_spring_broken(int wheel) const {
+    ERR_FAIL_COND_V(!valid_wheel(wheel), false);
+    return sim_.modifiers().broken[static_cast<std::size_t>(wheel)];
+}
+
+double DHVehicle::get_body_twist() const {
+    return sim_.body_twist();
+}
+
 double DHVehicle::get_wheel_load(int wheel) const {
     ERR_FAIL_COND_V(!valid_wheel(wheel), 0.0);
     return sim_.wheels()[static_cast<std::size_t>(wheel)].ground_load;
@@ -618,6 +665,27 @@ void DHVehicle::set_powered(bool powered) {
     rebuild_sim();
 }
 
+void DHVehicle::set_gear_ratios(const PackedFloat32Array& ratios) {
+    ERR_FAIL_COND_MSG(ratios.is_empty() || ratios.size() > 8, "a gearbox has 1 to 8 forward gears");
+    std::vector<double> gears;
+    for (int64_t i = 0; i < ratios.size(); ++i) {
+        const double ratio = ratios[i];
+        ERR_FAIL_COND_MSG(!std::isfinite(ratio) || ratio < 0.2 || ratio > 20.0 || (i > 0 && ratio >= gears.back()),
+                          "gear ratios must fall from first to top, 20 to 0.2");
+        gears.push_back(ratio);
+    }
+    params_.gearbox.forward_ratios = gears;
+    rebuild_sim();
+}
+
+PackedFloat32Array DHVehicle::get_gear_ratios() const {
+    PackedFloat32Array ratios;
+    for (const double ratio : params_.gearbox.forward_ratios) {
+        ratios.push_back(static_cast<float>(ratio));
+    }
+    return ratios;
+}
+
 void DHVehicle::set_locked_differential(bool locked) {
     params_.differential = locked ? vehicle::Differential::Locked : vehicle::Differential::Open;
     rebuild_sim();
@@ -657,6 +725,7 @@ DH_PLAIN(travel, params_.suspension.travel, 0.02, 1.0)
 DH_PLAIN(spring_rate, params_.suspension.spring_rate, 1000.0, 5000000.0)
 DH_PLAIN(bump_damping, params_.suspension.bump_damping, 0.0, 1000000.0)
 DH_PLAIN(rebound_damping, params_.suspension.rebound_damping, 0.0, 1000000.0)
+DH_PLAIN(final_drive, params_.gearbox.final_drive, 0.5, 20.0)
 DH_PLAIN(front_weight, params_.front_weight, 0.1, 0.9)
 DH_PLAIN(front_give, params_.front_give, 0.0, 0.2)
 DH_PLAIN(front_drive, params_.front_drive, 0.0, 1.0)
@@ -696,6 +765,8 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_engine_rpm"), &DHVehicle::get_engine_rpm);
     ClassDB::bind_method(D_METHOD("get_gear"), &DHVehicle::get_gear);
     ClassDB::bind_method(D_METHOD("is_wheel_in_contact", "wheel"), &DHVehicle::is_wheel_in_contact);
+    ClassDB::bind_method(D_METHOD("is_spring_broken", "wheel"), &DHVehicle::is_spring_broken);
+    ClassDB::bind_method(D_METHOD("get_body_twist"), &DHVehicle::get_body_twist);
     ClassDB::bind_method(D_METHOD("get_wheel_load", "wheel"), &DHVehicle::get_wheel_load);
     ClassDB::bind_method(D_METHOD("get_wheel_slip", "wheel"), &DHVehicle::get_wheel_slip);
     ClassDB::bind_method(D_METHOD("get_wheel_surface", "wheel"), &DHVehicle::get_wheel_surface);
@@ -722,6 +793,7 @@ void DHVehicle::_bind_methods() {
     DH_BIND(bump_damping)
     DH_BIND(rebound_damping)
     DH_BIND(front_weight)
+    DH_BIND(final_drive)
     DH_BIND(front_give)
     DH_BIND(front_drive)
     DH_BIND(front_anti_roll)
@@ -761,6 +833,9 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_powered", "powered"), &DHVehicle::set_powered);
     ClassDB::bind_method(D_METHOD("get_powered"), &DHVehicle::get_powered);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "powered"), "set_powered", "get_powered");
+    ClassDB::bind_method(D_METHOD("set_gear_ratios", "ratios"), &DHVehicle::set_gear_ratios);
+    ClassDB::bind_method(D_METHOD("get_gear_ratios"), &DHVehicle::get_gear_ratios);
+    ADD_PROPERTY(PropertyInfo(Variant::PACKED_FLOAT32_ARRAY, "gear_ratios"), "set_gear_ratios", "get_gear_ratios");
     ClassDB::bind_method(D_METHOD("set_locked_differential", "locked"), &DHVehicle::set_locked_differential);
     ClassDB::bind_method(D_METHOD("get_locked_differential"), &DHVehicle::get_locked_differential);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "locked_differential"), "set_locked_differential",

@@ -21,6 +21,13 @@ constexpr double kLockingSlip = 0.2;
 constexpr double kBrakeRelease = 14.0;  // share of the pedal per second
 constexpr double kBrakeReapply = 5.0;
 constexpr double kBrakeEaseSpeed = 2.0;  // m/s; below this, let it lock
+// What a snapped spring still pushes, and its damper on bent mounts. The car
+// comes down on that corner's bump stop.
+constexpr double kBrokenSpring = 0.25;
+constexpr double kKeptHeight = 0.8;     // of what a bashed corner's softness would let it drop
+constexpr double kMaxBodyTwist = 0.14;  // rad, 8 degrees: past that something tears
+constexpr double kDoughnutSpin = 14.0;   // m/s the back tires may outrun the road in one
+constexpr double kDoughnutSpeed = 8.0;   // m/s; faster than this it's a corner
 constexpr double kCrawlResponse = 26.0;  // m^2/s^2; relaxation is at its real length above ~5 m/s
 
 }  // namespace
@@ -69,6 +76,7 @@ double VehicleSim::relax_side_slip(std::size_t i, const WheelContact& contact, d
 }
 
 void VehicleSim::reset() {
+    body_twist_ = 0.0;
     gearbox_ = Gearbox(params_.gearbox);
     steering_ = Steering(params_.steering);
     omega_.fill(0.0);
@@ -95,7 +103,7 @@ double VehicleSim::driven_omega() const {
            (1.0 - params_.front_drive) * 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
 }
 
-double VehicleSim::wheelspin_factor(double pedal, double driven_omega,
+double VehicleSim::wheelspin_factor(double pedal, double steer, double driven_omega,
                                     const std::array<WheelContact, kWheelCount>& contacts) const {
     if (params_.wheelspin_limit <= 0.0) {
         return 1.0;
@@ -103,7 +111,12 @@ double VehicleSim::wheelspin_factor(double pedal, double driven_omega,
     const double road = params_.front_drive * 0.5 * (contacts[kFrontLeft].ground_vx + contacts[kFrontRight].ground_vx) +
                         (1.0 - params_.front_drive) * 0.5 * (contacts[kRearLeft].ground_vx + contacts[kRearRight].ground_vx);
     const double spin = std::fabs(driven_omega * params_.wheel_radius) - std::fabs(road);
-    const double allowed = params_.wheelspin_limit * pedal * std::max(std::fabs(road), kSpinReferenceSpeed);
+    double allowed = params_.wheelspin_limit * pedal * std::max(std::fabs(road), kSpinReferenceSpeed);
+    // Everything to the floor and the wheel hard over at a crawl can only mean
+    // a doughnut. Let the back tires go.
+    if (params_.front_drive < 0.5 && pedal > 0.95 && std::fabs(steer) > 0.9) {
+        allowed += kDoughnutSpin * std::clamp((kDoughnutSpeed - std::fabs(road)) / 2.0, 0.0, 1.0);
+    }
     return std::clamp(1.0 - (spin - allowed) / kSpinFadeSpeed, 0.0, 1.0);
 }
 
@@ -117,11 +130,21 @@ double VehicleSim::drag_force(double speed) const {
 }
 
 void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_speed,
-                      const std::array<WheelContact, kWheelCount>& contacts, bool on_moving_ground) {
+                      const std::array<WheelContact, kWheelCount>& touching, bool on_moving_ground) {
     if (!(dt > 0.0)) {
         return;
     }
     const DriverInput input = sanitize(raw_input);
+
+    // The body twists between the axles, so each stands at its own angle.
+    std::array<WheelContact, kWheelCount> contacts = touching;
+    for (std::size_t i = 0; i < contacts.size(); ++i) {
+        const double toward = (i % 2 == 0 ? -1.0 : 1.0) * (i < kRearLeft ? 1.0 : -1.0);
+        if (contacts[i].in_contact) {
+            contacts[i].compression =
+                std::max(0.0, contacts[i].compression + toward * body_twist_ * params_.track_width * 0.25);
+        }
+    }
 
     // Steering.
     const double steer_input = std::clamp(input.steer + modifiers_.steer_offset, -1.0, 1.0);
@@ -150,11 +173,21 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         const WheelContact& c = contacts[static_cast<std::size_t>(i)];
         SuspensionParams corner = params_.suspension;
         const double share = 2.0 * (i < kRearLeft ? params_.front_weight : 1.0 - params_.front_weight);
-        corner.spring_rate *= share;
-        corner.bump_damping *= share;
-        corner.rebound_damping *= share;
+        // Spring and body push in line: whichever gives most decides.
+        const bool broken = modifiers_.broken[static_cast<std::size_t>(i)];
+        const double left = share * (broken ? kBrokenSpring : std::clamp(modifiers_.structure[static_cast<std::size_t>(i)], 0.1, 1.0));
+        corner.spring_rate *= left;
+        corner.bump_damping *= left;
+        corner.rebound_damping *= left;
         load[static_cast<std::size_t>(i)] =
             c.in_contact ? suspension_force(corner, c.compression, c.compression_velocity) : 0.0;
+        if (c.in_contact && !broken && left < share && modifiers_.standing > 0.0) {
+            // The metal has bent and taken a set: it still holds the car up,
+            // a little lower, and gives far more from there.
+            const double set = std::clamp(c.compression / (0.5 * modifiers_.standing), 0.0, 1.0);
+            load[static_cast<std::size_t>(i)] +=
+                kKeptHeight * (share - left) * params_.suspension.spring_rate * modifiers_.standing * set;
+        }
     }
     auto apply_anti_roll = [&](int left, int right, double rate) {
         const auto l = static_cast<std::size_t>(left);
@@ -162,13 +195,23 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         if (!contacts[l].in_contact || !contacts[r].in_contact) {
             return;
         }
-        const double transfer = anti_roll_transfer(rate, contacts[l].compression, contacts[r].compression);
+        // A bar twists only as hard as its weaker mount holds.
+        const double held = std::clamp(std::min(modifiers_.structure[l], modifiers_.structure[r]), 0.1, 1.0);
+        const double transfer = anti_roll_transfer(rate * held, contacts[l].compression, contacts[r].compression);
         load[l] = std::max(0.0, load[l] + transfer);
         load[r] = std::max(0.0, load[r] - transfer);
     };
     apply_anti_roll(kFrontLeft, kFrontRight, params_.front_anti_roll);
     apply_anti_roll(kRearLeft, kRearRight, params_.rear_anti_roll);
     const std::array<double, kWheelCount> spring = load;
+    // Left springs push harder: that end is turned to the right.
+    if (params_.body_twist_rate > 0.0) {
+        const double front = (load[kFrontLeft] - load[kFrontRight]) * params_.track_width * 0.5;
+        const double rear = (load[kRearLeft] - load[kRearRight]) * params_.track_width * 0.5;
+        const double held = params_.body_twist_rate * std::clamp(modifiers_.body, 0.05, 1.0);
+        const double target = std::clamp(0.5 * (front - rear) / held, -kMaxBodyTwist, kMaxBodyTwist);
+        body_twist_ += (target - body_twist_) * std::min(1.0, dt / params_.body_twist_time);
+    }
     // The links' share of the weight shift, from last tick's side force.
     const auto shift = [&](std::size_t l, std::size_t r, double height) {
         if (height <= 0.0 || !contacts[l].in_contact || !contacts[r].in_contact) {
@@ -207,7 +250,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         const double pull_rpm = std::max(std::fabs(coupled_now), params_.engine.stall_rpm);
         engine_out = engine_torque(params_.engine, pull_rpm) * pedals.drive *
                      converter_multiplier(params_.engine, coupled_now) *
-                     (input.help ? wheelspin_factor(pedals.drive, wheels_omega, contacts) : 1.0);
+                     (input.help ? wheelspin_factor(pedals.drive, steer_input, wheels_omega, contacts) : 1.0);
     }
     // Closed throttle: engine braking opposes the wheels' direction, fading
     // out as the throttle opens.
@@ -218,6 +261,10 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double axle_torque = (gearbox_.shifting() || !params_.powered)
                                    ? 0.0
                                    : engine_out * ratio_now * params_.gearbox.efficiency;
+
+    // How far each axle leans on the ground, past what's normal.
+    const auto over = [&](int left, int right) { return std::max(0.0, std::fabs(lean(left, right)) - params_.lean_free); };
+    const std::array<double, 2> tipped{over(kFrontLeft, kFrontRight), over(kRearLeft, kRearRight)};
 
     // Per-wheel contact data that stays fixed across substeps.
     std::array<WheelLoad, kWheelCount> loads{};
@@ -231,6 +278,9 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         w.ground = c.ground;
         w.ground.mu *= params_.grip_scale * std::clamp(modifiers_.grip[idx], 0.0, 1.0) *
                        water_grip(c.ground, std::hypot(c.ground_vx, c.ground_vy));
+        const double edge = tipped[static_cast<std::size_t>(i / 2)];
+        w.ground.mu *= std::max(params_.lean_grip_floor, 1.0 - params_.lean_grip_loss * edge);
+        w.ground.rolling_resistance += params_.lean_drag * edge;
         if (!c.in_contact) {
             w.ground.rolling_resistance = 0.0;
         }

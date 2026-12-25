@@ -57,15 +57,12 @@ func test_styled_body_crushes_and_keeps_its_panel_colours() -> void:
 	assert_true(arrays[Mesh.ARRAY_COLOR] != null, "crushing lost the panel colours")
 
 
-func test_body_style_keeps_the_same_colliders() -> void:
-	# Arrange / Act
-	var plain: Car = SEDAN.instantiate()
-	plain.audio_enabled = false
-	spawn(plain)
-	var van := _styled_car(CarBodyBuilder.Style.VAN)
-
-	# Assert: every car fits the ramp and trailer alike.
-	assert_true(van.get_node("LowerCollider").shape.size == plain.get_node("LowerCollider").shape.size, "style changed the collider")
+func test_every_body_style_fits_the_trailer() -> void:
+	var trailer: Trailer = load("res://scenes/trailer/trailer.tscn").instantiate()
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		var size: Dictionary = CarBodyBuilder.SIZES[style]
+		assert_true(size.width < trailer.deck_width and size.length < trailer.deck_length, "%s doesn't fit" % CarBodyBuilder.STYLE_NAMES[style])
+	trailer.free()
 
 
 func test_player_look_from_the_network_is_clamped() -> void:

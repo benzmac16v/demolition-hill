@@ -4,6 +4,10 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/include/body_twist.gdshaderinc"
+
+instance uniform vec2 body_twist = vec2(0.0);
+
 uniform float energy = 3.0;
 // Headlights only: 0 once the nose is smashed in (see CarLights).
 instance uniform float headlight = 1.0;
@@ -20,6 +24,7 @@ float hash(vec2 p) {
 
 void vertex() {
 	local_pos = VERTEX;
+	twist_body(VERTEX, NORMAL, body_twist);
 }
 
 void fragment() {

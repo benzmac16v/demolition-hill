@@ -5,6 +5,7 @@
 // back and open windows.
 
 #include "res://shaders/include/weather.gdshaderinc"
+#include "res://shaders/include/body_twist.gdshaderinc"
 
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -62,8 +63,9 @@ instance uniform vec4 seams = vec4(99.0);
 instance uniform vec4 seams2 = vec4(99.0, -9.0, 0.0, 0.0);
 // Where badly bent metal tears open: in front of z = x or behind z = y
 // (car local), where an engine bay or trunk sits behind the skin. The
-// default never tears.
-instance uniform vec2 tear_zone = vec2(-99.0, 99.0);
+// default never tears. z and w are the body's twist (see twist_body): a car
+// has no room for another value of its own.
+instance uniform vec4 tear_zone = vec4(-99.0, 99.0, 0.0, 0.0);
 
 // Body: fuel door z and y, then what the hood and the rear quarter are made
 // of (see panel_tint). Cabin: where the pillars stand (fractions of
@@ -232,6 +234,7 @@ void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
 	damage_mask = CUSTOM0.xy;
+	twist_body(VERTEX, NORMAL, tear_zone.zw);
 }
 
 void fragment() {

@@ -13,9 +13,10 @@ const PLAIN_LENS := Vector2(9.0, 9.0)
 const LAMP_SHADER := preload("res://shaders/car_lamp.gdshader")
 
 const CHROME_SHADER := preload("res://shaders/car_chrome.gdshader")
+const TRIM_SHADER := preload("res://shaders/car_trim.gdshader")
 
 static var _chrome_material: ShaderMaterial
-static var _dark_material: StandardMaterial3D
+static var _dark_material: ShaderMaterial
 static var _lamp_material: ShaderMaterial
 
 var chrome := SurfaceTool.new()
@@ -238,9 +239,7 @@ static func _ensure_materials() -> void:
 	_chrome_material = ShaderMaterial.new()
 	_chrome_material.shader = CHROME_SHADER
 	_chrome_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
-	_dark_material = StandardMaterial3D.new()
-	_dark_material.vertex_color_use_as_albedo = true
-	_dark_material.roughness = 0.8
-	_dark_material.metallic_specular = 0.25
+	_dark_material = ShaderMaterial.new()
+	_dark_material.shader = TRIM_SHADER
 	_lamp_material = ShaderMaterial.new()
 	_lamp_material.shader = LAMP_SHADER

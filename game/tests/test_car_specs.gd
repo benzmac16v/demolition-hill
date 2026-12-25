@@ -62,7 +62,7 @@ func test_sedan_style_drives_like_the_bare_scene() -> void:
 		assert_almost(sedan.get(property), bare.get(property), "sedan's %s differs from the scene" % property)
 
 
-func test_every_style_sits_level_at_the_same_height() -> void:
+func test_every_style_sits_level_on_its_own_wheels() -> void:
 	_ground()
 	var cars: Array[Car] = []
 	for style in CarBodyBuilder.STYLE_NAMES.size():
@@ -71,7 +71,7 @@ func test_every_style_sits_level_at_the_same_height() -> void:
 	await physics_frames(4 * TICKS_PER_SECOND)
 
 	for car in cars:
-		var off := car.global_position.y - cars[0].global_position.y
+		var off := car.global_position.y - cars[0].global_position.y - CarCatalog.stands_higher(car.body_style)
 		assert_true(absf(off) < 0.03, "%s sits %.0f mm off the sedan" % [CarBodyBuilder.STYLE_NAMES[car.body_style], off * 1000.0])
 		assert_true(absf(car.rotation.x) < deg_to_rad(1.5), "%s leans on its nose or tail" % CarBodyBuilder.STYLE_NAMES[car.body_style])
 
@@ -167,3 +167,139 @@ func test_newer_small_cars_are_pulled_by_their_front_wheels() -> void:
 
 	assert_true(compact.get_wheel_slip(0).x > 0.05 and absf(compact.get_wheel_slip(2).x) < 0.05, "the compact isn't front-wheel drive")
 	assert_true(coupe.get_wheel_slip(2).x > 0.05 and absf(coupe.get_wheel_slip(0).x) < 0.05, "the coupe isn't rear-wheel drive")
+
+
+func test_every_style_has_its_own_size() -> void:
+	var sizes := {}
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		var car := _car(style, Vector3(style * 10.0, 0.8, 0.0))
+		var size: Dictionary = CarBodyBuilder.SIZES[style]
+		assert_almost(car.wheelbase, size.wheelbase, "wheelbase")
+		assert_almost(CarBodyBuilder.profile(style).length, size.length, "%s's length" % CarBodyBuilder.STYLE_NAMES[style])
+		var core := (car.get_node("LowerCollider") as CollisionShape3D).shape as BoxShape3D
+		assert_true(core.size.x >= size.track - 0.001, "%s's wheels can end up inside a wall" % CarBodyBuilder.STYLE_NAMES[style])
+		assert_true(core.size.z < size.length - 1.0 and core.size.x < size.width, "the rigid core sticks out")
+		assert_true(size.wheelbase < size.length - 1.3 and size.track < size.width - 0.2, "wheels out of the body")
+		sizes[size] = true
+	assert_true(sizes.size() == CarBodyBuilder.STYLE_NAMES.size(), "two styles are the same size")
+
+
+## Full lock and full throttle from rest: [degrees turned, metres across].
+func _doughnut(style: int, help: bool) -> Array:
+	cleanup()
+	_ground()
+	var car := _car(style)
+	car.set_driving_help(help)
+	await physics_frames(TICKS_PER_SECOND)
+	var turned := 0.0
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for i in 9 * TICKS_PER_SECOND:
+		car.set_driver_input(1.0, 0.0, 1.0, false)
+		await tree.physics_frame
+		if i > 3 * TICKS_PER_SECOND:
+			turned += absf(rad_to_deg(car.angular_velocity.y)) / TICKS_PER_SECOND
+			low = low.min(car.global_position)
+			high = high.max(car.global_position)
+	return [turned, maxf(high.x - low.x, high.z - low.z)]
+
+
+func test_muscle_car_does_doughnuts() -> void:
+	for help: bool in [true, false]:
+		var muscle: Array = await _doughnut(CarBodyBuilder.Style.MUSCLE, help)
+		assert_true(muscle[0] > 360.0 and muscle[1] < 8.0, "turned %.0f degrees over %.1f m" % muscle)
+	var compact: Array = await _doughnut(CarBodyBuilder.Style.COMPACT, true)
+	assert_true(compact[1] > 15.0, "front-wheel drive did a doughnut")
+
+
+func test_a_bashed_side_sags_and_leans_further() -> void:
+	_ground()
+	var sound := _car(CarBodyBuilder.Style.SEDAN)
+	var bashed := _car(CarBodyBuilder.Style.SEDAN, Vector3(60.0, 0.8, 0.0))
+	await physics_frames(TICKS_PER_SECOND)
+	for z: float in [-1.5, 1.5]:
+		for i in 2:
+			bashed.apply_impact(Vector3(0.95, 0.0, z), 14000.0)
+	await physics_frames(2 * TICKS_PER_SECOND)
+	var sag := absf(bashed.rotation.z)
+	assert_true(sag > deg_to_rad(0.2), "a bashed side should sag, %.1f degrees" % rad_to_deg(sag))
+	assert_true(sag < deg_to_rad(8.0), "sagged %.1f degrees" % rad_to_deg(sag))
+	assert_true(absf(sound.rotation.z) < deg_to_rad(0.3), "a sound car leans at rest")
+	# Turning left throws the weight on the bashed right side. Per g, because
+	# bent wheels grip less too.
+	for car: Car in [sound, bashed]:
+		car.linear_velocity = -car.global_basis.z * 12.0
+	var lean := [0.0, 0.0]
+	var side := [0.0, 0.0]
+	for i in 3 * TICKS_PER_SECOND:
+		for k in 2:
+			var car: Car = [sound, bashed][k]
+			car.set_driver_input(clampf((12.0 - car.linear_velocity.length()) * 0.5 + 0.1, 0.0, 1.0), 0.0, -0.3, false)
+			if i >= 2 * TICKS_PER_SECOND:
+				lean[k] += rad_to_deg(absf(car.rotation.z) - (sag if k == 1 else 0.0))
+				side[k] += car.linear_velocity.length() * absf(car.angular_velocity.y) / 9.81
+		await tree.physics_frame
+	var before: float = lean[0] / side[0]
+	var after: float = lean[1] / side[1]
+	assert_true(after > before * 1.15, "sound leans %.1f degrees per g, bashed %.1f; sag %.1f" % [before, after, rad_to_deg(sag)])
+
+
+func test_a_bashed_body_twists_more() -> void:
+	_ground()
+	var cars: Array[Car] = [_car(CarBodyBuilder.Style.SEDAN), _car(CarBodyBuilder.Style.SEDAN, Vector3(80.0, 0.8, 0.0))]
+	cars[1].set_damage_state(PackedByteArray([20, 20, 20, 20, 100, 100, 30, 30, 30, 30]))
+	# A block under one front wheel and the opposite back one.
+	for car in cars:
+		for corner: Vector2 in [Vector2(-0.8, -1.5), Vector2(0.8, 1.5)]:
+			var block := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			shape.shape = BoxShape3D.new()
+			(shape.shape as BoxShape3D).size = Vector3(0.6, 0.12, 0.8)
+			block.add_child(shape)
+			block.position = Vector3(car.position.x + corner.x, 0.0, corner.y)
+			spawn(block)
+	await physics_frames(3 * TICKS_PER_SECOND)
+	var sound := absf(rad_to_deg(cars[0].get_body_twist()))
+	var bashed := absf(rad_to_deg(cars[1].get_body_twist()))
+	assert_true(sound > 0.05 and sound < 1.0, "a sound body twists %.2f degrees" % sound)
+	assert_true(bashed > sound * 2.0, "bashed twists %.2f degrees, sound %.2f" % [bashed, sound])
+	await tree.process_frame
+	await tree.process_frame
+	var shown: Vector4 = cars[1].get_node("Body").get_instance_shader_parameter("tear_zone")
+	assert_true(absf(shown.z) > 0.0, "the bodywork doesn't show it")
+	assert_true(shown.x > -10.0, "lost where the metal tears")
+
+
+func test_a_corner_with_nothing_left_breaks_its_spring() -> void:
+	_ground()
+	var car := _car(CarBodyBuilder.Style.SEDAN)
+	await physics_frames(2 * TICKS_PER_SECOND)
+	var stood := car.global_position.y
+	assert_true(not car.is_spring_broken(1), "broken from new")
+	car.set_damage_state(PackedByteArray([60, 100, 100, 60, 100, 100, 100, 0, 100, 100]))
+	await physics_frames(3 * TICKS_PER_SECOND)
+	assert_true(car.is_spring_broken(1) and not car.is_spring_broken(0) and not car.is_spring_broken(3), "the wrong spring broke")
+	# Down at the front right: nose low and leaning right.
+	assert_true(car.rotation.x < deg_to_rad(-0.7) and car.rotation.z < deg_to_rad(-1.3), "it sits at %s" % car.rotation_degrees)
+	assert_true(car.global_position.y < stood - 0.02 and absf(car.linear_velocity.y) < 0.03, "down %.3f m, moving at %s" % [stood - car.global_position.y, car.linear_velocity])
+	# It still drives.
+	for i in 4 * TICKS_PER_SECOND:
+		car.set_driver_input(0.8, 0.0, 0.0, false)
+		await tree.physics_frame
+	assert_true(car.get_forward_speed() > 8.0 and car.global_basis.y.y > 0.95, "%.1f m/s" % car.get_forward_speed())
+
+
+func test_a_wheel_against_a_wall_still_feels_the_ground() -> void:
+	_ground()
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(1.0, 2.0, 20.0)
+	wall.add_child(shape)
+	wall.position = Vector3(1.36, 1.0, 0.0)
+	spawn(wall)
+	var car := _car(CarBodyBuilder.Style.SEDAN, Vector3(0.0, 0.62, 0.0))
+	car.freeze = true
+	await physics_frames(5)
+	for wheel in 4:
+		assert_true(car.is_wheel_in_contact(wheel), "wheel %d lost the ground beside a wall" % wheel)

@@ -27,7 +27,8 @@ const SIZES := {"length": [2.6, 14.0], "width": [1.2, 3.6], "wheelbase": [1.0, 6
 ## Shares of the sedan's, but for mass (kg), height, balance (m), tires, slip.
 const DRIVE := {"mass": [200.0, 30000.0], "power": [0.0, 50.0], "brakes": [0.0, 40.0], "body": [0.1, 10.0], "firm": [0.2, 6.0],
 	"lean": [0.0, 10.0], "height": [-1.0, 1.0], "balance": [-2.0, 2.0], "tires": [1.0, 60.0], "slip": [0.0, 10.0],
-	"front_drive": [0.0, 1.0], "drag": [0.0, 10.0], "give": [0.0, 0.2]}
+	"front_drive": [0.0, 1.0], "drag": [0.0, 10.0], "give": [0.0, 0.2],
+	"final": [0.5, 20.0], "gears": [3.0, 4.0], "locked": [0.0, 1.0]}
 ## Set on the car as they are, after everything else (see DHVehicle).
 const PHYSICS := ["grip_scale", "peak_slip_ratio", "peak_slip_angle_deg", "sliding_grip", "relaxation_length", "max_steer_deg",
 	"drag_area", "converter_multiplier", "engine_brake_torque", "handbrake_torque", "front_roll_center", "rear_roll_center",
@@ -169,7 +170,7 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 	var was := CarBodyBuilder.profile(base)
 	var p := was.duplicate(true)
 	var size := _numbers_in(raw, "size", SIZES, problems)
-	_resize(p, size)
+	resize(p, size)
 	_overlay(p, _section(raw, "shape", problems), EXTRAS, "shape", problems)
 	var decade = raw.get("decade", was.era)
 	if typeof(decade) not in [TYPE_INT, TYPE_FLOAT] or decade < 1900 or decade > 2100:
@@ -204,19 +205,23 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 			problems.append("\"wheels\" must be one of: %s" % ", ".join(CarBodyBuilder.WHEEL_KINDS))
 		else:
 			look = Vector2(CarBodyBuilder.WHEEL_KINDS.find(wheels), 0.0)
+	# What the recipe doesn't say follows from the length and width.
+	var ours_size: Dictionary = CarBodyBuilder.SIZES[base]
+	for key in ["wheelbase", "track", "wheel_radius"]:
+		if not size.has(key):
+			var share: float = {"wheelbase": p.length / was.length, "track": p.half_width / was.half_width}.get(key, 1.0)
+			size[key] = clampf(ours_size[key] * share, SIZES[key][0], SIZES[key][1])
 	var physics := _physics(_section(raw, "physics", problems), problems)
 	if raw.has("model") and ModModels.tidy(raw.model) == "":
 		problems.append("\"model\" must be the name of a .glb file beside this one")
 	if not problems.is_empty():
 		return {}
 	return {"name": title, "model": raw.get("model", ""), "about": spec.about, "decade": int(decade) / 10 * 10, "profile": p, "spec": spec, "size": size, "physics": physics,
-		"wheels": look, "engine": engine, "price": int(price), "base": base,
-		"length_share": p.length / was.length, "width_share": p.half_width / was.half_width,
-		"cabin_length_share": p.cabin.length / was.cabin.length, "cabin_shift": p.cabin.z - was.cabin.z, "cabin_taller": p.cabin.height - was.cabin.height}
+		"wheels": look, "engine": engine, "price": int(price), "base": base,}
 
 
 ## Stretches one of our shapes to a new length and width.
-static func _resize(p: Dictionary, size: Dictionary) -> void:
+static func resize(p: Dictionary, size: Dictionary) -> void:
 	if size.has("length"):
 		var share: float = size.length / p.length
 		p.length = size.length
@@ -224,6 +229,8 @@ static func _resize(p: Dictionary, size: Dictionary) -> void:
 			for point in p[curve]:
 				point[0] *= share
 		p.cabin.length *= share
+		for slope in ["front_rake", "rear_rake"]:  # a longer cab doesn't need flatter glass
+			p.cabin[slope] *= minf(share, 1.0)
 		p.cabin.z *= share
 	if size.has("width"):
 		var share: float = size.width * 0.5 / p.half_width
@@ -364,34 +371,38 @@ static func _text(value, longest: int) -> String:
 ## Fits a car's collision shapes, wheels and metal to its recipe. Call before
 ## CarSpecs.apply().
 static func fit(car: DHVehicle, style: int) -> void:
-	var made := recipe(style)
-	if made.is_empty():
-		return
-	var size: Dictionary = made.size
-	var width := 2.0 * float(made.width_share)
-	var length := 5.4 * float(made.length_share)
-	car.wheelbase = size.get("wheelbase", clampf(car.wheelbase * made.length_share, SIZES.wheelbase[0], SIZES.wheelbase[1]))
-	car.track_width = size.get("track", clampf(car.track_width * made.width_share, SIZES.track[0], SIZES.track[1]))
-	car.wheel_radius = size.get("wheel_radius", car.wheel_radius)
+	var size := size_of(style)
+	var p := CarBodyBuilder.profile(style)
+	var drawn := CarBodyBuilder.drawn_cabin(base_of(style))
+	# The crushable metal starts just inside the paint.
+	var width := 2.0 * float(p.half_width) / 0.99
+	var length := 5.4 * float(p.length) / 5.44
+	car.wheelbase = size.wheelbase
+	car.track_width = size.track
+	car.wheel_radius = size.wheel_radius
 	car.mount_height -= size.get("lift", 0.0)
+	if is_ours(style):  # a recipe's are weighed in tune()
+		car.wheel_inertia *= pow(car.wheel_radius / 0.36, 3.0)
 	car.body_size = Vector2(width, length)
 	# Turning a longer or wider body takes more, for the same weight.
 	var l2 := length * length / (5.4 * 5.4)
 	var w2 := width * width / 4.0
 	car.inertia *= Vector3(l2, lerpf(w2, l2, 0.88), w2)
 	# The rigid core is what's left inside the crushable metal.
+	# It's as wide as the wheels stand, or against a wall they'd end up inside it.
+	var core := maxf(maxf(width - 0.4, minf(car.track_width, width - 0.1)), 0.6)
 	var lower := car.get_node_or_null(^"LowerCollider") as CollisionShape3D
 	if lower != null:
 		var box := (lower.shape as BoxShape3D).duplicate() as BoxShape3D
-		box.size = Vector3(maxf(width - 0.4, 0.6), box.size.y, maxf(length - 1.2, 1.0))
+		box.size = Vector3(core, box.size.y, maxf(length - 1.2, 1.0))
 		lower.shape = box
 	var upper := car.get_node_or_null(^"CabinCollider") as CollisionShape3D
 	if upper != null:
 		var box := (upper.shape as BoxShape3D).duplicate() as BoxShape3D
-		var taller := maxf(made.cabin_taller, 0.15 - box.size.y)
-		box.size = Vector3(maxf(width - 0.4, 0.6), box.size.y + taller, maxf(box.size.z * made.cabin_length_share, 0.5))
+		var taller := maxf(p.cabin.height - drawn.height, 0.15 - box.size.y)
+		box.size = Vector3(core, box.size.y + taller, maxf(box.size.z * p.cabin.length / drawn.length, 0.5))
 		upper.shape = box
-		upper.position += Vector3(0.0, taller * 0.5, made.cabin_shift)
+		upper.position += Vector3(0.0, taller * 0.5, p.cabin.z - drawn.z)
 	for wheel in CarBodyBuilder.WHEEL_NAMES:
 		var tire := car.get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
 		if tire != null and tire.mesh is CylinderMesh:
@@ -414,12 +425,23 @@ static func tune(car: DHVehicle, style: int) -> void:
 	car.wheel_inertia *= pow(car.wheel_radius / 0.36, 2.0) * maxf(car.mass / 1900.0, 0.5) * maxf(car.grip_scale, 1.0)
 
 
-## How much higher than one of ours it sits, metres: on bigger wheels, lifted.
+## How much higher than the sedan it sits, metres: on bigger wheels, lifted.
 static func stands_higher(style: int) -> float:
-	var size: Dictionary = recipe(style).get("size", {})
-	return size.get("wheel_radius", 0.36) - 0.36 + size.get("lift", 0.0)
+	var size := size_of(style)
+	return size.wheel_radius - 0.36 + size.get("lift", 0.0)
 
 
 ## Bumper to bumper, metres.
 static func length_of(style: int) -> float:
-	return float(recipe(style).profile.length) if not is_ours(style) else 5.44
+	return float(recipe(style).profile.length) if not is_ours(style) else float(size_of(style).length)
+
+
+## {wheelbase, track, wheel_radius, and perhaps wheel_width, lift}, metres.
+static func size_of(style: int) -> Dictionary:
+	var made := recipe(style)
+	return CarBodyBuilder.SIZES.get(style, CarBodyBuilder.SIZES[CarBodyBuilder.Style.SEDAN]) if made.is_empty() else made.size
+
+
+## Which of our cars it's made from: itself, if it's one of ours.
+static func base_of(style: int) -> int:
+	return recipe(style).get("base", style if is_ours(style) and style >= 0 else 0)

@@ -98,6 +98,7 @@ var _pack_db := 0.0
 var _rank := -1
 var _since_update := 0.0
 var _skip := get_instance_id() % 4 < 2  # half the cars on each frame
+var _snapped: Array[bool] = [false, false, false, false]
 var _loads := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _shake := 0.0  # how hard the wheels are being jolted, 0..1
 var _since_clunk := 0.0
@@ -404,6 +405,14 @@ func _update_machinery(delta: float, followed: bool) -> void:
 		if close and worst > CLUNK_SWING and _since_clunk > CLUNK_GAP:
 			_since_clunk = 0.0
 			_hit("clunk", Vector3.ZERO, clampf(-9.0 + 5.0 * (worst - CLUNK_SWING), -9.0, 0.0), 1.0, &"Mechanical")
+	for wheel in 4:
+		var snapped_now := _vehicle.is_spring_broken(wheel)
+		if snapped_now and not _snapped[wheel] and close:
+			# A spring lets go: a sharp crack, and the car comes down on it.
+			var corner := _vehicle.get_wheel_transform(wheel).origin
+			_hit("clunk", corner, 4.0, 1.5, &"Mechanical")
+			_hit("creak", corner, -4.0, 0.8, &"Mechanical")
+		_snapped[wheel] = snapped_now
 	# Every derby car rattles a little; a beaten one sounds like a toolbox.
 	_drive("rattle", _shake * (0.25 + 0.75 * _battered()) if close else 0.0, 1.0, delta)
 

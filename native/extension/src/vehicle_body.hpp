@@ -63,6 +63,9 @@ public:
     double get_engine_rpm() const { return sim_.telemetry().engine_rpm; }
     int get_gear() const { return sim_.telemetry().gear; }
     bool is_wheel_in_contact(int wheel) const;
+    bool is_spring_broken(int wheel) const;
+    // How far the front of the body leans right of the rear, rad.
+    double get_body_twist() const;
     double get_wheel_load(int wheel) const;
     godot::Vector2 get_wheel_slip(int wheel) const;  // (slip ratio, slip angle rad)
     int get_wheel_surface(int wheel) const;
@@ -91,6 +94,7 @@ public:
     DH_PARAM(bump_damping)
     DH_PARAM(rebound_damping)
     DH_PARAM(front_weight)
+    DH_PARAM(final_drive)
     DH_PARAM(front_give)
     DH_PARAM(front_drive)
     DH_PARAM(front_anti_roll)
@@ -125,6 +129,9 @@ public:
     int get_tire_model() const { return static_cast<int>(params_.tire.model); }
     void set_powered(bool powered);
     bool get_powered() const { return params_.powered; }
+    // Forward gears, first to top: 1 to 8 of them, each lower than the last.
+    void set_gear_ratios(const godot::PackedFloat32Array& ratios);
+    godot::PackedFloat32Array get_gear_ratios() const;
     void set_locked_differential(bool locked);
     bool get_locked_differential() const;
     // Damage (gameplay zones, see dh::damage). Collisions are read from the
@@ -187,6 +194,8 @@ private:
     WheelHit probe_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
                          const godot::Vector3& up, int wheel);
     // One sweep down of `length` from `from` above the mount.
+    WheelHit ray_under_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
+                             const godot::Vector3& up, int wheel);
     WheelHit sweep_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
                          const godot::Vector3& up, int wheel, double from, double length);
 

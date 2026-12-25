@@ -46,6 +46,8 @@ How cars work in Demo Hill, and which settings to change when tuning.
 - **Contact point:** the probe is as wide as the tire and leans with the body,
   so it touches at the tire's edge. Forces act at the *middle* of the tire,
   or the edges prop the body up and hide most of its lean.
+- **Against a wall** the probe can touch only the wall. A ray straight down
+  through the hub then finds the ground, or the corner would drop on its belly.
 - **Axles** (`front_`/`rear_roll_center`, `front_`/`rear_roll_steer`): links
   pass part of the side force to the body above the ground. That share of the
   weight shifts at once; the rest leans on the springs. Lean also turns each
@@ -211,22 +213,22 @@ or the physics:
 godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground.gd
 ```
 
-| Car | Weight | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sedan | 1900 kg | 55% | rear | 9.5 s | 17.3 s at 85 mph | 155 ft | 0.74 g | 5.5°/g | 4.3°/g |
-| Coupe | 1720 kg | 56% | rear | 8.9 s | 16.9 s at 88 mph | 151 ft | 0.75 g | 4.3°/g | 3.4°/g |
-| Wagon | 2100 kg | 51% | rear | 10.1 s | 17.6 s at 82 mph | 156 ft | 0.66 g | 3.7°/g | 4.2°/g |
-| Hatch | 1300 kg | 54% | rear | 12.1 s | 18.9 s at 76 mph | 144 ft | 0.76 g | 4.2°/g | 3.3°/g |
-| Van | 2300 kg | 54% | rear | 11.2 s | 18.4 s at 78 mph | 163 ft | 0.63 g | 4.0°/g | 4.1°/g |
-| Muscle | 1800 kg | 57% | rear | 8.5 s | 16.4 s at 93 mph | 152 ft | 0.74 g | 4.6°/g | 3.1°/g |
-| Fleet | 1780 kg | 55% | rear | 9.2 s | 17.0 s at 86 mph | 151 ft | 0.71 g | 5.6°/g | 3.8°/g |
-| Wedge | 1420 kg | 53% | rear | 8.2 s | 16.3 s at 90 mph | 144 ft | 0.80 g | 2.8°/g | 2.7°/g |
-| Econobox | 1250 kg | 62% | front | 12.2 s | 18.9 s at 76 mph | 148 ft | 0.76 g | 3.9°/g | 3.8°/g |
-| Cruiser | 1850 kg | 55% | rear | 9.1 s | 17.0 s at 87 mph | 154 ft | 0.71 g | 2.6°/g | 3.4°/g |
-| Compact | 1200 kg | 62% | front | 10.7 s | 18.0 s at 80 mph | 147 ft | 0.79 g | 3.1°/g | 3.1°/g |
-| Minivan | 1800 kg | 58% | front | 11.2 s | 18.4 s at 79 mph | 158 ft | 0.69 g | 4.5°/g | 4.8°/g |
-| Midsize | 1500 kg | 63% | front | 8.9 s | 16.8 s at 87 mph | 152 ft | 0.76 g | 3.8°/g | 3.3°/g |
-| SUV | 2200 kg | 52% | all four | 9.9 s | 17.5 s at 82 mph | 159 ft | 0.68 g | 4.6°/g | 4.5°/g |
+| Car | Weight | Wheelbase | Gears × axle | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 55% | rear | 9.5 s | 17.3 s at 85 mph | 155 ft | 0.68 g | 2.9°/g | 4.1°/g |
+| Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 56% | rear | 9.0 s | 16.9 s at 88 mph | 151 ft | 0.73 g | 4.7°/g | 3.7°/g |
+| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 51% | rear | 10.1 s | 17.6 s at 82 mph | 158 ft | 0.65 g | 2.7°/g | 4.1°/g |
+| Hatch | 1100 kg | 2.40 m | 3 × 3.20 | 54% | rear | 11.9 s | 18.9 s at 73 mph | 146 ft | 0.73 g | 4.0°/g | 4.5°/g |
+| Van | 2300 kg | 3.20 m | 3 × 3.50 | 54% | rear | 11.4 s | 18.5 s at 75 mph | 163 ft | 0.65 g | 1.1°/g | 3.6°/g |
+| Muscle | 1800 kg | 2.95 m | 3 × 3.23 | 57% | rear | 8.2 s | 16.4 s at 95 mph | 151 ft | 0.72 g | 2.8°/g | 3.1°/g |
+| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 55% | rear | 9.3 s | 17.2 s at 84 mph | 153 ft | 0.70 g | 3.6°/g | 3.9°/g |
+| Wedge | 1420 kg | 2.55 m | 3 × 3.08 | 53% | rear | 8.7 s | 16.9 s at 86 mph | 146 ft | 0.75 g | 2.8°/g | 3.3°/g |
+| Econobox | 1150 kg | 2.50 m | 3 × 3.20 | 62% | front | 12.1 s | 18.9 s at 73 mph | 149 ft | 0.75 g | 4.0°/g | 4.8°/g |
+| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 55% | rear | 9.6 s | 17.6 s at 82 mph | 155 ft | 0.73 g | 4.6°/g | 3.6°/g |
+| Compact | 1120 kg | 2.63 m | 3 × 3.18 | 62% | front | 10.7 s | 18.2 s at 77 mph | 148 ft | 0.77 g | 3.1°/g | 3.9°/g |
+| Minivan | 1800 kg | 2.96 m | 4 × 3.10 | 58% | front | 11.5 s | 18.7 s at 75 mph | 157 ft | 0.69 g | 4.1°/g | 4.6°/g |
+| Midsize | 1500 kg | 2.72 m | 4 × 3.10 | 63% | front | 9.4 s | 17.5 s at 81 mph | 152 ft | 0.75 g | 3.5°/g | 3.5°/g |
+| SUV | 2200 kg | 2.85 m | 4 × 3.55 | 52% | all four | 10.0 s | 17.6 s at 77 mph | 162 ft | 0.67 g | 3.4°/g | 4.3°/g |
 
 Stops are with driving help on, as a good driver would brake; sliding all the
 way takes about 10 ft more. Understeer is how much more the driver has to steer
@@ -236,13 +238,13 @@ for each g, in degrees at the road, and repeats to within about 1°/g.
 
 | Figure | Real | Here |
 | --- | --- | --- |
-| 1977 full-size police sedan, 0-60 | [9.6 s](https://code3garage.com/articles/1977-chevrolet-impala-9c1-tested) | fleet car 9.1 s |
-| Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.2 s |
-| The same, 70-0, worked out for 60-0 | 144-154 ft | 158 ft |
+| 1977 full-size police sedan, 0-60 | [9.6 s](https://code3garage.com/articles/1977-chevrolet-impala-9c1-tested) | fleet car 9.3 s |
+| Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.5 s |
+| The same, 70-0, worked out for 60-0 | 144-154 ft | 157 ft |
 | The same, skidpad | 0.67-0.72 g | 0.69 g |
-| 1990 luxury 4x4, skidpad | [0.70 g](https://autos.yahoo.com/tested-1990-luxury-off-road-220000382.html) | SUV 0.68 g |
-| 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.74 g, wedge 0.80 g |
-| Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 2.7-5.6°/g |
+| 1990 luxury 4x4, skidpad | [0.70 g](https://autos.yahoo.com/tested-1990-luxury-off-road-220000382.html) | SUV 0.67 g |
+| 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.72 g, wedge 0.75 g |
+| Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 1.1-4.7°/g, most about 3.5 |
 
 No good source turned up for body lean, centre of mass or drag of these cars;
 those are typical values, not measured ones. The economy cars' and coupes'
@@ -250,8 +252,46 @@ acceleration is set by judgement for the same reason.
 
 *Body* (`body_strength`) scales both how hard the metal is to fold and how
 little health a hit costs, and is scaled down again for light cars, which the
-same hit throws harder. Colliders, wheelbase and track are the same for
-all, so every car fits the ramp and trailer.
+same hit throws harder.
+
+*Size* (`CarBodyBuilder.SIZES`): length, width, wheelbase, track and wheel
+radius are each kind of car's own. The body is stretched to fit, and the
+colliders and crumple zones follow (`CarCatalog.fit`). The widest still fits
+the 3 m trailer.
+
+*Gears* (`final`, `gears`): three-speed automatics, four with an overdrive from
+the 90s, with a typical axle ratio for each. *Power* is the engine's, so a small
+engine on a short axle pulls as its road test says.
+
+**Doughnuts.** The muscle car has a limited-slip axle (`locked`), so both back
+wheels light up together. Full lock and full throttle from a standstill turn it
+round in under 6 s on a circle about 5.5 m across, some 40° sideways, with
+driving help on or off: help lets the back tires go when a rear-driven car is
+floored on full lock below 8 m/s. Cars with an open axle spin one wheel and
+just turn tightly; front-driven ones plough on.
+
+**Lean, twist and broken springs.** Nothing sets how far a car leans: it follows
+from the springs, the dampers and the metal they stand on.
+
+- Each corner's stiffness falls as its end, side and wheel mount are bashed
+  (`DamageEffects::corner_stiffness`). The corner settles a little and gives
+  more from there.
+- The body is a spring between the axles (`body_twist_rate`, 5,500 N·m per
+  degree when sound). Bashed sides and ends soften it to as little as a
+  twentieth, and it twists visibly over bumps (`BodyTwist`).
+- A corner with nothing left, its wheel mount at zero or both the end and the
+  side beside it, breaks its spring. The car drops onto that bump stop.
+- Lean past 3.7°, what a sound car reaches at its limit, costs 3.5% of the
+  axle's grip per degree and adds rolling drag: the tires stand on their edges.
+
+One sedan, bashed further and further, on dry asphalt:
+
+| State | Leans at 0.45 g | Corners at | 0-60 mph |
+| --- | --- | --- | --- |
+| New | 1.8° | 0.71 g | 9.4 s |
+| Half gone all round | 3.3° | 0.62 g | 11.3 s |
+| A wreck that still runs | 3.9° | 0.49 g | 13.7 s |
+| Front right spring broken, that corner at 60% | sits 2.2° over and 1.2° nose down | 0.55 g | 9.8 s |
 
 ## Tuning knobs (Inspector on any `DHVehicle`)
 
@@ -295,11 +335,11 @@ all, so every car fits the ramp and trailer.
 - **Determinism:** the same round seed doesn't replay identically (Jolt
   threading / frame timing). Needed before networking (M4); tests avoid
   relying on exact replays.
-- **One chassis:** every style has the same wheelbase, track, gear ratios and
-  wheel size. Small cars were shorter, narrower and lower geared.
 - **Open differentials:** real derby cars often have theirs welded
-  (`locked_differential`); ours spin one wheel on a muddy bank.
-- **No lift, tire heat or tire wear.**
+  (`locked_differential`); only the muscle car's locks, and the others spin one
+  wheel on a muddy bank.
+- **One engine curve:** every engine makes its power at the same revs.
+- **No aerodynamic lift or tire heat. No tire wear:** rounds are too short.
 - **Heavy towing:** with two cars aboard the truck can bog down to ~5 m/s.
   Plausible for a junk pickup, but worth a look during M5 balancing.
 - **AI:** `bot_driver.gd` is the benchmark wanderer; `bot_base.gd` is what the
@@ -332,5 +372,7 @@ all, so every car fits the ramp and trailer.
   (front 70%) and any wheel within 1.3 m.
 - **Effects** (`HandlingModifiers` on `VehicleSim`): engine power fades from
   100% at 60 health to 35% just before death; wheel grip down to 60%; a bent
-  front wheel adds steering pull; dead = no drive.
+  front wheel adds steering pull; dead = no drive. The body gets softer,
+  leans and twists more, and springs break (see *Lean, twist and broken
+  springs*).
 - **Calibration:** a sedan into a wall at ~6 m/s takes ~40 front, ~15 engine.

@@ -388,6 +388,86 @@ TEST_SUITE("vehicle sim") {
         CHECK(pull(0.5)[0] == doctest::Approx(pull(0.5)[1]));
     }
 
+    TEST_CASE("a bashed corner's spring pushes less") {
+        VehicleSim sim;
+        HandlingModifiers mods;
+        mods.structure[kFrontLeft] = 0.5;
+        sim.set_modifiers(mods);
+
+        sim.step(1.0 / 120.0, {}, 0.0, resting(0.1));
+
+        CHECK(sim.wheels()[kFrontLeft].suspension_force ==
+              doctest::Approx(0.5 * sim.wheels()[kFrontRight].suspension_force));
+    }
+
+    TEST_CASE("a snapped spring lets its corner down onto the stop") {
+        VehicleSim sim;
+        HandlingModifiers mods;
+        mods.standing = 0.15;
+        mods.structure[kFrontLeft] = mods.structure[kFrontRight] = 0.4;
+        mods.broken[kFrontLeft] = true;
+        sim.set_modifiers(mods);
+        // At its old height it holds up next to nothing...
+        sim.step(1.0 / 120.0, {}, 0.0, resting(0.15));
+        CHECK(sim.wheels()[kFrontLeft].suspension_force < 0.35 * sim.wheels()[kFrontRight].suspension_force);
+        // ...but the stop still catches it.
+        sim.step(1.0 / 120.0, {}, 0.0, resting(0.28));
+        CHECK(sim.wheels()[kFrontLeft].suspension_force > 10000.0);
+    }
+
+    TEST_CASE("the body twists under a crosswise load, more once it's bashed") {
+        const auto twisted = [&](double body) {
+            VehicleSim sim{VehicleParams{}};
+            HandlingModifiers bashed;
+            bashed.body = body;
+            sim.set_modifiers(bashed);
+            auto contacts = resting(0.12, 0.0);
+            contacts[kFrontLeft].compression += 0.04;  // a bump under one front wheel
+            contacts[kRearRight].compression += 0.04;
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, {}, 0.0, contacts);
+            return sim.body_twist() * 180.0 / 3.14159;
+        };
+        const double sound = twisted(1.0);
+        const double wreck = twisted(0.1);
+        CHECK(sound > 0.1);
+        CHECK(sound < 1.0);
+        CHECK(wreck > 3.0 * sound);
+        CHECK(wreck < 8.1);
+    }
+
+    TEST_CASE("leaning past normal costs grip and rolls harder") {
+        // The same load on every wheel, so that only the lean differs.
+        const auto side_grip = [&](double lean_rad, double& drag) {
+            VehicleParams p;
+            p.front_anti_roll = p.rear_anti_roll = 0.0;
+            p.suspension.spring_rate = 0.0;
+            p.suspension.bump_stop_rate = 0.0;
+            p.suspension.bump_damping = 5000.0;  // stands in for the springs
+            VehicleSim sim(p);
+            auto contacts = resting(0.1, 15.0);
+            for (std::size_t i = 0; i < contacts.size(); ++i) {
+                contacts[i].compression += (i % 2 == 0 ? -0.5 : 0.5) * lean_rad * p.track_width;
+                contacts[i].compression_velocity = 1.0;
+                contacts[i].ground_vy = 5.0;
+            }
+            for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, {}, 15.0, contacts);
+            const double side = -sim.wheels()[kFrontLeft].fy;
+            for (auto& c : contacts) c.ground_vy = 0.0;
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, {}, 15.0, contacts);
+            drag = -sim.wheels()[kFrontLeft].fx;
+            return side;
+        };
+        double level_drag = 0.0, normal_drag = 0.0, tipped_drag = 0.0;
+        const double level = side_grip(0.0, level_drag);
+        const double normal = side_grip(0.05, normal_drag);
+        const double tipped = side_grip(0.12, tipped_drag);
+
+        CHECK(normal == doctest::Approx(level).epsilon(0.001));
+        CHECK(tipped < 0.93 * level);
+        CHECK(tipped > 0.6 * level);
+        CHECK(tipped_drag > 1.3 * level_drag);
+    }
+
     TEST_CASE("springs follow the weight on their axle") {
         VehicleParams p;
         p.front_weight = 0.6;

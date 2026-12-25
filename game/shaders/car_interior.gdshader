@@ -5,6 +5,10 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/include/body_twist.gdshaderinc"
+
+instance uniform vec2 body_twist = vec2(0.0);
+
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform vec3 paint : source_color = vec3(0.4);
 instance uniform vec3 wheel_pivot = vec3(0.0);
@@ -30,6 +34,7 @@ void vertex() {
 		VERTEX = wheel_pivot + turn(VERTEX - wheel_pivot, steer);
 		NORMAL = turn(NORMAL, steer);
 	}
+	twist_body(VERTEX, NORMAL, body_twist);
 }
 
 void fragment() {

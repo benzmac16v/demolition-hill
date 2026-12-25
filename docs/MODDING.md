@@ -55,15 +55,16 @@ Start from one of ours and write down only what's different:
 
 ### `size`, in metres
 
-The body stretches to fit, and the collision shape and crush zones follow.
+The body stretches to fit, and the collision shape and crush zones follow. What
+you leave out follows from the car it's made from (`base`).
 
 | Key | Ours | Can be |
 | --- | --- | --- |
-| `length` | 5.24-5.44 | 2.6-14 |
-| `width` | 1.98 | 1.2-3.6 |
-| `wheelbase` (axle to axle) | 3.0 | 1-6 |
-| `track` (wheel to wheel) | 1.6 | 0.8-3 |
-| `wheel_radius` | 0.36 | 0.2-1 |
+| `length` | 3.95-5.55 | 2.6-14 |
+| `width` | 1.6-2.0 | 1.2-3.6 |
+| `wheelbase` (axle to axle) | 2.4-3.2 | 1-6 |
+| `track` (wheel to wheel) | 1.36-1.68 | 0.8-3 |
+| `wheel_radius` | 0.29-0.375 | 0.2-1 |
 | `wheel_width` | 0.26 | 0.1-0.8 |
 | `lift` | 0 | -0.2-1.2 |
 
@@ -82,6 +83,9 @@ The body stretches to fit, and the collision shape and crush zones follow.
 | `slip` | How far full throttle spins the wheels with driving help on | 0.2 | 0-10 |
 | `front_drive` | Driven wheels: 0 rear, 1 front, 0.5 all four | 0 | 0-1 |
 | `drag` | How much air it pushes, m² | 0.98 | 0-10 |
+| `final` | Axle ratio. Higher pulls harder and tops out sooner | 2.73 | 0.5-20 |
+| `gears` | Forward gears | 3 | 3 or 4 |
+| `locked` | 1 = both back wheels always turn together. Good for doughnuts | 0 | 0-1 |
 | `give` | How far hard turns bend the steering straight | 0.045 | 0-0.2 |
 
 There's no fair play check. Power and brakes are totals, not per kilo, so a

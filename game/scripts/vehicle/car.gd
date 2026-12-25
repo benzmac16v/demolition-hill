@@ -75,7 +75,7 @@ func _ready() -> void:
 	if damage_enabled or show_damage:
 		_damage_visuals = DAMAGE_VISUALS.new()
 		_damage_visuals.name = "DamageVisuals"
-		if not CarCatalog.recipe(body_style).is_empty():
+		if body_style >= 0:
 			_damage_visuals.half_length = CarCatalog.length_of(body_style) * 0.5
 			_damage_visuals.half_width = body_size.x * 0.5
 		add_child(_damage_visuals)
@@ -85,6 +85,9 @@ func _ready() -> void:
 	# Wheels roll over fallen bumpers instead of climbing them.
 	wheel_collision_mask &= ~LooseParts.DEBRIS_LAYER
 	_apply_paint()
+	var twist := BodyTwist.new()
+	twist.name = "BodyTwist"
+	add_child(twist)
 
 
 func _process(delta: float) -> void:
@@ -149,7 +152,7 @@ func _apply_paint() -> void:
 	for lid in CarBodyBuilder.panels_of(self):
 		lid.material_override = CarBodyBuilder.art_material(lid)
 		lid.set_instance_shader_parameter("paint", paint)
-		lid.set_instance_shader_parameter("tear_zone", Vector2(99.0, -99.0))
+		lid.set_instance_shader_parameter("tear_zone", Vector4(99.0, -99.0, 0.0, 0.0))
 	for trim in find_children("*PaintTrim", "MeshInstance3D", true, false):
 		(trim as MeshInstance3D).set_instance_shader_parameter("paint", paint)
 		if body_style >= 0 and CarBodyBuilder.is_modern(CarBodyBuilder.profile(body_style)):

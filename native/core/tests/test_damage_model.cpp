@@ -197,4 +197,46 @@ TEST_SUITE("DamageModel") {
         CHECK(copy.alive());
         CHECK(copy.health(kFront) == doctest::Approx(model.health(kFront)).epsilon(0.02));
     }
+
+    TEST_CASE("a corner's spring breaks when there's nothing left of it") {
+        DamageModel model;
+        auto left = model.pack();
+        left[kWheelFL] = 0;
+        left[kRear] = left[kRight] = 0;
+        left[kWheelRL] = 1;
+        model.unpack(left);
+        const auto broken = model.effects().spring_broken;
+        CHECK(broken[0]);        // its wheel mount is gone
+        CHECK_FALSE(broken[1]);
+        CHECK_FALSE(broken[2]);  // one bit of health holds it
+        CHECK(broken[3]);        // both sides of the corner are gone
+    }
+
+    TEST_CASE("a bashed body twists more easily") {
+        DamageModel sound;
+        CHECK(sound.effects().body_stiffness == doctest::Approx(1.0));
+        DamageModel wreck;
+        auto left = wreck.pack();
+        for (const Zone zone : {kFront, kRear, kLeft, kRight}) left[static_cast<std::size_t>(zone)] = 20;
+        wreck.unpack(left);
+        CHECK(wreck.effects().body_stiffness < 0.3);
+        CHECK(wreck.effects().body_stiffness >= 0.05);
+    }
+
+    TEST_CASE("a bashed corner loses its stiffness and the far one keeps it") {
+        DamageModel model;
+        CHECK(model.effects().corner_stiffness[0] == doctest::Approx(1.0));
+
+        ImpactEvent hit;
+        hit.px = -0.7;
+        hit.pz = -2.4;
+        hit.impulse = 40000.0;
+        for (int i = 0; i < 2; ++i) model.apply_impact(hit);
+
+        const auto stiff = model.effects().corner_stiffness;
+        CHECK(stiff[0] < 0.75);                // front left, where it was hit
+        CHECK(stiff[0] > 0.2);                 // never nothing: the car still stands
+        CHECK(stiff[0] < stiff[1]);
+        CHECK(stiff[3] == doctest::Approx(1.0));  // rear right
+    }
 }

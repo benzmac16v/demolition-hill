@@ -82,24 +82,3 @@ offset_bottom = -24.0
 grow_horizontal = 0
 grow_vertical = 0
 alignment = 2
-
-[node name="Speed" type="Label" parent="Hud/Dash"]
-unique_name_in_owner = true
-layout_mode = 2
-label_settings = SubResource("big")
-text = "0 mph"
-horizontal_alignment = 2
-
-[node name="Gear" type="Label" parent="Hud/Dash"]
-unique_name_in_owner = true
-layout_mode = 2
-label_settings = SubResource("big")
-text = "1"
-horizontal_alignment = 2
-
-[node name="Rpm" type="ProgressBar" parent="Hud/Dash"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 14)
-layout_mode = 2
-max_value = 5200.0
-show_percentage = false

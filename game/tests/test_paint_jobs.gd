@@ -31,7 +31,7 @@ func test_every_car_can_be_painted() -> void:
 			var title := "%s's %s" % [CarBodyBuilder.STYLE_NAMES[style], panel.name]
 			assert_true(panel.material_override.shader in [CarBodyBuilder.ART_SHADER, CarBodyBuilder.ART_SHADER_LITE], "%s isn't painted" % title)
 			var place: Vector4 = panel.get_instance_shader_parameter("art_place")
-			assert_true(place.x > 2.5 and place.z > place.y + 1.0, "%s has the sheet at %s" % [title, place])
+			assert_true(absf(place.x - CarCatalog.length_of(style) * 0.5) < 0.05 and place.z > place.y + 1.0, "%s has the sheet at %s" % [title, place])
 			if panel.name == "Cabin":
 				assert_almost(fposmod(place.w, 1.0) * 20.0 - 10.0, panel.position.z, title, 0.002)
 		assert_true(fmod((car.get_node("Cabin").get_instance_shader_parameter("style_shape") as Vector4).w, 8.0) == 0.0, "%s has something over its roof" % CarBodyBuilder.STYLE_NAMES[style])

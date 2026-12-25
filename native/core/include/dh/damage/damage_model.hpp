@@ -39,6 +39,7 @@ struct DamageParams {
     double radiator_share_front = 0.7;
     double wheel_share = 0.6;              // of a hit's damage at the wheel itself
     double wheel_reach = 1.3;              // m; wheels farther than this are untouched
+    double corner_firmness = 4.0;          // a sound corner of the body against its spring
     double overheat_rate = 1.2;            // engine health/s once the radiator is gone
     double half_length = 2.4;              // m, body footprint used to pick a zone
     double half_width = 0.9;               // m
@@ -57,6 +58,13 @@ struct ImpactEvent {
 struct DamageEffects {
     double engine_power = 1.0;                       // torque multiplier
     std::array<double, 4> wheel_grip{1.0, 1.0, 1.0, 1.0};  // FL, FR, RL, RR
+    // What's left of the body's stiffness where each spring pushes on it: 1 is
+    // sound. A bashed corner gives before its spring does.
+    std::array<double, 4> corner_stiffness{1.0, 1.0, 1.0, 1.0};
+    // Nothing left of the corner: its spring has snapped.
+    std::array<bool, 4> spring_broken{};
+    // What's left of its stiffness against twisting from end to end.
+    double body_stiffness = 1.0;
     double steer_pull = 0.0;                         // steering offset, + = right
     bool alive = true;
 };
