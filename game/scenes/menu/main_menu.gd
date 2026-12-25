@@ -317,6 +317,7 @@ func _build_ui() -> void:
 	_build_home(column)
 	_build_career(column)
 	_build_play(column)
+	_build_arcade(column)
 	_build_host(column)
 	_build_join(column)
 	_build_garage(column)
@@ -419,7 +420,7 @@ func _build_home(column: VBoxContainer) -> void:
 	var home := VBoxContainer.new()
 	home.add_theme_constant_override("separation", 6)
 	column.add_child(home)
-	for item in [["career", "Career mode"], ["play", "Quick play"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["mods", "Mods"], ["editor", "Track editor"], ["settings", "Settings"]]:
+	for item in [["career", "Career mode"], ["play", "Quick play"], ["arcade", "Arcade mode"], ["host", "Host a game"], ["join", "Join a game"], ["garage", "Your car"], ["mods", "Mods"], ["editor", "Track editor"], ["settings", "Settings"]]:
 		_nav_buttons[item[0]] = _nav(home, item[1], _open.bind(item[0]) if item[0] != "editor" else func(): get_tree().change_scene_to_file(Game.EDITOR_SCENE))
 	_nav(home, "Quit", func(): get_tree().quit())
 	_pages["home"] = [home, _nav_buttons.career]
@@ -450,9 +451,20 @@ func _build_career(column: VBoxContainer) -> void:
 func _build_play(column: VBoxContainer) -> void:
 	var page := _page_panel(column, "play", "Quick play")
 	_bots_spin = _labeled(page, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
-	_round_options(page)
+	_round_options(page, 150.0, ["arcade"])
 	tire_option(page)
 	_pages.play[1] = _go(page, "Start your engines", _on_offline)
+
+
+func _build_arcade(column: VBoxContainer) -> void:
+	var page := _page_panel(column, "arcade", "Arcade mode")
+	_say(page, "A race on a long track with crates to smash. What's inside is yours to use on the others.")
+	var bots: SpinBox = _labeled(page, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
+	bots.value_changed.connect(func(value): _bots_spin.value = value)
+	_bots_spin.value_changed.connect(func(value): bots.value = value)
+	_round_options(page, 150.0, ["contest"])
+	tire_option(page)
+	_pages.arcade[1] = _go(page, "Start your engines", _on_offline)
 
 
 func _build_host(column: VBoxContainer) -> void:
@@ -567,7 +579,7 @@ func _keep_up_with_mods() -> void:
 		kept.append(AccessoryCatalog.find(AccessoryCatalog.recipe(number).id))
 	Net.local_look.accessories = AccessoryCatalog.clean(kept)
 	Net.local_look.job = PaintCatalog.find(PaintCatalog.recipe(Net.local_look.job).get("id", ""))
-	if not TrackCatalog.is_ours(Game.layout) and not TrackCatalog.recipe(Game.layout).listed:
+	if not Game.layout in _tracks():
 		Game.layout = maxi(TrackCatalog.find(TrackCatalog.id_of(Game.layout)), 0)
 
 
@@ -629,6 +641,9 @@ func _open(page: String) -> void:
 	_version_row.visible = page != "lobby"
 	if page == "career":
 		_career_page.enter()
+	elif page == "arcade" or (page == "play" and Game.contest == HILL_ROUND.Contest.ARCADE):
+		Game.contest = HILL_ROUND.Contest.ARCADE if page == "arcade" else HILL_ROUND.Contest.RACE
+		refresh_round_options()
 	var focus: Control = _pages[page][1]
 	if page == "home" and _nav_buttons.has(from):
 		focus = _nav_buttons[from]  # back where the player left off
@@ -728,12 +743,16 @@ static func _spin(min_value: int, max_value: int, value: int) -> SpinBox:
 	return spin
 
 
-## A list for each of ROUND_OPTIONS.
-func _round_options(parent: Node, label_width := 150.0) -> void:
+## A list for each of ROUND_OPTIONS, but for those in `without`; "arcade"
+## there leaves only that event out.
+func _round_options(parent: Node, label_width := 150.0, without := []) -> void:
 	for option in ROUND_OPTIONS:
+		if option.setting in without:
+			continue
 		var list := OptionButton.new()
-		for choice in option.names:
-			list.add_item(choice)
+		for choice in option.names.size():
+			if option.setting != "contest" or choice != HILL_ROUND.Contest.ARCADE or not "arcade" in without:
+				list.add_item(option.names[choice], choice)
 		list.item_selected.connect(func(index):
 			Game.set(option.setting, list.get_item_id(index))
 			refresh_round_options())
@@ -744,12 +763,20 @@ func _round_options(parent: Node, label_width := 150.0) -> void:
 
 func _list_tracks(list: OptionButton) -> void:
 	list.clear()
-	for layout in TrackCatalog.choices():
+	for layout in _tracks():
 		list.add_item(TrackCatalog.name_of(layout), layout)
 		list.set_item_tooltip(list.item_count - 1, TrackCatalog.recipe(layout).get("about", ""))
 
 
+## The tracks to pick from for the event that's picked.
+func _tracks() -> Array[int]:
+	return TrackCatalog.choices_for(Game.contest == HILL_ROUND.Contest.ARCADE)
+
+
 func refresh_round_options() -> void:
+	var tracks := _tracks()
+	if not Game.layout in tracks:
+		Game.layout = tracks[0]
 	for entry in _round_lists:
 		var list := entry[0] as OptionButton
 		if entry[1] == "layout":
@@ -824,16 +851,17 @@ static func _looks_like_hostname(text: String) -> bool:
 
 func _handle_command_line() -> void:
 	var args := OS.get_cmdline_user_args()
-	for arg in args:
-		for option in ROUND_OPTIONS:
+	for option in ROUND_OPTIONS:  # the event first: the tracks depend on it
+		for arg in args:
 			if arg.begins_with("--%s=" % option.setting):
 				var wanted := arg.get_slice("=", 1).to_lower()
-				var numbers: Array = TrackCatalog.choices() if option.setting == "layout" else range(option.names.size())
+				var numbers: Array = _tracks() if option.setting == "layout" else range(option.names.size())
 				var names: Array = numbers.map(TrackCatalog.name_of) if option.setting == "layout" else option.names
 				var index: int = names.map(func(n): return n.to_lower().begins_with(wanted)).find(true)
 				if index >= 0 and not wanted.is_empty():
 					Game.set(option.setting, numbers[index])
 					refresh_round_options()
+	for arg in args:
 		if arg.begins_with("--port="):
 			_port_spin.value = clampi(int(arg.get_slice("=", 1)), 1024, 65535)
 		elif arg.begins_with("--bots="):

@@ -62,7 +62,7 @@ func _process(delta: float) -> void:
 ## How much there is to shout about right now, reactions aside.
 func _tension() -> float:
 	var best := 0.0
-	if _round.contest == _round.Contest.RACE and not _round.order().is_empty():
+	if _round.contest in [_round.Contest.RACE, _round.Contest.ARCADE] and not _round.order().is_empty():
 		# It builds toward the flag.
 		return lerpf(0.15, 0.75, _round.hold_progress(_round.order()[0]))
 	if _round.contest == _round.Contest.DERBY:

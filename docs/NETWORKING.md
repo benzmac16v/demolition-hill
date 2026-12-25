@@ -70,7 +70,7 @@ impact events on channel 2. RPCs, and impacts that dent, go reliably.
 **Snapshot** (host → each client, 30 Hz):
 
 ```
-u8  version (5)
+u8  version (6)
 u8  round of the session (0-255, wrapping)
 u32 host physics tick
 u16 last input sequence the host applied from *this* client
@@ -88,13 +88,30 @@ bodies: truck and trailer (king of the hill only), cars in id order (DHSnapshotC
 floats, and 6 extra bytes (gear and rpm/40 so far).
 
 **Input** (client → host, 60 Hz, 8 bytes): u8 round, u16 sequence, u8 throttle, u8
-brake, i8 steer, u8 flags (handbrake, reset), i8 gear asked for (manual
-transmission). The host ignores any other length.
+brake, i8 steer, u8 flags, i8 gear asked for (manual
+transmission). Flags: 1 handbrake, 2 reset, 4 no driving help, 8 and 16 a
+count of items used (0-3, round again), 32 the last one went backward. A
+count in every packet, so a lost packet doesn't lose a throw. The host ignores any other length.
 
 **Impact event** (host → each client; reliable if it dents, since rubs that
 only mark the paint come ten times a second): u8 event (1), u8 round, u8
 car, f32 × 3 point and f32 × 3 normal in the car's space, f32 impulse, f32
 damage.
+
+**Arcade events** (host → each client, reliable): u8 2, u8 round, u8 what, then
+
+```
+1 crate smashed   u8 crate
+2 carries         u8 car, u8 item, u8 goes left, u8 hundredths of a second until it's open
+3 thing appears   u16 number, u8 kind, u8 owner, i8 target car (-1 none), f32 x 3 place, f32 x 3 velocity
+4 thing ends      u16 number, u8 how (gone, hit, bang), f32 x 3 place
+5 effect          u8 car, u8 effect, u8 other car (hook) or way round (spin)
+6 news            u8 what, u8 car, u8 by whom, u8 item
+```
+
+The host decides everything. Clients fly the things themselves from where
+they started, and put their own car through the effects without waiting for
+snapshots. Crates are placed from the track alone, so they need no packets.
 
 Every packet names its round. While the next round loads, packets of the
 last one are still arriving, and ticks and input sequences start over; before

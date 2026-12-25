@@ -22,7 +22,7 @@
 # way while the next one loads, and its ticks and input numbers start over.
 extends Node
 
-const VERSION := 5
+const VERSION := 6
 const PHASE_WAITING := 255
 const NO_PLACE := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
@@ -64,6 +64,10 @@ var _rtt_ms := -1.0             # -1 until measured
 var _riding := false
 var _ride_off_count := 0
 var _reset_pending := 0
+## Items used so far (0-3, round again) and which way the last one went. In
+## every input, so a lost packet doesn't lose the throw.
+var _uses := 0
+var _use_back := false
 var _last_ack := -1
 var snapshots_received := 0
 ## Prediction quality (client): error between our past state and the host's.
@@ -132,6 +136,17 @@ static func _now_ms() -> float:
 
 func request_reset() -> void:
 	_reset_pending = RESET_REPEATS
+
+
+func request_use(back: bool) -> void:
+	_uses = (_uses + 1) & 3
+	_use_back = back
+
+
+## Host: an event for everyone in the round, that has to arrive.
+func send_event(data: PackedByteArray) -> void:
+	for peer in _round_peers():
+		Net.send_packet(peer, Net.Kind.EVENT, data, true)
 
 
 func _is_host() -> bool:
@@ -287,7 +302,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 		if reset:
 			_last_reset[i] = Time.get_ticks_msec()
 		inputs_received += 1
-		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear, (flags & 4) == 0)
+		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear, (flags & 4) == 0, (flags >> 3) & 3, (flags & 32) != 0)
 		return
 
 
@@ -299,6 +314,9 @@ func _send_input() -> void:
 	var flags := 1 if input[3] > 0.5 else 0
 	if not round_node.player.get_driving_help():
 		flags |= 4
+	flags |= _uses << 3
+	if _use_back:
+		flags |= 32
 	if _reset_pending > 0:
 		flags |= 2
 		_reset_pending -= 1
@@ -629,6 +647,9 @@ func _on_packet(from_peer: int, kind: int, data: PackedByteArray) -> void:
 
 
 func _client_receive_event(data: PackedByteArray) -> void:
+	if round_node.arcade != null and not data.is_empty() and data[0] == ArcadeRace.EVENT_KIND:
+		round_node.arcade.receive(data)
+		return
 	if data.size() != 3 + 8 * 4 or data[0] != EVENT_IMPACT or data[1] != round_node.round_id:
 		return
 	var buf := StreamPeerBuffer.new()

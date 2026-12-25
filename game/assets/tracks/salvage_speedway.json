@@ -1,0 +1,38 @@
+{
+	"name": "Salvage Speedway",
+	"about": "Two long straights, big sweepers and nowhere to hide.",
+	"width": 24,
+	"banking": 14,
+	"corners": [
+		[
+			200,
+			-190,
+			75
+		],
+		[
+			20,
+			-190,
+			70
+		],
+		[
+			-40,
+			-80,
+			90
+		],
+		[
+			-200,
+			-110,
+			60
+		],
+		[
+			-200,
+			190,
+			80
+		],
+		[
+			200,
+			190,
+			80
+		]
+	]
+}

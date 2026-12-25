@@ -82,7 +82,7 @@ func _process(delta: float) -> void:
 	_update_center(delta)
 	_update_connection()
 	match _round.contest:
-		_round.Contest.RACE:
+		_round.Contest.RACE, _round.Contest.ARCADE:
 			_show_race()
 		_round.Contest.DERBY:
 			_show_derby()

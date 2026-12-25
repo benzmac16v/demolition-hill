@@ -4,6 +4,8 @@
 #           the players and bots try to ride it for a full lap.
 #   RACE  - laps of the track, first home wins.
 #   DERBY - last car running in the arena wins.
+#   ARCADE - a race on a longer track, with crates of things to throw (see
+#           ArcadeRace).
 #
 # Modes:
 #   OFFLINE - everything local (single player with bots).
@@ -16,8 +18,8 @@
 # winner, order, ...).
 extends Node3D
 
-enum Contest { HILL, RACE, DERBY }
-const CONTEST_NAMES := ["King of the hill", "Race", "Demo derby"]
+enum Contest { HILL, RACE, DERBY, ARCADE }
+const CONTEST_NAMES := ["King of the hill", "Race", "Demo derby", "Arcade race"]
 enum Mode { OFFLINE, HOST, CLIENT }
 ## WAITING: network host waits for every client to load (or a timeout).
 ## COUNTDOWN: everything held still. RACING: go.
@@ -39,6 +41,7 @@ const BOT_PAINT := [Color(0.15, 0.25, 0.45), Color(0.5, 0.45, 0.2), Color(0.2, 0
 const PERSONALITY_NAMES := ["calm", "twitchy", "lead-foot"]
 const MAX_CARS := 16
 const LEAVE_CONFIRM_SECONDS := 2.5
+const ARCADE_WARNING_SECONDS := 60.0
 
 @export var bot_count := 3
 ## The truck starts just behind the grid, as if it had already done most of a
@@ -59,6 +62,9 @@ var player_id := 0
 var rules := DHHillRules.new()
 var race := RaceRules.new()
 var derby := DerbyRules.new()
+## The crates and everything out of them: only in an arcade race.
+var arcade: ArcadeRace
+var arcade_show: ArcadeShow
 var personality: TruckBehavior.Personality
 var net: Node  # RoundNet in HOST/CLIENT
 var phase := Phase.WAITING
@@ -146,6 +152,8 @@ func _ready() -> void:
 		rig.truck.get_node("TruckDriver").riders = cars
 	_start_laps()
 	derby.setup(cars.size())
+	if contest == Contest.ARCADE:
+		_set_up_arcade(rng.randi())
 
 	if mode != Mode.OFFLINE:
 		net = ROUND_NET.new()
@@ -164,7 +172,7 @@ func _ready() -> void:
 	_camera.global_position = player.global_position + Vector3(0, 3, 0) + player.global_basis.z * 6.0
 	_hud.car = player
 	_hud.track = _track
-	_hud.set_laps({Contest.HILL: 0, Contest.RACE: race.laps, Contest.DERBY: -1}[contest])
+	_hud.set_laps({Contest.HILL: 0, Contest.DERBY: -1}.get(contest, race.laps))
 	_overlay.setup(self)
 	if Settings.ray_traced():
 		_rays = RayLighting.attach(self, $WorldEnvironment)
@@ -177,6 +185,27 @@ func _ready() -> void:
 			get_tree().create_timer(clampf(float(arg.get_slice("=", 1)), 1.0, 600.0)).timeout.connect(func():
 				Game.test_restarted = true
 				Game.restart_round())
+
+
+func _set_up_arcade(seed_value: int) -> void:
+	race.laps = ArcadeRace.laps_for(_track.lap_length())
+	arcade = ArcadeRace.new()
+	arcade.name = "Arcade"
+	add_child(arcade)
+	arcade.setup(self, seed_value)
+	arcade_show = ArcadeShow.new()
+	arcade_show.name = "ArcadeShow"
+	add_child(arcade_show)
+	arcade_show.setup(arcade, cars)
+	var hud := ArcadeHud.new()
+	hud.name = "ArcadeHud"
+	add_child(hud)
+	hud.setup(arcade, self)
+	for i in cars.size():
+		var racer := cars[i].get_node_or_null(^"Racer")
+		if racer != null:
+			racer.arcade = arcade
+			racer.id = i
 
 
 ## The truck and trailer, and somebody to drive them.
@@ -278,7 +307,8 @@ func _physics_process(delta: float) -> void:
 	for i in cars.size():
 		if contest != Contest.DERBY:  # nobody counts laps in there
 			_car_laps[i].update(_track.lap_fraction(cars[i].global_position, cars[i]))
-		alive.append(1 if cars[i].is_alive() else 0)
+		# In an arcade race a wreck is towed back and carries on.
+		alive.append(1 if cars[i].is_alive() or contest == Contest.ARCADE else 0)
 		totals.append(_car_laps[i].get_total())
 	match contest:
 		Contest.HILL:
@@ -290,7 +320,7 @@ func _physics_process(delta: float) -> void:
 				rules.shorten(RoundClock.ride_needed(elapsed))
 			rules.update(_truck_lap.get_total(), PackedInt32Array(range(cars.size())), alive, totals, on_trailer)
 			_feed_bots()
-		Contest.RACE:
+		Contest.RACE, Contest.ARCADE:
 			race.update(delta, alive, totals)
 			for i in cars.size():
 				var racer := cars[i].get_node_or_null("Racer")
@@ -412,12 +442,15 @@ func _process(delta: float) -> void:
 		_start_engines()
 	leave_armed = maxf(leave_armed - delta, 0.0)
 	restart_armed = maxf(restart_armed - delta, 0.0)
-	if not _spectating and not player.is_alive():
+	if not _spectating and not player.is_alive() and contest != Contest.ARCADE:
 		_spectating = true
 		_cycle_spectate(0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("use_item") and arcade != null:
+		_use_item(Input.is_action_pressed("throw_back") or Input.is_action_pressed("look_back"))
+		return
 	if event.is_action_pressed("restart_round") and not career_event.is_empty():
 		# What's done is done: no second go at the same event.
 		if is_finished():
@@ -442,12 +475,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			leave_armed = LEAVE_CONFIRM_SECONDS
 
 
+func _use_item(back: bool) -> void:
+	if mode == Mode.CLIENT:
+		net.request_use(back)
+	else:
+		arcade.use(player_id, back)
+
+
 # --- Scoring accessors (work in every mode) -------------------------------
 
 func is_finished() -> bool:
 	if mode == Mode.CLIENT:
 		return replicated.finished
-	return [rules, race, derby][contest].is_finished()
+	return [rules, race, derby, race][contest].is_finished()
 
 
 func winner() -> int:
@@ -473,7 +513,7 @@ func order() -> Array:
 	if mode == Mode.CLIENT:
 		return replicated.order
 	match contest:
-		Contest.RACE:
+		Contest.RACE, Contest.ARCADE:
 			return race.order()
 		Contest.DERBY:
 			return derby.order()
@@ -484,7 +524,7 @@ func order() -> Array:
 ## the last ones running once the derby is over.
 func placed() -> Array:
 	match contest:
-		Contest.RACE:
+		Contest.RACE, Contest.ARCADE:
 			return order().filter(is_done)
 		Contest.DERBY:
 			return order() if is_finished() else []
@@ -496,7 +536,7 @@ func is_done(id: int) -> bool:
 	if mode == Mode.CLIENT:
 		return id < replicated.done.size() and replicated.done[id] != 0
 	match contest:
-		Contest.RACE:
+		Contest.RACE, Contest.ARCADE:
 			return race.has_finished(id)
 		Contest.DERBY:
 			return derby.is_out(id)
@@ -514,7 +554,7 @@ func is_holding(id: int) -> bool:
 func hold_progress(id: int) -> float:
 	if mode == Mode.CLIENT:
 		return replicated.hold[id] if id < replicated.hold.size() else 0.0
-	return [rules.get_hold_progress, race.progress, derby.progress][contest].call(id)
+	return [rules.get_hold_progress, race.progress, derby.progress, race.progress][contest].call(id)
 
 
 func is_lapped(id: int) -> bool:
@@ -529,7 +569,11 @@ func truck_lap_total() -> float:
 
 ## Officials are hurrying the round along (see RoundClock).
 func is_closing() -> bool:
-	return phase == Phase.RACING and RoundClock.is_closing(elapsed) and not is_finished()
+	if phase != Phase.RACING or is_finished():
+		return false
+	if contest == Contest.ARCADE:  # long, and only the limit matters
+		return RoundClock.seconds_left(elapsed) <= ARCADE_WARNING_SECONDS
+	return RoundClock.is_closing(elapsed)
 
 
 func car_name(id: int) -> String:
@@ -551,7 +595,7 @@ const GRID_ROW_SPACING := 8.0
 ## facing the middle for a derby.
 func _start_place(slot: int) -> Transform3D:
 	match contest:
-		Contest.RACE:
+		Contest.RACE, Contest.ARCADE:
 			return _grid_transform(_track.lap_length() - 6.0, slot)
 		Contest.DERBY:
 			var place := _track.transform_at(_track.lap_length() * (slot + 0.5) / car_specs.size(), 5.0)
@@ -604,6 +648,8 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 		car.damage_enabled = false  # the host owns damage
 		car.show_damage = true
 	add_child(car)
+	if contest == Contest.ARCADE:
+		ArcadeRace.tune(car)
 	if mode == Mode.OFFLINE and spec.has("health"):
 		car.arrive_damaged(spec.health)
 	if contest == Contest.DERBY and mode != Mode.CLIENT:
@@ -634,6 +680,9 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 		var remote := _attach(car, NET_INPUT_DRIVER, "NetInputDriver")
 		remote.peer = int(spec.peer)
 		remote.reset_requested.connect(respawn_car.bind(car))
+		remote.item_used.connect(func(back):
+			if arcade != null:
+				arcade.use(id, back))
 	else:
 		var bot := _attach_bot(car)
 		bot.stuck.connect(respawn_car.bind(car))
@@ -644,7 +693,7 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 		match contest:
 			Contest.HILL:
 				bot.charge_side = side
-			Contest.RACE:
+			Contest.RACE, Contest.ARCADE:
 				bot.skill = _bot_rng.randf_range(0.88, 1.02) if _rival_skill < 0.0 else lerpf(0.84, 1.0, _rival_skill) + _bot_rng.randf_range(0.0, 0.04)
 			Contest.DERBY:
 				bot.rng.seed = _bot_rng.randi()
@@ -653,7 +702,7 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 func _attach_bot(car: Car) -> Node:
 	var bot: Node
 	match contest:
-		Contest.RACE:
+		Contest.RACE, Contest.ARCADE:
 			bot = _attach(car, RACER_DRIVER, "Racer")
 		Contest.DERBY:
 			bot = _attach(car, DERBY_DRIVER, "Derby")

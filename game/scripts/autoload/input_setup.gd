@@ -10,6 +10,8 @@ const ANY_PAD := -1
 const TRIGGER_DEADZONE := 0.05
 ## Only the direction counts for looking around, so it takes a real push.
 const LOOK_DEADZONE := 0.35
+## The steering stick, pulled well back: not by accident in a turn.
+const AIM_DEADZONE := 0.7
 
 ## action name -> {deadzone, keys: [Key], buttons: [JoyButton], axes: [[JoyAxis, direction]]}
 const ACTIONS := {
@@ -36,6 +38,15 @@ const ACTIONS := {
 	"handbrake": {
 		"keys": [KEY_SPACE],
 		"buttons": [JOY_BUTTON_A],
+	},
+	"use_item": {
+		"keys": [KEY_F],
+		"buttons": [JOY_BUTTON_B],
+	},
+	"throw_back": {
+		"deadzone": AIM_DEADZONE,
+		"keys": [KEY_CTRL],
+		"axes": [[JOY_AXIS_LEFT_Y, 1.0]],
 	},
 	"shift_up": {
 		"keys": [KEY_E],
@@ -95,7 +106,8 @@ const ACTIONS := {
 ## What the player is told each one does, in the order they're listed.
 const NAMES := {
 	"throttle": "Throttle", "brake": "Brake / reverse", "steer_left": "Steer left", "steer_right": "Steer right",
-	"handbrake": "Handbrake", "shift_up": "Shift up", "shift_down": "Shift down", "gearbox": "Automatic / manual",
+	"handbrake": "Handbrake", "use_item": "Use item (arcade)", "throw_back": "Hold to throw it back",
+	"shift_up": "Shift up", "shift_down": "Shift down", "gearbox": "Automatic / manual",
 	"camera": "Change camera", "look_left": "Look left", "look_right": "Look right", "look_back": "Look back",
 	"look_ahead": "Look ahead", "reset_car": "Put me back on the track", "restart_round": "Restart / go again",
 	"pause": "Leave the round", "debug_overlay": "Technical readout",

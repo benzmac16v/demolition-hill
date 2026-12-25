@@ -164,7 +164,7 @@ and time of day.
 | `about`, `comment` | A line for the menu, and one the game ignores |
 
 A track may cross itself, on level straights and at 35 degrees or more. It
-can't touch itself otherwise. A lap is 200-2400 m. The ground is flat apart from
+can't touch itself otherwise. A lap is 200-2400 m; from 900 m on it's also on offer for arcade races. The ground is flat apart from
 banking: there are no hills or jumps. The derby keeps its own arena.
 
 ## An accessory

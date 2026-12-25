@@ -10,7 +10,7 @@ const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 class FakeRound:
 	extends Node
 	enum Phase { WAITING, COUNTDOWN, RACING }
-	enum Contest { HILL, RACE, DERBY }
+	enum Contest { HILL, RACE, DERBY, ARCADE }
 	var contest := Contest.HILL
 	var phase := Phase.RACING
 	var cars: Array[Car] = []

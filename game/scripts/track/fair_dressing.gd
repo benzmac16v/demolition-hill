@@ -262,11 +262,18 @@ func _build_reflections() -> void:
 
 # --- Light towers ---------------------------------------------------------------
 
+const TOWER_SPACING := 75.0
+const MOST_LIT_TOWERS := 16
+const MOST_TOWERS := 32
+
+
 func _build_towers() -> void:
 	var settings := get_node_or_null("/root/Settings")
 	var shadowed: int = settings.shadowed_lights() if settings != null else 0
 	# A long lap needs more of them.
-	tower_count = clampi(ceili(_track.lap_length() / 75.0), tower_count, 16)
+	tower_count = clampi(ceili(_track.lap_length() / TOWER_SPACING), tower_count, MOST_TOWERS)
+	# So many that only the near ones are lit, on every preset.
+	var fading := tower_count > MOST_LIT_TOWERS
 	for i in tower_count:
 		var spot_on_lap := _tower_place(_track.lap_length() * (i + 0.5) / tower_count - RaceTrack.RUN_UP)
 		var distance := spot_on_lap.x
@@ -299,7 +306,11 @@ func _build_towers() -> void:
 		spot.shadow_normal_bias = 1.2
 		spot.shadow_blur = 1.3
 		# Low and Deck presets light every other tower (the lamps still glow).
-		spot.visible = _look.lamps > 0.0 and (tower_count <= _light_budget() or i % 2 == 0)
+		spot.visible = _look.lamps > 0.0 and (fading or tower_count <= _light_budget() or i % 2 == 0)
+		spot.distance_fade_enabled = fading
+		spot.distance_fade_begin = 130.0
+		spot.distance_fade_shadow = 90.0
+		spot.distance_fade_length = 40.0
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
 		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
@@ -360,8 +371,8 @@ func _build_string_lights() -> void:
 			xform.origin = (p + q) * 0.5
 			wires.set_instance_transform(index, xform.scaled_local(Vector3(1.0, 1.0, p.distance_to(q))))
 	_set_bulbs(6.0)
-	_add_multimesh("StringLights", bulbs, _bulb_material)
-	_add_multimesh("StringWire", wires, _material(Color(0.02, 0.02, 0.02), 0.6))
+	_add_along_lap("StringLights", bulbs, _bulb_material)
+	_add_along_lap("StringWire", wires, _material(Color(0.02, 0.02, 0.02), 0.6), 150.0)
 
 
 # --- Catch fence on the outer wall ----------------------------------------------
@@ -443,8 +454,8 @@ func _build_catch_fence() -> void:
 		rail_mm.set_instance_transform(i, Transform3D(basis, (p + q) * 0.5 + Vector3.UP * (bottom + FENCE_HEIGHT)))
 	var steel := _material(Color(0.55, 0.56, 0.57), 0.4)
 	steel.metallic = 0.8
-	_add_multimesh("FencePosts", post_mm, steel)
-	_add_multimesh("FenceRail", rail_mm, steel)
+	_add_along_lap("FencePosts", post_mm, steel, 250.0)
+	_add_along_lap("FenceRail", rail_mm, steel, 250.0)
 
 
 ## Diamond chain-link weave, generated: 2x2 diamonds per tile.
@@ -494,7 +505,7 @@ func _build_tyre_stacks() -> void:
 			multimesh.set_instance_color(index, Color(0.5, 0.48, 0.44) if white else Color(shade, shade, shade))
 	var material := _material(Color.WHITE, 0.82)
 	material.vertex_color_use_as_albedo = true
-	_add_multimesh("TyreStacks", multimesh, material)
+	_add_along_lap("TyreStacks", multimesh, material, 180.0)
 
 
 static func _tyre_mesh() -> TorusMesh:
@@ -901,6 +912,23 @@ func _multimesh(mesh: Mesh, count: int, colors: bool) -> MultiMesh:
 	multimesh.mesh = mesh
 	multimesh.instance_count = count
 	return multimesh
+
+
+## For things all round the track, in order: on a long lap it's cut up into
+## stretches, so what's out of sight or over `reach` metres off isn't drawn.
+func _add_along_lap(node_name: String, all: MultiMesh, material: Material, reach := 0.0) -> void:
+	const LONG_LAP := 900.0
+	const STRETCH := 60
+	if _track.lap_length() < LONG_LAP:
+		_add_multimesh(node_name, all, material)
+		return
+	for from in range(0, all.instance_count, STRETCH):
+		var part := _multimesh(all.mesh, mini(STRETCH, all.instance_count - from), all.use_colors)
+		for i in part.instance_count:
+			part.set_instance_transform(i, all.get_instance_transform(from + i))
+			if all.use_colors:
+				part.set_instance_color(i, all.get_instance_color(from + i))
+		_add_multimesh("%s%d" % [node_name, from / STRETCH], part, material).visibility_range_end = reach
 
 
 func _add_multimesh(node_name: String, multimesh: MultiMesh, material: Material, parent: Node = self) -> MultiMeshInstance3D:

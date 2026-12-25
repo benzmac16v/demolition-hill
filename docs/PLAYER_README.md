@@ -58,6 +58,9 @@ you back. With a mouse, drag the corners about.
 
 - King of the hill: ride the truck's trailer for a full lap.
 - Race: five laps, first home wins.
+- Arcade race (its own page in the menu): a long track with crates to smash.
+  Use what's inside on the others: nitro, oil slicks, wrenches, cherry bombs,
+  spare tires, tow hooks, mud, armor and duct tape. A wreck is towed back in.
 - Demo derby: last car running wins. Hit somebody at least once a minute or
   you're out.
 
@@ -76,6 +79,7 @@ makes the track slick, worst on pavement and in the puddles.
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Use item (arcade) | F (hold Ctrl to throw it back) | B (hold the left stick down to throw it back) |
 | Shift up / down (manual gearbox) | E / Q | RB / LB |
 | Switch between automatic and manual | G | D-pad up |
 | Put the car back on the track | R | Y |

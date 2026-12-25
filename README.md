@@ -21,7 +21,7 @@ classic last-car-running demo derby too.
   internet with no VPN, open port or account. On the same network, games also
   show up in a list, and the address in the lobby works too.
   Up to 16 players; bots fill the empty slots.
-- The host picks the **event** (king of the hill, race or demo derby), the
+- The host picks the **event** (king of the hill, race, demo derby or arcade race), the
   **track** (oval, figure 8 or road course) and its
   **surface** (dirt, paved or snow). Turns are banked: steepest on the paved
   oval, gentlest on the road course. Snow is the Christmas fair: packed snow
@@ -45,6 +45,8 @@ classic last-car-running demo derby too.
   cars are out (you can then spectate). There's no time limit.
 - **Race:** five laps, no truck, contact expected. Once the winner is home
   the rest have 45 seconds to finish. Points for the first three: 3, 2, 1.
+- **Arcade race:** long tracks with crates to smash. Inside: nitro, oil slicks,
+  wrenches, cherry bombs, spare tires, tow hooks and more to use on the others.
 - **Demo derby:** everyone in a walled arena, and the last car running wins.
   Go a minute without a hit and you're out, so no hiding. Reset only tips a
   car back on its wheels. The last three standing score 3, 2, 1.
@@ -54,6 +56,7 @@ classic last-car-running demo derby too.
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Use item (arcade) | F (hold Ctrl to throw it back) | B (hold the left stick down to throw it back) |
 | Shift up / down (manual gearbox) | E / Q | RB / LB |
 | Switch between automatic and manual | G | D-pad up |
 | Reset car | R | Y |

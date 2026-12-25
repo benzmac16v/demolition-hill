@@ -12,6 +12,12 @@ extends RefCounted
 
 const OURS := 4
 const MAX_TEXT := 32768
+## Longer circuits of ours, only for arcade races. They're recipes like a
+## mod's, so they travel over the network the same way.
+const ARCADE_DIR := "res://assets/tracks/"
+const ARCADE := ["county_loop", "salvage_speedway", "dead_mans_eight", "switchback_quarry"]
+## A mod's track this long is good for one too.
+const ARCADE_LAP := 900.0
 ## Every version driven in the editor is one.
 const MAX_TRACKS := 2048
 const KEYS := ["name", "about", "width", "banking", "corners", "start", "stand", "groove", "props", "comment"]
@@ -66,6 +72,29 @@ static func choices() -> Array[int]:
 		if layout < RaceTrack.CIRCUIT_NAMES.size() or (not is_ours(layout) and recipe(layout).listed):
 			list.append(layout)
 	return list
+
+
+## The circuits for an arcade race: our long ones, and any long ones of mods.
+static func arcade_choices() -> Array[int]:
+	var list: Array[int] = []
+	for name: String in ARCADE:
+		list.append(admit("arcade/" + name, FileAccess.get_file_as_string(ARCADE_DIR + name + ".json")))
+	for layout in choices():
+		if not is_ours(layout) and _lap_of(layout) >= ARCADE_LAP:
+			list.append(layout)
+	return list
+
+
+static func choices_for(arcade: bool) -> Array[int]:
+	return arcade_choices() if arcade else choices()
+
+
+static func _lap_of(layout: int) -> float:
+	var lap := 0.0
+	var segments: PackedFloat64Array = recipe(layout).segments
+	for i in range(0, segments.size(), 2):
+		lap += segments[i]
+	return lap
 
 
 ## The track on offer under a name, or -1.

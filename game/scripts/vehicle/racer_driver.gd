@@ -15,6 +15,10 @@ var aggression := 0.5
 ## Over the line: out of everyone's way at a gentle pace.
 var finished := false
 var _held_up_for := 0.0
+## In an arcade race: the crates, and which car this is.
+var arcade: ArcadeRace
+var id := 0
+const NITRO_SPEED := 58.0
 
 
 func _physics_process(tick: float) -> void:
@@ -24,13 +28,23 @@ func _physics_process(tick: float) -> void:
 	if track == null or not _fit_to_drive(delta):
 		return
 	_traffic.update(delta)
+	if arcade != null and arcade.has(id, ArcadeRace.Effect.SPIN):
+		state = "spun out"
+		_car.set_driver_input(0.0, 0.0, 0.0, false)
+		return
 	if _unstick(delta):
 		return
 	var here := track.where(_car).x
 	# Where the line will be by the time the car can get to it.
 	var soon := here + _car.get_forward_speed() * 0.7
-	var lane := _traffic.pick_lane(racing_line(soon))
-	var desired := minf(_corner_limit(here, lane, _open_line(here, lane)) * skill, TOP_SPEED)
+	var line := racing_line(soon)
+	var top := TOP_SPEED
+	if arcade != null:
+		line = arcade.bot_lane(id, here, line)
+		if arcade.has(id, ArcadeRace.Effect.NITRO):
+			top = NITRO_SPEED
+	var lane := _traffic.pick_lane(line)
+	var desired := minf(_corner_limit(here, lane, _open_line(here, lane)) * skill, top)
 	state = "race"
 	if finished:
 		state = "cool down"

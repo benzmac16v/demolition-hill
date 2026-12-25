@@ -88,3 +88,20 @@ func test_choosing_a_channel_changes_what_is_offered() -> void:
 	assert_true(offered[0] == "99.0.0-beta.1" and offered[1] != "99.0.0-beta.1", "offered %s" % [offered])
 	Settings.update_channel = before
 	updater.free()
+
+
+func test_arcade_mode_has_its_own_page_and_tracks() -> void:
+	var before := [Game.contest, Game.layout]
+	Game.contest = 1
+	Game.layout = 1
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	spawn(menu)
+
+	menu._open("arcade")
+	assert_true(Game.contest == 3 and Game.layout in TrackCatalog.arcade_choices(), "arcade picks event %d, track %d" % [Game.contest, Game.layout])
+	menu._open("home")
+	menu._open("play")
+	assert_true(Game.contest == 1 and Game.layout in TrackCatalog.choices(), "quick play is left with event %d, track %d" % [Game.contest, Game.layout])
+
+	Game.contest = before[0]
+	Game.layout = before[1]

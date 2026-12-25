@@ -27,7 +27,7 @@ var weather := 0
 ## the host is authoritative and sends them with every round start.
 var scores := {}
 ## Points by place, for each event.
-const POINTS := [[2, 1], [3, 2, 1], [3, 2, 1]]
+const POINTS := [[2, 1], [3, 2, 1], [3, 2, 1], [3, 2, 1]]
 ## Counts network rounds so packets of the last one can be told apart.
 var round_id := 0
 ## Shown once by the menu: why the player is back there.

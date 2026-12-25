@@ -6,12 +6,16 @@
 extends Node
 
 signal reset_requested
+## Arcade races: the player uses what they carry, over the shoulder or not.
+signal item_used(back: bool)
 
 const STALE_SECONDS := 0.5
 
 var peer := 0
 ## Highest input sequence applied, echoed back in snapshots for prediction.
 var last_seq := -1
+## The player's count of items used so far, 0-3 and round again.
+var _uses := 0
 
 var _throttle := 0.0
 var _brake := 0.0
@@ -26,7 +30,7 @@ var _since_input := 0.0
 
 ## Called by RoundNet with already-validated values. Old or duplicate
 ## sequences (out-of-order packets) are ignored; sequence numbers wrap at 65536.
-func receive(seq: int, throttle: float, brake: float, steer: float, handbrake: bool, reset: bool, gear := DHVehicle.GEAR_AUTOMATIC, help := true) -> void:
+func receive(seq: int, throttle: float, brake: float, steer: float, handbrake: bool, reset: bool, gear := DHVehicle.GEAR_AUTOMATIC, help := true, uses := 0, back := false) -> void:
 	if last_seq >= 0 and not is_newer(seq, last_seq):
 		return
 	last_seq = seq
@@ -39,6 +43,9 @@ func receive(seq: int, throttle: float, brake: float, steer: float, handbrake: b
 	_since_input = 0.0
 	if reset:
 		reset_requested.emit()
+	if uses != _uses:
+		_uses = uses
+		item_used.emit(back)
 
 
 func _physics_process(delta: float) -> void:
