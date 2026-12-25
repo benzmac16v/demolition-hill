@@ -516,33 +516,58 @@ func _seat_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first
 	var clothes := [Color(0.05, 0.09, 0.2), Color(0.02, 0.02, 0.025), Color(0.12, 0.12, 0.13), Color(0.5, 0.49, 0.45),
 		Color(0.3, 0.03, 0.025), Color(0.08, 0.1, 0.04), Color(0.25, 0.18, 0.1), Color(0.06, 0.14, 0.25), Color(0.35, 0.28, 0.05)]
 	var per_row := int(stand_length / 0.62)
-	var places := {Spectators.Pose.SITTING: [], Spectators.Pose.SITTING_CAP: [], Spectators.Pose.STANDING: []}
+	var sections := maxi(1, roundi(stand_length / CROWD_SECTION))
+	var places := {}
+	var smokers := []
 	for tier in tiers:
 		for s in per_row:
 			if rng.randf() > 0.82:
 				continue
-			var roll := rng.randf()
-			var pose := Spectators.Pose.STANDING if roll < 0.1 else (Spectators.Pose.SITTING_CAP if roll < 0.4 else Spectators.Pose.SITTING)
+			var character := Spectators.pick(rng.randf())
+			var standing: bool = Spectators.CAST[character].get("standing", false)
 			var offset := -stand_length * 0.5 + (s + rng.randf_range(0.35, 0.65)) * stand_length / per_row
-			var hips := _seat_height(tier) + (0.88 if pose == Spectators.Pose.STANDING else 0.46)
+			var hips := _seat_height(tier) + (0.88 if standing else 0.46)
 			var at := mid + out * (first + tier * 1.2 + rng.randf_range(0.2, 0.3)) + along * offset + Vector3.UP * hips
 			# Facing the track, heads turned up or down it.
 			var turned := Basis.looking_at(-out, Vector3.UP) * Basis(Vector3.UP, rng.randf_range(-0.45, 0.45))
-			var size := rng.randf_range(0.9, 1.08)
+			var size := rng.randf_range(0.93, 1.06)
 			var top: Color = clothes[rng.randi_range(0, clothes.size() - 1)] * rng.randf_range(0.8, 1.2)
-			places[pose].append([Transform3D(turned.scaled(Vector3.ONE * size), at), Color(top, rng.randf())])
-	for pose in places:
-		var people := MultiMesh.new()
-		people.transform_format = MultiMesh.TRANSFORM_3D
-		people.use_custom_data = true
-		people.mesh = Spectators.figure(pose)
-		people.instance_count = places[pose].size()
-		for i in places[pose].size():
-			people.set_instance_transform(i, places[pose][i][0])
-			people.set_instance_custom_data(i, places[pose][i][1])
-		_add_multimesh("Crowd%d" % pose, people, Spectators.material(), root)
+			var who := rng.randf_range(0.001, 1.0)
+			var stands := Transform3D(turned.scaled(Vector3.ONE * size), at)
+			var section := mini(int((offset / stand_length + 0.5) * sections), sections - 1)
+			places.get_or_add(Vector2i(section, character), []).append([stands, Color(top, who)])
+			var tip := Spectators.smoke_from(character)
+			if tip != Vector3.ZERO:
+				smokers.append([stands, Color(tip.x, tip.y, tip.z, who)])
+	for key: Vector2i in places:
+		# Every section is there twice: in detail for whoever is close to it.
+		for near: bool in [true, false]:
+			var node := _seat_people("Crowd%d_%d%s" % [key.x, key.y, "" if near else "Far"], Spectators.figure(key.y, near), places[key], Spectators.material(), root)
+			if near:
+				node.visibility_range_end = CROWD_NEAR
+				node.set_meta(RayScene.FINER, true)
+			else:
+				node.visibility_range_begin = CROWD_NEAR
+	if not smokers.is_empty():
+		_seat_people("CrowdSmoke", Driver.wisp(), smokers, Driver.smoke_material(), root).visibility_range_end = CROWD_NEAR * 2.0
 
 
+func _seat_people(node_name: String, mesh: Mesh, seats: Array, material: Material, root: Node3D) -> MultiMeshInstance3D:
+	var people := MultiMesh.new()
+	people.transform_format = MultiMesh.TRANSFORM_3D
+	people.use_custom_data = true
+	people.mesh = mesh
+	people.instance_count = seats.size()
+	for i in seats.size():
+		people.set_instance_transform(i, seats[i][0])
+		people.set_instance_custom_data(i, seats[i][1])
+	return _add_multimesh(node_name, people, material, root)
+
+
+## The stand is seated in stretches this long, metres, and each swaps to
+## simpler people when it's further off than CROWD_NEAR.
+const CROWD_SECTION := 14.0
+const CROWD_NEAR := 26.0
 const STAND_LIGHTS := 5
 const STAND_TIERS := 6
 
@@ -878,13 +903,14 @@ func _multimesh(mesh: Mesh, count: int, colors: bool) -> MultiMesh:
 	return multimesh
 
 
-func _add_multimesh(node_name: String, multimesh: MultiMesh, material: Material, parent: Node = self) -> void:
+func _add_multimesh(node_name: String, multimesh: MultiMesh, material: Material, parent: Node = self) -> MultiMeshInstance3D:
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
 	instance.multimesh = multimesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
+	return instance
 
 
 func _box(parent: Node3D, size: Vector3, position: Vector3, color: Color) -> MeshInstance3D:

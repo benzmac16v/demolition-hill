@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The cab behind the open windows: a gutted shell in the car's own colour, the
 # dash, wheel and seat of its decade, derby gear (fuel cell, battery box,
-# switches, belts), and a belted-in driver who steers and gets thrown about.
-# Everything is one mesh; car_interior.gdshader moves the parts, so a car's
-# whole interior is a single draw call.
+# switches). Everything is one mesh; car_interior.gdshader turns the wheel, so
+# a car's whole interior is a single draw call. The Driver sits in it.
 class_name CabInterior
 extends MeshInstance3D
 
 const SHADER := preload("res://shaders/car_interior.gdshader")
-enum Part { FIXED, WHEEL, ARM, HEAD, BODY }
+enum Part { FIXED, WHEEL }
 ## What a surface is made of (UV2.y; see car_interior.gdshader).
 enum Stuff { PLAIN, PAINTED, VINYL, CLOTH, PLASTIC, PAN, WOOD }
 ## Trim colours by decade.
@@ -23,16 +22,14 @@ const COLUMN := Vector3(0.0, 0.42, 0.9075)  # as in the shader
 const STEERING_RATIO := 4.0
 ## Metres the head moves per g.
 const SWAY := 0.075
-## Middle of the helmet above the hips.
-const HELMET := Vector3(0.0, 0.768, 0.05)
 ## Inside this many metres of the driver nothing gives, by the outer one all
 ## of it does: the seat and belts hold while the dash and doors come in.
 const CELL := Vector2(0.26, 0.6)
-const SKINS := [Color(0.5, 0.33, 0.24, 0.04), Color(0.3, 0.18, 0.12, 0.04), Color(0.14, 0.08, 0.055, 0.04)]
 
 static var _material: ShaderMaterial
 
 var layout := {}
+var driver: Driver
 var _st := SurfaceTool.new()
 var _part := Part.FIXED
 var _stuff := Stuff.PLAIN
@@ -62,8 +59,9 @@ static func seat_driver(details: Node3D, hip: Vector3, p: Dictionary, rng: Rando
 	cab.layout = {"era": p.get("era", 1970), "hip": hip, "floor": hip.y - 0.2, "deck": hip.y + 0.3, "hoop": hip.z + 0.36, "harness": hip.y + 0.4}
 	cab._start(rng)
 	cab._build_seat()
-	cab._build_driver(false, rng)
+	cab._build_wheel()
 	cab._finish()
+	cab._seat(true, rng)
 	details.add_child(cab)
 	return cab
 
@@ -148,12 +146,15 @@ func _process(delta: float) -> void:
 	if _car == null or not _car.is_inside_tree() or delta <= 0.0:
 		return
 	var axle := _car.get_wheel_transform(0).basis.x
-	set_instance_shader_parameter("steer", atan2(-axle.z, axle.x) * STEERING_RATIO)
+	var steer := atan2(-axle.z, axle.x) * STEERING_RATIO
+	set_instance_shader_parameter("steer", steer)
 	var velocity := _car.linear_velocity
 	var pull := _car.global_basis.inverse() * (velocity - _last_velocity) / delta / 9.8
 	_last_velocity = velocity
 	_sway = _sway.lerp(sway_for(pull), 1.0 - exp(-9.0 * delta))
-	set_instance_shader_parameter("sway", _sway)
+	driver.pose("steer", steer)
+	driver.pose("sway", _sway)
+	driver.blow(velocity, delta)
 
 
 ## Head movement (sideways, fore-aft) for an acceleration in g, car local:
@@ -174,8 +175,8 @@ func give() -> PackedFloat32Array:
 	for i in vertices.size():
 		if roundi(parts[i].x) != Part.FIXED:
 			continue
-		# From the nearest point of a line up the driver's back to the helmet.
-		var nearest := Vector3(hip.x, clampf(vertices[i].y, hip.y, hip.y + HELMET.y), hip.z)
+		# From the nearest point of a line up the driver's back to the head.
+		var nearest := Vector3(hip.x, clampf(vertices[i].y, hip.y, hip.y + Driver.HEAD.y), hip.z)
 		weights[i] = smoothstep(CELL.x, CELL.y, vertices[i].distance_to(nearest))
 	return weights
 
@@ -196,8 +197,9 @@ func _build(truck: bool, rng: RandomNumberGenerator) -> void:
 		_build_stock_seat(bench)
 	else:
 		_build_seat()
-	_build_driver(truck, rng)
+	_build_wheel()
 	_finish()
+	_seat(not truck, rng)
 
 
 func _start(rng: RandomNumberGenerator) -> void:
@@ -216,7 +218,12 @@ func _finish() -> void:
 	material_override = _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_instance_shader_parameter("wheel_pivot", _wheel_centre())
-	set_instance_shader_parameter("head_pivot", layout.hip + HELMET)
+
+
+## Puts someone behind the wheel. `belted` is for racing; the truck driver isn't.
+func _seat(belted: bool, rng: RandomNumberGenerator) -> void:
+	driver = Driver.seat(layout, _wheel_centre(), belted, Driver.cast(rng))
+	add_child(driver)
 
 
 func _wheel_centre() -> Vector3:
@@ -730,66 +737,8 @@ func _build_seat() -> void:
 	_box(Vector3(0.3, 0.03, 0.05), hip + Vector3(0, 0.12, 0.27), Color(0.3, 0.3, 0.3, 0.5))
 
 
-func _build_driver(truck: bool, rng: RandomNumberGenerator) -> void:
-	var hip: Vector3 = layout.hip
-	var ground: float = layout.floor - hip.y
-	var suits := [Color(0.07, 0.1, 0.24, 0.04), Color(0.32, 0.035, 0.03, 0.04), Color(0.09, 0.09, 0.1, 0.04), Color(0.3, 0.25, 0.16, 0.04), Color(0.45, 0.15, 0.02, 0.04), Color(0.38, 0.38, 0.37, 0.04)]
-	var suit: Color = suits[rng.randi_range(0, suits.size() - 1)]
-	var stripe: Color = [Color(0.6, 0.6, 0.58, 0.04), Color(0.02, 0.02, 0.02, 0.04), Color(0.55, 0.4, 0.04, 0.04)][rng.randi_range(0, 2)]
-	if truck:
-		suit = Color(0.3, 0.07, 0.05, 0.04)
-	var trousers := Color(0.06, 0.08, 0.14, 0.04) if truck else suit
-	var gloves := Color(0.03, 0.03, 0.03, 0.04)
-	_part = Part.BODY
-	# Trunk of the body, pelvis to collar: [height, depth offset, half width, half depth].
-	var trunk := [[-0.05, 0.02, 0.15, 0.11], [0.04, 0.02, 0.175, 0.13], [0.16, 0.04, 0.16, 0.12], [0.3, 0.06, 0.168, 0.12],
-		[0.42, 0.075, 0.198, 0.128], [0.5, 0.085, 0.202, 0.114], [0.55, 0.09, 0.15, 0.092], [0.585, 0.09, 0.085, 0.072], [0.61, 0.09, 0.066, 0.066]]
-	var rings := []
-	for t in trunk:
-		rings.append([hip + Vector3(0.0, t[0], t[1]), Vector3(t[2], 0, 0), Vector3(0, 0, t[3])])
-	_loft(rings, suit, 2.4, 18)
-	# Six-point belts.
-	if not truck:
-		var belt := Color(0.45, 0.03, 0.03, 0.04) if stripe.r > 0.3 else Color(0.03, 0.06, 0.3, 0.04)
-		for side in [-1.0, 1.0]:
-			var strap := []
-			for q in [Vector3(0.085, 0.57, 0.17), Vector3(0.088, 0.592, 0.08), Vector3(0.088, 0.53, -0.02), Vector3(0.078, 0.4, -0.05), Vector3(0.06, 0.25, -0.062), Vector3(0.025, 0.1, -0.098)]:
-				strap.append([hip + Vector3(side * q.x, q.y, q.z), Vector3(0.024, 0, 0), Vector3(0, 0.004, 0.009)])
-			_loft(strap, belt, 4.0, 8)
-			_loft([[hip + Vector3(side * 0.2, 0.0, 0.06), Vector3(0, 0.024, 0), Vector3(0.008, 0, 0.003)], [hip + Vector3(side * 0.12, 0.07, -0.085), Vector3(0, 0.024, 0), Vector3(0.005, 0, 0.01)],
-				[hip + Vector3(0.0, 0.09, -0.108), Vector3(0, 0.024, 0), Vector3(0.0, 0, 0.01)]], belt, 4.0, 8)
-			# Over the shoulder and back to the bar behind the seat.
-			var anchor := Vector3(hip.x + side * 0.1, layout.harness + 0.02, layout.hoop - 0.005)
-			_loft([[hip + Vector3(side * 0.085, 0.575, 0.165), Vector3(0.024, 0, 0), Vector3(0, 0.004, 0)], [hip + Vector3(side * 0.08, 0.555, 0.31), Vector3(0.024, 0, 0), Vector3(0, 0.004, 0)], [anchor, Vector3(0.024, 0, 0), Vector3(0, 0.004, 0)]], belt, 4.0, 8)
-		_box(Vector3(0.055, 0.055, 0.02), hip + Vector3(0.0, 0.095, -0.115), Color(0.5, 0.5, 0.5, 0.8))
-	_part = Part.FIXED
-	# Legs down to the pedals.
-	for side in [-1.0, 1.0]:
-		var ankle := Vector3(side * 0.11, ground + 0.1, -0.74)
-		var knee := Vector3(side * 0.15, maxf(0.14, ground + 0.44), -0.42)
-		_limb([hip + Vector3(side * 0.09, 0.0, 0.02), hip + Vector3(side * 0.12, knee.y * 0.6, -0.2), hip + knee, hip + knee.lerp(ankle, 0.45) + Vector3(0, 0, 0.02), hip + ankle],
-			[0.09, 0.08, 0.06, 0.058, 0.042], trousers)
-		_ball(hip + ankle + Vector3(0, -0.04, -0.06), Vector3(0.042, 0.04, 0.12), Color(0.03, 0.028, 0.026, 0.2))
-	# Arms: elbows out and down, gloves on the rim.
+func _build_wheel() -> void:
 	var wheel := _wheel_centre()
-	_part = Part.ARM
-	for side in [-1.0, 1.0]:
-		var shoulder := hip + Vector3(side * 0.18, 0.5, 0.08)
-		var hand := wheel + Vector3(side * 0.172, 0.02, 0.02)
-		_ball(shoulder + Vector3(-side * 0.01, -0.005, 0.0), Vector3(0.075, 0.072, 0.075), suit)
-		var elbow := shoulder.lerp(hand, 0.5) + Vector3(side * 0.075, -0.13, 0.03)
-		_limb([shoulder, shoulder.lerp(elbow, 0.5) + Vector3(side * 0.01, 0.01, 0), elbow, elbow.lerp(hand, 0.55), hand + Vector3(0, -0.012, 0.045)],
-			[0.066, 0.056, 0.048, 0.044, 0.034], suit, 12, true)
-		if not truck:
-			# A band round the sleeve, moving with it.
-			var band := []
-			var sleeve := elbow - shoulder
-			for f in [0.5, 0.72]:
-				var u := sleeve.cross(Vector3.UP).normalized()
-				band.append([shoulder + sleeve * f + Vector3(side * 0.008, 0.006, 0), u * 0.0595, sleeve.normalized().cross(u) * 0.0595])
-			_loft(band, stripe, 2.0, 12, true, [0.14, 0.2])
-		_ball(hand, Vector3(0.034, 0.045, 0.045), gloves, 1.0)
-		_ball(hand + Vector3(-side * 0.02, 0.03, 0.01), Vector3(0.013, 0.028, 0.013), gloves, 1.0)
 	_part = Part.WHEEL
 	var across := Vector3.RIGHT
 	var up := COLUMN.cross(across).normalized()
@@ -826,97 +775,11 @@ func _build_driver(truck: bool, rng: RandomNumberGenerator) -> void:
 	# The column in its shroud, with a stalk.
 	_limb([wheel - COLUMN * 0.03, wheel - COLUMN * 0.1, wheel - COLUMN * 0.3], [0.03, 0.036, 0.042], Color(_trim * 0.7, 0.15), 10)
 	_limb([wheel - COLUMN * 0.07, wheel - COLUMN * 0.06 + Vector3(-0.14, 0.02, 0)], [0.005, 0.006], Color(0.03, 0.03, 0.03, 0.4), 6)
-	_part = Part.HEAD
-	if truck:
-		_build_bare_head(hip, rng)
-	else:
-		_build_helmet(hip, rng, stripe)
-	_part = Part.FIXED
-
-
-func _build_helmet(hip: Vector3, rng: RandomNumberGenerator, stripe: Color) -> void:
-	var shells := [Color(0.6, 0.6, 0.58, 0.04), Color(0.03, 0.03, 0.035, 0.04), Color(0.5, 0.035, 0.025, 0.04), Color(0.04, 0.1, 0.36, 0.04), Color(0.6, 0.36, 0.02, 0.04), Color(0.07, 0.25, 0.1, 0.04)]
-	var shell: Color = shells[rng.randi_range(0, shells.size() - 1)]
-	var centre := hip + HELMET
-	# A padded neck roll, so the helmet sits on the shoulders.
-	_loft([[hip + Vector3(0, 0.578, 0.08), Vector3(0.09, 0, 0), Vector3(0, 0, 0.085)], [hip + Vector3(0, 0.6, 0.075), Vector3(0.112, 0, 0), Vector3(0, 0, 0.108)],
-		[hip + Vector3(0, 0.625, 0.07), Vector3(0.108, 0, 0), Vector3(0, 0, 0.104)], [hip + Vector3(0, 0.642, 0.068), Vector3(0.08, 0, 0), Vector3(0, 0, 0.076)]], Color(0.05, 0.05, 0.055, 0.04), 2.0, 14)
-	_limb([hip + Vector3(0, 0.58, 0.09), centre + Vector3(0, -0.1, 0.01)], [0.062, 0.058], Color(0.04, 0.04, 0.04, 0.04))
-	var striped := rng.randf() < 0.6
-	# Half of them race with the visor up, and you can see who it is.
-	var open := rng.randf() < 0.5
-	var skin: Color = SKINS[rng.randi_range(0, SKINS.size() - 1)]
-	var in_port := func(d: Vector3) -> bool: return d.z < -0.42 and d.y > -0.08 and d.y < 0.36
-	if open:
-		for side in [-1.0, 1.0]:
-			_ball(centre + Vector3(side * 0.033, 0.018, -0.128), Vector3(0.014, 0.009, 0.01), Color(0.55, 0.54, 0.5, 0.5))
-			_ball(centre + Vector3(side * 0.033, 0.018, -0.136), Vector3(0.0065, 0.0065, 0.005), Color(0.02, 0.015, 0.01, 0.8))
-			_box(Vector3(0.036, 0.007, 0.012), centre + Vector3(side * 0.034, 0.037, -0.13), Color(0.04, 0.025, 0.015, 0.04))
-		_ball(centre + Vector3(0, -0.004, -0.134), Vector3(0.012, 0.02, 0.016), skin)
-		# The visor, pushed up over the brow.
-		_loft([[centre + Vector3(0, 0.068, -0.13), Vector3(0.1, 0, 0), Vector3(0, 0.004, 0.035)], [centre + Vector3(0, 0.115, -0.1), Vector3(0.088, 0, 0), Vector3(0, 0.006, 0.035)]], Color(0.012, 0.013, 0.018, 1.0), 2.4, 12)
-	# Full face: longer at the chin, with the eye port cut out by colour.
-	_grid_ball(centre, func(d: Vector3) -> Vector3:
-		var chin := smoothstep(0.1, 0.9, -d.z) * smoothstep(0.1, -0.7, d.y)
-		var sunk := 0.86 if open and in_port.call(d) else 1.0
-		return Vector3(d.x * 0.126, d.y * (0.147 if d.y > 0.0 else 0.135), d.z * (0.158 + 0.022 * chin) * sunk),
-		func(d: Vector3) -> Color:
-			if in_port.call(d):
-				if open:
-					return Color(skin, 0.1)
-				return Color(0.012, 0.013, 0.018, 1.0)
-			if d.z < -0.34 and d.y > -0.16 and d.y < 0.44:
-				return Color(0.02, 0.02, 0.02, 0.2)
-			if d.z < -0.86 and d.y < -0.3 and d.y > -0.42:
-				return Color(0.02, 0.02, 0.02, 0.0)  # chin vent
-			if d.y < -0.86:
-				return Color(0.02, 0.02, 0.02, 0.0)
-			if striped and absf(d.x) < 0.2 and d.y > 0.2:
-				return Color(stripe, 0.75)
-			return Color(shell, 0.75))
-
-
-## The truck driver: no helmet, just a feed cap, shades and a beard.
-func _build_bare_head(hip: Vector3, rng: RandomNumberGenerator) -> void:
-	var skin: Color = [Color(0.5, 0.33, 0.24, 0.04), Color(0.3, 0.18, 0.12, 0.04), Color(0.14, 0.08, 0.055, 0.04)][rng.randi_range(0, 2)]
-	var hair := Color(0.07, 0.05, 0.035, 0.04)
-	var centre := hip + Vector3(0.0, 0.77, 0.055)
-	_limb([hip + Vector3(0, 0.57, 0.09), centre + Vector3(0, -0.07, 0.015)], [0.056, 0.054], skin)
-	_grid_ball(centre, func(d: Vector3) -> Vector3:
-		var jaw := 1.0 - 0.18 * smoothstep(-0.2, -1.0, d.y)
-		return Vector3(d.x * 0.077 * jaw, d.y * 0.117, d.z * 0.098 * jaw),
-		func(d: Vector3) -> Color:
-			if d.z < -0.55 and absf(d.y - 0.1) < 0.13:
-				return Color(0.01, 0.01, 0.012, 0.95)
-			if d.z > 0.15 and d.y > -0.5 or (d.y < -0.42 and d.z < 0.5):
-				return hair
-			return Color(skin, 0.15))
-	_ball(centre + Vector3(0, 0.0, -0.1), Vector3(0.014, 0.02, 0.018), skin)
-	for side in [-1.0, 1.0]:
-		_ball(centre + Vector3(side * 0.078, 0.0, 0.01), Vector3(0.01, 0.03, 0.02), skin)
-	var cap := Color(0.05, 0.16, 0.07, 0.04)
-	_grid_ball(centre + Vector3(0, 0.045, 0.005), func(d: Vector3) -> Vector3: return Vector3(d.x * 0.086, maxf(d.y, 0.0) * 0.092, d.z * 0.106),
-		func(d: Vector3) -> Color: return Color(0.5, 0.5, 0.47, 0.04) if d.z < -0.5 and d.y > 0.1 else cap)
-	_loft([[centre + Vector3(0, 0.05, -0.07), Vector3(0.075, 0, 0), Vector3(0, 0.006, 0)], [centre + Vector3(0, 0.043, -0.14), Vector3(0.068, 0, 0), Vector3(0, 0.005, 0)],
-		[centre + Vector3(0, 0.034, -0.175), Vector3(0.04, 0, 0), Vector3(0, 0.004, 0)]], cap, 3.0)
 
 
 # --- Shapes ------------------------------------------------------------------------
 
-## The hips are belted in; the chest gives a little and the head the most.
-func _sway_at(v: Vector3) -> float:
-	var up: float = v.y - layout.hip.y
-	match _part:
-		Part.BODY, Part.ARM:
-			return 0.45 * smoothstep(0.05, 0.55, up)
-		Part.HEAD:
-			return lerpf(0.45, 1.0, smoothstep(0.55, 0.8, up))
-	return 0.0
-
-
 func _vertex(at: Vector3, normal: Vector3, color: Color, along := 0.0) -> void:
-	# Hands stay on the wheel, whatever the shoulders do.
-	var sway := _sway_at(at) * (1.0 - along)
 	# Light comes in at the windows, so it gets darker toward the floor.
 	if _part == Part.FIXED:
 		var lit := lerpf(0.42, 1.0, smoothstep(layout.floor - 0.02, layout.deck + 0.06, at.y))
@@ -924,7 +787,7 @@ func _vertex(at: Vector3, normal: Vector3, color: Color, along := 0.0) -> void:
 	_st.set_color(color)
 	_st.set_normal(normal)
 	_st.set_uv(Vector2(float(_part), along))
-	_st.set_uv2(Vector2(sway, float(_stuff)))
+	_st.set_uv2(Vector2(0.0, float(_stuff)))
 	_st.add_vertex(at)
 
 

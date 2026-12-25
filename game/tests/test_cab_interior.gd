@@ -9,7 +9,7 @@ func test_driver_fits_under_the_roof_in_every_style() -> void:
 	for style in CarBodyBuilder.STYLE_NAMES.size():
 		var at := CabInterior.plan(CarBodyBuilder.profile(style), ARCH)
 		var name: String = CarBodyBuilder.STYLE_NAMES[style]
-		assert_true(at.hip.y + 0.94 <= at.roof + 0.02, "%s: helmet is through the roof" % name)
+		assert_true(at.hip.y + 0.94 <= at.roof + 0.02, "%s: hat is through the roof" % name)
 		assert_true(at.hip.y > at.floor + 0.1, "%s: driver sits in the floor" % name)
 		assert_true(at.hip.z > at.front and at.hip.z < at.rear, "%s: seat is outside the cab" % name)
 
@@ -34,6 +34,9 @@ func _cab(style: int, seed_value: int) -> Dictionary:
 	var cab := CabInterior.install(details, null, p, ARCH, false, rng)
 	var arrays := cab.mesh.surface_get_arrays(0)
 	var out := {"p": p, "at": cab.layout, "points": arrays[Mesh.ARRAY_VERTEX], "colors": arrays[Mesh.ARRAY_COLOR], "stuff": arrays[Mesh.ARRAY_TEX_UV2], "part": arrays[Mesh.ARRAY_TEX_UV]}
+	cab.driver.finish()
+	for figure in cab.driver.figures:
+		out.points.append_array(figure.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
 	details.free()
 	return out
 

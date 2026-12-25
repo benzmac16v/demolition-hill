@@ -63,7 +63,7 @@ func _ready() -> void:
 	if details != null:
 		for node in details.find_children("*", "MeshInstance3D", true, false):
 			var instance := node as MeshInstance3D
-			if not instance.mesh is ArrayMesh or instance is RunningGear:  # solid
+			if not instance.mesh is ArrayMesh or instance is RunningGear or instance.get_parent() is Driver:  # solid
 				continue
 			var entry := _make_crushable(instance, instance.name == "Lamps")
 			if instance is CabInterior:

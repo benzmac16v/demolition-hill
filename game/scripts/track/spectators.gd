@@ -1,29 +1,38 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The people in the grandstand: three low-poly figures (sitting, sitting in a
-# cap, standing) drawn as MultiMeshes and dressed by spectator.gdshader.
-# Their hips are at the origin and they face -Z.
+# The people in the grandstand: a cast of a dozen regulars built from
+# PersonShape, drawn as MultiMeshes and dressed by spectator.gdshader so no two
+# match. Their hips are at the origin and they face -Z.
 class_name Spectators
 extends RefCounted
 
-enum Pose { SITTING, SITTING_CAP, STANDING }
-
 const SHADER := preload("res://shaders/spectator.gdshader")
-const TOP := Color(0.0, 0.0, 0.0)
-const ARM := Color(0.0, 1.0, 0.0)
-# Half alpha: bare on people in short sleeves or shorts, or hair only some have.
-const FOREARM := Color(0.0, 1.0, 0.0, 0.5)
-const TROUSERS := Color(0.25, 0.0, 0.0)
-const SHIN := Color(0.25, 0.0, 0.0, 0.5)
-const SKIN := Color(0.5, 0.0, 0.0)
-const HAND := Color(0.5, 1.0, 0.0)
-const HAIR := Color(0.75, 0.0, 0.0)
-const LONG_HAIR := Color(0.75, 0.0, 0.0, 0.5)
-const CAP := Color(0.75, 0.0, 1.0)
-const SHOES := Color(1.0, 0.0, 0.0)
-const SHOULDER := Vector3(0.18, 0.47, 0.0)
-const LIMB_SIDES := 6
+## As in the shader.
+const HEAD := Vector3(0.0, 0.668, 0.0)
+const SHOULDER := Vector3(0.182, 0.462, 0.012)
+const ELBOW := Vector3(0.23, 0.195, 0.035)
+const CIGARETTE := Vector3(0.35, -0.22, -1.0)
+## UV.x of the arm that holds something; the other is 2.
+const HOLDING := 5.0
+enum Hold { NONE, CAN, CUP, SODA, CIGARETTE }
+
+## `odds` are how often each turns up.
+const CAST := [
+	{"odds": 14, "hair": PersonShape.Hair.MULLET, "beard": PersonShape.Beard.MOUSTACHE, "hold": Hold.CAN},
+	{"odds": 13, "hair": PersonShape.Hair.SHORT, "hat": PersonShape.Hat.CAP, "beard": PersonShape.Beard.FULL, "stout": 1.0, "hold": Hold.CAN},
+	{"odds": 9, "hair": PersonShape.Hair.SHORT},
+	{"odds": 11, "woman": true, "hair": PersonShape.Hair.LONG, "hold": Hold.SODA},
+	{"odds": 9, "hair": PersonShape.Hair.MULLET, "hat": PersonShape.Hat.CAP_BACK, "beard": PersonShape.Beard.HORSESHOE, "smokes": true, "stout": 0.3},
+	{"odds": 9, "woman": true, "hair": PersonShape.Hair.PONYTAIL, "shades": true},
+	{"odds": 8, "hair": PersonShape.Hair.BALDING, "beard": PersonShape.Beard.GOATEE, "stout": 0.8, "hold": Hold.CUP},
+	{"odds": 6, "hair": PersonShape.Hair.SHORT, "hat": PersonShape.Hat.COWBOY, "beard": PersonShape.Beard.MOUSTACHE, "hold": Hold.CIGARETTE},
+	{"odds": 5, "hair": PersonShape.Hair.MULLET, "hat": PersonShape.Hat.BEER_HELMET, "stout": 0.5},
+	{"odds": 5, "standing": true, "hair": PersonShape.Hair.PERM_MULLET, "beard": PersonShape.Beard.MOUSTACHE, "shades": true, "hold": Hold.CAN},
+	{"odds": 5, "standing": true, "hair": PersonShape.Hair.MULLET, "hat": PersonShape.Hat.CAP, "stout": 0.9, "beard": PersonShape.Beard.GOATEE, "smokes": true, "hold": Hold.CUP},
+	{"odds": 4, "standing": true, "woman": true, "hair": PersonShape.Hair.LONG, "hat": PersonShape.Hat.COWBOY},
+]
 
 static var _material: ShaderMaterial
+static var _figures := {}
 
 
 static func material() -> ShaderMaterial:
@@ -38,105 +47,94 @@ static func set_excitement(amount: float) -> void:
 	material().set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
 
 
-static func figure(pose: Pose) -> ArrayMesh:
-	var parts := CarParts.new()
-	var st := parts.paint
-	# Seat to collar: [height, depth offset, half width, half depth].
-	_loft(parts, [[-0.07, 0.01, 0.14, 0.1], [0.05, 0.0, 0.15, 0.108]], TROUSERS, 8)
-	_loft(parts, [[0.03, 0.0, 0.158, 0.118], [0.2, 0.0, 0.145, 0.102], [0.37, 0.0, 0.178, 0.115],
-		[0.47, 0.008, 0.17, 0.092], [0.525, 0.01, 0.09, 0.07], [0.55, 0.008, 0.056, 0.055]], TOP, 8)
-	_tube(parts, [Vector3(0.0, 0.52, 0.01), Vector3(0.0, 0.61, -0.01)], [0.05, 0.046], [SKIN])
-	# Chin to crown.
-	_loft(parts, [[0.562, -0.045, 0.026, 0.03], [0.592, -0.028, 0.052, 0.066], [0.65, -0.018, 0.068, 0.086], [0.71, -0.01, 0.075, 0.094], [0.765, -0.004, 0.06, 0.076]], SKIN, 9)
-	parts.box(st, Vector3(0.02, 0.034, 0.03), Vector3(0.0, 0.662, -0.108), SKIN, Basis(Vector3.RIGHT, 0.35))
-	if pose == Pose.SITTING_CAP:
-		_ball(parts, Vector3(0.0, 0.728, 0.002), Vector3(0.09, 0.085, 0.119), CAP)
-		parts.box(st, Vector3(0.12, 0.01, 0.09), Vector3(0.0, 0.73, -0.135), CAP, Basis(Vector3.RIGHT, -0.15))
-	else:
-		_ball(parts, Vector3(0.0, 0.722, 0.018), Vector3(0.087, 0.092, 0.098), HAIR)
-		# Down to the shoulders on some; the shader tucks it away on the rest.
-		_ball(parts, Vector3(0.0, 0.62, 0.052), Vector3(0.085, 0.13, 0.05), LONG_HAIR)
-	for side in [-1.0, 1.0]:
-		var shoulder := SHOULDER * Vector3(side, 1.0, 1.0)
-		var elbow := shoulder + Vector3(side * 0.045, -0.27, 0.02)
-		var wrist := Vector3(side * 0.12, 0.13, -0.235)
-		if pose == Pose.STANDING:
-			wrist = elbow + Vector3(-side * 0.02, -0.21, -0.12)
-		_tube(parts, [shoulder + Vector3(-side * 0.055, 0.045, 0.0), shoulder + Vector3(side * 0.005, 0.0, 0.0), elbow + (shoulder - elbow) * 0.2, elbow + (wrist - elbow) * 0.2, wrist],
-			[0.035, 0.06, 0.045, 0.043, 0.028], [ARM, ARM, ARM, FOREARM])
-		var reach := (wrist - elbow).normalized()
-		parts.box(st, Vector3(0.032, 0.105, 0.07), wrist + reach * 0.05, HAND, Basis(Quaternion(Vector3.UP, reach)))
-		var hip := Vector3(side * 0.085, 0.02, 0.0)
-		var knee := Vector3(side * 0.12, 0.05, -0.44)
-		var ankle := Vector3(side * 0.12, -0.39, -0.41)
-		if pose == Pose.STANDING:
+## Which of the cast a roll of 0-1 lands on.
+static func pick(roll: float) -> int:
+	var total := 0.0
+	for one: Dictionary in CAST:
+		total += one.odds
+	roll *= total
+	for i in CAST.size():
+		roll -= CAST[i].odds
+		if roll < 0.0:
+			return i
+	return CAST.size() - 1
+
+
+## The lit end of a cigarette in the mouth, from the hips; zero for the rest.
+static func smoke_from(character: int) -> Vector3:
+	if not CAST[character].get("smokes", false):
+		return Vector3.ZERO
+	return HEAD + PersonShape.face_at(0.014, -0.0705) + CIGARETTE.normalized() * 0.075
+
+
+static func figure(character: int, near: bool) -> ArrayMesh:
+	var key := Vector2i(character, int(near))
+	if not _figures.has(key):
+		_figures[key] = _build(CAST[character], 2 if near else 1)
+	return _figures[key]
+
+
+static func _build(one: Dictionary, detail: int) -> ArrayMesh:
+	var shape := PersonShape.new(detail)
+	var standing: bool = one.get("standing", false)
+	shape.woman = one.get("woman", false)
+	shape.stout = one.get("stout", 0.0)
+	var hold: Hold = one.get("hold", Hold.NONE)
+	shape.torso()
+	var narrow := 0.88 if shape.woman else 1.0
+	for side: float in [-1.0, 1.0]:
+		var across := Vector3(side * narrow, 1.0, 1.0)
+		var shoulder := SHOULDER * across
+		var elbow := ELBOW * across
+		var part := HOLDING if side > 0.0 and hold != Hold.NONE else 2.0
+		var wrist := Vector3(side * 0.14, 0.125 + 0.02 * shape.stout, -0.2)
+		var reach := Vector3(-side * 0.35, -0.3, -1.0).normalized()
+		var palm := Vector3(0.0, -1.0, 0.1)
+		var curl := 0.35
+		if part == HOLDING:
+			# Whatever it is, level in front of them.
+			wrist = Vector3(0.2, 0.2, -0.21)
+			reach = Vector3(-0.3, 0.1, -1.0).normalized()
+			palm = Vector3(-1.0, 0.0, 0.3).normalized()
+			curl = 0.95 if hold != Hold.CIGARETTE else 0.5
+		elif standing:
+			wrist = Vector3(side * 0.235, -0.045, -0.06)
+			reach = Vector3(-side * 0.05, -1.0, -0.2).normalized()
+			palm = Vector3(-side, 0.0, 0.0)
+		shape.arm(shoulder, elbow, wrist, side, part)
+		shape.hand(wrist, reach, palm, side, curl, 0.066)
+		if part == HOLDING:
+			match hold:
+				Hold.CAN:
+					shape.can(PersonShape.held(wrist, reach, palm, 0.033, 0.122), Color(0.42, 0.03, 0.025) if shape.stout > 0.0 else Color(0.03, 0.08, 0.3))
+				Hold.CUP, Hold.SODA:
+					shape.cup(PersonShape.held(wrist, reach, palm, 0.037, 0.118), Color(0.5, 0.02, 0.02) if hold == Hold.CUP else Color(0.55, 0.53, 0.48), hold == Hold.SODA)
+				Hold.CIGARETTE:
+					shape.cigarette(wrist + reach * 0.135 + palm * 0.034, Vector3(0.35, 0.55, -0.6), HOLDING)
+		shape.along = 0.0
+		var hip := Vector3(side * 0.085, 0.0, 0.0)
+		var knee := Vector3(side * 0.13, 0.03, -0.44)
+		var ankle := Vector3(side * 0.125, -0.385, -0.41)
+		if standing:
 			knee = Vector3(side * 0.1, -0.42, -0.02)
-			ankle = Vector3(side * 0.11, -0.83, 0.02)
-		_tube(parts, [hip, knee + (hip - knee) * 0.17, knee + (ankle - knee) * 0.17, ankle], [0.09, 0.067, 0.062, 0.043], [TROUSERS, TROUSERS, SHIN])
-		parts.box(st, Vector3(0.085, 0.07, 0.25), ankle + Vector3(0.0, -0.02, -0.065), SHOES)
-	return st.commit()
-
-
-## Smooth skin over a stack of ovals, each [height, depth offset, half width,
-## half depth].
-static func _loft(parts: CarParts, rings: Array, color: Color, sides: int) -> void:
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	for i in rings.size():
-		var ring: Array = rings[i]
-		var below: Array = rings[maxi(i - 1, 0)]
-		var above: Array = rings[mini(i + 1, rings.size() - 1)]
-		var taper: float = (below[2] - above[2]) / (above[0] - below[0])
-		for k in sides:
-			var a := TAU * k / sides
-			vertices.append(Vector3(cos(a) * ring[2], ring[0], ring[1] + sin(a) * ring[3]))
-			normals.append(Vector3(cos(a) / ring[2], taper / ring[2], sin(a) / ring[3]).normalized())
-			if i > 0:
-				var next := (k + 1) % sides
-				var low := (i - 1) * sides
-				indices.append_array([low + k, low + next, low + sides + k, low + next, low + sides + next, low + sides + k])
-	_add(parts, vertices, normals, indices, color)
-
-
-## A bent limb through `path`, with a radius at each point and a colour for
-## each stretch. Open at both ends: something always covers them.
-static func _tube(parts: CarParts, path: Array, radii: Array, colors: Array) -> void:
-	for i in colors.size():
-		var vertices := PackedVector3Array()
-		var normals := PackedVector3Array()
-		var indices := PackedInt32Array()
-		for end in 2:
-			var at: int = i + end
-			var along := ((path[mini(at + 1, path.size() - 1)] as Vector3) - (path[maxi(at - 1, 0)] as Vector3)).normalized()
-			# Across from side to side, so no stretch is twisted.
-			var v := Vector3.RIGHT.cross(along).normalized()
-			var u := along.cross(v)
-			for k in LIMB_SIDES:
-				var out := u * cos(TAU * k / LIMB_SIDES) + v * sin(TAU * k / LIMB_SIDES)
-				vertices.append((path[at] as Vector3) + out * radii[at])
-				normals.append(out)
-		for k in LIMB_SIDES:
-			var next := (k + 1) % LIMB_SIDES
-			indices.append_array([k, next, LIMB_SIDES + k, next, LIMB_SIDES + next, LIMB_SIDES + k])
-		_add(parts, vertices, normals, indices, colors[i])
-
-
-static func _add(parts: CarParts, vertices: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, color: Color) -> void:
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	parts.add_mesh(parts.paint, mesh, Transform3D.IDENTITY, color)
-
-
-static func _ball(parts: CarParts, at: Vector3, radii: Vector3, color: Color) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 1.0
-	mesh.height = 2.0
-	mesh.radial_segments = 7
-	mesh.rings = 3
-	parts.add_mesh(parts.paint, mesh, Transform3D(Basis.from_scale(radii), at), color)
+			ankle = Vector3(side * 0.115, -0.805, 0.03)
+		shape.leg(hip, knee, ankle)
+		shape.shoe(ankle)
+	shape.place = Transform3D(Basis.from_scale(Vector3(0.93, 0.95, 0.95) if shape.woman else Vector3.ONE), HEAD)
+	var hat: PersonShape.Hat = one.get("hat", PersonShape.Hat.NONE)
+	shape.head()
+	shape.neck(Vector3(0.0, -0.13, 0.018), 0.05 if shape.woman else 0.06)
+	shape.hair(one.hair, hat)
+	shape.beard(one.get("beard", PersonShape.Beard.NONE))
+	if hat == PersonShape.Hat.BEER_HELMET:
+		shape.hat(hat, Color(0.6, 0.38, 0.02), Color(0.42, 0.03, 0.025))
+	else:
+		# The shader has the colours: red is the first, green the second,
+		# and blue is for felt.
+		var felt := 1.0 if hat == PersonShape.Hat.COWBOY else 0.0
+		shape.hat(hat, Color(1, 0, felt, 0), Color(0, 1, felt, 0))
+	if one.get("shades", false):
+		shape.shades(not shape.woman)
+	if one.get("smokes", false):
+		shape.cigarette(PersonShape.face_at(0.014, -0.0705, -0.003), CIGARETTE)
+	return shape.mesh()

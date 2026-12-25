@@ -110,6 +110,7 @@ Everything else is generated at runtime by GPL-3.0 code in this repository:
 | --- | --- |
 | Car bodies, cabins, bumpers, grilles, lamps, trim, numbers | `game/scripts/vehicle/car_body_builder.gd`, `car_shape.gd`, `car_parts.gd` |
 | Night fair (towers, catch fence, grandstand, crowd, parked cars, booths, Ferris wheel, tyres) | `game/scripts/track/fair_dressing.gd` |
+| Drivers and spectators (heads, hair, hats, clothes, cans, cups, cigarettes) | `game/scripts/people/`, `game/scripts/track/spectators.gd`, `game/shaders/include/person.gdshaderinc` |
 | Berms, clods, sign placement, start gantry, hay bales | `game/scripts/track/track_details.gd` |
 | Track, walls, infield geometry; tyre-wear map | `game/scripts/track/oval_track.gd`, `game/scripts/track/track_wear.gd` |
 | Surface, car paint and tyre shaders | `game/shaders/` |
