@@ -40,7 +40,11 @@ static func speed_control(current: float, target: float, gain := 0.35) -> Array[
 ## once they grip. Below the peak of the clay's grip curve the tyres still
 ## hold the car sideways; far past it they don't.
 static func ease_throttle(car: DHVehicle, limit: float, delta: float) -> float:
-	var ratio := maxf(car.get_wheel_slip(2).x, car.get_wheel_slip(3).x)
+	var ratio := 0.0
+	if car.front_drive < 1.0:
+		ratio = maxf(car.get_wheel_slip(2).x, car.get_wheel_slip(3).x)
+	if car.front_drive > 0.0:
+		ratio = maxf(ratio, maxf(car.get_wheel_slip(0).x, car.get_wheel_slip(1).x))
 	var spin := ratio * maxf(absf(car.get_ground_relative_speed()), 1.0)  # m/s
 	var spinning := ratio > 0.2 and spin > 1.5
 	return clampf(limit + (-4.0 if spinning else 1.2) * delta, 0.25, 1.0)

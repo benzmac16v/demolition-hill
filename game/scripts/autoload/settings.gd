@@ -39,6 +39,8 @@ var motion_blur := true
 var lens_effects := true
 ## Shift gears yourself instead of leaving it to the automatic.
 var manual_gearbox := false
+## Ease off spinning wheels and locked brakes for the player. Adds no grip.
+var driving_help := true
 ## Keys and buttons the player has picked (see InputSetup.apply_bindings).
 var bindings := {}
 ## Degrees a second the camera turns at most while looking around.
@@ -319,6 +321,7 @@ func save() -> void:
 	config.set_value("graphics", "motion_blur", motion_blur)
 	config.set_value("graphics", "lens_effects", lens_effects)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
+	config.set_value("driving", "driving_help", driving_help)
 	config.set_value("controls", "bindings", bindings)
 	for value in CONTROL_RANGES:
 		config.set_value("controls", value, get(value))
@@ -359,6 +362,7 @@ func _load() -> void:
 	motion_blur = bool(config.get_value("graphics", "motion_blur", true))
 	lens_effects = bool(config.get_value("graphics", "lens_effects", true))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
+	driving_help = bool(config.get_value("driving", "driving_help", true))
 	var off = config.get_value("mods", "off", [])
 	mods_off = off if typeof(off) == TYPE_ARRAY else []
 	share_mods = bool(config.get_value("mods", "share", true))

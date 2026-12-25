@@ -657,6 +657,9 @@ DH_PLAIN(travel, params_.suspension.travel, 0.02, 1.0)
 DH_PLAIN(spring_rate, params_.suspension.spring_rate, 1000.0, 5000000.0)
 DH_PLAIN(bump_damping, params_.suspension.bump_damping, 0.0, 1000000.0)
 DH_PLAIN(rebound_damping, params_.suspension.rebound_damping, 0.0, 1000000.0)
+DH_PLAIN(front_weight, params_.front_weight, 0.1, 0.9)
+DH_PLAIN(front_give, params_.front_give, 0.0, 0.2)
+DH_PLAIN(front_drive, params_.front_drive, 0.0, 1.0)
 DH_PLAIN(front_anti_roll, params_.front_anti_roll, 0.0, 5000000.0)
 DH_PLAIN(rear_anti_roll, params_.rear_anti_roll, 0.0, 5000000.0)
 DH_PLAIN(grip_scale, params_.grip_scale, 0.05, 5.0)
@@ -718,6 +721,9 @@ void DHVehicle::_bind_methods() {
     DH_BIND(spring_rate)
     DH_BIND(bump_damping)
     DH_BIND(rebound_damping)
+    DH_BIND(front_weight)
+    DH_BIND(front_give)
+    DH_BIND(front_drive)
     DH_BIND(front_anti_roll)
     DH_BIND(rear_anti_roll)
     DH_BIND(front_roll_center)
@@ -767,6 +773,8 @@ void DHVehicle::_bind_methods() {
 
     ClassDB::bind_method(D_METHOD("get_driver_input"), &DHVehicle::get_driver_input);
     ClassDB::bind_method(D_METHOD("set_gear_request", "gear"), &DHVehicle::set_gear_request);
+    ClassDB::bind_method(D_METHOD("set_driving_help", "on"), &DHVehicle::set_driving_help);
+    ClassDB::bind_method(D_METHOD("get_driving_help"), &DHVehicle::get_driving_help);
     ClassDB::bind_method(D_METHOD("get_gear_request"), &DHVehicle::get_gear_request);
     ClassDB::bind_method(D_METHOD("can_engage", "gear"), &DHVehicle::can_engage);
     ClassDB::bind_integer_constant(get_class_static(), StringName(), "GEAR_AUTOMATIC", vehicle::kAutomatic);

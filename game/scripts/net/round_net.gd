@@ -287,7 +287,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 		if reset:
 			_last_reset[i] = Time.get_ticks_msec()
 		inputs_received += 1
-		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear)
+		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear, (flags & 4) == 0)
 		return
 
 
@@ -297,6 +297,8 @@ func _send_input() -> void:
 	var input: PackedFloat32Array = round_node.player.get_driver_input()
 	_input_seq = (_input_seq + 1) & 0xFFFF
 	var flags := 1 if input[3] > 0.5 else 0
+	if not round_node.player.get_driving_help():
+		flags |= 4
 	if _reset_pending > 0:
 		flags |= 2
 		_reset_pending -= 1

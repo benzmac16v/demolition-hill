@@ -24,7 +24,7 @@ const LAYOUT_NAMES := ["Oval", "Figure 8", "Road course", "Arena"]
 ## The ones with a lap to drive.
 const CIRCUIT_NAMES := ["Oval", "Figure 8", "Road course"]
 ## Drivers plan their speed for clay: how the others compare.
-const GRIP_FACTORS := [1.0, 1.18, 0.7]
+const GRIP_FACTORS := [1.0, 1.18, 0.53]
 ## How steeply the oval's turns are banked, and how much of that each layout gets.
 const BANKING_DEGREES := [9.0, 12.0, 6.0]
 const BANKING_SHARE := [1.0, 0.7, 0.45, 0.0]

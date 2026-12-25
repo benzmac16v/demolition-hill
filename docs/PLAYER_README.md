@@ -84,6 +84,9 @@ makes the track slick, worst on pavement and in the puddles.
 | Next round (host; twice to restart early) | Enter | X |
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
 
+**Driving help** (Settings, Controls page) eases spinning wheels and locked
+brakes for you. It adds no grip; turn it off to do your own footwork.
+
 Change any of these, the camera speed, shake, vibration and stick feel under
 **Settings → Controls, camera and transmission**.
 

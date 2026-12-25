@@ -18,6 +18,7 @@ var _brake := 0.0
 var _steer := 0.0
 var _handbrake := false
 var _gear := DHVehicle.GEAR_AUTOMATIC
+var _help := true
 var _since_input := 0.0
 
 @onready var _car: DHVehicle = get_parent()
@@ -25,7 +26,7 @@ var _since_input := 0.0
 
 ## Called by RoundNet with already-validated values. Old or duplicate
 ## sequences (out-of-order packets) are ignored; sequence numbers wrap at 65536.
-func receive(seq: int, throttle: float, brake: float, steer: float, handbrake: bool, reset: bool, gear := DHVehicle.GEAR_AUTOMATIC) -> void:
+func receive(seq: int, throttle: float, brake: float, steer: float, handbrake: bool, reset: bool, gear := DHVehicle.GEAR_AUTOMATIC, help := true) -> void:
 	if last_seq >= 0 and not is_newer(seq, last_seq):
 		return
 	last_seq = seq
@@ -34,6 +35,7 @@ func receive(seq: int, throttle: float, brake: float, steer: float, handbrake: b
 	_steer = steer
 	_handbrake = handbrake
 	_gear = gear
+	_help = help
 	_since_input = 0.0
 	if reset:
 		reset_requested.emit()
@@ -46,6 +48,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_car.set_driver_input(_throttle, _brake, _steer, _handbrake)
 	_car.set_gear_request(_gear)
+	_car.set_driving_help(_help)
 
 
 ## True if sequence `seq` comes after `than` (16-bit, wrapping).

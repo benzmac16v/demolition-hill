@@ -15,6 +15,12 @@ constexpr double kAirDensity = 1.225;
 constexpr double kSlideMinSpeed = 2.0;       // m/s; below this there's no skid to steer into
 constexpr double kSpinReferenceSpeed = 6.0;  // m/s; wheelspin allowed at a crawl is based on this
 constexpr double kSpinFadeSpeed = 3.0;       // m/s of extra spin over which the engine eases off fully
+// A helped driver lets go of a wheel this far below road speed, and presses
+// again as it comes back.
+constexpr double kLockingSlip = 0.2;
+constexpr double kBrakeRelease = 14.0;  // share of the pedal per second
+constexpr double kBrakeReapply = 5.0;
+constexpr double kBrakeEaseSpeed = 2.0;  // m/s; below this, let it lock
 constexpr double kCrawlResponse = 26.0;  // m^2/s^2; relaxation is at its real length above ~5 m/s
 
 }  // namespace
@@ -68,6 +74,7 @@ void VehicleSim::reset() {
     omega_.fill(0.0);
     lateral_deflection_.fill(0.0);
     lagged_vy_.fill(0.0);
+    brake_ease_.fill(1.0);
     wheels_ = {};
     telemetry_ = {};
 }
@@ -79,16 +86,23 @@ double VehicleSim::rear_slide(const std::array<WheelContact, kWheelCount>& conta
     if (!l.in_contact || !r.in_contact || vx < kSlideMinSpeed) {
         return 0.0;  // in the air, crawling, or travelling backward
     }
-    return std::atan2(0.5 * (l.ground_vy + r.ground_vy), vx);
+    // ground_vy is + to the left.
+    return std::atan2(-0.5 * (l.ground_vy + r.ground_vy), vx);
 }
 
-double VehicleSim::wheelspin_factor(double pedal, double rear_omega,
+double VehicleSim::driven_omega() const {
+    return params_.front_drive * 0.5 * (omega_[kFrontLeft] + omega_[kFrontRight]) +
+           (1.0 - params_.front_drive) * 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
+}
+
+double VehicleSim::wheelspin_factor(double pedal, double driven_omega,
                                     const std::array<WheelContact, kWheelCount>& contacts) const {
     if (params_.wheelspin_limit <= 0.0) {
         return 1.0;
     }
-    const double road = 0.5 * (contacts[kRearLeft].ground_vx + contacts[kRearRight].ground_vx);
-    const double spin = std::fabs(rear_omega * params_.wheel_radius) - std::fabs(road);
+    const double road = params_.front_drive * 0.5 * (contacts[kFrontLeft].ground_vx + contacts[kFrontRight].ground_vx) +
+                        (1.0 - params_.front_drive) * 0.5 * (contacts[kRearLeft].ground_vx + contacts[kRearRight].ground_vx);
+    const double spin = std::fabs(driven_omega * params_.wheel_radius) - std::fabs(road);
     const double allowed = params_.wheelspin_limit * pedal * std::max(std::fabs(road), kSpinReferenceSpeed);
     return std::clamp(1.0 - (spin - allowed) / kSpinFadeSpeed, 0.0, 1.0);
 }
@@ -122,16 +136,25 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         return l.in_contact && r.in_contact ? (r.compression - l.compression) / params_.track_width : 0.0;
     };
     const double front_turn = params_.front_roll_steer * lean(kFrontLeft, kFrontRight);
+    // Last tick's side force, + to the left; steering is + to the right.
+    const double front_load = wheels_[kFrontLeft].ground_load + wheels_[kFrontRight].ground_load;
+    const double pushed = front_load > 100.0 ? (wheels_[kFrontLeft].fy + wheels_[kFrontRight].fy) / front_load : 0.0;
+    const double give = params_.front_give * std::clamp(pushed, -1.5, 1.5);
     const double rear_turn = -params_.rear_roll_steer * lean(kRearLeft, kRearRight);
-    angles.left += front_turn;
-    angles.right += front_turn;
+    angles.left += front_turn + give;
+    angles.right += front_turn + give;
 
     // Suspension loads, with anti-roll transfer per axle.
     std::array<double, kWheelCount> load{};
     for (int i = 0; i < kWheelCount; ++i) {
         const WheelContact& c = contacts[static_cast<std::size_t>(i)];
+        SuspensionParams corner = params_.suspension;
+        const double share = 2.0 * (i < kRearLeft ? params_.front_weight : 1.0 - params_.front_weight);
+        corner.spring_rate *= share;
+        corner.bump_damping *= share;
+        corner.rebound_damping *= share;
         load[static_cast<std::size_t>(i)] =
-            c.in_contact ? suspension_force(params_.suspension, c.compression, c.compression_velocity) : 0.0;
+            c.in_contact ? suspension_force(corner, c.compression, c.compression_velocity) : 0.0;
     }
     auto apply_anti_roll = [&](int left, int right, double rate) {
         const auto l = static_cast<std::size_t>(left);
@@ -160,8 +183,8 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     shift(kFrontLeft, kFrontRight, params_.front_roll_center);
     shift(kRearLeft, kRearRight, params_.rear_roll_center);
 
-    // Engine speed from the driven (rear) wheels, through the converter.
-    const double rear_omega = 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
+    // Engine speed from the driven wheels, through the converter.
+    const double wheels_omega = driven_omega();
     // The shift governor follows road speed (ground-relative), so wheelspin
     // doesn't cause gear hunting and a stalled climb still downshifts.
     const double wheel_rpm = forward_speed / params_.wheel_radius * kRadPerSecToRpm;
@@ -170,7 +193,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
             ? gearbox_.update(dt, input, forward_speed, wheel_rpm * gearbox_.overall_ratio(), !on_moving_ground)
             : gearbox_.update_manual(dt, input, forward_speed, wheel_rpm, params_.engine.redline_rpm);
     const double ratio_now = gearbox_.overall_ratio();
-    const double coupled_now = rear_omega * ratio_now * kRadPerSecToRpm;
+    const double coupled_now = wheels_omega * ratio_now * kRadPerSecToRpm;
     // Out of gear nothing holds the engine back; otherwise the converter does.
     const double free_top = gearbox_.gear() == 0 ? 0.9 * params_.engine.redline_rpm : params_.engine.stall_rpm;
     const double free_rpm = params_.engine.idle_rpm + pedals.drive * (free_top - params_.engine.idle_rpm);
@@ -184,7 +207,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         const double pull_rpm = std::max(std::fabs(coupled_now), params_.engine.stall_rpm);
         engine_out = engine_torque(params_.engine, pull_rpm) * pedals.drive *
                      converter_multiplier(params_.engine, coupled_now) *
-                     wheelspin_factor(pedals.drive, rear_omega, contacts);
+                     (input.help ? wheelspin_factor(pedals.drive, wheels_omega, contacts) : 1.0);
     }
     // Closed throttle: engine braking opposes the wheels' direction, fading
     // out as the throttle opens.
@@ -214,7 +237,11 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         w.ground_vx = c.ground_vx;
         w.ground_vy = relax_side_slip(idx, c, dt);
         const bool front = i < kRearLeft;
-        w.brake_torque = pedals.brake * (front ? params_.max_brake_torque_front : params_.max_brake_torque_rear);
+        double& ease = brake_ease_[idx];
+        const bool locking = input.help && std::fabs(c.ground_vx) > kBrakeEaseSpeed &&
+                             slip_ratio(omega_[idx], w.radius, c.ground_vx) * std::copysign(1.0, c.ground_vx) < -kLockingSlip;
+        ease = std::clamp(ease + (locking ? -kBrakeRelease : kBrakeReapply) * dt, 0.1, 1.0);
+        w.brake_torque = pedals.brake * ease * (front ? params_.max_brake_torque_front : params_.max_brake_torque_rear);
         if (!front && input.handbrake) {
             w.brake_torque += params_.handbrake_torque;
         }
@@ -222,20 +249,24 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
 
     // Wheel spin substeps; tire forces are averaged over the tick.
     const double sub_dt = dt / params_.substeps;
+    const double front_torque = 0.5 * axle_torque * params_.front_drive;  // per wheel
+    const double rear_torque = 0.5 * axle_torque * (1.0 - params_.front_drive);
     std::array<WheelResult, kWheelCount> results{};
     std::array<WheelOutput, kWheelCount> accum{};
     for (int s = 0; s < params_.substeps; ++s) {
-        step_wheel_group(params_.tire, &loads[kFrontLeft], 1, omega_[kFrontLeft], 0.0, sub_dt, &results[kFrontLeft]);
-        step_wheel_group(params_.tire, &loads[kFrontRight], 1, omega_[kFrontRight], 0.0, sub_dt, &results[kFrontRight]);
+        step_wheel_group(params_.tire, &loads[kFrontLeft], 1, omega_[kFrontLeft], front_torque, sub_dt,
+                         &results[kFrontLeft]);
+        step_wheel_group(params_.tire, &loads[kFrontRight], 1, omega_[kFrontRight], front_torque, sub_dt,
+                         &results[kFrontRight]);
         if (params_.differential == Differential::Locked) {
             double shared = 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
-            step_wheel_group(params_.tire, &loads[kRearLeft], 2, shared, axle_torque, sub_dt, &results[kRearLeft]);
+            step_wheel_group(params_.tire, &loads[kRearLeft], 2, shared, 2.0 * rear_torque, sub_dt, &results[kRearLeft]);
             omega_[kRearLeft] = shared;
             omega_[kRearRight] = shared;
         } else {
-            step_wheel_group(params_.tire, &loads[kRearLeft], 1, omega_[kRearLeft], 0.5 * axle_torque, sub_dt,
+            step_wheel_group(params_.tire, &loads[kRearLeft], 1, omega_[kRearLeft], rear_torque, sub_dt,
                              &results[kRearLeft]);
-            step_wheel_group(params_.tire, &loads[kRearRight], 1, omega_[kRearRight], 0.5 * axle_torque, sub_dt,
+            step_wheel_group(params_.tire, &loads[kRearRight], 1, omega_[kRearRight], rear_torque, sub_dt,
                              &results[kRearRight]);
         }
         for (std::size_t i = 0; i < kWheelCount; ++i) {

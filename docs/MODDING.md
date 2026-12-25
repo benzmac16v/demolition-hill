@@ -77,16 +77,19 @@ The body stretches to fit, and the collision shape and crush zones follow.
 | `firm` | Springs, for its weight | 1 | 0.2-6 |
 | `lean` | How much it resists rolling in turns | 1 | 0-10 |
 | `height` | Centre of mass, metres above the sedan's | 0 | -1-1 |
-| `balance` | The same, metres back (- is nose-heavy) | 0 | -2-2 |
+| `balance` | The same, metres behind the middle (- is nose-heavy) | -0.15 | -2-2 |
 | `tires` | How sharply it turns in | 10 | 1-60 |
-| `slip` | How far full throttle spins the wheels | 0.2 | 0-10 |
+| `slip` | How far full throttle spins the wheels with driving help on | 0.2 | 0-10 |
+| `front_drive` | Driven wheels: 0 rear, 1 front, 0.5 all four | 0 | 0-1 |
+| `drag` | How much air it pushes, m² | 0.98 | 0-10 |
+| `give` | How far hard turns bend the steering straight | 0.045 | 0-0.2 |
 
 There's no fair play check. Power and brakes are totals, not per kilo, so a
 7,500 kg bus needs about four times the sedan's to keep up.
 
 ### `physics`
 
-Set straight on the vehicle, after everything else: `grip_scale` (ours: 1.18),
+Set straight on the vehicle, after everything else: `grip_scale` (ours: 1),
 `max_steer_deg`, `sliding_grip`, `peak_slip_ratio`, `peak_slip_angle_deg`,
 `relaxation_length`, `drag_area`, `converter_multiplier`,
 `engine_brake_torque`, `handbrake_torque`, `front_roll_center`,

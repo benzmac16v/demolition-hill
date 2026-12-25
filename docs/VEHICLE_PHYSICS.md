@@ -50,6 +50,12 @@ How cars work in Demo Hill, and which settings to change when tuning.
   pass part of the side force to the body above the ground. That share of the
   weight shifts at once; the rest leans on the springs. Lean also turns each
   axle slightly, toward understeer.
+- **Steering give** (`front_give`): side force bends the front wheels a little
+  out of the turn, through worn bushings and a soft steering box. Most of the
+  understeer of an old American car comes from this.
+- **Weight and drive** (`front_weight`, `front_drive`): each axle's springs and
+  dampers follow the weight on it. The engine drives the rear wheels, the front
+  ones, or all four through an open centre differential.
 - **Low-speed handling:** below 1 m/s, slip is measured against 1 m/s. That
   turns tire forces into damping and avoids divide-by-zero.
 - **Static lateral friction (bristle model):** damping alone lets a parked car
@@ -124,8 +130,12 @@ The paved track (`RaceTrack.paving`) is asphalt from wall to wall, which makes
 it the cleaner place to test handling and bots: run with `--paving=paved`.
 **If you change the look in the shader, change `track_ground.gd` too.**
 
-Cars then multiply all of it by `grip_scale` 1.18 (truck and trailer 1.4):
-more than real tires give, because playtesters wanted cars that feel planted.
+Cars get exactly this: `grip_scale` is 1. (Until 0.6.0-beta.6 it was 1.18,
+because playtesters wanted cars that feel planted.) The truck and trailer keep
+1.4, so that a junk pickup can tow a trailer full of cars.
+
+Snow and ice follow [SAE 960657](https://saemobilus.sae.org/content/960657),
+which measured 0.35-0.38 on packed snow and 0.09 on bare ice at -6 °C.
 
 ## Tires
 
@@ -159,50 +169,84 @@ the middle of the puddles.
 
 No published figures turned up for dirt-track tires on clay, or for rain tires
 anywhere but on wet pavement. Those, and every column but peak grip, are
-estimates from how each tread is built. Real snow and ice also grip less than
-half as well as they do here, for every tire (see `surface_grip`). Tires don't
+estimates from how each tread is built. Tires don't
 heat up, wear or clog as they go.
 
-**Measured on the sedan:** stopping from 40 km/h with the brakes full on, and
-the most it corners at.
+**Measured on the sedan:** stopping from 40 km/h with the pedal down and driving
+help on, and the most it corners at (`proving_ground.gd --sets
+--tests=stop,corner --help-driver`).
 
 | | All-terrain | Dirt | Mud | Slicks | Rain | Snow |
 | --- | --- | --- | --- | --- | --- | --- |
-| Packed clay | 8.2 m, 0.80 g | 7.3 m, 0.85 g | 8.2 m, 0.78 g | 9.4 m, 0.74 g | 8.5 m, 0.79 g | 8.6 m, 0.77 g |
-| Loose dirt | 9.6 m, 0.69 g | 8.7 m, 0.73 g | 9.0 m, 0.72 g | 12.0 m, 0.61 g | 10.3 m, 0.66 g | 9.6 m, 0.70 g |
-| Mud | 13.1 m, 0.56 g | 13.9 m, 0.54 g | 8.7 m, 0.71 g | 25.7 m, 0.38 g | 14.6 m, 0.52 g | 11.7 m, 0.59 g |
-| Grass | 13.3 m, 0.62 g | 12.4 m, 0.63 g | 10.6 m, 0.69 g | 20.7 m, 0.49 g | 14.0 m, 0.59 g | 12.6 m, 0.64 g |
-| Asphalt | 7.3 m, 0.88 g | 7.7 m, 0.84 g | 7.7 m, 0.83 g | 6.4 m, 1.02 g | 7.7 m, 0.85 g | 8.3 m, 0.81 g |
-| Asphalt, 2 mm of water | 10.3 m, 0.60 g | 11.6 m, 0.52 g | 11.9 m, 0.59 g | 18.9 m, 0.24 g | 8.3 m, 0.77 g | 11.0 m, 0.61 g |
-| Packed snow | 11.8 m, 0.64 g | 13.2 m, 0.61 g | 12.1 m, 0.63 g | 24.0 m, 0.43 g | 13.9 m, 0.58 g | 9.7 m, 0.70 g |
-| Ice | 26.7 m, 0.34 g | 31.4 m, 0.31 g | 31.4 m, 0.32 g | 40.1 m, 0.26 g | 28.1 m, 0.34 g | 15.5 m, 0.47 g |
+| Packed clay | 9.6 m, 0.60 g | 8.7 m, 0.65 g | 10.0 m, 0.58 g | 10.6 m, 0.54 g | 9.8 m, 0.58 g | 10.1 m, 0.57 g |
+| Loose dirt | 11.4 m, 0.50 g | 10.5 m, 0.54 g | 11.0 m, 0.52 g | 13.8 m, 0.41 g | 12.2 m, 0.46 g | 11.4 m, 0.50 g |
+| Mud | 15.5 m, 0.36 g | 16.1 m, 0.34 g | 10.8 m, 0.53 g | 29.9 m, 0.18 g | 17.1 m, 0.32 g | 14.2 m, 0.40 g |
+| Grass | 13.7 m, 0.42 g | 13.1 m, 0.44 g | 11.4 m, 0.49 g | 19.8 m, 0.29 g | 14.4 m, 0.39 g | 13.0 m, 0.43 g |
+| Asphalt | 8.3 m, 0.69 g | 8.9 m, 0.66 g | 9.0 m, 0.63 g | 7.2 m, 0.79 g | 8.9 m, 0.66 g | 9.3 m, 0.63 g |
+| Asphalt, 2 mm of water | 11.7 m, 0.51 g | 13.3 m, 0.45 g | 12.8 m, 0.46 g | 21.8 m, 0.25 g | 9.4 m, 0.62 g | 12.0 m, 0.48 g |
+| Packed snow | 17.9 m, 0.33 g | 19.6 m, 0.30 g | 18.5 m, 0.32 g | 34.6 m, 0.17 g | 20.7 m, 0.28 g | 15.1 m, 0.39 g |
+| Ice | 63 m, 0.10 g | 74 m, 0.09 g | 74 m, 0.09 g | 94 m, 0.07 g | 66 m, 0.10 g | 37 m, 0.17 g |
 
-**A bot's lap of the oval, in seconds:**
+**A bot's flying lap of the oval, in seconds:**
 
 | | All-terrain | Dirt | Mud | Slicks | Rain | Snow |
 | --- | --- | --- | --- | --- | --- | --- |
-| Dry dirt | 24.7 | **23.8** | 24.7 | 25.4 | 24.9 | 24.8 |
-| Wet dirt | 25.6 | 25.1 | **24.9** | 28.2 | 26.3 | 25.7 |
-| Dry pavement | 21.6 | 22.0 | 22.5 | **20.2** | 22.1 | 22.6 |
-| Wet pavement | 24.6 | 26.0 | 25.8 | 30.1 | **22.8** | 25.2 |
-| Snow | 30.5 | 31.1 | 30.0 | 36.8 | 32.7 | **27.0** |
+| Dry dirt | 25.5 | **25.2** | 25.6 | 27.1 | 26.1 | 26.0 |
+| Wet dirt | 27.2 | 26.6 | **26.0** | 30.0 | 28.0 | 27.3 |
+| Dry pavement | 22.9 | 23.4 | 23.9 | **21.5** | 23.5 | 24.0 |
+| Wet pavement | 26.2 | 27.3 | 27.0 | 31.7 | **24.3** | 26.6 |
+| Snow | 36.1 | 36.3 | 35.5 | over 50 | 39.2 | **32.4** |
 
 The menus and the bots ask the physics for all of this through `tires.gd`,
 which holds only the names, the prices and what each track is made of.
 
-## The six cars
+## Road tests
 
-`car_specs.gd` describes each body style against the sedan, which is the bare
-scene. Measured on flat ground, asphalt unless noted:
+`car_specs.gd` describes each body style; the bare scene is the sedan.
+`game/tests/proving_ground.gd` puts all fourteen through the tests car magazines
+use, on dry asphalt, and prints this table. Run it after any change to the cars
+or the physics:
 
-| Car | Weight | 0-60 mph | Cornering | 90% of turn rate | Body | Character |
-| --- | --- | --- | --- | --- | --- | --- |
-| Sedan | 1900 kg | 8.9 s | 0.85 g | 0.38 s | 1.0 | Steady |
-| Coupe | 1720 kg | 7.8 s | 0.88 g | 0.34 s | 0.92 | A tidier sedan |
-| Wagon | 2100 kg | 10.2 s | 0.81 g | 0.52 s | 1.15 | Tail-heavy; swings when you lift |
-| Hatch | 1300 kg | 9.2 s | 0.93 g | 0.30 s | 0.8 | Nimble and fragile |
-| Van | 2300 kg | 9.9 s | 0.77 g | 0.38 s | 1.2 | Tall, heavy, tough |
-| Muscle | 1800 kg | 6.9 s | 0.88 g | 0.35 s | 1.25 | Power, and a loose tail |
+```
+godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground.gd
+```
+
+| Car | Weight | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sedan | 1900 kg | 55% | rear | 9.5 s | 17.3 s at 85 mph | 155 ft | 0.74 g | 5.5°/g | 4.3°/g |
+| Coupe | 1720 kg | 56% | rear | 8.9 s | 16.9 s at 88 mph | 151 ft | 0.75 g | 4.3°/g | 3.4°/g |
+| Wagon | 2100 kg | 51% | rear | 10.1 s | 17.6 s at 82 mph | 156 ft | 0.66 g | 3.7°/g | 4.2°/g |
+| Hatch | 1300 kg | 54% | rear | 12.1 s | 18.9 s at 76 mph | 144 ft | 0.76 g | 4.2°/g | 3.3°/g |
+| Van | 2300 kg | 54% | rear | 11.2 s | 18.4 s at 78 mph | 163 ft | 0.63 g | 4.0°/g | 4.1°/g |
+| Muscle | 1800 kg | 57% | rear | 8.5 s | 16.4 s at 93 mph | 152 ft | 0.74 g | 4.6°/g | 3.1°/g |
+| Fleet | 1780 kg | 55% | rear | 9.2 s | 17.0 s at 86 mph | 151 ft | 0.71 g | 5.6°/g | 3.8°/g |
+| Wedge | 1420 kg | 53% | rear | 8.2 s | 16.3 s at 90 mph | 144 ft | 0.80 g | 2.8°/g | 2.7°/g |
+| Econobox | 1250 kg | 62% | front | 12.2 s | 18.9 s at 76 mph | 148 ft | 0.76 g | 3.9°/g | 3.8°/g |
+| Cruiser | 1850 kg | 55% | rear | 9.1 s | 17.0 s at 87 mph | 154 ft | 0.71 g | 2.6°/g | 3.4°/g |
+| Compact | 1200 kg | 62% | front | 10.7 s | 18.0 s at 80 mph | 147 ft | 0.79 g | 3.1°/g | 3.1°/g |
+| Minivan | 1800 kg | 58% | front | 11.2 s | 18.4 s at 79 mph | 158 ft | 0.69 g | 4.5°/g | 4.8°/g |
+| Midsize | 1500 kg | 63% | front | 8.9 s | 16.8 s at 87 mph | 152 ft | 0.76 g | 3.8°/g | 3.3°/g |
+| SUV | 2200 kg | 52% | all four | 9.9 s | 17.5 s at 82 mph | 159 ft | 0.68 g | 4.6°/g | 4.5°/g |
+
+Stops are with driving help on, as a good driver would brake; sliding all the
+way takes about 10 ft more. Understeer is how much more the driver has to steer
+for each g, in degrees at the road, and repeats to within about 1°/g.
+
+**Against real cars:**
+
+| Figure | Real | Here |
+| --- | --- | --- |
+| 1977 full-size police sedan, 0-60 | [9.6 s](https://code3garage.com/articles/1977-chevrolet-impala-9c1-tested) | fleet car 9.1 s |
+| Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.2 s |
+| The same, 70-0, worked out for 60-0 | 144-154 ft | 158 ft |
+| The same, skidpad | 0.67-0.72 g | 0.69 g |
+| 1990 luxury 4x4, skidpad | [0.70 g](https://autos.yahoo.com/tested-1990-luxury-off-road-220000382.html) | SUV 0.68 g |
+| 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.74 g, wedge 0.80 g |
+| Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 2.7-5.6°/g |
+
+No good source turned up for body lean, centre of mass or drag of these cars;
+those are typical values, not measured ones. The economy cars' and coupes'
+acceleration is set by judgement for the same reason.
 
 *Body* (`body_strength`) scales both how hard the metal is to fold and how
 little health a hit costs, and is scaled down again for light cars, which the
@@ -213,12 +257,15 @@ all, so every car fits the ramp and trailer.
 
 | Group | Property | Feel |
 | --- | --- | --- |
-| Tires | `grip_scale` | Overall grip on every surface. Turn it up first if the car feels like it's on ice. |
+| Tires | `grip_scale` | Overall grip on every surface. 1 = real tires. |
 | Tires | `peak_slip_angle_deg` | Simple tire only: larger = lazier, more progressive turn-in. |
 | Tires | `cornering_stiffness` | Measured tire only: 7 = lazy, like a bias-ply; 10 = default; 13 = sharp. The modern radial we have measurements for is about 12. |
 | Tires | `sliding_grip` | Multiplies what each surface keeps when sliding. Lower = snappier breakaway and harder to catch slides. |
 | Drivetrain | `engine_torque_scale` | Straight-line punch. |
-| Drivetrain | `wheelspin_limit` | How far full throttle can push the tail out. Higher = wilder; 0 = no limit. |
+| Drivetrain | `wheelspin_limit` | How far full throttle can spin the wheels with driving help on. Higher = wilder; 0 = no limit. |
+| Drivetrain | `front_drive` | Share of the engine at the front wheels: 0 rear, 1 front, 0.5 all four. |
+| Geometry | `front_weight` | Share of the springs at the front. Match it to the weight there, or the car sits nose up or down. |
+| Geometry | `front_give` | Steering that bends under load, rad per g. More = more understeer. |
 | Drivetrain | `converter_multiplier` | Extra pull from a standstill. |
 | Drivetrain | `engine_brake_torque` | How much lifting off slows the car and tucks the nose in. |
 | Drivetrain | `locked_differential` | Welded diff (derby classic): more push mid-corner, both rear tires always drive. |
@@ -232,6 +279,14 @@ all, so every car fits the ramp and trailer.
 
 - **Pedals:** hold the brake at a standstill to engage reverse. In reverse,
   the brake pedal drives backward and the throttle brakes.
+- **Driving help** (settings, on by default; `set_driving_help`): eases off the
+  engine when the driven wheels spin and the brakes when a wheel locks, as a
+  practised foot would. It never adds grip. Bots always have it. Off, a floored
+  brake locks the wheels and the car won't steer.
+- **Steering lock** shrinks with speed, but steering *into* a skid gets as much
+  as it takes to point the wheels along the slide. (Until 0.6.0-beta.6 a
+  swapped sign gave that to the wrong direction, which helped cars spin.)
+- **Brakes** are split so that the front wheels always lock first.
 - **Keyboard throttle:** ramps open over about 0.3 s, so tapping isn't
   required to avoid wheelspin.
 
@@ -240,6 +295,11 @@ all, so every car fits the ramp and trailer.
 - **Determinism:** the same round seed doesn't replay identically (Jolt
   threading / frame timing). Needed before networking (M4); tests avoid
   relying on exact replays.
+- **One chassis:** every style has the same wheelbase, track, gear ratios and
+  wheel size. Small cars were shorter, narrower and lower geared.
+- **Open differentials:** real derby cars often have theirs welded
+  (`locked_differential`); ours spin one wheel on a muddy bank.
+- **No lift, tire heat or tire wear.**
 - **Heavy towing:** with two cars aboard the truck can bog down to ~5 m/s.
   Plausible for a junk pickup, but worth a look during M5 balancing.
 - **AI:** `bot_driver.gd` is the benchmark wanderer; `bot_base.gd` is what the

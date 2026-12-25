@@ -19,6 +19,8 @@ signal stuck
 
 ## Steering (share of full lock) per rad/s of unwanted turning.
 const SPIN_DAMPING := 0.7
+const U_TURN_SPEED := 4.0  # m/s
+const U_TURN_BANK := 0.05  # about 3 degrees
 
 var _since_thought := 0.0
 var _think_turn := -1
@@ -171,7 +173,8 @@ func _unstick(delta: float) -> bool:
 			# orbit it forever, so commit to one slow U-turn across the
 			# width (backing off whatever wall stops it, above).
 			state = "turn round"
-			_car.set_driver_input(0.5, 0.0, _turn_side, false)
+			# Slowly: at speed the front tires slide wide and it won't fit.
+			_car.set_driver_input(0.5 if speed < U_TURN_SPEED else 0.0, 0.0, _turn_side, false)
 			return true
 	return false
 
@@ -183,6 +186,10 @@ func _u_turn_side() -> float:
 	var across := track.transform_at(here).basis.x
 	var lateral := (_car.global_position - track.point_at(here)).dot(across)
 	var toward := _car.global_transform.basis.x.dot(across)  # steering right moves us this way
+	# On a bank, turn up it: the car then backs downhill, where even one driven
+	# wheel on dirt can move it.
+	if absf(across.y) > U_TURN_BANK:
+		return signf(across.y * toward) if toward != 0.0 else 1.0
 	var side := -signf(lateral * toward)
 	return side if side != 0.0 else 1.0
 
@@ -192,10 +199,10 @@ func _u_turn_side() -> float:
 func _corner_limit(here: float, lane: float) -> float:
 	var lateral := track.where(_car).y
 	var off_groove := maxf(absf(lateral - _groove), absf(lane - _groove))
-	var grip := lerpf(0.58, 0.45, smoothstep(3.4, 6.7, off_groove))
+	var grip := lerpf(0.5, 0.39, smoothstep(3.4, 6.7, off_groove))
 	if _tire_gain == 0.0:
 		_tire_gain = Tires.gain(_car.tires, track.paving, track.weather)
-	return track.corner_speed_limit(here, lane, grip * _tire_gain, 4.0 * _tire_gain)
+	return track.corner_speed_limit(here, lane, grip * _tire_gain, 3.4 * _tire_gain)
 
 
 ## Where to aim to run along `lane`: a second or so ahead, and past the lane

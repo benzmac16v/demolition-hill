@@ -61,6 +61,7 @@ func _physics_process(delta: float) -> void:
 	last_steer = eased(Input.get_axis("steer_left", "steer_right"), Settings.steering_curve)
 	last_handbrake = Input.is_action_pressed("handbrake")
 	_car.set_driver_input(last_throttle, last_brake, last_steer, last_handbrake)
+	_car.set_driving_help(Settings.driving_help)
 	if Input.is_action_just_pressed("gearbox"):
 		Settings.manual_gearbox = not Settings.manual_gearbox
 		if DisplayServer.get_name() != "headless":

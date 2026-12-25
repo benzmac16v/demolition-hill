@@ -546,7 +546,7 @@ TEST_SUITE("surface") {
         for (int t = 0; t < static_cast<int>(Tires::Count); ++t) {
             for (int s = 0; s < static_cast<int>(Surface::Count); ++s) {
                 const SurfaceGrip g = surface_grip(s, static_cast<Tires>(t));
-                CHECK(g.mu > 0.1);
+                CHECK(g.mu > 0.05);
                 CHECK(g.sliding <= 1.0);
                 CHECK(g.bite > 0.1);
             }

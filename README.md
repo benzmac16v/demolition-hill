@@ -63,6 +63,9 @@ classic last-car-running demo derby too.
 | Leave (press twice; the host takes everyone to the lobby) | Esc | Start |
 | Spectate: switch car | A / D | Left stick |
 
+**Driving help** (Settings, Controls page) eases spinning wheels and locked
+brakes for you. It adds no grip; turn it off to do your own footwork.
+
 Change any of these, the camera speed, shake, vibration and stick feel under
 **Settings → Controls, camera and transmission**.
 

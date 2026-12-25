@@ -183,6 +183,10 @@ func test_input_from_the_last_round_is_ignored() -> void:
 	assert_true(driver.last_seq == 1, "the new round's input was dropped (seq %d)" % driver.last_seq)
 	await physics_frames(2)
 	assert_true(car.get_gear_request() == 2, "a manual driver's gear got lost (%d)" % car.get_gear_request())
+	assert_true(car.get_driving_help(), "help went off by itself")
+	net._host_receive_input(7, PackedByteArray([5, 2, 0, 255, 0, 0, 4, 2]))
+	await physics_frames(2)
+	assert_true(not car.get_driving_help(), "a player without driving help got it anyway")
 	net.free()
 	round_node.free()
 

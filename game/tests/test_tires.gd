@@ -61,8 +61,8 @@ func test_studs_stop_a_real_car_shorter_on_ice() -> void:
 
 	# Act
 	for car in cars:
-		car.linear_velocity = Vector3(0.0, 0.0, -10.0)
-	for i in 240:
+		car.linear_velocity = Vector3(0.0, 0.0, -6.0)
+	for i in 720:  # on ice even this takes five seconds
 		for car in cars:
 			car.set_driver_input(0.0, 1.0 if car.linear_velocity.length() > 0.5 else 0.0, 0.0, false)
 		await tree.physics_frame

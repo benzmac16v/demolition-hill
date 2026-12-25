@@ -50,6 +50,9 @@ public:
     // 1-3), or GEAR_AUTOMATIC (the default) to leave it to the car.
     void set_gear_request(int gear);
     int get_gear_request() const { return input_.gear; }
+    // Eases off spinning wheels and locked brakes for the driver.
+    void set_driving_help(bool on) { input_.help = on; }
+    bool get_driving_help() const { return input_.help; }
     // Whether `gear` can be engaged now without over-revving.
     bool can_engage(int gear) const { return sim_.can_engage(gear, forward_speed_); }
 
@@ -87,6 +90,9 @@ public:
     DH_PARAM(spring_rate)
     DH_PARAM(bump_damping)
     DH_PARAM(rebound_damping)
+    DH_PARAM(front_weight)
+    DH_PARAM(front_give)
+    DH_PARAM(front_drive)
     DH_PARAM(front_anti_roll)
     DH_PARAM(rear_anti_roll)
     DH_PARAM(grip_scale)

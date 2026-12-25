@@ -25,6 +25,9 @@ struct VehicleParams {
     double wheel_radius = 0.36;  // m
     double wheel_inertia = 1.6;  // kg*m^2
     SuspensionParams suspension;
+    // Share of the weight on the front axle: its springs and dampers are that
+    // much stronger than the rear's, so a nose-heavy car still sits level.
+    double front_weight = 0.5;
     double front_anti_roll = 15000.0;  // N/m
     double rear_anti_roll = 8000.0;    // N/m
     // Where each axle's links pass side force to the body, above the ground.
@@ -36,15 +39,23 @@ struct VehicleParams {
     // (includes the front wheels leaning over with the body).
     double front_roll_steer = 0.0;
     double rear_roll_steer = 0.0;
+    // How far side force bends the front wheels out of the turn, through worn
+    // bushings and a soft steering box: rad per unit of side force over load.
+    double front_give = 0.0;
     TireParams tire;
     double grip_scale = 1.0;  // tuning multiplier on every surface's friction
     EngineParams engine;
     GearboxParams gearbox;
     SteeringParams steering;
     Differential differential = Differential::Open;
+    // Share of the engine's torque that goes to the front wheels: 0 rear-wheel
+    // drive, 1 front-wheel drive, between them all four through a centre
+    // differential.
+    double front_drive = 0.0;
     // How far the drive wheels may outrun the road at full throttle, as a
     // share of road speed; the engine eases off beyond it, like a driver
-    // feathering the pedal. Less throttle allows less. 0 = no limit.
+    // feathering the pedal. Less throttle allows less. 0 = no limit; needs
+    // DriverInput::help.
     double wheelspin_limit = 0.0;
     double max_brake_torque_front = 2200.0;  // N*m per wheel
     double max_brake_torque_rear = 1300.0;   // N*m per wheel
@@ -129,10 +140,13 @@ private:
     double blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load, double dt,
                                 double dynamic_fy);
 
+    // Engine-side wheel speed: the driven axles', through the centre differential.
+    double driven_omega() const;
+
     // Angle the rear axle travels sideways of the nose, + = to the right.
     double rear_slide(const std::array<WheelContact, kWheelCount>& contacts) const;
     // Share of engine torque let through, 0..1 (see wheelspin_limit).
-    double wheelspin_factor(double pedal, double rear_omega,
+    double wheelspin_factor(double pedal, double driven_omega,
                             const std::array<WheelContact, kWheelCount>& contacts) const;
 
     double relax_side_slip(std::size_t i, const WheelContact& contact, double dt);
@@ -143,6 +157,7 @@ private:
     Steering steering_;
     std::array<double, kWheelCount> omega_{};
     std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
+    std::array<double, kWheelCount> brake_ease_{1.0, 1.0, 1.0, 1.0};  // 0..1, share of the pedal let through
     std::array<double, kWheelCount> lagged_vy_{};            // m/s, side slip the carcass has caught up with
     std::array<WheelOutput, kWheelCount> wheels_{};
     VehicleTelemetry telemetry_;

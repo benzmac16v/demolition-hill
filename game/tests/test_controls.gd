@@ -10,7 +10,7 @@ var _was := {}
 
 
 func _keep_settings() -> void:
-	for value in ["bindings", "manual_gearbox"] + Settings.CONTROL_DEFAULTS.keys():
+	for value in ["bindings", "manual_gearbox", "driving_help"] + Settings.CONTROL_DEFAULTS.keys():
 		_was[value] = Settings.get(value)
 	Settings.bindings = {}
 
@@ -283,3 +283,18 @@ func test_a_hit_in_the_rear_quarter_turns_a_car_round_and_it_settles() -> void:
 	assert_true(spin > 1.55, "it only turned at %.2f rad/s" % spin)
 	await physics_frames(300)
 	assert_true(absf(hit.angular_velocity.y) < 0.3, "still spinning at %.2f rad/s" % hit.angular_velocity.y)
+
+
+func test_driving_help_can_be_turned_off() -> void:
+	_keep_settings()
+	Settings.driving_help = false
+	var car: Car = SEDAN.instantiate()
+	car.audio_enabled = false
+	car.add_child(PlayerDriver.new())
+	car.position.y = 5.0
+	spawn(car)
+	await physics_frames(2)
+	assert_true(not car.get_driving_help(), "still helping")
+	Settings.driving_help = true
+	await physics_frames(2)
+	assert_true(car.get_driving_help(), "not helping")

@@ -21,6 +21,7 @@ const SLIDERS := [
 static var listening := false
 
 var _gearbox: OptionButton
+var _help: CheckButton
 var _sliders := {}
 var _keys := {}  # action -> [keyboard button, pad button]
 var _action := ""
@@ -32,6 +33,12 @@ func _init() -> void:
 	add_theme_constant_override("separation", 8)
 	_gearbox = gearbox_option()
 	_row(self, "Transmission", _gearbox)
+	_help = CheckButton.new()
+	_help.text = "Eases spinning wheels and locked brakes"
+	_help.toggled.connect(func(on):
+		Settings.driving_help = on
+		_save())
+	_row(self, "Driving help", _help)
 	for entry in SLIDERS:
 		var slider := HSlider.new()
 		slider.min_value = entry[2]
@@ -100,6 +107,7 @@ static func gearbox_option() -> OptionButton:
 
 
 func show_controls() -> void:
+	_help.set_pressed_no_signal(Settings.driving_help)
 	_gearbox.select(1 if Settings.manual_gearbox else 0)
 	for property in _sliders:
 		var entry: Array = _sliders[property]
@@ -190,6 +198,7 @@ func _reset() -> void:
 	for value in Settings.CONTROL_DEFAULTS:
 		Settings.set(value, Settings.CONTROL_DEFAULTS[value])
 	Settings.manual_gearbox = false
+	Settings.driving_help = true
 	Settings.apply_controls()
 	_save()
 	show_controls()

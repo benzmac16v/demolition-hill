@@ -55,6 +55,9 @@ struct DriverInput {
     double steer = 0.0;     // -1 (left) .. 1 (right)
     bool handbrake = false;
     int gear = kAutomatic;  // or the gear the driver wants: -1 reverse, 0 neutral, 1..N
+    // Eases off a spinning wheel or a locked brake, as a practised foot would.
+    // It never adds grip.
+    bool help = true;
 };
 
 // Clamps each control to its range. Non-finite values become 0.

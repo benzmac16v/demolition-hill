@@ -355,6 +355,85 @@ TEST_SUITE("vehicle sim") {
         CHECK(spin_with(0.2) < 4.7);
     }
 
+    TEST_CASE("steering into a skid gets the extra lock, steering out of it doesn't") {
+        // Regression: the slide was read with its sign swapped, so only the
+        // wrong way round got the lock.
+        const auto wheels_at = [&](double steer, double vy) {
+            VehicleSim sim;
+            DriverInput in;
+            in.steer = steer;
+            auto contacts = resting(0.1, 15.0);
+            for (auto& c : contacts) c.ground_vy = vy;  // + to the left
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 15.0, contacts);
+            return std::fabs(sim.wheels()[kFrontLeft].steer_angle);
+        };
+
+        CHECK(wheels_at(1.0, -8.0) > 1.5 * wheels_at(-1.0, -8.0));
+        CHECK(wheels_at(-1.0, 8.0) > 1.5 * wheels_at(1.0, 8.0));
+    }
+
+    TEST_CASE("torque goes to the axles that are driven") {
+        const auto pull = [&](double front_drive) {
+            VehicleParams p;
+            p.front_drive = front_drive;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.throttle = 1.0;
+            for (int i = 0; i < 30; ++i) sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
+            return std::array<double, 2>{sim.wheels()[kFrontLeft].fx, sim.wheels()[kRearLeft].fx};
+        };
+
+        CHECK(pull(1.0)[0] > 1000.0);
+        CHECK(std::fabs(pull(1.0)[1]) < 1.0);
+        CHECK(pull(0.5)[0] == doctest::Approx(pull(0.5)[1]));
+    }
+
+    TEST_CASE("springs follow the weight on their axle") {
+        VehicleParams p;
+        p.front_weight = 0.6;
+        VehicleSim sim(p);
+
+        sim.step(1.0 / 120.0, {}, 0.0, resting(0.1));
+
+        CHECK(sim.wheels()[kFrontLeft].suspension_force ==
+              doctest::Approx(1.5 * sim.wheels()[kRearLeft].suspension_force));
+    }
+
+    TEST_CASE("side force bends the front wheels out of the turn") {
+        const auto wheel_angle = [&](double give) {
+            VehicleParams p;
+            p.front_give = give;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.steer = 0.3;
+            auto contacts = resting(0.1, 15.0);
+            for (auto& c : contacts) c.ground_vy = 1.0;  // turning right, sliding left: pushed right
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 15.0, contacts);
+            return sim.wheels()[kFrontLeft].steer_angle;
+        };
+
+        CHECK(wheel_angle(0.03) < wheel_angle(0.0) - 0.005);
+    }
+
+    TEST_CASE("a helped driver keeps the brakes from locking, one on their own doesn't") {
+        const auto rolling = [&](bool help) {
+            VehicleSim sim;
+            DriverInput in;
+            in.brake = 1.0;
+            in.help = help;
+            auto contacts = resting(0.05, 15.0);  // light: the brakes are far too strong
+            double omega = 0.0;
+            for (int i = 0; i < 240; ++i) {
+                sim.step(1.0 / 120.0, in, 15.0, contacts);
+                omega += i >= 120 ? sim.wheels()[kFrontLeft].omega / 120.0 : 0.0;
+            }
+            return omega * sim.params().wheel_radius / 15.0;
+        };
+
+        CHECK(rolling(false) == doctest::Approx(0.0));
+        CHECK(rolling(true) > 0.5);
+    }
+
     TEST_CASE("engine braking fades out as the throttle opens") {
         const auto torque_at = [&](double pedal) {
             VehicleSim sim;

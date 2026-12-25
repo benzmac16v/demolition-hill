@@ -26,7 +26,8 @@ const SIZES := {"length": [2.6, 14.0], "width": [1.2, 3.6], "wheelbase": [1.0, 6
 	"wheel_radius": [0.2, 1.0], "wheel_width": [0.1, 0.8], "lift": [-0.2, 1.2]}
 ## Shares of the sedan's, but for mass (kg), height, balance (m), tires, slip.
 const DRIVE := {"mass": [200.0, 30000.0], "power": [0.0, 50.0], "brakes": [0.0, 40.0], "body": [0.1, 10.0], "firm": [0.2, 6.0],
-	"lean": [0.0, 10.0], "height": [-1.0, 1.0], "balance": [-2.0, 2.0], "tires": [1.0, 60.0], "slip": [0.0, 10.0]}
+	"lean": [0.0, 10.0], "height": [-1.0, 1.0], "balance": [-2.0, 2.0], "tires": [1.0, 60.0], "slip": [0.0, 10.0],
+	"front_drive": [0.0, 1.0], "drag": [0.0, 10.0], "give": [0.0, 0.2]}
 ## Set on the car as they are, after everything else (see DHVehicle).
 const PHYSICS := ["grip_scale", "peak_slip_ratio", "peak_slip_angle_deg", "sliding_grip", "relaxation_length", "max_steer_deg",
 	"drag_area", "converter_multiplier", "engine_brake_torque", "handbrake_torque", "front_roll_center", "rear_roll_center",
@@ -410,7 +411,7 @@ static func tune(car: DHVehicle, style: int) -> void:
 		car.set(key, made.physics[key])
 	# Big wheels under a heavy car are heavy too. Were they not, one tick's
 	# worth of grip would spin them the other way, and they'd never pull.
-	car.wheel_inertia *= pow(car.wheel_radius / 0.36, 2.0) * maxf(car.mass / 1900.0, 0.5) * maxf(car.grip_scale / 1.18, 1.0)
+	car.wheel_inertia *= pow(car.wheel_radius / 0.36, 2.0) * maxf(car.mass / 1900.0, 0.5) * maxf(car.grip_scale, 1.0)
 
 
 ## How much higher than one of ours it sits, metres: on bigger wheels, lifted.
