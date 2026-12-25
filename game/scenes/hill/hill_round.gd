@@ -645,7 +645,7 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 			Contest.HILL:
 				bot.charge_side = side
 			Contest.RACE:
-				bot.skill = _bot_rng.randf_range(0.88, 1.04) if _rival_skill < 0.0 else lerpf(0.84, 1.0, _rival_skill) + _bot_rng.randf_range(0.0, 0.04)
+				bot.skill = _bot_rng.randf_range(0.88, 1.02) if _rival_skill < 0.0 else lerpf(0.84, 1.0, _rival_skill) + _bot_rng.randf_range(0.0, 0.04)
 			Contest.DERBY:
 				bot.rng.seed = _bot_rng.randi()
 

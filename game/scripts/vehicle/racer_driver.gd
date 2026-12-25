@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Bot for a plain race: laps as fast as it dares, round the cars it catches.
+# Bot for a plain race: laps as fast as it dares, in wide, clipping the inside
+# and out wide again, round the cars it catches.
 # Stuck behind one for too long, it leans on them.
 extends "res://scripts/vehicle/bot_base.gd"
 
@@ -26,8 +27,10 @@ func _physics_process(tick: float) -> void:
 	if _unstick(delta):
 		return
 	var here := track.where(_car).x
-	var lane := _traffic.pick_lane(favourite_lane)
-	var desired := minf(_corner_limit(here, lane) * skill, TOP_SPEED)
+	# Where the line will be by the time the car can get to it.
+	var soon := here + _car.get_forward_speed() * 0.7
+	var lane := _traffic.pick_lane(racing_line(soon))
+	var desired := minf(_corner_limit(here, lane, _open_line(here, lane)) * skill, TOP_SPEED)
 	state = "race"
 	if finished:
 		state = "cool down"

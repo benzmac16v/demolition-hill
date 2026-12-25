@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Bot for the demo derby: picks somebody, runs into them, backs off for
-# another go. Given the choice it hits with the boot, like anyone who wants
-# to keep a radiator.
+# another go. It aims for front wheels and radiators, saves its own by hitting
+# with the boot the more the nose has suffered, and leaves alone whoever it
+# can't get at.
 extends "res://scripts/vehicle/bot_base.gd"
 
 const CHOOSE_SECONDS := 2.5
@@ -9,9 +10,19 @@ const CHOOSE_SECONDS := 2.5
 const GOOD_HIT := 3000.0
 ## Target this close to straight behind (radians) gets the boot.
 const REVERSE_CONE := 0.6
+## The same once its own nose is wrecked.
+const REVERSE_CONE_HURT := 1.9
+## Metres ahead of a car's middle to aim: the front axle and the radiator.
+const WEAK_SPOT := 1.4
+## Closer than this there's no run-up worth having.
+const RUN_UP := 7.0
+## Seconds to leave somebody alone after getting nowhere with them.
+const GIVE_UP_SECONDS := 6.0
 const REVERSE_REACH := 24.0
 ## Close to the wall: stop backing away.
 const WALL_MARGIN := 4.5
+## Middle of the car to the wall with its side touching, or nearly.
+const AGAINST_WALL := 1.8
 
 ## 0..1: how hard it drives and how short its run-ups are.
 var aggression := 0.5
@@ -23,7 +34,14 @@ var _backwards := false
 var _clear_left := 0.0
 var _clear_way := -1.0
 var _clear_steer := 0.0
+var _cleared_for := 0.0
+var _turned_back := false
 var _pushing_for := 0.0
+## Who we got nowhere with, and until when to forget them.
+var _given_up := {}
+var _clock := 0.0
+## Goes at getting clear without moving: each tries another way out.
+var _wedged := 0
 
 
 func _ready() -> void:
@@ -37,6 +55,7 @@ func _physics_process(tick: float) -> void:
 	if track == null or not _fit_to_drive(delta):
 		return
 	_choose_left -= delta
+	_clock += delta
 	if _clear_left > 0.0:
 		_get_clear(delta)
 		return
@@ -53,21 +72,23 @@ func _attack(delta: float) -> void:
 	# Where they'll be when we arrive.
 	var gap := _car.global_position.distance_to(target.global_position)
 	var arrive := clampf(gap / maxf(_car.linear_velocity.length(), 6.0), 0.0, 1.5)
-	var aim := target.global_position + target.linear_velocity * arrive
+	var aim := target.global_position - target.global_basis.z * WEAK_SPOT + target.linear_velocity * arrive
+	aim = _round_wrecks(aim)
 	var local := _car.to_local(aim)
 	var pedal := lerpf(0.75, 1.0, aggression)
 	if _backwards:
 		state = "reverse in"
 		# Backing up, the tail goes the way the wheel is turned.
-		_car.set_driver_input(0.0, pedal, clampf(atan2(local.x, local.z) * 1.8, -1.0, 1.0), false)
+		_car.set_driver_input(0.0, pedal, _off_the_wall(clampf(atan2(local.x, local.z) * 1.8, -1.0, 1.0)), false)
 	else:
 		state = "ram"
 		_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
 		var throttle := minf(pedal, DrivingUtil.heading_throttle_cap(_car, aim))
-		_car.set_driver_input(minf(throttle, maxf(_throttle_limit, 0.5)), 0.0, DrivingUtil.steer_toward(_car, aim, steer_gain), false)
+		_car.set_driver_input(minf(throttle, maxf(_throttle_limit, 0.5)), 0.0, _off_the_wall(DrivingUtil.steer_toward(_car, aim, steer_gain)), false)
 	# Locked together or against the wall: enough of that.
 	_pushing_for = _pushing_for + delta if _car.linear_velocity.length() < 1.5 else 0.0
-	if _pushing_for > 1.3:
+	if _pushing_for > 1.0:
+		_given_up[target.get_instance_id()] = _clock + GIVE_UP_SECONDS
 		_start_clearing()
 
 
@@ -75,22 +96,104 @@ func _get_clear(delta: float) -> void:
 	state = "back off"
 	_clear_left -= delta
 	var heading := -_car.global_basis.z * _clear_way
-	var ahead := track.track_coords(track.to_local(_car.global_position + heading * 3.5)).y
-	if ahead > track.track_width * 0.5 - WALL_MARGIN + 3.0 and _car.linear_velocity.dot(heading) > 0.0:
-		_clear_left = 0.0  # no room to go on
+	var here := absf(track.where(_car).y)
+	var ahead := absf(track.track_coords(track.to_local(_car.global_position + heading * 3.5)).y)
+	if ahead > track.track_width * 0.5 - WALL_MARGIN + 3.0 and ahead > here + 1.5 and _car.linear_velocity.dot(heading) > 0.0:
+		# No room to go on. If that was hardly a start, go out the other way.
+		if _cleared_for > 0.8 or _turned_back:
+			_clear_left = 0.0
+		else:
+			_turned_back = true
+			_clear_way = -_clear_way
+			_clear_steer = _way_out(_clear_way)
+	_cleared_for += delta
 	if _clear_way < 0.0:
-		_car.set_driver_input(0.0, 1.0, _clear_steer, false)
+		_car.set_driver_input(0.0, 1.0, _off_the_wall(_clear_steer), false)
 	else:
-		_car.set_driver_input(0.8, 0.0, _clear_steer, false)
+		_car.set_driver_input(0.8, 0.0, _off_the_wall(_clear_steer), false)
+	# Not budging: rock it the other way.
+	_pushing_for = _pushing_for + delta if _car.linear_velocity.length() < 0.6 else 0.0
+	if _pushing_for > 1.1:
+		_pushing_for = 0.0
+		_wedged += 1
+		_clear_way = -_clear_way
+		_clear_steer = _way_out(_clear_way) if _wedged % 3 else rng.randf_range(-1.0, 1.0)
+		_clear_left = maxf(_clear_left, 1.2)
+	elif _car.linear_velocity.length() > 2.5:
+		_wedged = 0
 	if _clear_left <= 0.0:
 		_choose_target()
 
 
 func _start_clearing() -> void:
 	_clear_way = 1.0 if _backwards else -1.0
-	_clear_steer = rng.randf_range(-0.8, 0.8)
+	_cleared_for = 0.0
+	_turned_back = false
+	_clear_steer = _way_out(_clear_way)
 	_clear_left = rng.randf_range(1.6, 2.8) - aggression * 0.6
 	_pushing_for = 0.0
+
+
+## Flush with the wall, more than a little lock only presses the tail or the
+## nose into it. Roll along and peel off.
+func _off_the_wall(steer: float) -> float:
+	if track.track_width * 0.5 - absf(track.where(_car).y) > AGAINST_WALL or absf((-_car.global_basis.z).dot(_across())) > 0.6:
+		return steer
+	return clampf(steer, -0.3, 0.3)
+
+
+## Straight across the arena here, level.
+func _across() -> Vector3:
+	return track.transform_at(track.where(_car).x).basis.x
+
+
+## Which way to turn the wheel to get clear going `way` (1 forward, -1 back):
+## toward the side with fewer cars and more floor.
+func _way_out(way: float) -> float:
+	var best := INF
+	var found := 0.0
+	for steer: float in [-0.9, -0.35, 0.35, 0.9]:
+		var end := _car.to_global(Vector3(steer * 3.0, 0.0, -way * 6.0))
+		var cost := rng.randf_range(0.0, 1.5)
+		var out := absf(track.track_coords(track.to_local(end)).y) - (track.track_width * 0.5 - WALL_MARGIN)
+		cost += maxf(out, 0.0) * 3.0
+		for other in _others(false):
+			cost += maxf(0.0, 5.0 - other.global_position.distance_to(end))
+		if cost < best:
+			best = cost
+			found = steer
+	return found
+
+
+## `aim`, shifted to pass a dead car that's in the way.
+func _round_wrecks(aim: Vector3) -> Vector3:
+	var from := _car.global_position
+	var way := aim - from
+	way.y = 0.0
+	var far := way.length()
+	if far < 4.0:
+		return aim
+	way /= far
+	var right := way.cross(Vector3.UP)
+	for other in _others(false):
+		if other.is_alive():
+			continue
+		var to_it := other.global_position - from
+		var along := to_it.dot(way)
+		var across := to_it.dot(right)
+		if along > 0.0 and along < far - 2.0 and along < 16.0 and absf(across) < 3.2:
+			return other.global_position - right * (4.2 if across >= 0.0 else -4.2)
+	return aim
+
+
+## The other cars in here: only those still running, or the wrecks as well.
+func _others(running: bool) -> Array[DHVehicle]:
+	var found: Array[DHVehicle] = []
+	for node in _car.get_tree().get_nodes_in_group(Traffic.GROUP):
+		var other := node as DHVehicle
+		if other != null and other != _car and other.get_parent() == _car.get_parent() and (other.is_alive() or not running):
+			found.append(other)
+	return found
 
 
 ## Somebody near, preferably side-on or already hurting; never the same
@@ -100,21 +203,30 @@ func _choose_target() -> void:
 	var best := INF
 	var before := target
 	target = null
-	for node in _car.get_tree().get_nodes_in_group(Traffic.GROUP):
-		var other := node as DHVehicle
-		if other == null or other == _car or not other.is_alive() or other.get_parent() != _car.get_parent():
-			continue
+	for other in _others(true):
 		var to_them := other.global_position - _car.global_position
 		var cost := to_them.length() * rng.randf_range(0.7, 1.4)
 		var side_on := absf(to_them.normalized().dot(other.global_basis.x))
 		cost -= side_on * 6.0
+		# Nearly done for: finish the job.
+		cost -= (1.0 - other.get_zone_health(Car.Zone.ENGINE) / 100.0) * 6.0
+		cost += maxf(RUN_UP - to_them.length(), 0.0) * 1.5
+		if _given_up.get(other.get_instance_id(), 0.0) > _clock:
+			cost += 30.0
 		cost -= 5.0 if other == before else 0.0
 		if cost < best:
 			best = cost
 			target = other
 	if target != null:
 		var local := _car.to_local(target.global_position)
-		_backwards = local.z > 0.0 and absf(atan2(local.x, local.z)) < REVERSE_CONE and local.length() < REVERSE_REACH
+		_backwards = local.z > 0.0 and absf(atan2(local.x, local.z)) < _reverse_cone() and local.length() < REVERSE_REACH
+
+
+## How far round behind us we'd sooner back into somebody than turn: more as
+## the nose and radiator go.
+func _reverse_cone() -> float:
+	var left := minf(_car.get_zone_health(Car.Zone.FRONT), _car.get_zone_health(Car.Zone.RADIATOR)) / 100.0
+	return lerpf(REVERSE_CONE_HURT, REVERSE_CONE, clampf((left - 0.2) / 0.6, 0.0, 1.0))
 
 
 func _on_impacted(_point: Vector3, _normal: Vector3, impulse: float, _damage: float) -> void:

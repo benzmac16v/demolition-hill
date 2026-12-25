@@ -21,7 +21,7 @@ var ignored: Array = []
 var _car: DHVehicle
 var _track: RaceTrack
 var _trailer: Trailer
-var _near: Array = []  # [car, ahead m, right m, its speed along our nose, its drift to our right]
+var _near: Array = []  # [car, ahead m, right m, its speed along our nose, its drift to our right, centre to centre nose to tail, and door to door]
 var _scan_left := 0.0
 var _lane_left := 0.0
 var _lane := 0.0
@@ -50,11 +50,13 @@ func update(delta: float) -> void:
 		var other := node as DHVehicle
 		if other == null or other == _car or other == _trailer or other in ignored:
 			continue
+		if not ignored.is_empty() and _trailer != null and _trailer.carries(other):
+			continue
 		var at := to_local * other.global_position
 		if absf(at.x) > 12.0 or at.z > 10.0 or at.z < -LOOK_AHEAD or absf(at.y) > 2.0:
 			continue
 		var drift := (other.linear_velocity - _car.linear_velocity).dot(side)
-		_near.append([other, -at.z, at.x, other.linear_velocity.dot(nose), drift])
+		_near.append([other, -at.z, at.x, other.linear_velocity.dot(nose), drift, length_between(other), width_between(other)])
 
 
 ## The lateral line (metres from the centreline) with the most room, near
@@ -72,7 +74,7 @@ func pick_lane(preferred: float, keep_off := NAN) -> float:
 		if _trailer != null and _trailer.carries(other):
 			continue
 		var at := _track.where(other)
-		others.append([fposmod(at.x - me.x + lap * 0.5, lap) - lap * 0.5, at.y, maxf(seen[3], 0.0)])
+		others.append([fposmod(at.x - me.x + lap * 0.5, lap) - lap * 0.5, at.y, maxf(seen[3], 0.0), seen[5]])
 	var best := INF
 	for lane in LANES:
 		var cost := absf(lane - preferred) * 0.35 + absf(lane - me.y) * 0.25 + absf(lane - _lane) * 0.25
@@ -81,7 +83,7 @@ func pick_lane(preferred: float, keep_off := NAN) -> float:
 		for other in others:
 			var gap: float = other[0]
 			var at_lateral: float = other[1]
-			if absf(gap) < CAR_LENGTH + 1.0:
+			if absf(gap) < float(other[3]) + 1.0:
 				# Alongside: its lane is taken, and so is everything past it.
 				var beyond := signf(lane - me.y) == signf(at_lateral - me.y) \
 					and absf(lane - me.y) > absf(at_lateral - me.y) - PASSING_ROOM
@@ -99,18 +101,31 @@ func pick_lane(preferred: float, keep_off := NAN) -> float:
 	return _lane
 
 
+## Centre to centre when nose touches tail, and door touches door.
+func length_between(other: DHVehicle) -> float:
+	return (_size(_car).y + _size(other).y) * 0.5
+
+
+func width_between(other: DHVehicle) -> float:
+	return (_size(_car).x + _size(other).x) * 0.5
+
+
+static func _size(car: DHVehicle) -> Vector2:
+	return car.body_size if car.body_size.y > 1.0 else Vector2(CAR_WIDTH, CAR_LENGTH)
+
+
 ## `desired` speed, held down so we follow the car in front instead of
 ## driving into it.
 func limit_speed(desired: float) -> float:
 	var speed := maxf(_car.get_forward_speed(), 0.0)
 	for seen in _near:
-		var gap: float = seen[1] - CAR_LENGTH
+		var gap: float = seen[1] - seen[5]
 		if seen[1] < 2.0:
 			continue
 		# Where it will be across our nose by the time we get there.
 		var closing := maxf(speed - float(seen[3]), 0.5)
 		var across: float = seen[2] + float(seen[4]) * clampf(gap / closing, 0.0, 1.0)
-		if minf(absf(across), absf(seen[2])) > CAR_WIDTH + 0.3:
+		if minf(absf(across), absf(seen[2])) > float(seen[6]) + 0.3:
 			continue
 		# Fast enough to arrive at a car's gap with the brakes comfortably on.
 		var theirs := maxf(float(seen[3]), 0.0)
@@ -123,10 +138,10 @@ func limit_speed(desired: float) -> float:
 ## `steer`, eased off when it would turn us into a car alongside.
 func guard_steer(steer: float) -> float:
 	for seen in _near:
-		if absf(seen[1]) > CAR_LENGTH:
+		if absf(seen[1]) > float(seen[5]):
 			continue
 		var side := signf(seen[2])
-		var room := absf(seen[2]) - CAR_WIDTH
+		var room := absf(seen[2]) - float(seen[6])
 		# Closing on each other sideways eats the room before we get there.
 		room += float(seen[4]) * side * 0.4
 		if room < 1.5:

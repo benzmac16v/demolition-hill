@@ -12,7 +12,7 @@
 extends "res://scripts/vehicle/bot_base.gd"
 
 @export var max_closing_speed := 8.0  # m/s faster than the truck when closing on it
-@export var chase_speed := 14.0       # m/s faster than the truck when a long way behind
+@export var chase_speed := 22.0       # m/s faster than the truck when a long way behind
 @export var boarding_margin := 2.5    # m/s faster than the truck when closing in
 @export var ramp_attack_margin := 5.0 # m/s faster than the truck when driving up the ramp
 @export var merge_distance := 12.0    # m behind the ramp tail where the bot lines up
@@ -20,6 +20,9 @@ extends "res://scripts/vehicle/bot_base.gd"
 ## Beyond this distance behind the ramp (along the track) the bot follows the
 ## racing line instead of aiming straight at the trailer.
 @export var track_follow_distance := 25.0
+
+## Metres off the deck's edge to come up beside it: room for a run at them.
+const FLANK_ROOM := 3.6
 
 var truck: DHVehicle
 var trailer: Trailer
@@ -56,7 +59,9 @@ func _physics_process(tick: float) -> void:
 	var local := tr.affine_inverse() * _car.global_position
 	var truck_speed := truck.get_forward_speed()
 	if _traffic != null:
-		_traffic.ignored = [threat_car] if _charging() and threat_car != null else []
+		# Going for the leader means coming up beside the rig: neither the truck
+		# nor whoever is up on the deck is in the way there.
+		_traffic.ignored = [threat_car, truck] if _charging() and threat_car != null else []
 		_traffic.update(delta)
 	if not trailer.carries(_car) and _unstick(delta):
 		return
@@ -168,20 +173,21 @@ func _flank_attack(local: Vector3, tr: Transform3D, truck_speed: float) -> bool:
 	# doesn't reach the rider, it only folds up the rig.
 	var delta := _step
 	_ram_rest = maxf(_ram_rest - delta, 0.0)
-	_leaning_for = _leaning_for + delta if absf(local.x) < half_width + 1.4 else 0.0
+	var beside := absf(local.z) < trailer.deck_length * 0.5
+	_leaning_for = _leaning_for + delta if beside and absf(local.x) < half_width + 1.4 else 0.0
 	if _leaning_for > 0.4:
 		_leaning_for = 0.0
-		_ram_rest = 4.0
+		_ram_rest = 2.5
 	var target: Vector3
 	var desired: float
-	if level and _ram_rest <= 0.0 and absf(local.x) < half_width + 3.5:
+	if level and _ram_rest <= 0.0 and absf(local.x) < half_width + 5.0:
 		state = "ram"
 		target = threat_car.global_position
-		desired = truck_speed + 2.0
+		desired = truck_speed + 4.0
 	else:
 		state = "flank"
-		target = tr * Vector3(side * (half_width + 2.8), 0.0, rider.z + 1.0)
-		desired = truck_speed + clampf((local.z - rider.z) * 0.5, -3.0, 4.0)
+		target = tr * Vector3(side * (half_width + FLANK_ROOM), 0.0, rider.z - 3.0)
+		desired = truck_speed + clampf((local.z - rider.z) * 0.6, -3.0, 7.0)
 	_drive_to(target, desired)
 	return true
 
@@ -208,13 +214,14 @@ func _follow_track(ramp_tail: Vector3, truck_speed: float) -> bool:
 	elif behind > track_follow_distance:
 		desired = truck_speed + clampf(behind * 0.15, boarding_margin, chase_speed)
 		state = "track"
-		# Spread out over the track while there's a way to go; come in toward
+		# The fast way round while there's a way to go; come in toward
 		# the middle to line up as the ramp gets close.
-		lateral = favourite_lane * clampf((behind - track_follow_distance) / 40.0, 0.0, 1.0)
+		var far := clampf((behind - track_follow_distance) / 40.0, 0.0, 1.0)
+		lateral = racing_line(here + _car.get_forward_speed() * 0.7) * far
 	else:
 		return false
 	lateral = _traffic.pick_lane(lateral, _rig_lateral() if ahead_of_truck < 30.0 else NAN)
-	desired = minf(desired, _corner_limit(here, lateral))
+	desired = minf(desired, _corner_limit(here, lateral, _open_line(here, lateral) if state == "track" else NAN))
 	var target := _lane_point(here, lateral)
 	_drive_to(target, desired)
 	return true
@@ -256,7 +263,7 @@ func _car_ahead_on_deck(local: Vector3) -> bool:
 
 ## A rider is close enough to winning that this bot goes after them.
 func _charging() -> bool:
-	return aggression > 0.0 and threat > lerpf(0.85, 0.3, aggression)
+	return aggression > 0.0 and threat > lerpf(0.7, 0.12, aggression)
 
 
 ## Commit to the ramp only on a fairly straight run, lined up with the

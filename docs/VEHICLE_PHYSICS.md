@@ -193,11 +193,11 @@ help on, and the most it corners at (`proving_ground.gd --sets
 
 | | All-terrain | Dirt | Mud | Slicks | Rain | Snow |
 | --- | --- | --- | --- | --- | --- | --- |
-| Dry dirt | 25.5 | **25.2** | 25.6 | 27.1 | 26.1 | 26.0 |
-| Wet dirt | 27.2 | 26.6 | **26.0** | 30.0 | 28.0 | 27.3 |
-| Dry pavement | 22.9 | 23.4 | 23.9 | **21.5** | 23.5 | 24.0 |
-| Wet pavement | 26.2 | 27.3 | 27.0 | 31.7 | **24.3** | 26.6 |
-| Snow | 36.1 | 36.3 | 35.5 | over 50 | 39.2 | **32.4** |
+| Dry dirt | 24.6 | **23.8** | 24.4 | 26.3 | 25.2 | 24.7 |
+| Wet dirt | 25.9 | 25.4 | **24.7** | 28.6 | 26.9 | 25.8 |
+| Dry pavement | 21.0 | 21.3 | 22.1 | **19.8** | 21.6 | 22.0 |
+| Wet pavement | 23.7 | 24.7 | 24.6 | 27.9 | **22.5** | 24.4 |
+| Snow | 34.8 | 35.1 | 34.2 | 46.6 | 39.9 | **31.1** |
 
 The menus and the bots ask the physics for all of this through `tires.gd`,
 which holds only the names, the prices and what each track is made of.
@@ -342,11 +342,29 @@ One sedan, bashed further and further, on dry asphalt:
 - **No aerodynamic lift or tire heat. No tire wear:** rounds are too short.
 - **Heavy towing:** with two cars aboard the truck can bog down to ~5 m/s.
   Plausible for a junk pickup, but worth a look during M5 balancing.
-- **AI:** `bot_driver.gd` is the benchmark wanderer; `bot_base.gd` is what the
-  events' bots share; `racer_driver.gd` and `derby_driver.gd` drive theirs;
-  `chaser_driver.gd` is the
-  real bot (follows the racing line, lines up on straights, attacks the ramp,
-  rides, gives way when ahead of the rig).
+- **AI:** bots know the track and the cars around them, not the rules of
+  thumb a person has: they don't defend a place, slipstream or plan a pass.
+
+## Bots
+
+`bot_driver.gd` is only the benchmark wanderer. `bot_base.gd` is what the
+events' bots share; `racer_driver.gd`, `derby_driver.gd` and
+`chaser_driver.gd` (king of the hill) drive theirs. They use the same inputs
+and the same physics as a player.
+
+- **Racing line** (`racing_line`): out wide before a turn, in to the inside,
+  and out again: most of the width on pavement, within the packed groove on
+  dirt. Long bends are taken nearly in the middle, which measured faster.
+- **Feel for the grip** (`trust`): a driver starts from a guess for the track
+  and tires, corners a little faster while the front tires hold, and backs off
+  after a slide or running wide. So they find the limit of their own car, in
+  its present state. One slide costs at most `SLIDE_COST`. They never turn the
+  wheel past where the front tires grip best (`BEST_SLIP`), except into a slide.
+- **Traffic** (`traffic.gd`) goes by each car's real length and width.
+- **Derby:** they aim ahead of the middle of a car, at the front wheel and
+  radiator, back into people more as their own nose goes, steer round wrecks,
+  leave alone whoever they got nowhere with for 6 s, and rock or roll
+  themselves free when pinned.
 
 ## Damage (M3)
 

@@ -19,6 +19,30 @@ signal stuck
 
 ## Steering (share of full lock) per rad/s of unwanted turning.
 const SPIN_DAMPING := 0.7
+## Slip angle (radians) of the front tires at which they grip about best, by
+## what the track is made of (RaceTrack.Paving), and on wet pavement.
+const BEST_SLIP := [0.26, 0.14, 0.26]
+const BEST_SLIP_WET := 0.11
+## Sliding this far (radians between nose and travel) is losing it.
+const LOSING_IT := 0.22
+## Metres before a turn to be out wide, and after it to drift back.
+const LINE_UP := 60.0
+const RUN_OUT := 30.0
+## Turning in starts this long before the bend does, and ends as long after.
+const EARLY := 12.0
+## Bends longer than this are taken nearly in the middle: swinging in and out
+## of a long one loses more than it gains.
+const LONG_BEND := 70.0
+const LONG_BEND_SWING := 0.4
+## Metres either way the line is evened out over.
+const LINE_SMOOTH := 8
+## Metres from the wall the middle of the car stays, on the line.
+const EDGE_ROOM := 2.5
+## How fast a driver gains confidence in a turn, and loses it, per second.
+const TRUST_GAIN := 0.08
+const TRUST_LOSS := 0.3
+## The most one slide can cost, however long it takes to catch.
+const SLIDE_COST := 0.2
 const U_TURN_SPEED := 4.0  # m/s
 const U_TURN_BANK := 0.05  # about 3 degrees
 
@@ -45,6 +69,17 @@ var _traffic: Traffic
 var _groove := 0.0
 ## What this car's tires do for it on this track (0: not worked out yet).
 var _tire_gain := 0.0
+## How hard this driver leans on the tires, against a guess for the track:
+## learned from the car as it goes, so it fits the car, the tires, the weather
+## and whatever has been bent since.
+var trust := 1.0
+var _turns := []  # [start m, length m, how far to swing out: + = to the right, for a left turn]
+var _line := PackedFloat32Array()
+var _best_slip := 0.0
+var _slide_cost := 0.0
+## Cornering (g) the driver last reckoned on.
+var _grip_asked := 0.4
+var _steer_limit := 1.0
 var _throttle_limit := 1.0
 var _brake_limit := 1.0
 ## Seconds left of shoving through instead of following.
@@ -109,8 +144,13 @@ func _may_dawdle() -> bool:
 
 ## Steers for `target` at `desired` m/s, minding the traffic and the grip.
 func _drive_to(target: Vector3, desired: float) -> void:
+	_feel_for_grip()
 	var steer := DrivingUtil.steer_toward(_car, target, steer_gain)
 	steer = clampf(steer + _spin_damping(target), -1.0, 1.0)
+	# More lock than the front tires can use only makes them plough. Into a
+	# slide is another matter: that takes all there is.
+	if steer * _car.get_wheel_slip(0).y > 0.0:
+		steer = clampf(steer, -_steer_limit, _steer_limit)
 	if _traffic != null and _barging_left <= 0.0:
 		desired = _traffic.limit_speed(desired)
 		steer = _traffic.guard_steer(steer)
@@ -121,6 +161,44 @@ func _drive_to(target: Vector3, desired: float) -> void:
 	_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
 	_brake_limit = DrivingUtil.ease_brake(_car, _brake_limit, delta)
 	_car.set_driver_input(minf(throttle, _throttle_limit), minf(pedals[1], _brake_limit), steer, false)
+
+
+## Feels for the limit in the turns: a little faster while the tires hold,
+## much slower once they slide.
+func _feel_for_grip() -> void:
+	var speed := _car.get_forward_speed()
+	if speed < 7.0:
+		_steer_limit = 1.0
+		return
+	if _best_slip == 0.0:
+		var wet := track != null and track.paving == RaceTrack.Paving.PAVED and track.weather == Conditions.Weather.RAIN
+		_best_slip = BEST_SLIP_WET if wet else BEST_SLIP[track.paving if track != null else 0]
+	var delta := get_physics_process_delta_time() * 2.0  # they think every other tick
+	var slip := maxf(absf(_car.get_wheel_slip(0).y), absf(_car.get_wheel_slip(1).y))
+	var ploughing := slip > _best_slip * 1.15
+	_steer_limit = clampf(absf(_car.get_driver_input()[2]) - 2.5 * delta if ploughing else _steer_limit + 2.0 * delta, 0.12, 1.0)
+	var sideways := absf(atan2(_car.linear_velocity.dot(_car.global_basis.x), speed))
+	# Steering for the inside and still running out of good track.
+	var wide := track != null and slip > _best_slip * 0.6 and _good_track_left(-signf(_car.get_driver_input()[2])) < 0.0
+	if slip > _best_slip * 1.25 or sideways > LOSING_IT or wide:
+		var loss := minf(TRUST_LOSS * delta, SLIDE_COST - _slide_cost)
+		_slide_cost += loss
+		trust -= loss
+	elif slip < _best_slip * 0.85 and not wide:
+		_slide_cost = maxf(_slide_cost - TRUST_LOSS * delta, 0.0)
+		# Only a turn taken about as fast as it dares says there's more to have.
+		if absf(_car.angular_velocity.y) * speed > _grip_asked * 9.81 * 0.55:
+			trust += TRUST_GAIN * delta
+	trust = clampf(trust, 0.55, 1.6)
+
+
+## Metres to the edge of the grippy part on our right (1) or left (-1): the
+## loose dirt past the groove, or the wall.
+func _good_track_left(side: float) -> float:
+	var edge := track.track_width * 0.5 - 3.5
+	if track.paving != RaceTrack.Paving.PAVED:
+		edge = minf(edge, track.groove().y * track.track_width * 0.5 + _groove * side + 1.5)
+	return edge - track.where(_car).y * side
 
 
 ## Steering against swinging round faster than the way to `target` asks for.
@@ -195,14 +273,102 @@ func _u_turn_side() -> float:
 
 
 ## Speed that leaves some grip in hand through the turns: less of it out on
-## the loose dirt than in the packed groove.
-func _corner_limit(here: float, lane: float) -> float:
+## the loose dirt than in the packed groove. `curve`: the lane that bends as
+## much as the line we're on, if that isn't `lane`.
+func _corner_limit(here: float, lane: float, curve := NAN) -> float:
 	var lateral := track.where(_car).y
 	var off_groove := maxf(absf(lateral - _groove), absf(lane - _groove))
 	var grip := lerpf(0.5, 0.39, smoothstep(3.4, 6.7, off_groove))
 	if _tire_gain == 0.0:
 		_tire_gain = Tires.gain(_car.tires, track.paving, track.weather)
-	return track.corner_speed_limit(here, lane, grip * _tire_gain, 3.4 * _tire_gain)
+	_grip_asked = grip * _tire_gain * trust
+	return track.corner_speed_limit(here, lane if is_nan(curve) else curve, _grip_asked, 3.8 * _tire_gain * minf(trust, 1.15))
+
+
+## The fast way round, metres from the centreline: on dirt within the packed
+## groove, on pavement most of the width. Everyone takes it a little their own
+## way (favourite_lane).
+func racing_line(here: float) -> float:
+	if _line.is_empty():
+		_draw_line()
+	if _turns.is_empty():
+		return favourite_lane
+	var middle := _groove_middle()
+	var at := fposmod(here, track.lap_length())
+	var metre := int(at)
+	var line := lerpf(_line[metre % _line.size()], _line[(metre + 1) % _line.size()], at - metre)
+	var most := track.track_width * 0.5 - EDGE_ROOM
+	return clampf(middle + line * _swing() + (favourite_lane - middle) * 0.3, -most, most)
+
+
+## Works the line out, metre by metre: how far out (1: all of the swing to the
+## right, -1: to the left) to be there.
+func _draw_line() -> void:
+	for stretch: Array in track.stretches():
+		if stretch[2] != 0.0:
+			_turns.append([stretch[0] - EARLY, stretch[1] + 2.0 * EARLY, signf(stretch[2]) * (LONG_BEND_SWING if stretch[1] > LONG_BEND else 1.0)])
+	var raw := PackedFloat32Array()
+	for metre in ceili(track.lap_length()):
+		raw.append(_wanted_line(float(metre)))
+	# Turns close together ask for opposite sides: go from one to the other.
+	for again in 2:
+		raw = _smoothed(raw)
+	_line = raw
+
+
+func _smoothed(line: PackedFloat32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var count := line.size()
+	for metre in count:
+		var sum := 0.0
+		for near in range(-LINE_SMOOTH, LINE_SMOOTH + 1):
+			sum += line[posmod(metre + near, count)]
+		out.append(sum / (2.0 * LINE_SMOOTH + 1.0))
+	return out
+
+
+func _wanted_line(here: float) -> float:
+	var lap := track.lap_length()
+	var line := 0.0
+	var weight := 0.0
+	for turn: Array in _turns:
+		var into := fposmod(here - turn[0] + LINE_UP, lap) - LINE_UP
+		if into < 0.0:
+			# Out wide in good time for the turn.
+			var near := 1.0 + into / LINE_UP
+			line += turn[2] * near * near
+			weight += near * near
+		elif into < turn[1]:
+			var part: float = into / turn[1]
+			return turn[2] * (1.0 - 2.0 * sin(PI * part))
+		elif into < turn[1] + RUN_OUT:
+			var left: float = 1.0 - (into - turn[1]) / RUN_OUT
+			line += turn[2] * left * left
+			weight += left * left
+	return line / maxf(weight, 1.0)
+
+
+func _groove_middle() -> float:
+	return 0.0 if track.paving == RaceTrack.Paving.PAVED else _groove
+
+
+## Metres to either side of the middle the line may use.
+func _swing() -> float:
+	var room := track.track_width * 0.5 - 3.4
+	if track.paving == RaceTrack.Paving.PAVED:
+		return room
+	return minf(room - absf(_groove), track.groove().y * track.track_width * 0.45)
+
+
+## The lane whose curve our way through the next bend is as fast as: cutting
+## in to the inside doesn't make it any tighter.
+func _open_line(here: float, lane: float) -> float:
+	var lap := track.lap_length()
+	for turn: Array in _turns:
+		var into := fposmod(here - turn[0] + LINE_UP, lap) - LINE_UP
+		if into < turn[1] and absf(lane - racing_line(here + _car.get_forward_speed() * 0.7)) < 1.6:
+			return _groove_middle()
+	return lane
 
 
 ## Where to aim to run along `lane`: a second or so ahead, and past the lane
