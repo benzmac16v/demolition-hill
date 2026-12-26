@@ -384,3 +384,7 @@ func test_a_gyro_that_comes_as_the_stick_leaves_the_menus_alone() -> void:
 	assert_true(menu._pad._held == Vector2i.RIGHT, "the stick didn't come back")
 	await _stick(JOY_AXIS_LEFT_X, 0.0)
 	InputSetup.set_process(true)
+
+
+func test_tests_never_shake_a_real_gamepad() -> void:
+	assert_true(not PadFeel.may_shake, "whoever holds this computer feels the tests")

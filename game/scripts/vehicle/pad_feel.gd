@@ -16,6 +16,10 @@ const ENGINE_MOST := 0.3
 ## Tilting less than this (degrees) is holding it straight.
 const TILT_SLACK := 2.0
 
+## Whether motors may run at all. Not in tests and tools: a Steam Deck shakes in
+## somebody's hands. Runs with a screen switch it off with DEMO_HILL_STILL=1.
+static var may_shake := DisplayServer.get_name() != "headless" and OS.get_environment("DEMO_HILL_STILL").is_empty()
+
 var _hit := 0.0
 var _hit_left := 0.0
 var _hit_seconds := 1.0
@@ -39,6 +43,8 @@ func _hit_now() -> float:
 
 ## Every tick, with the engine's revs (0: not running) and the throttle.
 func update(rpm: float, throttle: float, delta: float) -> void:
+	if not may_shake:
+		return
 	_time += delta
 	_hit_left -= delta
 	_until_send -= delta
@@ -58,6 +64,8 @@ func update(rpm: float, throttle: float, delta: float) -> void:
 
 func stop() -> void:
 	_humming = false
+	if not may_shake:
+		return
 	for pad in Input.get_connected_joypads():
 		Input.stop_joy_vibration(pad)
 
