@@ -301,18 +301,16 @@ func test_driving_help_can_be_turned_off() -> void:
 
 
 func test_the_engine_is_felt_but_never_drowns_a_crash() -> void:
-	assert_true(PadFeel.engine_level(0.0, 1.0, 0.0) == 0.0, "a dead engine shakes")
+	assert_true(PadFeel.engine_level(0.0, 1.0) == 0.0, "a dead engine shakes")
 	var most := 0.0
 	var before := 0.0
 	for rpm in range(2000, 5001, 500):
-		var level := PadFeel.engine_level(rpm, 1.0, 0.3)
+		var level := PadFeel.engine_level(rpm, 1.0)
 		assert_true(level > before, "no stronger at %d rpm" % rpm)
 		before = level
-	for step in 200:
-		for rpm: float in [700.0, 1500.0, 5000.0]:
-			most = maxf(most, PadFeel.engine_level(rpm, 1.0, step * 0.02))
+		most = maxf(most, level)
 	assert_true(most <= PadFeel.ENGINE_MOST + 0.001, "the engine shakes %.2f" % most)
-	assert_true(PadFeel.engine_level(3000.0, 0.0, 0.0) < PadFeel.engine_level(3000.0, 1.0, 0.0), "the same with the foot off")
+	assert_true(PadFeel.engine_level(3000.0, 0.0) < PadFeel.engine_level(3000.0, 1.0), "the same with the foot off")
 	assert_true(PadFeel.mix(1.0, most) == Vector2(0.6, 1.0), "the engine changes a big crash")
 
 
@@ -388,3 +386,42 @@ func test_a_gyro_that_comes_as_the_stick_leaves_the_menus_alone() -> void:
 
 func test_tests_never_shake_a_real_gamepad() -> void:
 	assert_true(not PadFeel.may_shake, "whoever holds this computer feels the tests")
+
+
+## [thumps in two seconds, hardest, weakest (light motor), hardest on the heavy one]
+func _two_seconds_at(rpm: float) -> Array:
+	var before_test := [Settings.vibration, Settings.engine_vibration]
+	Settings.vibration = Settings.CONTROL_DEFAULTS.vibration
+	Settings.engine_vibration = Settings.CONTROL_DEFAULTS.engine_vibration
+	var pad := PadFeel.new()
+	var thumps := 0
+	var hardest := 0.0
+	var weakest := 1.0
+	var heavy := 0.0
+	var before := 1.0
+	for frame in 120:
+		pad.update(rpm, 1.0, 1.0 / 60.0)
+		thumps += 1 if pad.sent.x > before + 0.02 else 0
+		before = pad.sent.x
+		hardest = maxf(hardest, pad.sent.x)
+		weakest = minf(weakest, pad.sent.x)
+		heavy = maxf(heavy, pad.sent.y)
+	Settings.vibration = before_test[0]
+	Settings.engine_vibration = before_test[1]
+	return [thumps, hardest, weakest, heavy]
+
+
+func test_the_engine_beats_faster_with_the_revs() -> void:
+	var last := 0
+	for rpm: float in [700.0, 1800.0, 3000.0, 4300.0]:
+		var felt := _two_seconds_at(rpm)
+		assert_true(felt[0] >= last + 3, "%d thumps at %.0f rpm after %d" % [felt[0], rpm, last])
+		last = felt[0]
+
+
+func test_the_redline_kicks() -> void:
+	var under := _two_seconds_at(4500.0)
+	var over := _two_seconds_at(5000.0)
+	assert_true(over[0] >= 16 and over[0] <= 20, "%d kicks in two seconds" % over[0])
+	assert_true(over[2] == 0.0, "no pause between kicks")
+	assert_true(over[1] > under[1] * 1.5 and over[3] > under[3] * 3.0, "kicks %s, below the redline %s" % [over, under])

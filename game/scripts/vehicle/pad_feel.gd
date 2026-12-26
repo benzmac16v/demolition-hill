@@ -4,6 +4,8 @@
 #
 # A gamepad plays one vibration at a time, so crash and engine are mixed here
 # and sent together, a short piece at a time: if the game stops, so does it.
+# A game can only say how hard the motors shake, not how fast, so the engine
+# is felt as beats, and the revs are in how quickly they come.
 class_name PadFeel
 extends RefCounted
 
@@ -12,7 +14,17 @@ const PIECE_SECONDS := 0.25
 const IDLE_RPM := 700.0
 const TOP_RPM := 5000.0
 ## The engine at its strongest, against 1 for the hardest crash.
-const ENGINE_MOST := 0.3
+const ENGINE_MOST := 0.6
+## Beats a second at idle and at the redline. Faster ones run together.
+const BEATS := [3.5, 13.0]
+## How much of a beat is the thump, and what's left of it in between.
+const THUMP := 0.45
+const LULL := 0.25
+## On the limiter: short kicks of both motors with nothing in between.
+const REDLINE := 4850.0
+const OFF_REDLINE := 4650.0
+const KICKS := 9.0
+const KICK := 0.4
 ## Tilting less than this (degrees) is holding it straight.
 const TILT_SLACK := 2.0
 
@@ -20,12 +32,17 @@ const TILT_SLACK := 2.0
 ## somebody's hands. Runs with a screen switch it off with DEMO_HILL_STILL=1.
 static var may_shake := DisplayServer.get_name() != "headless" and OS.get_environment("DEMO_HILL_STILL").is_empty()
 
+## What the motors were last told, (light, heavy), if they may run or not.
+var sent := Vector2.ZERO
 var _hit := 0.0
 var _hit_left := 0.0
 var _hit_seconds := 1.0
 var _until_send := 0.0
-var _time := 0.0
 var _humming := false
+## Where in the engine's beat we are, 0-1.
+var _beat := 0.0
+var _thumping := false
+var _redlining := false
 
 
 func hit(hard: float) -> void:
@@ -43,17 +60,23 @@ func _hit_now() -> float:
 
 ## Every tick, with the engine's revs (0: not running) and the throttle.
 func update(rpm: float, throttle: float, delta: float) -> void:
-	if not may_shake:
-		return
-	_time += delta
 	_hit_left -= delta
 	_until_send -= delta
-	if _until_send > 0.0:
+	_redlining = rpm > (OFF_REDLINE if _redlining else REDLINE)
+	_beat = fposmod(_beat + beats(rpm, _redlining) * delta, 1.0)
+	var thump := _beat < (KICK if _redlining else THUMP)
+	if _until_send > 0.0 and thump == _thumping:
 		return
+	_thumping = thump
 	_until_send = SEND_SECONDS
-	var engine := engine_level(rpm, throttle, _time) * Settings.engine_vibration
-	var mixed := mix(_hit_now(), engine) * Settings.vibration
-	if not InputSetup.using_pad or mixed.length() < 0.01:
+	var mixed: Vector2
+	if _redlining:
+		mixed = mix(_hit_now(), 0.0, kick(Settings.engine_vibration) if thump else 0.0) * Settings.vibration
+	else:
+		var engine := engine_level(rpm, throttle) * (1.0 if thump else LULL)
+		mixed = mix(_hit_now(), engine * Settings.engine_vibration) * Settings.vibration
+	sent = mixed
+	if not may_shake or not InputSetup.using_pad or mixed.length() < 0.01:
 		if _humming:
 			stop()
 		return
@@ -71,19 +94,28 @@ func stop() -> void:
 
 
 ## (light motor, heavy motor). The engine is only on the light one, but for
-## a trace: the heavy one is for crashes.
-static func mix(crash: float, engine: float) -> Vector2:
-	return Vector2(clampf(maxf(crash * 0.6, engine), 0.0, 1.0), clampf(maxf(crash, engine * 0.35), 0.0, 1.0))
+## a trace: the heavy one is for crashes, and for kicks off the limiter.
+static func mix(crash: float, engine: float, limiter := 0.0) -> Vector2:
+	return Vector2(clampf(maxf(maxf(crash * 0.6, engine), limiter), 0.0, 1.0), clampf(maxf(maxf(crash, engine * 0.35), limiter), 0.0, 1.0))
 
 
-## 0-ENGINE_MOST: a lumpy idle that smooths out and grows with the revs, and
-## more of it under load.
-static func engine_level(rpm: float, throttle: float, time: float) -> float:
-	if rpm < 100.0:
-		return 0.0
-	var revs := clampf((rpm - IDLE_RPM) / (TOP_RPM - IDLE_RPM), 0.0, 1.0)
-	var lope := 1.0 + 0.5 * sin(time * 17.0) * (1.0 - smoothstep(0.0, 0.25, revs))
-	return ENGINE_MOST * lerpf(0.2, 1.0, revs) * lerpf(0.6, 1.0, clampf(throttle, 0.0, 1.0)) * lope
+## 0-ENGINE_MOST: how hard the engine thumps. It grows with the revs, and
+## there's more of it under load.
+static func engine_level(rpm: float, throttle: float) -> float:
+	return ENGINE_MOST * lerpf(0.35, 1.0, _revs(rpm)) * lerpf(0.65, 1.0, clampf(throttle, 0.0, 1.0)) if rpm >= 100.0 else 0.0
+
+
+static func beats(rpm: float, redlining := false) -> float:
+	return KICKS if redlining else lerpf(BEATS[0], BEATS[1], _revs(rpm))
+
+
+## A kick off the limiter, for the player's setting: hard even at half.
+static func kick(setting: float) -> float:
+	return sqrt(setting)
+
+
+static func _revs(rpm: float) -> float:
+	return clampf((rpm - IDLE_RPM) / (TOP_RPM - IDLE_RPM), 0.0, 1.0)
 
 
 # --- Tilt ---------------------------------------------------------------------------
