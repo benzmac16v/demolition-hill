@@ -90,6 +90,23 @@ func test_choosing_a_channel_changes_what_is_offered() -> void:
 	updater.free()
 
 
+func test_long_tracks_are_on_offer_for_races_and_the_hill() -> void:
+	var before := [Game.contest, Game.layout]
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	spawn(menu)
+
+	for contest in [0, 1]:
+		Game.contest = contest
+		menu.refresh_round_options()
+		var tracks: Array[int] = menu._tracks()
+		assert_true(tracks.slice(0, 3) == ([0, 1, 2] as Array[int]), "event %d starts with %s" % [contest, tracks])
+		for layout in TrackCatalog.our_long_ones():
+			assert_true(tracks.count(layout) == 1, "event %d has %s %d times" % [contest, TrackCatalog.name_of(layout), tracks.count(layout)])
+
+	Game.contest = before[0]
+	Game.layout = before[1]
+
+
 func test_arcade_mode_has_its_own_page_and_tracks() -> void:
 	var before := [Game.contest, Game.layout]
 	Game.contest = 1
@@ -101,7 +118,7 @@ func test_arcade_mode_has_its_own_page_and_tracks() -> void:
 	assert_true(Game.contest == 3 and Game.layout in TrackCatalog.arcade_choices(), "arcade picks event %d, track %d" % [Game.contest, Game.layout])
 	menu._open("home")
 	menu._open("play")
-	assert_true(Game.contest == 1 and Game.layout in TrackCatalog.choices(), "quick play is left with event %d, track %d" % [Game.contest, Game.layout])
+	assert_true(Game.contest == 1 and Game.layout in TrackCatalog.choices_for(false), "quick play is left with event %d, track %d" % [Game.contest, Game.layout])
 
 	Game.contest = before[0]
 	Game.layout = before[1]

@@ -12,7 +12,7 @@ func _round(contest: int, bots: int, layout := 0) -> Node:
 	var round_node: Node = HILL_ROUND.instantiate()
 	round_node.bot_count = bots
 	round_node.round_seed = 5
-	Game.round_config = {"contest": contest, "layout": layout}
+	Game.round_config = TrackCatalog.pack({"contest": contest, "layout": layout})
 	spawn(round_node)
 	Game.round_config = {}
 	return round_node
@@ -218,4 +218,38 @@ func test_derby_camera_stays_inside_the_fence() -> void:
 	var lateral := track.track_coords(track.to_local(camera.global_position)).y
 	assert_true(lateral < track.track_width * 0.5, "camera %.1f m out, behind the fence" % lateral)
 	assert_true(camera.global_position.y > 3.0, "camera inside the car")
+	round_node.free()
+
+
+func test_long_tracks_get_a_shorter_race() -> void:
+	for layout in TrackCatalog.our_long_ones():
+		var round_node := _round(HILL.Contest.RACE, 3, layout)
+		var far: float = round_node.race.laps * round_node.get_node("Track").lap_length()
+		assert_true(far > 2700.0 and far < 4300.0, "%s: a race of %.0f m" % [TrackCatalog.name_of(layout), far])
+		round_node.elapsed = RoundClock.CLOSING + 1.0
+		round_node.phase = round_node.Phase.RACING
+		assert_true(not round_node.is_closing(), "closing time in the middle of a long race")
+		round_node.free()
+	assert_true(RaceRules.laps_for(400.0) == RaceRules.LAPS, "%d laps of the oval" % RaceRules.laps_for(400.0))
+
+
+func test_hill_on_a_long_track_starts_near_the_truck_and_takes_part_of_a_lap() -> void:
+	for layout in TrackCatalog.our_long_ones():
+		# Act
+		var round_node := _round(HILL.Contest.HILL, 15, layout)
+		var title := TrackCatalog.name_of(layout)
+		var lap: float = round_node.get_node("Track").lap_length()
+
+		# Assert
+		for i in round_node.cars.size():
+			var behind: float = (round_node.truck_lap_total() - round_node._car_laps[i].get_total()) * lap
+			assert_true(behind > 300.0 and behind < 450.0, "%s: car %d starts %.0f m behind the truck" % [title, i, behind])
+			assert_true(not round_node.is_lapped(i), "%s: car %d starts a lap down" % [title, i])
+		assert_almost(round_node.rules.hold_laps * lap, HILL.LONG_RIDE, "%s: metres to ride" % title, 1.0)
+		round_node.free()
+
+
+func test_hill_on_the_oval_still_takes_a_whole_lap() -> void:
+	var round_node := _round(HILL.Contest.HILL, 1)
+	assert_almost(round_node.rules.hold_laps, 1.0, "laps to ride", 1e-6)
 	round_node.free()

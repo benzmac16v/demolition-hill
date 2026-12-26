@@ -12,12 +12,14 @@ extends RefCounted
 
 const OURS := 4
 const MAX_TEXT := 32768
-## Longer circuits of ours, only for arcade races. They're recipes like a
-## mod's, so they travel over the network the same way.
+## Longer circuits of ours, made for arcade races and on offer for races and
+## the hill too. They're recipes like a mod's, so they travel over the network
+## the same way.
 const ARCADE_DIR := "res://assets/tracks/"
 const ARCADE := ["county_loop", "salvage_speedway", "dead_mans_eight", "switchback_quarry"]
-## A mod's track this long is good for one too.
-const ARCADE_LAP := 900.0
+## A lap this long is good for an arcade race, and changes how the others are
+## run: see RaceRules.laps_for and HillRound.ride_laps.
+const LONG_LAP := 900.0
 ## Every version driven in the editor is one.
 const MAX_TRACKS := 2048
 const KEYS := ["name", "about", "width", "banking", "corners", "start", "stand", "groove", "props", "comment"]
@@ -74,19 +76,32 @@ static func choices() -> Array[int]:
 	return list
 
 
-## The circuits for an arcade race: our long ones, and any long ones of mods.
-static func arcade_choices() -> Array[int]:
+static func our_long_ones() -> Array[int]:
 	var list: Array[int] = []
 	for name: String in ARCADE:
 		list.append(admit("arcade/" + name, FileAccess.get_file_as_string(ARCADE_DIR + name + ".json")))
+	return list
+
+
+## The circuits for an arcade race: our long ones, and any long ones of mods.
+static func arcade_choices() -> Array[int]:
+	var list := our_long_ones()
 	for layout in choices():
-		if not is_ours(layout) and _lap_of(layout) >= ARCADE_LAP:
+		if not is_ours(layout) and _lap_of(layout) >= LONG_LAP:
 			list.append(layout)
 	return list
 
 
+## What the host can pick: every circuit there is, or only long ones for an
+## arcade race. Career events draw theirs from choices().
 static func choices_for(arcade: bool) -> Array[int]:
-	return arcade_choices() if arcade else choices()
+	if arcade:
+		return arcade_choices()
+	var list: Array[int] = []
+	list.assign(range(RaceTrack.CIRCUIT_NAMES.size()))
+	list.append_array(our_long_ones())
+	list.append_array(choices().filter(func(layout): return not is_ours(layout)))
+	return list
 
 
 static func _lap_of(layout: int) -> float:

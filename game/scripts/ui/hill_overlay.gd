@@ -89,7 +89,7 @@ func _process(delta: float) -> void:
 		_:
 			_show_hill()
 	if _round.is_closing():
-		_riders.text = "%s\n%s" % [closing_text(_round.contest, _round.elapsed), _riders.text]
+		_riders.text = "%s\n%s" % [closing_text(_round.contest, _round.elapsed, _round.ride_laps()), _riders.text]
 	if not _round.player.is_alive():
 		_status.text = "WRECKED"
 		var watching: String = _round.spectate_name()
@@ -161,12 +161,12 @@ func _show_hill() -> void:
 
 
 ## What the officials are doing about a round that drags on.
-static func closing_text(contest: int, elapsed: float) -> String:
+static func closing_text(contest: int, elapsed: float, ride := RoundClock.FULL_RIDE) -> String:
 	var left := ceili(RoundClock.seconds_left(elapsed))
 	var clock := "Closing time, %d:%02d left" % [left / 60, left % 60]
 	match contest:
 		0:
-			return "%s: %d%% of a lap wins" % [clock, roundi(RoundClock.ride_needed(elapsed) * 100.0)]
+			return "%s: %d%% of a lap wins" % [clock, roundi(RoundClock.ride_needed(elapsed) * ride * 100.0)]
 		2:
 			return "%s: a hit every %d s" % [clock, roundi(RoundClock.hit_seconds(elapsed))]
 	return clock

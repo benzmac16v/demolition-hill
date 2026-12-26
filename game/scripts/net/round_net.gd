@@ -22,7 +22,7 @@
 # way while the next one loads, and its ticks and input numbers start over.
 extends Node
 
-const VERSION := 7
+const VERSION := 8
 const PHASE_WAITING := 255
 const NO_PLACE := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")

@@ -48,6 +48,10 @@ const ARCADE_WARNING_SECONDS := 60.0
 ## lap: everyone has to go round and catch it.
 @export var truck_start_distance := 22.0
 const TRUCK_HEAD_START_LAPS := 0.9
+## On a long track it's this many metres instead, and a ride this long wins:
+## about a lap of the road course.
+const LONG_HEAD_START := 350.0
+const LONG_RIDE := 500.0
 @export var round_seed := 0  # 0 = random
 
 var contest := Contest.HILL
@@ -152,6 +156,8 @@ func _ready() -> void:
 		rig.truck.get_node("TruckDriver").riders = cars
 	_start_laps()
 	derby.setup(cars.size())
+	race.laps = RaceRules.laps_for(_track.lap_length(), ArcadeRace.DISTANCE if contest == Contest.ARCADE else RaceRules.LONG_RACE)
+	rules.hold_laps = ride_laps()
 	if contest == Contest.ARCADE:
 		_set_up_arcade(rng.randi())
 
@@ -188,7 +194,6 @@ func _ready() -> void:
 
 
 func _set_up_arcade(seed_value: int) -> void:
-	race.laps = ArcadeRace.laps_for(_track.lap_length())
 	arcade = ArcadeRace.new()
 	arcade.name = "Arcade"
 	add_child(arcade)
@@ -317,7 +322,7 @@ func _physics_process(delta: float) -> void:
 			for car in cars:
 				on_trailer.append(1 if rig.trailer.carries(car) else 0)
 			if RoundClock.is_closing(elapsed):
-				rules.shorten(RoundClock.ride_needed(elapsed))
+				rules.shorten(RoundClock.ride_needed(elapsed) * ride_laps())
 			rules.update(_truck_lap.get_total(), PackedInt32Array(range(cars.size())), alive, totals, on_trailer)
 			_feed_bots()
 		Contest.RACE, Contest.ARCADE:
@@ -565,6 +570,15 @@ func is_lapped(id: int) -> bool:
 	return contest == Contest.HILL and DHLapProgress.is_lapped(_car_laps[id].get_total(), _truck_lap.get_total())
 
 
+## The ride on the trailer it takes to win, in laps, before closing time.
+func ride_laps() -> float:
+	return LONG_RIDE / _track.lap_length() if _is_long() else RoundClock.FULL_RIDE
+
+
+func _is_long() -> bool:
+	return _track.lap_length() >= TrackCatalog.LONG_LAP
+
+
 func truck_lap_total() -> float:
 	return _truck_lap.get_total()
 
@@ -573,7 +587,7 @@ func truck_lap_total() -> float:
 func is_closing() -> bool:
 	if phase != Phase.RACING or is_finished():
 		return false
-	if contest == Contest.ARCADE:  # long, and only the limit matters
+	if contest == Contest.ARCADE or (contest == Contest.RACE and _is_long()):  # only the limit matters
 		return RoundClock.seconds_left(elapsed) <= ARCADE_WARNING_SECONDS
 	return RoundClock.is_closing(elapsed)
 
@@ -602,7 +616,7 @@ func _start_place(slot: int) -> Transform3D:
 		Contest.DERBY:
 			var place := _track.transform_at(_track.lap_length() * (slot + 0.5) / car_specs.size(), 5.0)
 			return Transform3D(Basis.looking_at(-place.basis.x, Vector3.UP), place.origin)
-	var head_start := TRUCK_HEAD_START_LAPS
+	var head_start := LONG_HEAD_START / _track.lap_length() if _is_long() else TRUCK_HEAD_START_LAPS
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--head-start="):  # test hook: 0.1 = just up the road
 			head_start = clampf(float(arg.get_slice("=", 1)), 0.05, 0.95)

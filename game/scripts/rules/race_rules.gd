@@ -6,6 +6,9 @@ class_name RaceRules
 extends RefCounted
 
 const LAPS := 5
+## About how far a race goes on a long track, in metres: even in falling snow
+## the field gets home before RoundClock.LIMIT.
+const LONG_RACE := 3500.0
 ## Seconds the others get to finish after the winner.
 const GRACE_SECONDS := 45.0
 
@@ -15,6 +18,10 @@ var finishers := PackedInt32Array()
 var _totals := PackedFloat64Array()
 var _finished := false
 var _grace := GRACE_SECONDS
+
+
+static func laps_for(lap: float, metres := LONG_RACE) -> int:
+	return LAPS if lap < TrackCatalog.LONG_LAP else clampi(roundi(metres / lap), 2, LAPS)
 
 
 ## `totals`: continuous laps since the start line, per car.

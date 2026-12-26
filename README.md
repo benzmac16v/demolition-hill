@@ -22,7 +22,7 @@ classic last-car-running demo derby too.
   show up in a list, and the address in the lobby works too.
   Up to 16 players; bots fill the empty slots.
 - The host picks the **event** (king of the hill, race, demo derby or arcade race), the
-  **track** (oval, figure 8 or road course) and its
+  **track** (oval, figure 8, road course or one of four long ones) and its
   **surface** (dirt, paved or snow). Turns are banked: steepest on the paved
   oval, gentlest on the road course. Snow is the Christmas fair: packed snow
   on the racing line, drifts at the walls and patches of bare ice.
@@ -42,8 +42,9 @@ classic last-car-running demo derby too.
   on it and its middle is over the deck. Stay on for one full lap of the
   truck to win. A second car still aboard when the winner finishes takes
   2nd. A lapped car can't score until it gets back on the lead lap. Wrecked
-  cars are out (you can then spectate). There's no time limit.
-- **Race:** five laps, no truck, contact expected. Once the winner is home
+  cars are out (you can then spectate). On a long track the truck starts closer
+  and 500 m on the trailer wins.
+- **Race:** five laps (two or three on a long track), no truck, contact expected. Once the winner is home
   the rest have 45 seconds to finish. Points for the first three: 3, 2, 1.
 - **Arcade race:** long tracks with crates to smash. Inside: nitro, oil slicks,
   wrenches, cherry bombs, spare tires, tow hooks and more to use on the others.

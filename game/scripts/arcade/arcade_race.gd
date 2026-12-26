@@ -124,10 +124,6 @@ func setup(round_node: Node, seed_value: int) -> void:
 	_place_crates()
 
 
-static func laps_for(lap: float) -> int:
-	return clampi(roundi(DISTANCE / lap), 2, RaceRules.LAPS)
-
-
 ## Livelier cars, the same in every mode: a client predicts its own.
 static func tune(car: Car) -> void:
 	car.engine_torque_scale *= POWER

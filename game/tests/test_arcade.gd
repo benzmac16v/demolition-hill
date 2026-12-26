@@ -75,7 +75,7 @@ func test_arcade_tracks_are_long_and_their_crates_can_be_reached() -> void:
 	var tracks := TrackCatalog.arcade_choices()
 	assert_true(tracks.size() >= TrackCatalog.ARCADE.size() and not tracks.has(-1), "a track was turned down: %s" % [tracks])
 	for index in TrackCatalog.ARCADE.size():
-		assert_true(not TrackCatalog.choices().has(tracks[index]), "an arcade track is on offer for ordinary events")
+		assert_true(not TrackCatalog.choices().has(tracks[index]), "a long track is among the career's")
 		var round_node: Node = await _start(1, index)
 		var track: RaceTrack = round_node._track
 		var title := TrackCatalog.name_of(tracks[index])
