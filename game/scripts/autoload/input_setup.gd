@@ -132,8 +132,9 @@ const PAD_AXES := {
 static var using_pad := false
 static var _playstation := false
 ## Whether Steam turns tilting into the left stick (a Steam Deck's gyro can't
-## be had any other way). The stick then only steers: the menus and everything
-## else would jump about with every move of the hands.
+## be had any other way). Left and right on it then only steer: the menus and
+## everything else would jump about with every move of the hands. Up and down
+## are still the thumb's, with Steam's gyro set to horizontal only.
 static var tilts_stick := false
 var _until_look := 0.0
 
@@ -160,10 +161,10 @@ func _process(delta: float) -> void:
 
 
 static func is_tilt(event: InputEvent) -> bool:
-	return tilts_stick and event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
+	return tilts_stick and event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_X
 
 
-## Gives the stick that isn't tilted to the menus.
+## Gives the menus the stick axes that aren't tilted.
 static func _pick_menu_stick() -> void:
 	for entry in [["ui_left", 0, -1.0], ["ui_right", 0, 1.0], ["ui_up", 1, -1.0], ["ui_down", 1, 1.0]]:
 		for old in InputMap.action_get_events(entry[0]):
@@ -176,10 +177,10 @@ static func _pick_menu_stick() -> void:
 		InputMap.action_add_event(entry[0], motion)
 
 
-## The stick that moves through menus: [sideways, up and down].
+## What moves through menus: [sideways, up and down].
 static func menu_axes() -> Array[JoyAxis]:
 	if tilts_stick:
-		return [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]
+		return [JOY_AXIS_RIGHT_X, JOY_AXIS_LEFT_Y]
 	return [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
 
 
@@ -274,10 +275,6 @@ static func apply_bindings(bindings: Dictionary, steering_deadzone := STICK_DEAD
 			InputMap.action_add_event(action, event)
 	for action in ["steer_left", "steer_right"]:
 		InputMap.action_set_deadzone(action, minf(steering_deadzone, TILT_DEADZONE) if tilts_stick else steering_deadzone)
-	if tilts_stick:  # looking back throws back as well
-		for event in InputMap.action_get_events("throw_back"):
-			if is_tilt(event):
-				InputMap.action_erase_event("throw_back", event)
 	_pick_menu_stick()
 
 

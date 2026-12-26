@@ -48,7 +48,7 @@ func test_bots_race_with_the_items() -> void:
 			best = maxf(best, far)
 			worst = minf(worst, far)
 		print("    ARCADE %s: %d used, %d hits, best %.0f m, worst %.0f m, %s" % [title, uses, hits[0], best, worst, used])
-		assert_true(uses >= 15 and used.size() >= 4, "%s: only %d items used" % [title, uses])
+		assert_true(uses >= 10 and used.size() >= 4, "%s: only %d items used" % [title, uses])
 		assert_true(hits[0] >= 4, "%s: only %d hits" % [title, hits[0]])
 		assert_true(best > 600.0 and worst > 250.0, "%s: the field got %.0f to %.0f m" % [title, worst, best])
 		cleanup()

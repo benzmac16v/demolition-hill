@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The menu from a gamepad. The d-pad or left stick (the right one if the left
-# is for tilting) moves, and keeps moving
+# The menu from a gamepad. The d-pad or left stick (sideways the right one,
+# if tilting works the left) moves, and keeps moving
 # while held; left and right change a list, number or slider without opening
 # it; A types into a text box with keys on the screen; the shoulder buttons
 # switch tabs. Arrow keys change lists and numbers the same way.
@@ -108,7 +108,7 @@ func _process(delta: float) -> void:
 			step(_held)
 
 
-## Which way the d-pad or the menu stick of any gamepad is held.
+## Which way the d-pad or the stick of any gamepad is held.
 func _pushed() -> Vector2i:
 	var pads := Input.get_connected_joypads()
 	var axes := InputSetup.menu_axes()

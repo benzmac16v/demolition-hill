@@ -70,9 +70,10 @@ classic last-car-running demo derby too.
 brakes for you. It adds no grip; turn it off to do your own footwork.
 
 **Gyro steering** (same page) steers by tilting the gamepad like a wheel. On a
-Steam Deck, set the gyro to work as the left stick in Steam's controller
-settings for the game as well: Steam doesn't pass the gyro on. The left stick
-then only steers, and menus use the D-pad or the right stick.
+Steam Deck, set the gyro to **Gyro To Joystick Deflection**, left stick,
+**Horizontal Only**, in Steam's controller settings for the game as well: Steam
+doesn't pass the gyro on. Left and right in menus are then the D-pad or the
+right stick; up and down stay on the left stick.
 
 Change any of these, the camera speed, shake, vibration and stick feel under
 **Settings → Controls, camera and transmission**.

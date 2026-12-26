@@ -19,7 +19,7 @@ const SLIDERS := [
 	["Tilt for full lock", &"gyro_degrees", 15.0, 70.0, 5.0, "%d°"],
 ]
 ## What to do about a gamepad that doesn't say how it's held.
-const NO_TILT := "This gamepad keeps its tilt to itself. On a Steam Deck, open this game's controller settings in Steam and set the gyro to work as the left stick. While this is on, the left stick only steers: menus use the D-pad or the right stick."
+const NO_TILT := "This gamepad keeps its tilt to itself. On a Steam Deck, open this game's controller settings in Steam and set the gyro to work as the left stick, horizontal only. While this is on, left and right in menus are the D-pad or the right stick."
 
 ## Waiting for the key or button to use: nothing else may act on it.
 static var listening := false
