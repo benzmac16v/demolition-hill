@@ -291,3 +291,21 @@ func test_a_round_runs_with_mod_cars() -> void:
 		assert_true(car.global_position.is_finite() and car.global_position.y < 6.0 and car.global_position.y > -1.0, "%s is at %s" % [CarBodyBuilder.style_name(car.body_style), car.global_position])
 	var moving: int = hill.cars.slice(1).filter(func(c): return c.linear_velocity.length() > 4.0).size()
 	assert_true(moving >= 4, "only %d of 7 are racing" % moving)
+
+
+func test_a_mod_brings_its_own_engine_and_gears() -> void:
+	var car := {"name": "Screamer", "base": "hatch", "drive": {"redline": 9000, "idle": 1100, "ratios": [3.1, 2.0, 1.5, 1.2, 1]}}
+	var problems := PackedStringArray()
+	var made := CarCatalog.read(car, problems)
+	assert_true(problems.is_empty() and made.spec.redline == 9000.0 and made.spec.ratios.size() == 5, "read as %s, %s" % [made.get("spec"), problems])
+	car.drive = {"gears": 4}
+	assert_true(CarCatalog.read(car, problems).spec.ratios == CarSpecs.GEARS[4], "the old way to say it")
+	for bad in [[], [1, 2], [3, 3], "three", [30, 1], [2, null]]:
+		problems.clear()
+		car.drive = {"ratios": bad}
+		CarCatalog.read(car, problems)
+		assert_true(problems.size() == 1, "%s passed: %s" % [bad, problems])
+	problems.clear()
+	car.drive = {"redline": 2000, "idle": 1500}
+	CarCatalog.read(car, problems)
+	assert_true(problems.size() == 1, "redlines at idle: %s" % problems)

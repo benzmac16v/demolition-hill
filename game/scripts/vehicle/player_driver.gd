@@ -17,7 +17,7 @@ var last_throttle := 0.0
 var last_brake := 0.0
 var last_steer := 0.0
 var last_handbrake := false
-## Manual gearbox: the gear picked, -1 (reverse) to 3.
+## Manual gearbox: the gear picked, -1 (reverse) to the top one.
 var gear := 1
 
 var _autopilot := "--autopilot" in OS.get_cmdline_user_args()
@@ -38,7 +38,7 @@ func _exit_tree() -> void:
 
 ## Not only while driving: the engine is running on the grid as well.
 func _process(delta: float) -> void:
-	_pad.update(_car.get_engine_rpm() if _car.is_alive() else 0.0, last_throttle, delta)
+	_pad.update(_car.get_engine_rpm() if _car.is_alive() else 0.0, last_throttle, delta, _car.get_redline_rpm())
 
 
 ## The stick, plus the tilt of the gamepad if that's switched on.

@@ -84,7 +84,9 @@ you leave out follows from the car it's made from (`base`).
 | `front_drive` | Driven wheels: 0 rear, 1 front, 0.5 all four | 0 | 0-1 |
 | `drag` | How much air it pushes, m² | 0.98 | 0-10 |
 | `final` | Axle ratio. Higher pulls harder and tops out sooner | 2.73 | 0.5-20 |
-| `gears` | Forward gears | 3 | 3 or 4 |
+| `redline`, `idle` | The engine's revs at most and at rest, rpm. The automatic shifts to suit | 5000, 700 | 2000-15000, 300-3000 |
+| `ratios` | The gears, first to top, like `[2.48, 1.48, 1]` | those | 1 to 8, from 20 to 0.2 |
+| `gears` | Instead of `ratios`: a usual automatic with this many | - | 3 or 4 |
 | `locked` | 1 = both back wheels always turn together. Good for doughnuts | 0 | 0-1 |
 | `give` | How far hard turns bend the steering straight | 0.045 | 0-0.2 |
 

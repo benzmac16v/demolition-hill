@@ -11,8 +11,9 @@ extends RefCounted
 ## height, balance: centre of mass, m above the sedan's and m behind the
 ## middle (- = nose-heavy; 0.15 is 5% of the weight). tires: cornering stiffness (see TireParams).
 ## slip: how far full throttle can spin the wheels with driving help on.
-## final: axle ratio. gears: forward gears, 3 or 4 (GEARS). locked: 1 if both
-## back wheels always turn together, as in a limited-slip axle.
+## final: axle ratio. ratios: the gears, first to top. idle, redline: rpm, and
+## the automatic shifts to suit. curve: where in between it pulls (CURVES).
+## locked: 1 if both back wheels always turn together, as in a limited-slip axle.
 ## front_drive: share of the engine that goes to the front wheels. drag: how
 ## much air it pushes, drag coefficient times frontal area, m^2. give: how far
 ## side force bends the front wheels straight, rad per g.
@@ -22,92 +23,118 @@ const SPECS := {
 	CarBodyBuilder.Style.SEDAN: {
 		"mass": 1900.0, "power": 1.0, "brakes": 1.0, "body": 1.0, "firm": 1.0, "lean": 1.0,
 		"height": 0.0, "balance": -0.15, "tires": 10.0, "slip": 0.2,
-		"front_drive": 0.0, "final": 2.73, "gears": 3, "locked": 0, "drag": 0.98, "give": 0.045,
+		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.98, "give": 0.045,
+		"idle": 700.0, "redline": 5000.0, "curve": "lazy", "ratios": [2.48, 1.48, 1.0],
 		"about": "Soft and steady. No vices, no surprises.",
 	},
 	CarBodyBuilder.Style.COUPE: {
-		"mass": 1720.0, "power": 1.0, "brakes": 1.0, "body": 0.92, "firm": 1.15, "lean": 1.1,
+		"mass": 1720.0, "power": 0.981, "brakes": 1.0, "body": 0.92, "firm": 1.15, "lean": 1.1,
 		"height": -0.02, "balance": -0.18, "tires": 11.0, "slip": 0.2,
-		"front_drive": 0.0, "final": 2.73, "gears": 3, "locked": 0, "drag": 0.92, "give": 0.04,
+		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.92, "give": 0.04,
+		"idle": 720.0, "redline": 5200.0, "curve": "lazy", "ratios": [2.52, 1.52, 1.0],
 		"about": "A lighter sedan: tidier in turns, less metal round you.",
 	},
 	CarBodyBuilder.Style.WAGON: {
-		"mass": 2100.0, "power": 1.0, "brakes": 1.0, "body": 1.15, "firm": 0.95, "lean": 0.95,
+		"mass": 2100.0, "power": 1.078, "brakes": 1.0, "body": 1.15, "firm": 0.95, "lean": 0.95,
 		"height": 0.02, "balance": -0.03, "tires": 9.0, "slip": 0.2,
-		"front_drive": 0.0, "final": 2.73, "gears": 3, "locked": 0, "drag": 1.02, "give": 0.055,
+		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 1.02, "give": 0.055,
+		"idle": 650.0, "redline": 4600.0, "curve": "lazy", "ratios": [2.4, 1.47, 1.0],
 		"about": "Heavy at the back: the tail swings wide and hits hard.",
 	},
 	CarBodyBuilder.Style.HATCH: {
-		"mass": 1100.0, "power": 0.4, "brakes": 0.75, "body": 0.8, "firm": 1.25, "lean": 1.1,
+		"mass": 1100.0, "power": 0.343, "brakes": 0.75, "body": 0.8, "firm": 1.25, "lean": 1.1,
 		"height": 0.04, "balance": -0.1, "tires": 12.5, "slip": 0.2,
-		"front_drive": 0.0, "final": 3.2, "gears": 3, "locked": 0, "drag": 0.8, "give": 0.03,
+		"front_drive": 0.0, "final": 3.2, "locked": 0, "drag": 0.8, "give": 0.03,
+		"idle": 850.0, "redline": 5700.0, "curve": "four", "ratios": [3.65, 1.97, 1.37, 1.0],
 		"about": "Small engine, quick hands. Dodge, because hits hurt.",
 	},
 	CarBodyBuilder.Style.VAN: {
-		"mass": 2300.0, "power": 0.9, "brakes": 1.1, "body": 1.2, "firm": 1.1, "lean": 1.5,
+		"mass": 2300.0, "power": 1.002, "brakes": 1.1, "body": 1.2, "firm": 1.1, "lean": 1.5,
 		"height": 0.14, "balance": -0.13, "tires": 8.0, "slip": 0.15,
-		"front_drive": 0.0, "final": 3.5, "gears": 3, "locked": 0, "drag": 1.45, "give": 0.045,
+		"front_drive": 0.0, "final": 3.5, "locked": 0, "drag": 1.45, "give": 0.045,
+		"idle": 620.0, "redline": 4400.0, "curve": "six", "ratios": [2.46, 1.46, 1.0],
 		"about": "Tall, slow and hard to stop. So is what it hits.",
 	},
 	CarBodyBuilder.Style.MUSCLE: {
 		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "body": 1.25, "firm": 1.25, "lean": 1.2,
 		"height": -0.02, "balance": -0.195, "tires": 11.0, "slip": 0.25,
-		"front_drive": 0.0, "final": 3.23, "gears": 3, "locked": 1, "drag": 0.92, "give": 0.035,
+		"front_drive": 0.0, "final": 3.23, "locked": 1, "drag": 0.92, "give": 0.035,
+		"idle": 900.0, "redline": 6000.0, "curve": "cam", "ratios": [2.42, 1.47, 1.0],
 		"about": "The most power, and two back tires that can't hold it.",
 	},
 	CarBodyBuilder.Style.FLEET: {
 		"mass": 1780.0, "power": 0.93, "brakes": 1.05, "body": 1.08, "firm": 1.12, "lean": 1.1,
 		"height": 0.01, "balance": -0.145, "tires": 10.2, "slip": 0.22,
-		"front_drive": 0.0, "final": 2.93, "gears": 3, "locked": 0, "drag": 0.95, "give": 0.035,
+		"front_drive": 0.0, "final": 2.93, "locked": 0, "drag": 0.95, "give": 0.035,
+		"idle": 680.0, "redline": 5100.0, "curve": "lazy", "ratios": [2.45, 1.45, 1.0],
 		"about": "Two hundred thousand miles as a taxi. One more won't hurt.",
 	},
 	CarBodyBuilder.Style.WEDGE: {
-		"mass": 1420.0, "power": 0.77, "brakes": 1.0, "body": 0.84, "firm": 1.3, "lean": 1.3,
+		"mass": 1420.0, "power": 0.586, "brakes": 1.0, "body": 0.84, "firm": 1.3, "lean": 1.3,
 		"height": -0.01, "balance": -0.075, "tires": 11.8, "slip": 0.3,
-		"front_drive": 0.0, "final": 3.08, "gears": 3, "locked": 0, "drag": 0.68, "give": 0.022,
+		"front_drive": 0.0, "final": 3.08, "locked": 0, "drag": 0.68, "give": 0.022,
+		"idle": 750.0, "redline": 5800.0, "curve": "cam", "ratios": [2.95, 1.94, 1.34, 1.0, 0.63],
 		"about": "Low, sharp and sideways. The nose is mostly plastic.",
 	},
 	CarBodyBuilder.Style.ECONOBOX: {
-		"mass": 1150.0, "power": 0.415, "brakes": 0.8, "body": 0.83, "firm": 1.15, "lean": 1.05,
+		"mass": 1150.0, "power": 0.356, "brakes": 0.8, "body": 0.83, "firm": 1.15, "lean": 1.05,
 		"height": 0.05, "balance": -0.3, "tires": 11.9, "slip": 0.16,
-		"front_drive": 1.0, "final": 3.2, "gears": 3, "locked": 0, "drag": 0.76, "give": 0.03,
+		"front_drive": 1.0, "final": 3.37, "locked": 0, "drag": 0.76, "give": 0.03,
+		"idle": 820.0, "redline": 5500.0, "curve": "four", "ratios": [2.84, 1.6, 1.0],
 		"about": "Slow, simple and cheap to replace. The front wheels do it all.",
 	},
 	CarBodyBuilder.Style.CRUISER: {
-		"mass": 1850.0, "power": 0.92, "brakes": 1.1, "body": 1.05, "firm": 1.1, "lean": 1.15,
+		"mass": 1850.0, "power": 0.843, "brakes": 1.1, "body": 1.05, "firm": 1.1, "lean": 1.15,
 		"height": 0.0, "balance": -0.145, "tires": 10.5, "slip": 0.22,
-		"front_drive": 0.0, "final": 3.08, "gears": 4, "locked": 0, "drag": 0.92, "give": 0.04,
+		"front_drive": 0.0, "final": 3.08, "locked": 0, "drag": 0.92, "give": 0.04,
+		"idle": 650.0, "redline": 5400.0, "curve": "smooth", "ratios": [2.84, 1.55, 1.0, 0.7],
 		"about": "The derby regular: a frame under it and a V8 in it.",
 	},
 	CarBodyBuilder.Style.COMPACT: {
-		"mass": 1120.0, "power": 0.455, "brakes": 0.8, "body": 0.76, "firm": 1.3, "lean": 1.15,
+		"mass": 1120.0, "power": 0.332, "brakes": 0.8, "body": 0.76, "firm": 1.3, "lean": 1.15,
 		"height": 0.03, "balance": -0.315, "tires": 12.3, "slip": 0.18,
-		"front_drive": 1.0, "final": 3.18, "gears": 3, "locked": 0, "drag": 0.68, "give": 0.022,
+		"front_drive": 1.0, "final": 4.06, "locked": 0, "drag": 0.68, "give": 0.022,
+		"idle": 800.0, "redline": 6800.0, "curve": "twin_cam", "ratios": [3.25, 1.9, 1.25, 0.91, 0.75],
 		"about": "The lightest thing out there. Quick to turn, quick to fold.",
 	},
 	CarBodyBuilder.Style.MINIVAN: {
-		"mass": 1800.0, "power": 0.7, "brakes": 0.95, "body": 0.95, "firm": 1.05, "lean": 1.15,
+		"mass": 1800.0, "power": 0.604, "brakes": 0.95, "body": 0.95, "firm": 1.05, "lean": 1.15,
 		"height": 0.1, "balance": -0.24, "tires": 9.5, "slip": 0.15,
-		"front_drive": 1.0, "final": 3.1, "gears": 4, "locked": 0, "drag": 0.98, "give": 0.035,
+		"front_drive": 1.0, "final": 3.4, "locked": 0, "drag": 0.98, "give": 0.035,
+		"idle": 700.0, "redline": 5600.0, "curve": "smooth", "ratios": [2.84, 1.57, 1.0, 0.69],
 		"about": "Seats seven, scares nobody. Soaks up more than you'd think.",
 	},
 	CarBodyBuilder.Style.MIDSIZE: {
-		"mass": 1500.0, "power": 0.72, "brakes": 1.0, "body": 0.9, "firm": 1.25, "lean": 1.25,
+		"mass": 1500.0, "power": 0.566, "brakes": 1.0, "body": 0.9, "firm": 1.25, "lean": 1.25,
 		"height": 0.01, "balance": -0.35, "tires": 12.0, "slip": 0.18,
-		"front_drive": 1.0, "final": 3.1, "gears": 4, "locked": 0, "drag": 0.7, "give": 0.024,
+		"front_drive": 1.0, "final": 3.6, "locked": 0, "drag": 0.7, "give": 0.024,
+		"idle": 750.0, "redline": 6300.0, "curve": "twin_cam", "ratios": [2.77, 1.54, 1.0, 0.69],
 		"about": "Pulls itself round by the front wheels. Built to crumple, so it does.",
 	},
 	CarBodyBuilder.Style.SUV: {
-		"mass": 2200.0, "power": 0.92, "brakes": 1.1, "body": 1.18, "firm": 1.15, "lean": 1.4,
+		"mass": 2200.0, "power": 0.867, "brakes": 1.1, "body": 1.18, "firm": 1.15, "lean": 1.4,
 		"height": 0.115, "balance": -0.055, "tires": 8.6, "slip": 0.18,
-		"front_drive": 0.5, "final": 3.55, "gears": 4, "locked": 0, "drag": 1.12, "give": 0.04,
+		"front_drive": 0.5, "final": 3.55, "locked": 0, "drag": 1.12, "give": 0.04,
+		"idle": 640.0, "redline": 5250.0, "curve": "smooth", "ratios": [3.06, 1.63, 1.0, 0.7],
 		"about": "A truck in a suit: four driven wheels, heavy and easy to tip.",
 	},
 }
 
 
-## The automatics of the time: three gears, and from the 90s four with an
-## overdrive.
+## Full-throttle torque as shares of an engine's most, from idle to redline
+## (vehicle::kCurveAt): a big V8 that's done early, a hot one that wants revs,
+## a truck's six, a small four, a newer fuel-injected one, and four valves a
+## cylinder.
+const CURVES := {
+	"lazy": [0.6667, 0.8889, 1.0, 0.9333, 0.7556, 0.6222],
+	"cam": [0.52, 0.76, 0.93, 1.0, 0.9, 0.74],
+	"six": [0.74, 0.95, 1.0, 0.92, 0.74, 0.58],
+	"four": [0.6, 0.83, 0.98, 1.0, 0.85, 0.68],
+	"smooth": [0.65, 0.86, 0.98, 1.0, 0.88, 0.72],
+	"twin_cam": [0.5, 0.74, 0.9, 1.0, 0.95, 0.82],
+}
+const MOST_TORQUE := 450.0  # N*m, the sedan's
+## What a mod gets for `gears`: the usual automatics.
 const GEARS := {3: [2.48, 1.48, 1.0], 4: [3.06, 1.63, 1.0, 0.7]}
 
 ## How much being light costs in a crash: 1 would be in proportion to weight.
@@ -143,7 +170,9 @@ static func apply(car: DHVehicle, style: int) -> void:
 	car.rear_anti_roll *= weight * spec.lean
 	car.engine_torque_scale *= spec.power
 	car.final_drive = spec.final
-	car.gear_ratios = PackedFloat32Array(GEARS[clampi(int(spec.gears), 3, 4)])
+	car.gear_ratios = PackedFloat32Array(spec.ratios)
+	car.reverse_ratio = clampf(spec.ratios[0] * 0.84, 0.2, 20.0)
+	car.set_engine(spec.idle, spec.redline, PackedFloat32Array(CURVES[spec.curve].map(func(share): return share * MOST_TORQUE)))
 	car.locked_differential = spec.locked > 0.5
 	car.engine_brake_torque *= clampf(spec.power, 0.3, 2.0)
 	# As hard at the road, whatever the size of the wheel.
@@ -174,7 +203,7 @@ static func ratings(style: int) -> Dictionary:
 	var spec := of(style)
 	return {
 		"Weight": inverse_lerp(800.0, 2400.0, spec.mass),
-		"Pull": inverse_lerp(0.6, 1.8, spec.power * spec.final * GEARS[clampi(int(spec.gears), 3, 4)][0] / (2.73 * 2.48) * 0.36 / CarCatalog.size_of(style).wheel_radius * 1900.0 / spec.mass),
+		"Pull": inverse_lerp(0.4, 1.8, spec.power * spec.redline / 5000.0 * 1900.0 / spec.mass),
 		"Turning": inverse_lerp(4.0, 13.0, spec.tires - spec.height * 15.0),
 		"Body": inverse_lerp(0.35, 1.45, spec.body * pow(spec.mass / 1900.0, HIT_BY_WEIGHT)),
 	}

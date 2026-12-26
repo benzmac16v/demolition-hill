@@ -28,7 +28,8 @@ const SIZES := {"length": [2.6, 14.0], "width": [1.2, 3.6], "wheelbase": [1.0, 6
 const DRIVE := {"mass": [200.0, 30000.0], "power": [0.0, 50.0], "brakes": [0.0, 40.0], "body": [0.1, 10.0], "firm": [0.2, 6.0],
 	"lean": [0.0, 10.0], "height": [-1.0, 1.0], "balance": [-2.0, 2.0], "tires": [1.0, 60.0], "slip": [0.0, 10.0],
 	"front_drive": [0.0, 1.0], "drag": [0.0, 10.0], "give": [0.0, 0.2],
-	"final": [0.5, 20.0], "gears": [3.0, 4.0], "locked": [0.0, 1.0]}
+	"final": [0.5, 20.0], "gears": [3.0, 4.0], "locked": [0.0, 1.0], "idle": [300.0, 3000.0], "redline": [2000.0, 15000.0]}
+const MOST_GEARS := 8
 ## Set on the car as they are, after everything else (see DHVehicle).
 const PHYSICS := ["grip_scale", "peak_slip_ratio", "peak_slip_angle_deg", "sliding_grip", "relaxation_length", "max_steer_deg",
 	"drag_area", "converter_multiplier", "engine_brake_torque", "handbrake_torque", "front_roll_center", "rear_roll_center",
@@ -185,7 +186,9 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 			p[lamps[1]] = EXTRAS[lamps[1]].duplicate()
 	_check_shape(p, problems)
 	var spec: Dictionary = CarSpecs.SPECS[base].duplicate()
-	spec.merge(_numbers_in(raw, "drive", DRIVE, problems), true)
+	spec.merge(_drive_in(raw, problems), true)
+	if spec.redline < 2.0 * spec.idle:
+		problems.append("\"drive.redline\" must be at least twice the idle, %.0f" % spec.idle)
 	var about = raw.get("about", spec.about)
 	spec.about = _text(about, MAX_ABOUT)
 	var title := _text(raw.get("name", ""), MAX_NAME)
@@ -353,6 +356,29 @@ static func _numbers_in(raw: Dictionary, key: String, ranges: Dictionary, proble
 			problems.append("\"%s.%s\" must be a number from %s to %s" % [key, part, ranges[part][0], ranges[part][1]])
 		else:
 			out[part] = float(value)
+	return out
+
+
+## The numbers of `drive`, and its gears as `ratios` whichever way they're given.
+static func _drive_in(raw: Dictionary, problems: PackedStringArray) -> Dictionary:
+	var section := _section(raw, "drive", problems).duplicate()
+	var ratios = section.get("ratios")
+	section.erase("ratios")
+	var out := _numbers_in({"drive": section}, "drive", DRIVE, problems)
+	if out.has("gears"):
+		out.ratios = CarSpecs.GEARS[clampi(int(out.gears), 3, 4)]
+		out.erase("gears")
+	if ratios == null:
+		return out
+	var good: bool = typeof(ratios) == TYPE_ARRAY and ratios.size() >= 1 and ratios.size() <= MOST_GEARS
+	var last := 20.001
+	for ratio in (ratios if good else []):
+		good = good and typeof(ratio) in [TYPE_INT, TYPE_FLOAT] and ratio >= 0.2 and ratio < last - 0.001
+		last = ratio if good else 0.0
+	if good:
+		out.ratios = ratios.map(func(ratio): return float(ratio))
+	else:
+		problems.append("\"drive.ratios\" must be 1 to %d gears, each lower than the last, from 20 to 0.2" % MOST_GEARS)
 	return out
 
 

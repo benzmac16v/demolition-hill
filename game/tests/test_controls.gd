@@ -389,7 +389,7 @@ func test_tests_never_shake_a_real_gamepad() -> void:
 
 
 ## [thumps in two seconds, hardest, weakest (light motor), hardest on the heavy one]
-func _two_seconds_at(rpm: float) -> Array:
+func _two_seconds_at(rpm: float, redline := 5000.0) -> Array:
 	var before_test := [Settings.vibration, Settings.engine_vibration]
 	Settings.vibration = Settings.CONTROL_DEFAULTS.vibration
 	Settings.engine_vibration = Settings.CONTROL_DEFAULTS.engine_vibration
@@ -400,7 +400,7 @@ func _two_seconds_at(rpm: float) -> Array:
 	var heavy := 0.0
 	var before := 1.0
 	for frame in 120:
-		pad.update(rpm, 1.0, 1.0 / 60.0)
+		pad.update(rpm, 1.0, 1.0 / 60.0, redline)
 		thumps += 1 if pad.sent.x > before + 0.02 else 0
 		before = pad.sent.x
 		hardest = maxf(hardest, pad.sent.x)
@@ -425,3 +425,5 @@ func test_the_redline_kicks() -> void:
 	assert_true(over[0] >= 16 and over[0] <= 20, "%d kicks in two seconds" % over[0])
 	assert_true(over[2] == 0.0, "no pause between kicks")
 	assert_true(over[1] > under[1] * 1.5 and over[3] > under[3] * 3.0, "kicks %s, below the redline %s" % [over, under])
+	assert_true(_two_seconds_at(5200.0, 6800.0)[2] > 0.0, "an engine that revs to 6800 kicks at 5200")
+	assert_true(_two_seconds_at(4400.0, 4400.0)[2] == 0.0, "one that stops at 4400 doesn't kick there")

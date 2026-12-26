@@ -4,8 +4,6 @@
 class_name Tachometer
 extends Control
 
-const FULL_SCALE := 6000.0
-const REDLINE := 5000.0
 ## The dial runs clockwise from lower left to lower right.
 const FROM := deg_to_rad(140.0)
 const SWEEP := deg_to_rad(260.0)
@@ -14,6 +12,9 @@ const INK := Color(0.95, 0.94, 0.9)
 const RED := Color(0.95, 0.2, 0.13)
 const NEEDLE := Color(1.0, 0.5, 0.12)
 
+## Where the red begins, and how far the dial goes.
+var redline := 5000.0
+var full_scale := 6000.0
 ## What the needle shows; it swings toward the engine's revs.
 var rpm := 0.0
 var gear := 1
@@ -27,8 +28,17 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## The dial of this car: some room past the redline, in whole thousands.
+func set_redline(revs: float) -> void:
+	if revs == redline:
+		return
+	redline = revs
+	full_scale = maxf(ceilf((revs + 500.0) / 1000.0) * 1000.0, 5000.0)
+	queue_redraw()
+
+
 func show_engine(revs: float, in_gear: int, mph: int, shift: bool, delta: float) -> void:
-	var swung := lerpf(rpm, clampf(revs, 0.0, FULL_SCALE), 1.0 - exp(-18.0 * delta))
+	var swung := lerpf(rpm, clampf(revs, 0.0, full_scale), 1.0 - exp(-18.0 * delta))
 	if absf(swung - rpm) < 2.0 and gear == in_gear and speed == mph and shift_up == shift:
 		return
 	rpm = swung
@@ -43,8 +53,8 @@ static func gear_text(in_gear: int) -> String:
 
 
 ## Where the needle points at so many revs, radians clockwise from the right.
-static func angle_at(revs: float) -> float:
-	return FROM + SWEEP * clampf(revs / FULL_SCALE, 0.0, 1.0)
+func angle_at(revs: float) -> float:
+	return FROM + SWEEP * clampf(revs / full_scale, 0.0, 1.0)
 
 
 func _draw() -> void:
@@ -53,11 +63,11 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	draw_circle(middle, radius, FACE, true, -1.0, true)
 	draw_arc(middle, radius, FROM, FROM + SWEEP, 64, Color(INK, 0.35), 2.0, true)
-	draw_arc(middle, radius - 4.0, angle_at(REDLINE), FROM + SWEEP, 16, RED, 6.0, true)
-	for i in int(FULL_SCALE / 500.0) + 1:
+	draw_arc(middle, radius - 4.0, angle_at(redline), FROM + SWEEP, 16, RED, 6.0, true)
+	for i in int(full_scale / 500.0) + 1:
 		var out := Vector2.from_angle(angle_at(i * 500.0))
 		var whole := i % 2 == 0
-		var tone := RED if i * 500.0 >= REDLINE else INK
+		var tone := RED if i * 500.0 >= redline else INK
 		draw_line(middle + out * (radius - (14.0 if whole else 9.0)), middle + out * (radius - 2.0), tone, 3.0 if whole else 1.5, true)
 		if whole:
 			_write(font, str(i / 2), middle + out * (radius - 27.0), 17, tone)

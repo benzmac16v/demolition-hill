@@ -12,7 +12,7 @@ extends RefCounted
 const SEND_SECONDS := 0.08
 const PIECE_SECONDS := 0.25
 const IDLE_RPM := 700.0
-const TOP_RPM := 5000.0
+const TOP_RPM := 5000.0  # an engine with another redline is scaled to this one
 ## The engine at its strongest, against 1 for the hardest crash.
 const ENGINE_MOST := 0.6
 ## Beats a second at idle and at the redline. Faster ones run together.
@@ -58,8 +58,10 @@ func _hit_now() -> float:
 	return _hit if _hit_left > 0.0 else 0.0
 
 
-## Every tick, with the engine's revs (0: not running) and the throttle.
-func update(rpm: float, throttle: float, delta: float) -> void:
+## Every tick, with the engine's revs (0: not running), the throttle and where
+## this engine's redline is.
+func update(revs: float, throttle: float, delta: float, redline := TOP_RPM) -> void:
+	var rpm := revs * TOP_RPM / redline
 	_hit_left -= delta
 	_until_send -= delta
 	_redlining = rpm > (OFF_REDLINE if _redlining else REDLINE)

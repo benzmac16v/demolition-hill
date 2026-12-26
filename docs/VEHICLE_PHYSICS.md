@@ -213,22 +213,22 @@ or the physics:
 godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground.gd
 ```
 
-| Car | Weight | Wheelbase | Gears × axle | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 55% | rear | 9.5 s | 17.3 s at 85 mph | 155 ft | 0.68 g | 2.9°/g | 4.1°/g |
-| Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 56% | rear | 9.0 s | 16.9 s at 88 mph | 151 ft | 0.73 g | 4.7°/g | 3.7°/g |
-| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 51% | rear | 10.1 s | 17.6 s at 82 mph | 158 ft | 0.65 g | 2.7°/g | 4.1°/g |
-| Hatch | 1100 kg | 2.40 m | 3 × 3.20 | 54% | rear | 11.9 s | 18.9 s at 73 mph | 146 ft | 0.73 g | 4.0°/g | 4.5°/g |
-| Van | 2300 kg | 3.20 m | 3 × 3.50 | 54% | rear | 11.4 s | 18.5 s at 75 mph | 163 ft | 0.65 g | 1.1°/g | 3.6°/g |
-| Muscle | 1800 kg | 2.95 m | 3 × 3.23 | 57% | rear | 8.2 s | 16.4 s at 95 mph | 151 ft | 0.72 g | 2.8°/g | 3.1°/g |
-| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 55% | rear | 9.3 s | 17.2 s at 84 mph | 153 ft | 0.70 g | 3.6°/g | 3.9°/g |
-| Wedge | 1420 kg | 2.55 m | 3 × 3.08 | 53% | rear | 8.7 s | 16.9 s at 86 mph | 146 ft | 0.75 g | 2.8°/g | 3.3°/g |
-| Econobox | 1150 kg | 2.50 m | 3 × 3.20 | 62% | front | 12.1 s | 18.9 s at 73 mph | 149 ft | 0.75 g | 4.0°/g | 4.8°/g |
-| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 55% | rear | 9.6 s | 17.6 s at 82 mph | 155 ft | 0.73 g | 4.6°/g | 3.6°/g |
-| Compact | 1120 kg | 2.63 m | 3 × 3.18 | 62% | front | 10.7 s | 18.2 s at 77 mph | 148 ft | 0.77 g | 3.1°/g | 3.9°/g |
-| Minivan | 1800 kg | 2.96 m | 4 × 3.10 | 58% | front | 11.5 s | 18.7 s at 75 mph | 157 ft | 0.69 g | 4.1°/g | 4.6°/g |
-| Midsize | 1500 kg | 2.72 m | 4 × 3.10 | 63% | front | 9.4 s | 17.5 s at 81 mph | 152 ft | 0.75 g | 3.5°/g | 3.5°/g |
-| SUV | 2200 kg | 2.85 m | 4 × 3.55 | 52% | all four | 10.0 s | 17.6 s at 77 mph | 162 ft | 0.67 g | 3.4°/g | 4.3°/g |
+| Car | Weight | Wheelbase | Gears × axle | Redline | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 55% | rear | 9.5 s | 17.3 s at 85 mph | 155 ft | 0.68 g | 2.9°/g | 4.1°/g |
+| Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 5,200 | 56% | rear | 8.8 s | 16.8 s at 89 mph | 151 ft | 0.73 g | 4.7°/g | 3.7°/g |
+| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 51% | rear | 10.0 s | 17.5 s at 83 mph | 158 ft | 0.65 g | 2.7°/g | 4.1°/g |
+| Hatch | 1100 kg | 2.40 m | 4 × 3.20 | 5,700 | 54% | rear | 11.9 s | 18.6 s at 75 mph | 146 ft | 0.73 g | 4.0°/g | 4.5°/g |
+| Van | 2300 kg | 3.20 m | 3 × 3.50 | 4,400 | 54% | rear | 11.4 s | 18.7 s at 75 mph | 163 ft | 0.65 g | 1.1°/g | 3.6°/g |
+| Muscle | 1800 kg | 2.95 m | 3 × 3.23 | 6,000 | 57% | rear | 8.2 s | 15.9 s at 101 mph | 151 ft | 0.72 g | 2.8°/g | 3.1°/g |
+| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 5,100 | 55% | rear | 9.3 s | 17.1 s at 84 mph | 153 ft | 0.70 g | 3.6°/g | 3.9°/g |
+| Wedge | 1420 kg | 2.55 m | 5 × 3.08 | 5,800 | 53% | rear | 8.6 s | 16.9 s at 86 mph | 146 ft | 0.75 g | 2.8°/g | 3.3°/g |
+| Econobox | 1150 kg | 2.50 m | 3 × 3.37 | 5,500 | 62% | front | 12.0 s | 19.0 s at 72 mph | 149 ft | 0.75 g | 4.0°/g | 4.8°/g |
+| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 5,400 | 55% | rear | 9.6 s | 17.3 s at 84 mph | 155 ft | 0.73 g | 4.6°/g | 3.6°/g |
+| Compact | 1120 kg | 2.63 m | 5 × 4.06 | 6,800 | 62% | front | 10.6 s | 17.9 s at 81 mph | 148 ft | 0.77 g | 3.1°/g | 3.9°/g |
+| Minivan | 1800 kg | 2.96 m | 4 × 3.40 | 5,600 | 58% | front | 11.3 s | 18.5 s at 76 mph | 157 ft | 0.69 g | 4.1°/g | 4.6°/g |
+| Midsize | 1500 kg | 2.72 m | 4 × 3.60 | 6,300 | 63% | front | 9.5 s | 17.2 s at 83 mph | 152 ft | 0.75 g | 3.5°/g | 3.5°/g |
+| SUV | 2200 kg | 2.85 m | 4 × 3.55 | 5,250 | 52% | all four | 9.9 s | 17.6 s at 78 mph | 162 ft | 0.67 g | 3.4°/g | 4.3°/g |
 
 Stops are with driving help on, as a good driver would brake; sliding all the
 way takes about 10 ft more. Understeer is how much more the driver has to steer
@@ -239,7 +239,7 @@ for each g, in degrees at the road, and repeats to within about 1°/g.
 | Figure | Real | Here |
 | --- | --- | --- |
 | 1977 full-size police sedan, 0-60 | [9.6 s](https://code3garage.com/articles/1977-chevrolet-impala-9c1-tested) | fleet car 9.3 s |
-| Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.5 s |
+| Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.3 s |
 | The same, 70-0, worked out for 60-0 | 144-154 ft | 157 ft |
 | The same, skidpad | 0.67-0.72 g | 0.69 g |
 | 1990 luxury 4x4, skidpad | [0.70 g](https://autos.yahoo.com/tested-1990-luxury-off-road-220000382.html) | SUV 0.67 g |
@@ -259,9 +259,13 @@ radius are each kind of car's own. The body is stretched to fit, and the
 colliders and crumple zones follow (`CarCatalog.fit`). The widest still fits
 the 3 m trailer.
 
-*Gears* (`final`, `gears`): three-speed automatics, four with an overdrive from
-the 90s, with a typical axle ratio for each. *Power* is the engine's, so a small
-engine on a short axle pulls as its road test says.
+*Engine and gears* (`idle`, `redline`, `curve`, `ratios`, `final`): every car has
+its own. `curve` is how the pull is spread between idle and redline
+(`CarSpecs.CURVES`): big V8s are done early, the muscle car and the small modern
+engines want revs. The automatic shifts up at 86% of the redline under full
+throttle, and the converter's stall speed follows it too. These are typical
+values for each kind of car, not measurements. *Power* is the engine's most
+torque against the sedan's, set so that 0-60 comes out as its road test says.
 
 **Doughnuts.** The muscle car has a limited-slip axle (`locked`), so both back
 wheels light up together. Full lock and full throttle from a standstill turn it

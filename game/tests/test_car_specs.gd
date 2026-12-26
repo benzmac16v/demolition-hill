@@ -303,3 +303,41 @@ func test_a_wheel_against_a_wall_still_feels_the_ground() -> void:
 	await physics_frames(5)
 	for wheel in 4:
 		assert_true(car.is_wheel_in_contact(wheel), "wheel %d lost the ground beside a wall" % wheel)
+
+
+func test_every_style_has_its_own_engine_and_gearbox() -> void:
+	_ground()
+	var redlines := {}
+	var gearboxes := {}
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		var title: String = CarBodyBuilder.STYLE_NAMES[style]
+		var car := _car(style, Vector3(style * 10.0, 0.8, 0.0))
+		assert_almost(car.get_redline_rpm(), CarSpecs.of(style).redline, "%s's redline" % title)
+		assert_almost(car.get_idle_rpm(), CarSpecs.of(style).idle, "%s's idle" % title)
+		assert_true(car.get_upshift_rpm() < car.get_redline_rpm() * 0.95, "%s is shifted at the limit" % title)
+		# After a shift the engine is still pulling, not labouring.
+		var gears := car.gear_ratios
+		for i in range(1, gears.size()):
+			assert_true(car.get_upshift_rpm() * gears[i] / gears[i - 1] > car.get_redline_rpm() * 0.4, "%s: gear %d is too tall" % [title, i + 1])
+		redlines[car.get_redline_rpm()] = title
+		gearboxes[gears] = title
+	assert_true(redlines.size() == CarBodyBuilder.STYLE_NAMES.size(), "two cars share a redline")
+	assert_true(gearboxes.size() == CarBodyBuilder.STYLE_NAMES.size(), "two cars share a gearbox")
+
+
+func test_held_in_first_each_engine_stops_at_its_own_redline() -> void:
+	_ground()
+	var cars: Array[Car] = []
+	for style: int in [CarBodyBuilder.Style.VAN, CarBodyBuilder.Style.SEDAN, CarBodyBuilder.Style.COMPACT]:
+		cars.append(_car(style, Vector3(cars.size() * 20.0, 0.8, 0.0)))
+	await physics_frames(TICKS_PER_SECOND)
+	var most := [0.0, 0.0, 0.0]
+	for i in 12 * TICKS_PER_SECOND:
+		for k in cars.size():
+			cars[k].set_gear_request(1)
+			cars[k].set_driver_input(1.0, 0.0, 0.0, false)
+			most[k] = maxf(most[k], cars[k].get_engine_rpm())
+		await tree.physics_frame
+	for k in cars.size():
+		var redline := cars[k].get_redline_rpm()
+		assert_true(most[k] > redline * 0.97 and most[k] < redline * 1.06, "car %d got to %.0f of %.0f rpm" % [k, most[k], redline])

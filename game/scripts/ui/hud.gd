@@ -4,7 +4,6 @@
 extends CanvasLayer
 
 const MPS_TO_MPH := 2.23694
-const SHIFT_LIGHT_RPM := 4300.0
 const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood", "asphalt",
 	"packed snow", "loose snow", "ice", "wet asphalt"]
@@ -87,7 +86,8 @@ func _process(_delta: float) -> void:
 	_show_gearbox(_delta)
 	# Driving a manual: the gear goes red when it's time to shift up.
 	var revs := car.get_engine_rpm()
-	var shift := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC and revs > SHIFT_LIGHT_RPM
+	var shift := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC and revs > car.get_upshift_rpm()
+	_dial.set_redline(car.get_redline_rpm())
 	_dial.show_engine(revs, car.get_gear(), roundi(absf(car.get_forward_speed()) * MPS_TO_MPH), shift, _delta)
 	if _laps > 0:
 		_lap_label.text = "Lap %d / %d" % [clampi(_lap.get_completed_laps() + 1, 1, _laps), _laps]

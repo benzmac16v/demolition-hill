@@ -4,9 +4,14 @@ extends "res://tests/test_base.gd"
 
 
 func test_needle_runs_from_nothing_to_full_scale() -> void:
-	assert_almost(Tachometer.angle_at(0.0), Tachometer.FROM, "at rest")
-	assert_almost(Tachometer.angle_at(9000.0), Tachometer.FROM + Tachometer.SWEEP, "off the scale")
-	assert_true(Tachometer.angle_at(4000.0) > Tachometer.angle_at(2000.0), "runs backwards")
+	var dial := Tachometer.new()
+	for redline: float in [4400.0, 5000.0, 6800.0]:
+		dial.set_redline(redline)
+		assert_almost(dial.angle_at(0.0), Tachometer.FROM, "at rest")
+		assert_almost(dial.angle_at(19000.0), Tachometer.FROM + Tachometer.SWEEP, "off the scale")
+		assert_true(dial.angle_at(4000.0) > dial.angle_at(2000.0), "runs backwards")
+		assert_true(dial.full_scale >= redline + 500.0 and dial.full_scale <= redline + 1500.0, "%.0f on a dial to %.0f" % [redline, dial.full_scale])
+	dial.free()
 
 
 func test_gears_read_as_on_a_lever() -> void:

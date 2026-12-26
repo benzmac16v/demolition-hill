@@ -161,8 +161,11 @@ static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound
 	sound.intake = rng.randf_range(0.2, 0.5)
 	sound.lope = _pick(rng, voice.lope)
 	sound.clatter = _pick(rng, voice.clatter)
-	sound.gearing = _pick(rng, voice.gearing)
-	sound.redline_rpm = 5000.0 * maxf(sound.gearing, 1.0)
+	# The revs are the car's own; this only sets two of a kind apart.
+	sound.gearing = _pick(rng, voice.gearing) * 2.0 / (voice.gearing[0] + voice.gearing[1])
+	var spec := CarSpecs.of(style)
+	sound.idle_rpm = spec.idle
+	sound.redline_rpm = spec.redline * maxf(sound.gearing, 1.0)
 	return sound
 
 
