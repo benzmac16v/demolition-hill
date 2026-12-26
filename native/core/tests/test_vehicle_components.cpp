@@ -208,6 +208,34 @@ TEST_SUITE("engine") {
     }
 }
 
+TEST_SUITE("engines of their own") {
+    TEST_CASE("the default engine is what its own numbers make") {
+        const EngineParams stock;
+        EngineParams made;
+        set_engine(made, 700.0, 5000.0, {300.0, 400.0, 450.0, 420.0, 340.0, 280.0});
+        CHECK(made.stall_rpm == doctest::Approx(stock.stall_rpm));
+        for (double rpm = 700.0; rpm <= 5000.0; rpm += 100.0) {
+            CHECK(engine_torque(made, rpm) == doctest::Approx(engine_torque(stock, rpm)).epsilon(0.001));
+        }
+        GearboxParams box;
+        match_shift_points(box, 5000.0);
+        CHECK(box.upshift_rpm == doctest::Approx(GearboxParams{}.upshift_rpm));
+        CHECK(box.downshift_rpm == doctest::Approx(GearboxParams{}.downshift_rpm));
+    }
+
+    TEST_CASE("a high-revving engine is shifted later") {
+        GearboxParams params;
+        match_shift_points(params, 7000.0);
+        Gearbox box(params);
+        DriverInput floored;
+        floored.throttle = 1.0;
+        box.update(1.0 / 120.0, floored, 10.0, 5800.0);
+        CHECK(box.gear() == 1);
+        box.update(1.0 / 120.0, floored, 10.0, 6100.0);
+        CHECK(box.gear() == 2);
+    }
+}
+
 TEST_SUITE("gearbox") {
     constexpr double kDt = 1.0 / 120.0;
 

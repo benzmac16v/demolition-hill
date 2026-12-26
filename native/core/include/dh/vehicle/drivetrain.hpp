@@ -25,6 +25,12 @@ struct EngineParams {
     double torque_scale = 1.0;          // tuning multiplier on the whole curve
 };
 
+// Another engine: `torques` in N*m, at each of kCurveAt.
+// The converter's stall speed goes with the redline.
+constexpr int kCurvePoints = 6;
+constexpr double kCurveAt[kCurvePoints] = {0.0, 0.186, 0.395, 0.628, 0.86, 1.0};  // idle to redline
+void set_engine(EngineParams& engine, double idle_rpm, double redline_rpm, const std::vector<double>& torques);
+
 // Full-throttle torque at `rpm`, linearly interpolated and clamped to the curve.
 double engine_torque(const EngineParams& engine, double rpm);
 
@@ -45,6 +51,9 @@ struct GearboxParams {
     double reverse_engage_speed = 0.6;    // m/s, below this the brake pedal selects reverse
     double reverse_engage_delay = 0.25;   // s the brake must be held at a stop
 };
+
+// Moves the automatic's shift points to suit an engine's redline.
+void match_shift_points(GearboxParams& gearbox, double redline_rpm);
 
 // Gear request that leaves the shifting to the automatic.
 constexpr int kAutomatic = 100;

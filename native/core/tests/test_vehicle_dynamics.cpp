@@ -529,6 +529,28 @@ TEST_SUITE("vehicle sim") {
         CHECK(torque_at(0.16) > 0.0);
     }
 
+    TEST_CASE("engine braking stops the wheels of a light car in a low gear, whichever way they turn") {
+        for (const double speed : {3.0, -3.0}) {
+            VehicleParams params;
+            params.wheel_inertia = 0.3;
+            params.gearbox.forward_ratios = {5.0, 1.0};
+            VehicleSim sim(params);
+            const DriverInput nothing;
+            std::array<WheelContact, kWheelCount> rolling{};
+            for (WheelContact& c : rolling) {
+                c.in_contact = true;
+                c.compression = 0.1;
+                c.ground = {0.72, 0.8, 1.6, 0.0, 0.0};
+                c.ground_vx = speed;
+            }
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, nothing, speed, rolling);
+            // Now off the ground, with nothing but the engine to slow them.
+            for (WheelContact& c : rolling) c.in_contact = false;
+            for (int i = 0; i < 240; ++i) sim.step(1.0 / 120.0, nothing, 0.0, rolling);
+            CHECK(std::fabs(sim.telemetry().engine_rpm) < 1000.0);
+        }
+    }
+
     TEST_CASE("unpowered vehicle produces no drive torque") {
         VehicleParams params;
         params.powered = false;

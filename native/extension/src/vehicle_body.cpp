@@ -686,6 +686,21 @@ PackedFloat32Array DHVehicle::get_gear_ratios() const {
     return ratios;
 }
 
+void DHVehicle::set_engine(double idle_rpm, double redline_rpm, const PackedFloat32Array& torques) {
+    ERR_FAIL_COND_MSG(!std::isfinite(idle_rpm) || !std::isfinite(redline_rpm) || idle_rpm < 200.0 || redline_rpm > 20000.0 ||
+                          redline_rpm < 2.0 * idle_rpm,
+                      "an engine idles at 200 rpm or more, and redlines at twice that or more, up to 20000");
+    ERR_FAIL_COND_MSG(torques.size() != vehicle::kCurvePoints, "a torque curve has 6 points");
+    std::vector<double> curve;
+    for (int64_t i = 0; i < torques.size(); ++i) {
+        ERR_FAIL_COND_MSG(!std::isfinite(torques[i]) || torques[i] < 0.0 || torques[i] > 100000.0, "torque out of range");
+        curve.push_back(torques[i]);
+    }
+    vehicle::set_engine(params_.engine, idle_rpm, redline_rpm, curve);
+    vehicle::match_shift_points(params_.gearbox, redline_rpm);
+    rebuild_sim();
+}
+
 void DHVehicle::set_locked_differential(bool locked) {
     params_.differential = locked ? vehicle::Differential::Locked : vehicle::Differential::Open;
     rebuild_sim();
@@ -726,6 +741,7 @@ DH_PLAIN(spring_rate, params_.suspension.spring_rate, 1000.0, 5000000.0)
 DH_PLAIN(bump_damping, params_.suspension.bump_damping, 0.0, 1000000.0)
 DH_PLAIN(rebound_damping, params_.suspension.rebound_damping, 0.0, 1000000.0)
 DH_PLAIN(final_drive, params_.gearbox.final_drive, 0.5, 20.0)
+DH_PLAIN(reverse_ratio, params_.gearbox.reverse_ratio, 0.2, 20.0)
 DH_PLAIN(front_weight, params_.front_weight, 0.1, 0.9)
 DH_PLAIN(front_give, params_.front_give, 0.0, 0.2)
 DH_PLAIN(front_drive, params_.front_drive, 0.0, 1.0)
@@ -794,6 +810,7 @@ void DHVehicle::_bind_methods() {
     DH_BIND(rebound_damping)
     DH_BIND(front_weight)
     DH_BIND(final_drive)
+    DH_BIND(reverse_ratio)
     DH_BIND(front_give)
     DH_BIND(front_drive)
     DH_BIND(front_anti_roll)
@@ -836,6 +853,10 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_gear_ratios", "ratios"), &DHVehicle::set_gear_ratios);
     ClassDB::bind_method(D_METHOD("get_gear_ratios"), &DHVehicle::get_gear_ratios);
     ADD_PROPERTY(PropertyInfo(Variant::PACKED_FLOAT32_ARRAY, "gear_ratios"), "set_gear_ratios", "get_gear_ratios");
+    ClassDB::bind_method(D_METHOD("set_engine", "idle_rpm", "redline_rpm", "torques"), &DHVehicle::set_engine);
+    ClassDB::bind_method(D_METHOD("get_idle_rpm"), &DHVehicle::get_idle_rpm);
+    ClassDB::bind_method(D_METHOD("get_redline_rpm"), &DHVehicle::get_redline_rpm);
+    ClassDB::bind_method(D_METHOD("get_upshift_rpm"), &DHVehicle::get_upshift_rpm);
     ClassDB::bind_method(D_METHOD("set_locked_differential", "locked"), &DHVehicle::set_locked_differential);
     ClassDB::bind_method(D_METHOD("get_locked_differential"), &DHVehicle::get_locked_differential);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "locked_differential"), "set_locked_differential",

@@ -95,6 +95,7 @@ public:
     DH_PARAM(rebound_damping)
     DH_PARAM(front_weight)
     DH_PARAM(final_drive)
+    DH_PARAM(reverse_ratio)
     DH_PARAM(front_give)
     DH_PARAM(front_drive)
     DH_PARAM(front_anti_roll)
@@ -132,6 +133,12 @@ public:
     // Forward gears, first to top: 1 to 8 of them, each lower than the last.
     void set_gear_ratios(const godot::PackedFloat32Array& ratios);
     godot::PackedFloat32Array get_gear_ratios() const;
+    // The engine: idle and redline, and full-throttle torque (N*m) at each of
+    // vehicle::kCurveAt. The automatic's shift points follow.
+    void set_engine(double idle_rpm, double redline_rpm, const godot::PackedFloat32Array& torques);
+    double get_idle_rpm() const { return params_.engine.idle_rpm; }
+    double get_redline_rpm() const { return params_.engine.redline_rpm; }
+    double get_upshift_rpm() const { return params_.gearbox.upshift_rpm; }
     void set_locked_differential(bool locked);
     bool get_locked_differential() const;
     // Damage (gameplay zones, see dh::damage). Collisions are read from the

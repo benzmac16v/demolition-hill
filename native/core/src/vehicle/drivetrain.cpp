@@ -13,6 +13,22 @@ double clamp_finite(double value, double lo, double hi) {
 
 }  // namespace
 
+void set_engine(EngineParams& engine, double idle_rpm, double redline_rpm, const std::vector<double>& torques) {
+    engine.idle_rpm = idle_rpm;
+    engine.redline_rpm = redline_rpm;
+    engine.stall_rpm = 0.44 * redline_rpm;
+    engine.torque_curve.clear();
+    for (std::size_t i = 0; i < torques.size() && i < static_cast<std::size_t>(kCurvePoints); ++i) {
+        engine.torque_curve.push_back({idle_rpm + kCurveAt[i] * (redline_rpm - idle_rpm), torques[i]});
+    }
+}
+
+void match_shift_points(GearboxParams& gearbox, double redline_rpm) {
+    gearbox.upshift_rpm = 0.86 * redline_rpm;
+    gearbox.light_throttle_upshift_rpm = 0.48 * redline_rpm;
+    gearbox.downshift_rpm = 0.3 * redline_rpm;
+}
+
 double engine_torque(const EngineParams& engine, double rpm) {
     const auto& curve = engine.torque_curve;
     if (curve.empty()) {

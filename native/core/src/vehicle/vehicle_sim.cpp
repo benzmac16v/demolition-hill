@@ -255,8 +255,15 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     // Closed throttle: engine braking opposes the wheels' direction, fading
     // out as the throttle opens.
     const double closed = 1.0 - std::clamp(pedals.drive / std::max(params_.engine.engine_brake_fade, 1e-6), 0.0, 1.0);
-    engine_out -= params_.engine.engine_brake_torque * closed *
-                  std::clamp(std::fabs(coupled_now) / 3000.0, 0.0, 1.0);
+    double engine_drag = params_.engine.engine_brake_torque * closed *
+                         std::clamp(std::fabs(coupled_now) / 3000.0, 0.0, 1.0);
+    if (ratio_now != 0.0) {
+        // It slows the wheels, and can't turn them round within a tick: light
+        // ones in a low gear would spin up by themselves.
+        const double stops_them = std::fabs(wheels_omega) * 2.0 * params_.wheel_inertia / dt;
+        engine_drag = std::min(engine_drag, 0.5 * stops_them / std::fabs(ratio_now * params_.gearbox.efficiency));
+    }
+    engine_out -= std::copysign(engine_drag, coupled_now);
     engine_out *= std::clamp(modifiers_.engine_power, 0.0, 1.0);
     const double axle_torque = (gearbox_.shifting() || !params_.powered)
                                    ? 0.0
