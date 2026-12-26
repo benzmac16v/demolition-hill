@@ -204,13 +204,21 @@ func _enter(piece: Dictionary, state: int) -> void:
 	_tell_accessories(node, state != State.GONE)
 
 
-## For a car that arrives damaged: what it lost earlier isn't lying about here.
+## For a car that arrives damaged: what it lost earlier isn't lying about here,
+## and what came loose has long stopped swinging.
 func already_lost() -> void:
+	var down := _car.global_basis.inverse() * Vector3(0.0, -9.8, 0.0)
+	var ground := _ground_height()
 	for piece in _pieces:
-		if _state_for(piece) == State.GONE:
-			piece.state = State.GONE
-			(piece.node as Node3D).visible = false
-			_tell_accessories(piece.node, false)
+		match _state_for(piece):
+			State.GONE:
+				piece.state = State.GONE
+				(piece.node as Node3D).visible = false
+				_tell_accessories(piece.node, false)
+			State.DANGLING:
+				_enter(piece, State.DANGLING)
+				for step in 180:
+					_swing(piece, down, ground, 1.0 / 60.0)
 
 
 func _tell_accessories(node: Node, there: bool) -> void:

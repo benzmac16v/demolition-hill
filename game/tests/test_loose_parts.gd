@@ -226,3 +226,25 @@ func test_every_style_has_four_panels_over_its_wheels() -> void:
 		var wings := CarBodyBuilder.panels_of(car).size() - CarBodyBuilder.lids_of(car).size()
 		assert_true(wings == 4, "%s has %d" % [CarBodyBuilder.STYLE_NAMES[style], wings])
 		car.free()
+
+
+func test_car_that_arrives_damaged_has_its_loose_parts_hanging_already() -> void:
+	# Arrange
+	var car := _wreck()
+	var health := PackedByteArray()
+	health.resize(Car.Zone.size())
+	health.fill(100)
+	health[Car.Zone.FRONT] = 40
+
+	# Act
+	car.arrive_damaged(health)
+	var bumper := car.get_node("Details/FrontBumper") as Node3D
+	var at_once := bumper.transform
+	await physics_frames(30)
+
+	# Assert
+	assert_true(_loose(car).piece_state("FrontBumper") == LooseParts.State.DANGLING, "bumper is not hanging")
+	assert_true(not at_once.is_equal_approx(Transform3D.IDENTITY), "the bumper starts out straight")
+	var turned := rad_to_deg(at_once.basis.get_rotation_quaternion().angle_to(bumper.transform.basis.get_rotation_quaternion()))
+	assert_true(turned < 5.0, "the bumper swung another %.0f degrees" % turned)
+	car.free()

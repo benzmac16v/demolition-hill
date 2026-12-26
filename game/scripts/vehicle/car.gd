@@ -127,11 +127,12 @@ func respawn(xform: Transform3D) -> void:
 ## straight after adding the car.
 func arrive_damaged(health: PackedByteArray) -> void:
 	set_damage_state(health)
-	if _damage_visuals != null:
-		_damage_visuals.batter(health)
+	# First, so nobody spends time denting what isn't there.
 	var loose := get_node_or_null(^"LooseParts") as LooseParts
 	if loose != null:
 		loose.already_lost()
+	if _damage_visuals != null:
+		_damage_visuals.batter(health)
 
 
 func _apply_paint() -> void:

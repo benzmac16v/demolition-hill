@@ -233,3 +233,23 @@ func test_a_pile_up_is_crushed_over_several_frames_and_finishes() -> void:
 		for entry in car.get_node("DamageVisuals")._meshes:
 			assert_true(entry.hits.is_empty() or not entry.instance.is_visible_in_tree(), "%s was never crushed" % entry.instance.name)
 	assert_true(DamageVisuals._waiting.is_empty(), "%d cars still waiting" % DamageVisuals._waiting.size())
+
+
+func test_car_that_arrives_damaged_looks_it_at_once() -> void:
+	# Arrange
+	var car := _damaged_car()
+	var health := PackedByteArray()
+	health.resize(Car.Zone.size())
+	health.fill(40)
+	var whole := _vertices(car, "Body")
+
+	# Act
+	car.arrive_damaged(health)
+	var at_once := _vertices(car, "Body")
+	for i in 5:
+		await tree.process_frame
+
+	# Assert
+	assert_true(at_once != whole, "it still looks new")
+	assert_true(_vertices(car, "Body") == at_once, "dents turned up later")
+	car.free()
