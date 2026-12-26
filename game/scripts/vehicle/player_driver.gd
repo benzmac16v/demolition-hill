@@ -9,6 +9,8 @@ signal reset_requested
 ## rarely faster than this anyway. Closing is instant.
 @export var throttle_rise_rate := 3.0
 
+const TILT_EVENING := 25.0
+
 var _throttle := 0.0
 ## Last input applied (read by RoundNet to send to the host).
 var last_throttle := 0.0
@@ -21,7 +23,6 @@ var gear := 1
 var _autopilot := "--autopilot" in OS.get_cmdline_user_args()
 var _time := 0.0
 var _pad := PadFeel.new()
-var _tilt_check := 0.0
 var _tilt := 0.0
 
 @onready var _car: DHVehicle = get_parent()
@@ -33,7 +34,6 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_pad.stop()
-	PadFeel.sense(false)
 
 
 ## Not only while driving: the engine is running on the grid as well.
@@ -44,15 +44,14 @@ func _process(delta: float) -> void:
 ## The stick, plus the tilt of the gamepad if that's switched on.
 func _steering(delta: float) -> float:
 	var stick := eased(Input.get_axis("steer_left", "steer_right"), Settings.steering_curve)
-	_tilt_check -= delta
-	if _tilt_check <= 0.0:  # gamepads come and go
-		_tilt_check = 1.0
-		PadFeel.sense(Settings.gyro_steering)
+	if InputSetup.tilts_stick and InputSetup.using_pad:
+		_tilt = lerpf(_tilt, stick, 1.0 - exp(-TILT_EVENING * delta))
+		return _tilt
 	if not Settings.gyro_steering or not InputSetup.using_pad:
 		_tilt = 0.0
 		return stick
 	# Evened out a little, or shaking hands and crashes get into the steering.
-	_tilt = lerpf(_tilt, PadFeel.tilt(PadFeel.gravity()), 1.0 - exp(-25.0 * delta))
+	_tilt = lerpf(_tilt, PadFeel.tilt(PadFeel.gravity()), 1.0 - exp(-TILT_EVENING * delta))
 	return clampf(stick + PadFeel.tilt_steer(_tilt, Settings.gyro_degrees), -1.0, 1.0)
 
 

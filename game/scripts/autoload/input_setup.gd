@@ -12,6 +12,8 @@ const TRIGGER_DEADZONE := 0.05
 const LOOK_DEADZONE := 0.35
 ## The steering stick, pulled well back: not by accident in a turn.
 const AIM_DEADZONE := 0.7
+## Steam already leaves out the smallest tilts.
+const TILT_DEADZONE := 0.05
 
 ## action name -> {deadzone, keys: [Key], buttons: [JoyButton], axes: [[JoyAxis, direction]]}
 const ACTIONS := {
@@ -129,6 +131,11 @@ const PAD_AXES := {
 ## the mouse pointer keeps out of the way.
 static var using_pad := false
 static var _playstation := false
+## Whether Steam turns tilting into the left stick (a Steam Deck's gyro can't
+## be had any other way). The stick then only steers: the menus and everything
+## else would jump about with every move of the hands.
+static var tilts_stick := false
+var _until_look := 0.0
 
 
 func _enter_tree() -> void:
@@ -136,6 +143,44 @@ func _enter_tree() -> void:
 	_let_pads_into_menus()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	using_pad = not Input.get_connected_joypads().is_empty()
+
+
+## Gyro steering is on, but no gamepad tells how it's held: it comes as the
+## left stick, if at all. Gamepads come and go, so this keeps looking.
+func _process(delta: float) -> void:
+	_until_look -= delta
+	if _until_look > 0.0:
+		return
+	_until_look = 0.5
+	PadFeel.sense(Settings.gyro_steering)
+	var tilts := Settings.gyro_steering and not Input.get_connected_joypads().is_empty() and PadFeel.gravity() == Vector3.ZERO
+	if tilts != tilts_stick:
+		tilts_stick = tilts
+		Settings.apply_controls()
+
+
+static func is_tilt(event: InputEvent) -> bool:
+	return tilts_stick and event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
+
+
+## Gives the stick that isn't tilted to the menus.
+static func _pick_menu_stick() -> void:
+	for entry in [["ui_left", 0, -1.0], ["ui_right", 0, 1.0], ["ui_up", 1, -1.0], ["ui_down", 1, 1.0]]:
+		for old in InputMap.action_get_events(entry[0]):
+			if old is InputEventJoypadMotion:
+				InputMap.action_erase_event(entry[0], old)
+		var motion := InputEventJoypadMotion.new()
+		motion.device = ANY_PAD
+		motion.axis = menu_axes()[entry[1]]
+		motion.axis_value = entry[2]
+		InputMap.action_add_event(entry[0], motion)
+
+
+## The stick that moves through menus: [sideways, up and down].
+static func menu_axes() -> Array[JoyAxis]:
+	if tilts_stick:
+		return [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]
+	return [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
 
 
 ## Godot binds the d-pad and stick to its menus, but no button to press or go
@@ -150,6 +195,8 @@ static func _let_pads_into_menus() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if is_tilt(event):
+		return  # says nothing about which device is in use
 	var pad := using_pad
 	if (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
 		pad = true
@@ -226,7 +273,12 @@ static func apply_bindings(bindings: Dictionary, steering_deadzone := STICK_DEAD
 					InputMap.action_erase_event(action, old)
 			InputMap.action_add_event(action, event)
 	for action in ["steer_left", "steer_right"]:
-		InputMap.action_set_deadzone(action, steering_deadzone)
+		InputMap.action_set_deadzone(action, minf(steering_deadzone, TILT_DEADZONE) if tilts_stick else steering_deadzone)
+	if tilts_stick:  # looking back throws back as well
+		for event in InputMap.action_get_events("throw_back"):
+			if is_tilt(event):
+				InputMap.action_erase_event("throw_back", event)
+	_pick_menu_stick()
 
 
 ## Gives an action a new key or pad button. Whatever else had it gets this

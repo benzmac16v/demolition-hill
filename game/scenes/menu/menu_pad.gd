@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The menu from a gamepad. The d-pad or left stick moves, and keeps moving
+# The menu from a gamepad. The d-pad or left stick (the right one if the left
+# is for tilting) moves, and keeps moving
 # while held; left and right change a list, number or slider without opening
 # it; A types into a text box with keys on the screen; the shoulder buttons
 # switch tabs. Arrow keys change lists and numbers the same way.
@@ -35,7 +36,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var used := false
 	if event is InputEventJoypadMotion:
-		used = event.axis == JOY_AXIS_LEFT_X or event.axis == JOY_AXIS_LEFT_Y  # see _process
+		used = event.axis <= JOY_AXIS_RIGHT_Y  # see _process
 	elif event is InputEventJoypadButton:
 		used = DPAD.has(event.button_index) or (event.pressed and _press(event.button_index))
 	elif event is InputEventKey and event.pressed and _keyboard == null:
@@ -107,16 +108,17 @@ func _process(delta: float) -> void:
 			step(_held)
 
 
-## Which way the d-pad or the left stick of any gamepad is held.
+## Which way the d-pad or the menu stick of any gamepad is held.
 func _pushed() -> Vector2i:
 	var pads := Input.get_connected_joypads()
+	var axes := InputSetup.menu_axes()
 	if pads.is_empty():
 		pads = [0]
 	for pad in pads:
 		for button in DPAD:
 			if Input.is_joy_button_pressed(pad, button):
 				return DPAD[button]
-		var stick := Vector2(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X), Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y))
+		var stick := Vector2(Input.get_joy_axis(pad, axes[0]), Input.get_joy_axis(pad, axes[1]))
 		var along := maxf(absf(stick.x), absf(stick.y))
 		if along > (PUSHED if _held == Vector2i.ZERO else RELEASED):
 			if absf(stick.x) > absf(stick.y):

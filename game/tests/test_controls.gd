@@ -344,3 +344,41 @@ func test_gyro_steering_explains_a_gamepad_without_a_gyro() -> void:
 	assert_true(page._tilt_note.visible == (PadFeel.gravity() == Vector3.ZERO), "no word about the missing gyro")
 	page._reset()
 	assert_true(not Settings.gyro_steering, "still on after a reset")
+
+
+func _stick(axis: JoyAxis, to: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = to
+	Input.parse_input_event(event)
+	for i in 3:
+		await tree.process_frame
+
+
+func test_a_gyro_that_comes_as_the_stick_leaves_the_menus_alone() -> void:
+	_keep_settings()
+	var menu := await _menu("home")
+	InputSetup.set_process(false)
+	InputSetup.tilts_stick = true
+	Settings.apply_controls()
+	InputSetup.using_pad = false
+	menu._nav_buttons.play.grab_focus()
+	await _stick(JOY_AXIS_LEFT_Y, 1.0)
+	assert_true(menu._nav_buttons.play.has_focus(), "tilting moved to %s" % _focus())
+	assert_true(not InputSetup.using_pad, "tilting counts as picking up the gamepad")
+	assert_true(not Input.is_action_pressed("ui_down") and not Input.is_action_pressed("throw_back"), "tilting presses things")
+	await _stick(JOY_AXIS_LEFT_Y, 0.0)
+	await _stick(JOY_AXIS_LEFT_X, 0.5)
+	assert_true(Input.get_axis("steer_left", "steer_right") > 0.4, "it doesn't steer")
+	await _stick(JOY_AXIS_LEFT_X, 0.0)
+	await _stick(JOY_AXIS_RIGHT_Y, 1.0)
+	assert_true(not menu._nav_buttons.play.has_focus(), "the right stick doesn't move")
+	await _stick(JOY_AXIS_RIGHT_Y, 0.0)
+
+	InputSetup.tilts_stick = false
+	Settings.apply_controls()
+	menu._nav_buttons.play.grab_focus()
+	await _stick(JOY_AXIS_LEFT_Y, 1.0)
+	assert_true(not menu._nav_buttons.play.has_focus() and Input.is_action_pressed("throw_back"), "the stick didn't come back")
+	await _stick(JOY_AXIS_LEFT_Y, 0.0)
+	InputSetup.set_process(true)

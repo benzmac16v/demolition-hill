@@ -462,8 +462,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			Game.restart_round()
 		else:
 			restart_armed = LEAVE_CONFIRM_SECONDS
-	elif not player.is_alive() and (event.is_action_pressed("steer_left") or event.is_action_pressed("steer_right")):
+	elif not player.is_alive() and not InputSetup.is_tilt(event) and (event.is_action_pressed("steer_left") or event.is_action_pressed("steer_right")):
 		_cycle_spectate(-1 if event.is_action_pressed("steer_left") else 1)
+	elif not player.is_alive() and InputSetup.tilts_stick and (event.is_action_pressed("look_left") or event.is_action_pressed("look_right")):
+		_cycle_spectate(-1 if event.is_action_pressed("look_left") else 1)
 	elif event.is_action_pressed("pause"):
 		# Rounds can't pause (online), so leaving takes a second press.
 		if not career_event.is_empty() and (is_finished() or leave_armed > 0.0):

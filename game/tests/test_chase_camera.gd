@@ -11,6 +11,8 @@ var _camera: Camera3D
 
 ## A camera behind a car that faces north (-Z), at rest.
 func _watch() -> void:
+	for i in 2:  # InputSetup sets up a real gamepad's gyro first
+		await tree.process_frame
 	# A real stick is never quite still, and would undo the pretend pushes.
 	for action in LOOKS:
 		InputMap.action_erase_events(action)

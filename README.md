@@ -71,7 +71,8 @@ brakes for you. It adds no grip; turn it off to do your own footwork.
 
 **Gyro steering** (same page) steers by tilting the gamepad like a wheel. On a
 Steam Deck, set the gyro to work as the left stick in Steam's controller
-settings for the game instead: Steam doesn't pass the gyro on.
+settings for the game as well: Steam doesn't pass the gyro on. The left stick
+then only steers, and menus use the D-pad or the right stick.
 
 Change any of these, the camera speed, shake, vibration and stick feel under
 **Settings → Controls, camera and transmission**.

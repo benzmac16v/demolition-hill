@@ -19,7 +19,7 @@ const SLIDERS := [
 	["Tilt for full lock", &"gyro_degrees", 15.0, 70.0, 5.0, "%d°"],
 ]
 ## What to do about a gamepad that doesn't say how it's held.
-const NO_TILT := "No tilt from this gamepad. On a Steam Deck, Steam keeps the gyro to itself: open this game's controller settings in Steam and set the gyro to work as the left stick, or use a gamepad with motion sensors."
+const NO_TILT := "This gamepad keeps its tilt to itself. On a Steam Deck, open this game's controller settings in Steam and set the gyro to work as the left stick. While this is on, the left stick only steers: menus use the D-pad or the right stick."
 
 ## Waiting for the key or button to use: nothing else may act on it.
 static var listening := false
@@ -29,7 +29,6 @@ var _help: CheckButton
 var _gyro: CheckButton
 var _tilt_bar: ProgressBar
 var _tilt_note: Label
-var _sensing := false
 var _sliders := {}
 var _keys := {}  # action -> [keyboard button, pad button]
 var _action := ""
@@ -119,8 +118,6 @@ func _init() -> void:
 
 func _exit_tree() -> void:
 	_stop()
-	if _sensing:
-		PadFeel.sense(false)
 
 
 ## A list to pick the gearbox from; it's on the car's page as well.
@@ -187,9 +184,6 @@ func _stop() -> void:
 ## The tilt as it is now, to try it out.
 func _show_tilt() -> void:
 	var on := Settings.gyro_steering and is_visible_in_tree()
-	if on != _sensing:
-		_sensing = on
-		PadFeel.sense(on)
 	var pull := PadFeel.gravity() if on else Vector3.ZERO
 	(_tilt_bar.get_parent() as Control).visible = on and pull != Vector3.ZERO
 	_tilt_note.visible = on and pull == Vector3.ZERO
@@ -207,7 +201,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _action == "":
+	if _action == "" or InputSetup.is_tilt(event):
 		return
 	if event is InputEventMouseButton:
 		if event.pressed:
