@@ -13,7 +13,7 @@ const Kind := ArcadeItems.Kind
 ## Things on the track.
 enum Thing { WRENCH, TIRE, BOMB, OIL }
 ## What a car can be going through.
-enum Effect { SPIN, NITRO, HOOKED, MUDDY, ARMOR, SAFE }
+enum Effect { SPIN, NITRO, HOOKED, MUDDY, ARMOR, SAFE, GRIP }
 ## How something ended.
 enum End { GONE, HIT, BANG }
 enum Event { CRATE = 1, CARRY, THING, END, EFFECT, NOTE }
@@ -36,9 +36,16 @@ const CRATE_BACK_SECONDS := 4.0
 ## Finding out what's in it.
 const OPENING_SECONDS := 1.0
 
-const SECONDS := {Effect.SPIN: 1.4, Effect.NITRO: 2.4, Effect.HOOKED: 2.6, Effect.MUDDY: 5.0, Effect.ARMOR: 12.0, Effect.SAFE: 2.0}
+const SECONDS := {Effect.SPIN: 1.4, Effect.NITRO: 2.4, Effect.HOOKED: 2.6, Effect.MUDDY: 5.0, Effect.ARMOR: 12.0, Effect.SAFE: 2.0, Effect.GRIP: 3.9}
 const SPIN_GRIP := 0.25
-const NITRO_GRIP := 1.25
+## On nitro, and for 1.5 s after, the car goes where it's steered: the tires
+## can't do that alone, and with that much grip they'd roll it over.
+const NITRO_GRIP := 1.5
+const RAILS_FADE := 0.5  # s, letting go of it gently
+const RAILS_SIDE := 9.0  # 1/s, how fast sliding sideways ends
+const RAILS_TURN := 10.0  # 1/s, how fast it takes up a turn
+const RAILS_RADIUS := 8.0  # m, the tightest turn
+const RAILS_CORNERING := 24.0  # m/s²
 const NITRO_PUSH := 7.0  # m/s²
 const NITRO_TOP := 55.0  # m/s
 const HOOK_REACH := 70.0
@@ -378,11 +385,14 @@ func _begin(id: int, effect: int, other: int) -> void:
 	match effect:
 		Effect.SPIN:
 			_stop(id, Effect.NITRO)
+			_stop(id, Effect.GRIP)
 			_stop(id, Effect.HOOKED)
 			_spin_way[id] = 1.0 if other == 0 else -1.0
 			if fresh:
 				car.grip_scale *= SPIN_GRIP
 		Effect.NITRO:
+			_begin(id, Effect.GRIP, 0)
+		Effect.GRIP:
 			if fresh:
 				car.grip_scale *= NITRO_GRIP
 		Effect.HOOKED:
@@ -399,7 +409,7 @@ func _stop(id: int, effect: int) -> void:
 	match effect:
 		Effect.SPIN:
 			_cars[id].grip_scale /= SPIN_GRIP
-		Effect.NITRO:
+		Effect.GRIP:
 			_cars[id].grip_scale /= NITRO_GRIP
 		Effect.HOOKED:
 			_hooked[id] = -1
@@ -451,6 +461,8 @@ func _go_through_effects(delta: float) -> void:
 						_spin(id, car, delta)
 					Effect.NITRO:
 						_push(car, -car.global_basis.z, NITRO_PUSH * delta, NITRO_TOP)
+					Effect.GRIP:
+						_on_rails(car, minf(_effects[id][effect] / RAILS_FADE, 1.0), delta)
 			if effect == Effect.HOOKED:
 				_reel_in(id, delta)
 			if has(id, effect) and _effects[id][effect] <= 0.0:
@@ -467,6 +479,24 @@ func _spin(id: int, car: Car, delta: float) -> void:
 	car.angular_velocity += up * (rate - car.angular_velocity.dot(up))
 	var flat := car.linear_velocity * exp(-0.8 * delta)
 	car.linear_velocity = Vector3(flat.x, car.linear_velocity.y, flat.z)
+
+
+## Turns the car as it's steered, and what it's doing sideways into forward.
+static func _on_rails(car: Car, much: float, delta: float) -> void:
+	if much <= 0.0 or not car.is_alive() or range(4).filter(func(wheel): return car.is_wheel_in_contact(wheel)).size() < 3:
+		return
+	var up := car.global_basis.y
+	var ahead := -car.global_basis.z
+	var speed := car.linear_velocity.dot(ahead)
+	if up.y < 0.6 or speed < 3.0:
+		return  # tipping over, backing up or going into a wall: leave it alone
+	var rate := -car.get_driver_input()[2] * minf(speed / RAILS_RADIUS, RAILS_CORNERING / speed)
+	car.angular_velocity += up * (rate - car.angular_velocity.dot(up)) * much * (1.0 - exp(-RAILS_TURN * delta))
+	var side := car.global_basis.x
+	var slide := car.linear_velocity.dot(side)
+	var left := slide * exp(-RAILS_SIDE * much * delta)
+	# An impulse: setting the velocity would undo this tick's push.
+	car.apply_central_impulse((side * (left - slide) + ahead * (sqrt(speed * speed + slide * slide - left * left) - speed)) * car.mass)
 
 
 static func _push(car: Car, way: Vector3, speed: float, top: float) -> void:

@@ -239,7 +239,7 @@ func test_nitro_and_the_hook_pull() -> void:
 	arcade.use(0)
 	await physics_frames(120)
 	assert_true(round_node.player.get_forward_speed() > before + 4.0, "nitro: %.1f to %.1f m/s" % [before, round_node.player.get_forward_speed()])
-	await physics_frames(int(ArcadeRace.SECONDS[Effect.NITRO] * 120.0))
+	await physics_frames(int(ArcadeRace.SECONDS[Effect.GRIP] * 120.0))
 	assert_almost(round_node.player.grip_scale, grip, "the grip stayed", 0.001)
 
 	# Nobody ahead: the hook stays in hand.
@@ -248,6 +248,45 @@ func test_nitro_and_the_hook_pull() -> void:
 	await physics_frames(10)
 	arcade.use(1)
 	assert_true(arcade.carried[1] == Kind.HOOK, "threw the hook at nobody")
+
+
+## Full lock at speed, and how far it slides (degrees) and turns (rad/s).
+func _corner(round_node: Node, with_nitro: bool, seconds: float) -> Array:
+	var car: Car = round_node.player
+	round_node._track.place(car, 20.0)
+	car.respawn(round_node._track.transform_at(20.0))
+	await physics_frames(60)
+	car.linear_velocity = -car.global_basis.z * 20.0
+	if with_nitro:
+		round_node.arcade.start(0, Effect.NITRO)
+		# Sideways already: it has to catch that as well.
+		car.linear_velocity += car.global_basis.x * 6.0
+	var worst := 0.0
+	var turned := 0.0
+	for i in int(seconds * 120.0):
+		car.set_driver_input(1.0, 0.0, 0.35 * signf(sin(i / 24.0)), false)
+		await physics_frames(1)
+		var v := car.linear_velocity
+		if i > 60:
+			worst = maxf(worst, rad_to_deg(absf(atan2(v.dot(car.global_basis.x), v.dot(-car.global_basis.z)))))
+			turned = maxf(turned, absf(car.angular_velocity.dot(car.global_basis.y)))
+	return [worst, turned, car.global_basis.y.y]
+
+
+func test_nitro_goes_where_it_is_steered_and_lets_go_after_the_push() -> void:
+	var round_node: Node = await _start(0)
+	var plain: Array = await _corner(round_node, false, 1.8)
+	var nitro: Array = await _corner(round_node, true, 1.8)
+	print("      slide %.1f and turn %.2f plain, %.1f and %.2f on nitro" % [plain[0], plain[1], nitro[0], nitro[1]])
+	assert_true(nitro[0] < 6.0 and nitro[2] > 0.9, "slides %.1f degrees on nitro" % nitro[0])
+	assert_true(nitro[1] > 0.15, "hardly turns")
+
+	var arcade: ArcadeRace = round_node.arcade
+	arcade.start(0, Effect.NITRO)
+	await physics_frames(int(ArcadeRace.SECONDS[Effect.NITRO] * 120.0) + 12)
+	assert_true(not arcade.has(0, Effect.NITRO) and arcade.has(0, Effect.GRIP), "the grip went with the push")
+	arcade.start(0, Effect.SPIN)
+	assert_true(not arcade.has(0, Effect.GRIP), "a hit doesn't get through the grip")
 
 
 func test_a_wreck_is_towed_back_into_the_race() -> void:
