@@ -81,6 +81,30 @@ func _get_ready() -> void:
 	_fire_material()
 
 
+## One of everything that turns up during a race, to be drawn before the
+## start (see FirstLook).
+func samples() -> Array[Node3D]:
+	var made: Array[Node3D] = []
+	for kind: int in LOOKS.values():
+		made.append(_sample(ArcadeModels.of(kind)))
+	made.append(_sample(_plate_mesh()))
+	made.append(_sample(_slick_mesh(), _slick_material, false))
+	made.append(_sample(_cable_mesh(), _plain(ArcadeModels.YELLOW)))
+	for glows: bool in [true, false]:
+		var bits := _make_burst(Color.WHITE, 4, 1.0, 0.1, glows, 0.7)
+		bits.amount_ratio = 0.0
+		made.append(bits)
+	return made
+
+
+static func _sample(mesh: Mesh, material: Material = null, shadow := true) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
 ## For the player's ears only: something in the HUD.
 func play_flat(sound: String) -> void:
 	if _flat == null:
@@ -206,17 +230,19 @@ func _wear(worn: Dictionary, what: String, on: bool, make: Callable) -> void:
 
 
 func _cable() -> Node3D:
-	var node := MeshInstance3D.new()
+	var node := _sample(_cable_mesh(), _plain(ArcadeModels.YELLOW))
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(node)
+	return node
+
+
+static func _cable_mesh() -> CylinderMesh:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.035
 	mesh.bottom_radius = 0.035
 	mesh.height = 1.0
 	mesh.radial_segments = 6
-	node.mesh = mesh
-	node.material_override = _plain(ArcadeModels.YELLOW)
-	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(node)
-	return node
+	return mesh
 
 
 static func _plain(color: Color) -> StandardMaterial3D:
@@ -361,6 +387,13 @@ func _flash(at: Vector3) -> void:
 
 ## A one-off puff of bits.
 func _burst(at: Vector3, color: Color, count: int, speed: float, size: float, glows := false, seconds := 0.7) -> void:
+	var bits := _make_burst(color, count, speed, size, glows, seconds)
+	add_child(bits)
+	bits.global_position = at
+	bits.finished.connect(bits.queue_free)
+
+
+static func _make_burst(color: Color, count: int, speed: float, size: float, glows: bool, seconds: float) -> GPUParticles3D:
 	var bits := GPUParticles3D.new()
 	bits.amount = maxi(4, int(count * CarEffects.density))
 	bits.lifetime = seconds
@@ -382,7 +415,5 @@ func _burst(at: Vector3, color: Color, count: int, speed: float, size: float, gl
 	quad.size = Vector2.ONE * size
 	quad.material = _fire_material() if glows else CarEffects.puff_material()
 	bits.draw_pass_1 = quad
-	add_child(bits)
-	bits.global_position = at
 	bits.emitting = true
-	bits.finished.connect(bits.queue_free)
+	return bits
