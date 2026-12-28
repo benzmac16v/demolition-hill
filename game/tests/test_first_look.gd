@@ -27,6 +27,9 @@ func test_draws_the_rare_things_then_hides_them() -> void:
 	var holder := spawn(Node3D.new())
 	var gear := car.get_node("Details/RunningGear") as RunningGear
 	var bits := car.find_children("*", "GPUParticles3D", true, false)
+	(car.get_node("Effects") as CarEffects).set_process(false)  # it turns a parked car's mud down
+	for one: GPUParticles3D in bits:
+		one.amount_ratio = 0.6
 
 	# Act
 	var look := FirstLook.begin(holder, car, [MeshInstance3D.new()])
@@ -40,7 +43,7 @@ func test_draws_the_rare_things_then_hides_them() -> void:
 	assert_true(not is_instance_valid(look), "still there after its frames")
 	assert_true(not gear.visible, "running gear of a sound car stays visible")
 	for one: GPUParticles3D in bits:
-		assert_true(one.amount_ratio > 0.0, "%s stays empty" % one.name)
+		assert_true(is_equal_approx(one.amount_ratio, 0.6) and not one.emitting, "%s wasn't put back" % one.name)
 
 
 func test_a_hurt_car_keeps_its_running_gear() -> void:
