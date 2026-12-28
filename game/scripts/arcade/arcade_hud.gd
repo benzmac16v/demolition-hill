@@ -24,6 +24,9 @@ var _mud: Control
 var _shown := -1
 var _picture_age := 0.0
 var _was_opening := false
+## Every item at once, for the first frames.
+var _all: Node3D
+var _all_frames := FirstLook.FRAMES
 
 
 func setup(race: ArcadeRace, round_node: Node) -> void:
@@ -81,6 +84,7 @@ func _build() -> void:
 	_picture.add_child(lamp)
 	_model = MeshInstance3D.new()
 	_picture.add_child(_model)
+	_draw_all_once()
 
 	_name = _label(column, 24, FairTheme.CREAM)
 	_about = _label(column, 15, FairTheme.CREAM)
@@ -100,6 +104,17 @@ func _build() -> void:
 	add_child(_news)
 
 
+## Every item in the picture once, before the start: drawing one there for the
+## first time stops the game for most of a second (see FirstLook).
+func _draw_all_once() -> void:
+	_all = Node3D.new()
+	for kind in range(1, ArcadeItems.NAMES.size()):
+		var item := MeshInstance3D.new()
+		item.mesh = ArcadeModels.of(kind)
+		_all.add_child(item)
+	_picture.add_child(_all)
+
+
 static func _label(parent: Node, size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -110,6 +125,13 @@ static func _label(parent: Node, size: int, color: Color) -> Label:
 
 
 func _process(delta: float) -> void:
+	if _all != null:
+		# Asked for here because hiding the box cancels it.
+		_picture.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_all_frames -= 1
+		if _all_frames < 0:
+			_all.queue_free()
+			_all = null
 	var me: int = _round.player_id
 	_news_left = maxf(_news_left - delta, 0.0)
 	_news.visible = _news_left > 0.0 and not _round.is_finished()
