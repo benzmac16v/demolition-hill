@@ -314,13 +314,81 @@ TEST_SUITE("gearbox") {
 
     TEST_CASE("floored at low revs, it kicks down a gear") {
         Gearbox box;
-        box.update(kDt, pedals(0.0, 0.0), 10.0, 2600.0);
-        for (int i = 0; i < 60; ++i) box.update(kDt, pedals(0.2, 0.0), 10.0, 1800.0);
+        box.update(kDt, pedals(0.0, 0.0), 6.0, 1200.0);
+        for (int i = 0; i < 60; ++i) box.update(kDt, pedals(0.2, 0.0), 6.0, 800.0);
         REQUIRE(box.gear() == 2);
 
-        box.update(kDt, pedals(1.0, 0.0), 10.0, 1800.0);
+        box.update(kDt, pedals(1.0, 0.0), 6.0, 1300.0);
 
         CHECK(box.gear() == 1);
+    }
+
+    TEST_CASE("floored at 40 mph it stays in second") {
+        // Chrysler's 1966-77 manual: into first only below 27 to 32 mph.
+        Gearbox box;
+        box.update(kDt, pedals(0.0, 0.0), 6.0, 1200.0);
+        for (int i = 0; i < 60; ++i) box.update(kDt, pedals(0.3, 0.0), 17.0, 1700.0);
+        REQUIRE(box.gear() == 2);
+
+        for (int i = 0; i < 60; ++i) box.update(kDt, pedals(1.0, 0.0), 17.9, 1950.0);
+
+        CHECK(box.gear() == 2);
+    }
+
+    TEST_CASE("lifting off keeps a high gear down to walking pace") {
+        Gearbox box;
+        const double final_drive = GearboxParams{}.final_drive;
+        const auto coast = [&](double top_rpm) {
+            for (int i = 0; i < 240; ++i) box.update(kDt, pedals(0.0, 0.0), 5.0, top_rpm * box.overall_ratio() / final_drive);
+            return box.gear();
+        };
+
+        CHECK(coast(1500.0) == 3);
+        CHECK(coast(550.0) == 3);
+        CHECK(coast(150.0) == 1);
+    }
+
+    TEST_CASE("an automatic hands over between gears under power, a manual doesn't") {
+        Gearbox automatic, manual;
+        automatic.update(kDt, pedals(1.0, 0.0), 20.0, 4400.0);
+        double least = 1.0;
+        const double first = automatic.felt_ratio();
+        for (int i = 0; i < 20; ++i) {
+            automatic.update(kDt, pedals(1.0, 0.0), 20.0, 2600.0);
+            least = std::min(least, automatic.pull_through());
+        }
+        DriverInput second = pedals(1.0, 0.0);
+        second.gear = 2;
+        manual.update_manual(kDt, second, 10.0, 200.0, 5000.0);
+
+        CHECK(least == doctest::Approx(0.6).epsilon(0.02));
+        CHECK(automatic.felt_ratio() < first);
+        CHECK(automatic.felt_ratio() > automatic.overall_ratio());
+        CHECK(manual.pull_through() == 0.0);
+    }
+
+    TEST_CASE("first gear in Drive freewheels, a manual's doesn't") {
+        Gearbox automatic, manual;
+        manual.update_manual(kDt, {}, 0.0, 0.0, 5000.0);
+        for (int i = 0; i < 60; ++i) {
+            automatic.update(kDt, pedals(0.0, 0.0), 2.0, 300.0);
+            DriverInput first;
+            first.gear = 1;
+            manual.update_manual(kDt, first, 2.0, 50.0, 5000.0);
+        }
+
+        CHECK(automatic.braking_through() == 0.0);
+        CHECK(manual.braking_through() == 1.0);
+    }
+
+    TEST_CASE("wheels that spin past the shift point for a while shift up") {
+        Gearbox box;
+        for (int i = 0; i < 40; ++i) box.update(kDt, pedals(1.0, 0.0), 2.0, 500.0, true, 4800.0);
+        CHECK(box.gear() == 1);
+
+        for (int i = 0; i < 40; ++i) box.update(kDt, pedals(1.0, 0.0), 2.0, 500.0, true, 4800.0);
+
+        CHECK(box.gear() == 2);
     }
 
     TEST_CASE("holding brake at a standstill engages reverse after a delay") {
@@ -348,7 +416,34 @@ TEST_SUITE("gearbox") {
 
         for (int i = 0; i < 120; ++i) box.update(kDt, pedals(0.0, 1.0), 8.0, 1500.0);
 
-        CHECK(box.gear() == 1);
+        CHECK(box.gear() > 0);
+    }
+
+    TEST_CASE("the press that stops the car takes longer to select reverse than a fresh one") {
+        Gearbox held, fresh;
+        for (int i = 0; i < 60; ++i) held.update(kDt, pedals(0.0, 1.0), 4.0, 700.0);
+
+        for (int i = 0; i < 40; ++i) {
+            held.update(kDt, pedals(0.0, 1.0), 0.0, 0.0);
+            fresh.update(kDt, pedals(0.0, 1.0), 0.0, 0.0);
+        }
+        CHECK(fresh.gear() == -1);
+        CHECK(held.gear() > 0);
+
+        for (int i = 0; i < 40; ++i) held.update(kDt, pedals(0.0, 1.0), 0.0, 0.0);
+        CHECK(held.gear() == -1);
+    }
+
+    TEST_CASE("shoved backward in reverse, a floored throttle drives out of it") {
+        for (const auto& [speed, gear] : {std::pair{-1.5, 1}, std::pair{-6.0, -1}}) {
+            Gearbox box;
+            for (int i = 0; i < 40; ++i) box.update(kDt, pedals(0.0, 1.0), 0.0, 0.0);
+            REQUIRE(box.gear() == -1);
+
+            for (int i = 0; i < 10; ++i) box.update(kDt, pedals(1.0, 0.0), speed, 500.0);
+
+            CHECK(box.gear() == gear);
+        }
     }
 
     TEST_CASE("throttle at a standstill in reverse returns to drive") {

@@ -23,6 +23,8 @@ struct EngineParams {
     double engine_brake_torque = 60.0;  // N*m drag with throttle closed
     double engine_brake_fade = 0.15;    // throttle opening where that drag is gone
     double torque_scale = 1.0;          // tuning multiplier on the whole curve
+    double idle_push = 45.0;            // N*m it pushes the converter with at idle: what makes a car in gear creep
+    double inertia = 0.25;              // kg*m^2, crank, flywheel and converter
 };
 
 // Another engine: `torques` in N*m, at each of kCurveAt.
@@ -43,13 +45,18 @@ struct GearboxParams {
     double final_drive = 2.73;
     double efficiency = 0.85;
     double upshift_rpm = 4300.0;          // at full throttle
-    double light_throttle_upshift_rpm = 2400.0;
-    double downshift_rpm = 1500.0;
+    double light_throttle_upshift_rpm = 1000.0;
+    double downshift_rpm = 1500.0;        // at full throttle
+    double light_throttle_downshift_rpm = 500.0;
     double manual_shift_time = 0.18;      // s, with a driver on the lever
     double manual_direction_speed = 3.0;  // m/s, fastest a driver can swap forward and reverse
-    double shift_time = 0.35;             // s with no drive torque while shifting
+    double shift_time = 0.35;             // s one clutch takes over from the other in
+    double shift_dip = 0.4;               // share of the pull gone half way through that
+    double spinning_upshift_delay = 0.5;  // s the wheels must have spun past the shift point
     double reverse_engage_speed = 0.6;    // m/s, below this the brake pedal selects reverse
     double reverse_engage_delay = 0.25;   // s the brake must be held at a stop
+    double reverse_after_stop = 0.6;      // s, if it's the press that stopped the car
+    double shoved_speed = 3.0;            // m/s; up to this a floored throttle drives out of reverse
 };
 
 // Moves the automatic's shift points to suit an engine's redline.
@@ -97,8 +104,11 @@ public:
     // trigger a downshift under load). allow_direction_change:
     // false while parked on a moving body (the trailer), so holding the brake
     // there keeps the car braked instead of selecting reverse.
+    // spinning_rpm: the same from the driven wheels' own speed: once they have
+    // spun past the shift point for a while it shifts up, as the governor sits
+    // on the output shaft.
     PedalCommand update(double dt, const DriverInput& input, double forward_speed, double road_rpm,
-                        bool allow_direction_change = true);
+                        bool allow_direction_change = true, double spinning_rpm = 0.0);
 
     // Manual: whether `gear` can be engaged. wheel_rpm: speed of the driven
     // wheels as the road turns them, + = forward.
@@ -113,6 +123,16 @@ public:
 
     // Signed overall ratio (gear * final drive); negative in reverse.
     double overall_ratio() const { return ratio_of(gear_); }
+    // The same as the driveline feels it: an automatic hands over from one gear
+    // to the next under power.
+    double felt_ratio() const;
+    // Share of the engine's pull that gets through a shift: all but nothing in
+    // a manual's, most of it in an automatic's.
+    double pull_through() const;
+    // Share of the engine's braking that reaches the wheels: an automatic in
+    // Drive holds first with a one-way clutch, which freewheels, and second
+    // barely grips.
+    double braking_through() const;
 
     const GearboxParams& params() const { return params_; }
 
@@ -120,11 +140,16 @@ private:
     // Whether the automatic drops a gear, from the engine speed the road gives it.
     bool wants_lower(double rpm, double upshift_at, double throttle) const;
     double ratio_of(int gear) const;
+    double shifted() const;  // 0..1, how far through a shift it is
 
     GearboxParams params_;
     int gear_ = 1;
     double shift_timer_ = 0.0;
     double reverse_timer_ = 0.0;
+    double spinning_timer_ = 0.0;
+    int from_gear_ = 1;             // the one a shift leaves
+    bool manual_ = false;
+    bool brake_since_rolling_ = false;  // the brake hasn't been let go of since the car moved
 };
 
 }  // namespace dh::vehicle

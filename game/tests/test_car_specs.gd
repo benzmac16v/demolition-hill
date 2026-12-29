@@ -251,6 +251,7 @@ func test_a_bashed_body_twists_more() -> void:
 	cars[1].set_damage_state(PackedByteArray([20, 20, 20, 20, 100, 100, 30, 30, 30, 30]))
 	# A block under one front wheel and the opposite back one.
 	for car in cars:
+		car.set_driver_input(0.0, 0.0, 0.0, true)
 		for corner: Vector2 in [Vector2(-0.8, -1.5), Vector2(0.8, 1.5)]:
 			var block := StaticBody3D.new()
 			var shape := CollisionShape3D.new()

@@ -13,7 +13,8 @@ extends RefCounted
 ## slip: how far full throttle can spin the wheels with driving help on.
 ## final: axle ratio. ratios: the gears, first to top. idle, redline: rpm, and
 ## the automatic shifts to suit. curve: where in between it pulls (CURVES).
-## locked: 1 if both back wheels always turn together, as in a limited-slip axle.
+## locked: 1 if both back wheels always turn together, welded; 0.5 for a
+## limited-slip axle, whose clutches slip in a turn.
 ## front_drive: share of the engine that goes to the front wheels. drag: how
 ## much air it pushes, drag coefficient times frontal area, m^2. give: how far
 ## side force bends the front wheels straight, rad per g. lock: degrees the
@@ -29,7 +30,7 @@ const SPECS := {
 		"about": "Soft and steady. No vices, no surprises.",
 	},
 	CarBodyBuilder.Style.COUPE: {
-		"mass": 1720.0, "power": 0.981, "brakes": 1.0, "rear_brakes": 0.75, "body": 0.92, "firm": 1.15, "lean": 1.1,
+		"mass": 1720.0, "power": 1.001, "brakes": 1.0, "rear_brakes": 0.75, "body": 0.92, "firm": 1.15, "lean": 1.1,
 		"height": -0.02, "balance": -0.18, "tires": 11.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.92, "give": 0.04,
 		"idle": 720.0, "redline": 5200.0, "curve": "lazy", "ratios": [2.52, 1.52, 1.0],
@@ -43,7 +44,7 @@ const SPECS := {
 		"about": "Heavy at the back: the tail swings wide and hits hard.",
 	},
 	CarBodyBuilder.Style.HATCH: {
-		"mass": 1100.0, "power": 0.343, "brakes": 0.75, "rear_brakes": 0.75, "body": 0.8, "firm": 1.25, "lean": 1.1,
+		"mass": 1100.0, "power": 0.355, "brakes": 0.75, "rear_brakes": 0.75, "body": 0.8, "firm": 1.25, "lean": 1.1,
 		"height": 0.04, "balance": -0.1, "tires": 12.5, "slip": 0.2,
 		"front_drive": 0.0, "final": 3.2, "locked": 0, "drag": 0.8, "give": 0.03,
 		"idle": 850.0, "redline": 5700.0, "curve": "four", "ratios": [3.65, 1.97, 1.37, 1.0],
@@ -57,9 +58,9 @@ const SPECS := {
 		"about": "Tall, slow and hard to stop. So is what it hits.",
 	},
 	CarBodyBuilder.Style.MUSCLE: {
-		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "rear_brakes": 0.75, "body": 1.25, "firm": 1.25, "lean": 1.2,
+		"mass": 1800.0, "power": 1.23, "brakes": 1.1, "rear_brakes": 0.75, "body": 1.25, "firm": 1.25, "lean": 1.2,
 		"height": -0.02, "balance": -0.195, "tires": 11.0, "slip": 0.25,
-		"front_drive": 0.0, "final": 3.23, "locked": 1, "drag": 0.92, "give": 0.035,
+		"front_drive": 0.0, "final": 3.23, "locked": 0.5, "drag": 0.92, "give": 0.035,
 		"idle": 900.0, "redline": 6000.0, "curve": "cam", "ratios": [2.42, 1.47, 1.0],
 		"about": "The most power, and two back tires that can't hold it.",
 	},
@@ -71,28 +72,28 @@ const SPECS := {
 		"about": "Two hundred thousand miles as a taxi. One more won't hurt.",
 	},
 	CarBodyBuilder.Style.WEDGE: {
-		"mass": 1420.0, "power": 0.586, "brakes": 1.0, "rear_brakes": 0.75, "body": 0.84, "firm": 1.3, "lean": 1.3,
+		"mass": 1420.0, "power": 0.607, "brakes": 1.0, "rear_brakes": 0.75, "body": 0.84, "firm": 1.3, "lean": 1.3,
 		"height": -0.01, "balance": -0.075, "tires": 11.8, "slip": 0.3,
 		"front_drive": 0.0, "final": 3.08, "locked": 0, "drag": 0.68, "give": 0.022,
 		"idle": 750.0, "redline": 5800.0, "curve": "cam", "ratios": [2.95, 1.94, 1.34, 1.0, 0.63],
 		"about": "Low, sharp and sideways. The nose is mostly plastic.",
 	},
 	CarBodyBuilder.Style.ECONOBOX: {
-		"mass": 1150.0, "power": 0.356, "brakes": 0.8, "body": 0.83, "firm": 1.15, "lean": 1.05,
+		"mass": 1150.0, "power": 0.368, "brakes": 0.8, "body": 0.83, "firm": 1.15, "lean": 1.05,
 		"height": 0.05, "balance": -0.3, "tires": 11.9, "slip": 0.16,
 		"front_drive": 1.0, "final": 3.37, "locked": 0, "drag": 0.76, "give": 0.03,
 		"idle": 820.0, "redline": 5500.0, "curve": "four", "ratios": [2.84, 1.6, 1.0],
 		"about": "Slow, simple and cheap to replace. The front wheels do it all.",
 	},
 	CarBodyBuilder.Style.CRUISER: {
-		"mass": 1850.0, "power": 0.843, "brakes": 1.1, "body": 1.05, "firm": 1.1, "lean": 1.15,
+		"mass": 1850.0, "power": 0.851, "brakes": 1.1, "body": 1.05, "firm": 1.1, "lean": 1.15,
 		"height": 0.0, "balance": -0.145, "tires": 10.5, "slip": 0.22,
 		"front_drive": 0.0, "final": 3.08, "locked": 0, "drag": 0.92, "give": 0.04,
 		"idle": 650.0, "redline": 5400.0, "curve": "smooth", "ratios": [2.84, 1.55, 1.0, 0.7],
 		"about": "The derby regular: a frame under it and a V8 in it.",
 	},
 	CarBodyBuilder.Style.COMPACT: {
-		"mass": 1120.0, "power": 0.332, "brakes": 0.8, "body": 0.76, "firm": 1.3, "lean": 1.15,
+		"mass": 1120.0, "power": 0.349, "brakes": 0.8, "body": 0.76, "firm": 1.3, "lean": 1.15,
 		"height": 0.03, "balance": -0.315, "tires": 12.3, "slip": 0.18,
 		"front_drive": 1.0, "final": 4.06, "locked": 0, "drag": 0.68, "give": 0.022,
 		"idle": 800.0, "redline": 6800.0, "curve": "twin_cam", "ratios": [3.25, 1.9, 1.25, 0.91, 0.75],
@@ -178,6 +179,9 @@ static func apply(car: DHVehicle, style: int) -> void:
 	car.reverse_ratio = clampf(spec.ratios[0] * 0.84, 0.2, 20.0)
 	car.set_engine(spec.idle, spec.redline, PackedFloat32Array(CURVES[spec.curve].map(func(share): return share * MOST_TORQUE)))
 	car.locked_differential = spec.locked > 0.5
+	if spec.locked > 0.0 and spec.locked <= 0.5:
+		car.limited_slip = true
+	car.handbrake_torque *= weight
 	car.engine_brake_torque *= clampf(spec.power, 0.3, 2.0)
 	# As hard at the road, whatever the size of the wheel.
 	var brakes: float = (car.brake_torque_front + car.brake_torque_rear) * spec.brakes * car.wheel_radius / 0.36

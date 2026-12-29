@@ -75,9 +75,10 @@ double DamageModel::apply_impact(const ImpactEvent& e) {
     return before - after;
 }
 
-void DamageModel::step(double dt) {
+void DamageModel::step(double dt, double load) {
     if (dt > 0.0 && health(kRadiator) <= 0.0 && alive()) {
-        hurt(kEngine, params_.overheat_rate * dt);
+        hurt(kEngine, params_.overheat_rate * dt *
+                          (params_.overheat_idling + 2.0 * (1.0 - params_.overheat_idling) * std::clamp(load, 0.0, 1.0)));
     }
 }
 

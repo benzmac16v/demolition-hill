@@ -130,10 +130,22 @@ TEST_SUITE("DamageModel") {
         const double engine_before = model.health(kEngine);
 
         // Act: ten seconds of driving.
-        for (int i = 0; i < 1200; ++i) model.step(1.0 / 120.0);
+        for (int i = 0; i < 1200; ++i) model.step(1.0 / 120.0, 0.5);
 
         // Assert
         CHECK(model.health(kEngine) == doctest::Approx(engine_before - 10.0 * model.params().overheat_rate).epsilon(0.01));
+    }
+
+    TEST_CASE("without a radiator an engine lasts longer idling than flat out") {
+        const auto left_after = [](double load) {
+            DamageModel model;
+            while (model.health(kRadiator) > 0.0) model.apply_impact(front_hit(8000.0));
+            const double before = model.health(kEngine);
+            for (int i = 0; i < 1200; ++i) model.step(1.0 / 120.0, load);
+            return before - model.health(kEngine);
+        };
+
+        CHECK(left_after(1.0) > 3.0 * left_after(0.0));
     }
 
     TEST_CASE("hits near a wheel damage that wheel and make the car pull toward it") {
