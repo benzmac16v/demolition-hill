@@ -27,6 +27,10 @@ var _since_reaction := REACTION_GAP
 var _was_holding := {}
 var _progress := {}
 var _raced := false
+## The middle of the cars nearest the stand, and how fast they are (0..1).
+var _watched := Vector3.ZERO
+var _rush := 0.0
+var _middle := Vector3.ZERO
 var _finished := false
 
 
@@ -41,6 +45,8 @@ func setup(round_ref: Node, seats: Array[Vector3]) -> void:
 		# Each stretch starts elsewhere in the loop so it isn't one voice.
 		_murmur[i].play(_murmur[i].stream.get_length() * i / seats.size())
 		_excited[i].play(_excited[i].stream.get_length() * i / seats.size())
+	_middle = seats[seats.size() / 2]
+	_watched = _middle
 	_horn = _player(SoundBank.single("horn"), seats[seats.size() / 2])
 	for car: Car in _round.cars:
 		car.impacted.connect(_on_impacted)
@@ -54,9 +60,28 @@ func _process(delta: float) -> void:
 	_watch_race()
 	excitement = move_toward(excitement, _tension(), delta / CALM_SECONDS)
 	Spectators.set_excitement(excitement)
+	_watch_cars(delta)
 	for i in _murmur.size():
 		_murmur[i].volume_db = lerpf(-4.0, -8.0, excitement)
 		_excited[i].volume_db = linear_to_db(maxf(excitement, 0.001)) - 1.0
+
+
+## Heads turn after the cars, those near the stand above all.
+func _watch_cars(delta: float) -> void:
+	var where := Vector3.ZERO
+	var fast := 0.0
+	var total := 0.0
+	for car: Car in _round.cars:
+		var weight := 1.0 / pow(12.0 + car.position.distance_to(_middle), 3.0)
+		where += car.position * weight
+		fast += car.linear_velocity.length() * weight
+		total += weight
+	if total == 0.0:
+		return
+	var follow := 1.0 - exp(-delta * 5.0)
+	_watched = _watched.lerp(where / total, follow)
+	_rush = lerpf(_rush, clampf(fast / total / 14.0, 0.0, 1.0), follow)
+	Spectators.watch(_watched, _rush)
 
 
 ## How much there is to shout about right now, reactions aside.

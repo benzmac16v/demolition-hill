@@ -82,6 +82,8 @@ Layer sample_ruts(vec2 metres, float tile, float mask, LayerGrads at) {
 	return a;
 }
 
+const float RUT_DEPTH = 0.1; // m
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -95,6 +97,13 @@ void fragment() {
 
 	float across = UV.x * track_width;
 	float along = UV.y * lap_length;
+	float close = smoothstep(45.0, 15.0, length(VERTEX)) * rut_strength;
+	if (close > 0.01) {
+		// Look into the ruts: what's down in one shows further over than its
+		// rim. They run along the lap, so only sideways.
+		float lean = dot(VIEW, TANGENT) / max(dot(VIEW, NORMAL), 0.3);
+		across -= lean * (1.0 - rut_height(across, along)) * RUT_DEPTH * close;
+	}
 	vec2 wear = texture(wear_map, UV).rg;
 	float off_groove = abs(UV.x - groove_center) / groove_width + (macro - 0.5) * 0.7;
 	float groove = clamp(1.0 - smoothstep(0.55, 1.05, off_groove) + wear.r * 0.9, 0.0, 1.0);
@@ -153,7 +162,7 @@ void fragment() {
 	albedo *= mix(1.0, 0.52, damp);
 	float roughness = mix(l.roughness, 0.42, damp * 0.75);
 	// Loose crumbs catch the light on the ridges; the bottoms stay dark.
-	albedo *= mix(1.0, mix(0.72, 1.18, rut), near);
+	albedo *= mix(1.0, mix(0.64, 1.2, rut), near);
 	// Standing water only in the low spots of the wet stretches.
 	float level = wet * (0.62 + raining * 0.12) - (mix(0.5, rut, near) - 0.5) * 0.7;
 	float pooled = wet * smoothstep(level + 0.06, level - 0.1, l.height);
@@ -183,7 +192,7 @@ void fragment() {
 	// Lean the normal away from the rut's slope (tangent x runs across).
 	vec3 normal = l.normal;
 	normal.xy += (prints.xy - 0.5) * printed * 1.1;
-	normal.x -= slope * 0.09 * near;
+	normal.x -= slope * 0.11 * near;
 	// Still water lies flat over whatever is under it.
 	normal.xy = mix(normal.xy, vec2(0.5), pooled * 0.94);
 	if (raining * pooled * print_near > 0.05) {

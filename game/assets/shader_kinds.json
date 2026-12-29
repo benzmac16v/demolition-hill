@@ -1,5 +1,4 @@
 [
-{"format":"0","many":[false,false],"material":{"ao_enabled":true,"class":"StandardMaterial3D","normal_enabled":true,"roughness_texture_channel":1,"texture_filter":5,"uv1_triplanar":true},"shadow":false},
 {"format":"0","many":[false,false],"material":{"class":"StandardMaterial3D"},"shadow":false},
 {"format":"0","many":[false,false],"material":{"shader":"res://shaders/wall_concrete.gdshader"},"shadow":true},
 {"format":"0","many":[false,true],"material":{"shader":"res://shaders/wall_sign.gdshader"},"shadow":false},

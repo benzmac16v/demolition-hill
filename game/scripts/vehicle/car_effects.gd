@@ -95,7 +95,7 @@ func _ready() -> void:
 		return
 	_dust = _make_dust()
 	add_child(_dust)
-	_clods = _make_mud("Clods", 150, 1.0, _clod_draw_mesh())
+	_clods = _make_mud("Clods", 180, 1.0, _clod_draw_mesh())
 	add_child(_clods)
 	_spatter = _make_mud("Spatter", 260, 0.6, _spatter_draw_mesh())
 	add_child(_spatter)
@@ -334,8 +334,8 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 	process.angle_max = 180.0
 	var shades := Gradient.new()
 	if mesh == _clod_mesh:
-		process.scale_min = 0.2
-		process.scale_max = 1.2
+		process.scale_min = 0.3
+		process.scale_max = 2.3
 		shades.set_color(0, Color(0.02, 0.011, 0.006))
 		shades.set_color(1, Color(0.075, 0.04, 0.022))
 		process.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT

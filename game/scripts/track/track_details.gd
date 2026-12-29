@@ -12,7 +12,7 @@ const SIGN_ROWS := 8
 const GANTRY_HEIGHT := 6.4
 ## Clods are split along the lap so far ones can be culled.
 const CLOD_SECTORS := 10
-const CLODS_PER_SECTOR := 420
+const CLODS_PER_SECTOR := 520
 const CLOD_RANGE := 55.0
 
 ## Where the wall signs hang and the gantry's bars run (kept because a
@@ -90,13 +90,9 @@ func _berm(wall: float, inward: float, height: float, width: float) -> ArrayMesh
 
 ## Clods and stones, thick along the edges and rare on the racing line.
 func _build_clods() -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 0.8
-	mesh.radial_segments = 6
-	mesh.rings = 3
+	var mesh := _lump()
 	var material := SurfaceMaterials.fresh_snow() if _track.paving == RaceTrack.Paving.SNOW \
-		else SurfaceMaterials.pbr("ground112", 0.0, 0.9, Color(0.78, 0.66, 0.56))
+		else SurfaceMaterials.pbr("ground112", 0.0, 0.9, Color(0.6, 0.47, 0.38))
 	var half := _track.track_width * 0.5
 	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 60.0))
 	var sector := _track.lap_length() / sectors
@@ -108,9 +104,11 @@ func _build_clods() -> void:
 		multimesh.instance_count = CLODS_PER_SECTOR
 		for i in CLODS_PER_SECTOR:
 			# Distance in from a wall: most within a couple of metres.
-			var from_wall := minf(0.3 + 8.0 * pow(_rng.randf(), 2.6), half)
+			var from_wall := minf(0.3 + 8.0 * pow(_rng.randf(), 2.2), half)
 			var lateral := (half - from_wall) * (1.0 if _rng.randf() < 0.62 else -1.0)
 			var size := _rng.randf_range(0.03, 0.1) * (1.8 if _rng.randf() < 0.07 else 1.0)
+			if from_wall < 1.6 and _rng.randf() < 0.2:
+				size = _rng.randf_range(0.16, 0.3)  # where no wheel has broken it up
 			var xf := Transform3D(Basis.from_euler(Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0.0)).scaled(Vector3(size, size * 0.7, size * 1.2)), Vector3.ZERO)
 			var along := sector * (s + _rng.randf())
 			if not _track.has_wall(along, signf(lateral)):
@@ -120,6 +118,26 @@ func _build_clods() -> void:
 		var clods := _add_multimesh("Clods%d" % s, multimesh, material)
 		clods.position = center
 		clods.visibility_range_end = CLOD_RANGE + sector * 0.5
+
+
+## A torn lump of clay about a metre across: hard edges, no two sides alike.
+static func _lump() -> ArrayMesh:
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 0.8
+	ball.radial_segments = 8
+	ball.rings = 4
+	var arrays := ball.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for index: int in arrays[Mesh.ARRAY_INDEX]:
+		var at := points[index]
+		# From the position, so shared corners move together.
+		st.add_vertex(at * (1.0 + 0.26 * sin(at.x * 9.0 + at.y * 5.0) * cos(at.z * 8.0 - at.y * 6.0) + 0.14 * sin(at.x * 19.0 + at.z * 23.0)))
+	st.generate_normals()
+	return st.commit()
 
 
 # --- Walls ------------------------------------------------------------------

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // People in the stand, a mesh for each of the cast (see track/spectators.gd).
 // UV.x is the limb: 0 legs, 2 an arm (UV.y runs shoulder 0 to wrist 1), 3 the
-// head, 4 the trunk, 5 the arm that holds a drink. UV2.y is what a surface is
+// head, 4 the trunk, 5 the arm that holds a drink, 6 one that waves a flag. UV2.y is what a surface is
 // (PersonShape.Stuff). INSTANCE_CUSTOM: rgb of the top, a = who this is (0-1).
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
@@ -13,6 +13,7 @@ uniform float excitement : hint_range(0.0, 1.0) = 0.0;
 const vec2 SHOULDER = vec2(0.462, 0.012);
 const vec2 ELBOW = vec2(0.195, 0.035);
 const float HEAD_HEIGHT = 0.668;
+const float POLE = 0.17;
 
 varying vec3 local_pos;
 varying flat vec2 kind;
@@ -46,15 +47,29 @@ void vertex() {
 	int part = int(UV.x + 0.5);
 	float beat = TIME * mix(6.0, 10.0, pick(1.0)) + who.a * 40.0;
 	// The keen ones are up first; at full pelt nearly everyone is.
-	float up = smoothstep(pick(2.0) * 0.8, pick(2.0) * 0.8 + 0.25, excitement);
+	// It runs along the stand as the cars go by.
+	float stirred = max(excitement, excitement * 0.4 + 0.65 * person_rush(MODEL_MATRIX));
+	float up = smoothstep(pick(2.0) * 0.8, pick(2.0) * 0.8 + 0.25, stirred);
 	shouting = up * step(0.3, pick(16.0));
-	if (part == 2 || part == 5) {
+	if (UV2.y > 16.5) {
+		// The flag's cloth, rippling out from the pole.
+		float out_from_pole = max(VERTEX.x - POLE, 0.0);
+		float ripple = sin(out_from_pole * 16.0 - TIME * 9.0 + who.a * 60.0);
+		VERTEX.z += ripple * out_from_pole * 0.16;
+		NORMAL = normalize(NORMAL + vec3(-cos(out_from_pole * 16.0 - TIME * 9.0 + who.a * 60.0) * 0.8 * sign(NORMAL.z), 0.0, 0.0));
+	}
+	if (part == 2 || part == 5 || part == 6) {
 		if (UV2.y < 7.5 && UV.y < sleeve_of(cut_of())) {
 			VERTEX += NORMAL * 0.008 * smoothstep(0.06, 0.2, UV.y);
 		}
 		float upper = 0.0;
 		float lower = 0.0;
-		if (part == 5) {
+		if (part == 6) {
+			// Swung to and fro, higher the more there is to cheer.
+			float swing = sin(TIME * mix(1.6, 2.6, pick(24.0)) + who.a * 90.0);
+			upper = mix(0.35, 1.9, up) + swing * mix(0.12, 0.3, up);
+			lower = -mix(0.35, 1.7, up);
+		} else if (part == 5) {
 			// A sip now and then, or held up high.
 			float sip = smoothstep(0.8, 0.92, sin(TIME * mix(0.25, 0.5, pick(24.0)) + who.a * 90.0)) * (1.0 - up);
 			upper = 0.9 * sip + up * (2.0 + 0.2 * sin(beat));
@@ -86,7 +101,7 @@ void vertex() {
 		VERTEX.yz = turn(VERTEX.yz - SHOULDER, upper) + SHOULDER;
 		NORMAL.yz = turn(NORMAL.yz, fore + upper);
 	} else if (part == 3) {
-		float yaw = person_gaze(TIME, who.a);
+		float yaw = person_gaze(TIME, who.a, MODEL_MATRIX);
 		VERTEX.xz = turn(VERTEX.xz, yaw);
 		NORMAL.xz = turn(NORMAL.xz, yaw);
 	}
@@ -141,6 +156,13 @@ void fragment() {
 		// Felt, not foam.
 		vec3 felt = pick(9.0) < 0.5 ? vec3(0.24, 0.16, 0.085) : (pick(9.0) < 0.8 ? vec3(0.025, 0.022, 0.02) : vec3(0.42, 0.37, 0.28));
 		color = mix(color, mix(felt, vec3(0.05, 0.03, 0.02), COLOR.g), COLOR.b);
+	} else if (stuff == 17) {
+		// Plain, chequered or striped.
+		vec2 on = local_pos.xy - vec2(POLE, 0.72);
+		vec3 dye = pick(27.0) < 0.4 ? vec3(0.45, 0.02, 0.02) : (pick(27.0) < 0.7 ? vec3(0.02, 0.07, 0.3) : vec3(0.55, 0.33, 0.02));
+		float pale = pick(28.0) < 0.45 ? mod(floor(on.x / 0.095) + floor(on.y / 0.095), 2.0) : step(0.5, fract(on.y / 0.22)) * step(pick(28.0), 0.8);
+		color = mix(pick(28.0) < 0.45 ? vec3(0.02) : dye, vec3(0.6, 0.58, 0.54), pale);
+		BACKLIGHT = color * 0.5;
 	} else if (stuff == 14) {
 		EMISSION = vec3(2.6, 0.5, 0.07);
 	} else {

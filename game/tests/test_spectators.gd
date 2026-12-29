@@ -3,13 +3,18 @@
 extends "res://tests/test_base.gd"
 
 
+class FakeRound extends Node:
+	var cars := []
+
+
 func test_everyone_is_person_sized_and_cheap_enough_for_a_crowd() -> void:
 	for i in Spectators.CAST.size():
 		var one: Dictionary = Spectators.CAST[i]
 		for near: bool in [true, false]:
 			var mesh := Spectators.figure(i, near)
 			var height := mesh.get_aabb().size.y
-			assert_almost(height, 1.72 if one.get("standing", false) else 1.3, "figure %d height" % i, 0.15)
+			if one.get("hold", 0) != Spectators.Hold.FLAG:  # that sticks up
+				assert_almost(height, 1.72 if one.get("standing", false) else 1.3, "figure %d height" % i, 0.15)
 			var triangles := mesh.surface_get_array_index_len(0) / 3
 			assert_true(triangles < (4500 if near else 1300), "figure %d has %d triangles" % [i, triangles])
 
@@ -27,9 +32,9 @@ func test_the_figure_is_built_like_a_person() -> void:
 		var holds := false
 		for v in vertices.size():
 			var limb := roundi(limbs[v].x)
-			if limb == 2 or limb == 5:
+			if limb in [2, 5, 6]:
 				shoulders = maxf(shoulders, absf(vertices[v].x))
-				holds = holds or limb == 5
+				holds = holds or limb >= 5
 			elif limb == 3 and roundi(kinds[v].y) == PersonShape.Stuff.SKIN:
 				head = head.expand(vertices[v])
 		assert_true(head.position.z < -0.1, "figure %d has no face in front" % i)
@@ -73,3 +78,28 @@ func test_excitement_reaches_the_crowd_and_stays_in_range() -> void:
 	Spectators.set_excitement(7.0)
 	assert_almost(Spectators.material().get_shader_parameter("excitement"), 1.0, "clamped excitement", 0.001)
 	Spectators.set_excitement(0.0)
+
+
+func test_the_crowd_watches_the_cars_nearest_the_stand() -> void:
+	# Arrange: one car passing the stand flat out, another far off standing still.
+	var near := Car.new()
+	near.position = Vector3(12.0, 0.0, 0.0)
+	near.linear_velocity = Vector3(0.0, 0.0, 20.0)
+	var far := Car.new()
+	far.position = Vector3(200.0, 0.0, 0.0)
+	var crowd := CrowdAudio.new()
+	var round_node := FakeRound.new()
+	round_node.cars = [near, far]
+	crowd._round = round_node
+
+	# Act
+	for i in 60:
+		crowd._watch_cars(0.05)
+
+	# Assert
+	assert_true(crowd._watched.distance_to(near.position) < 3.0, "watching %s" % crowd._watched)
+	assert_true(crowd._rush > 0.9, "unmoved: %.2f" % crowd._rush)
+	near.free()
+	far.free()
+	crowd.free()
+	round_node.free()
