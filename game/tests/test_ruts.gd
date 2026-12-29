@@ -4,6 +4,7 @@
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
+const BOT := preload("res://scripts/vehicle/bot_base.gd")
 const LOOSE := 7.0  # m from the middle, out on the cushion
 
 
@@ -199,3 +200,29 @@ func test_the_shader_gets_the_map_the_wheels_feel() -> void:
 	var top := lerpf(image.get_pixelv(at).r, image.get_pixelv(at + Vector2i(1, 0)).r, part.x)
 	var bottom := lerpf(image.get_pixelv(at + Vector2i(0, 1)).r, image.get_pixelv(at + Vector2i(1, 1)).r, part.x)
 	assert_almost(lerpf(top, bottom, part.y), ground.get_rut_depth(point), "drawn and driven depth", 0.004)
+
+
+func test_a_dug_in_bot_rocks_back() -> void:
+	# Arrange
+	var track := _track(RaceTrack.Paving.SNOW)
+	var car: DHVehicle = SEDAN.instantiate()
+	car.transform = track.transform_at(20.0, LOOSE).translated(Vector3.UP * 0.7)
+	var bot := BOT.new()
+	bot.track = track
+	car.add_child(bot)
+	spawn(car)
+	bot.set_physics_process(false)
+	await physics_frames(2)
+	var backed := false
+
+	# Act
+	bot._stuck_for = BOT.ROCK_AFTER + 0.1
+	backed = bot._rocks_free(0.01)
+	var brakes: float = car.get_driver_input()[1]
+	bot._stuck_for = 0.0
+	for tick in 200:
+		bot._rocks_free(0.01)
+
+	# Assert
+	assert_true(backed and brakes > 0.5, "it didn't back up")
+	assert_true(not bot._rocks_free(0.01), "it never goes on")

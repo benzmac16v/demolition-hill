@@ -400,6 +400,9 @@ and the same physics as a player.
   radiator, back into people more as their own nose goes, steer round wrecks,
   leave alone whoever they got nowhere with for 6 s, and rock or roll
   themselves free when pinned.
+- **Dug in** on soft ground, they roll back and take a run at the hole's edge.
+- **On snow** derby drivers feather the pedal, pull away with the wheels nearly
+  straight and give a move 2.5 times as long before they call it stuck.
 
 ## Damage (M3)
 
