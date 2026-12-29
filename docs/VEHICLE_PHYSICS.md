@@ -291,16 +291,16 @@ godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground
 
 | Car | Weight | Wheelbase | Gears × axle | Redline | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 54% | rear | 9.4 s | 17.3 s at 84 mph | 147 ft | 0.73 g | 4.8°/g | 4.2°/g |
+| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 54% | rear | 9.4 s | 17.3 s at 84 mph | 151 ft | 0.73 g | 4.8°/g | 4.2°/g |
 | Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 5,200 | 55% | rear | 8.7 s | 16.8 s at 88 mph | 151 ft | 0.76 g | 3.6°/g | 3.8°/g |
-| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 50% | rear | 10.0 s | 17.6 s at 82 mph | 149 ft | 0.71 g | 5.0°/g | 4.5°/g |
+| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 50% | rear | 10.0 s | 17.6 s at 82 mph | 153 ft | 0.71 g | 5.0°/g | 4.5°/g |
 | Hatch | 1100 kg | 2.40 m | 4 × 3.20 | 5,700 | 53% | rear | 12.0 s | 18.7 s at 75 mph | 141 ft | 0.78 g | 3.2°/g | 4.4°/g |
-| Van | 2300 kg | 3.20 m | 3 × 3.50 | 4,400 | 53% | rear | 11.5 s | 18.6 s at 75 mph | 153 ft | 0.79 g | 6.3°/g | 4.2°/g |
+| Van | 2300 kg | 3.20 m | 3 × 3.50 | 4,400 | 53% | rear | 11.5 s | 18.6 s at 75 mph | 158 ft | 0.79 g | 6.3°/g | 4.2°/g |
 | Muscle | 1800 kg | 2.95 m | 3 × 3.23 | 6,000 | 56% | rear | 7.5 s | 15.5 s at 99 mph | 150 ft | 0.78 g | 3.0°/g | 3.1°/g |
-| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 5,100 | 54% | rear | 9.3 s | 17.2 s at 84 mph | 147 ft | 0.74 g | 4.1°/g | 3.7°/g |
+| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 5,100 | 54% | rear | 9.3 s | 17.2 s at 84 mph | 149 ft | 0.74 g | 4.1°/g | 3.7°/g |
 | Wedge | 1420 kg | 2.55 m | 5 × 3.08 | 5,800 | 52% | rear | 8.6 s | 16.8 s at 86 mph | 145 ft | 0.80 g | 2.5°/g | 3.2°/g |
 | Econobox | 1150 kg | 2.50 m | 3 × 3.37 | 5,500 | 61% | front | 12.2 s | 19.0 s at 72 mph | 143 ft | 0.83 g | 3.7°/g | 4.7°/g |
-| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 5,400 | 54% | rear | 9.4 s | 17.2 s at 84 mph | 148 ft | 0.75 g | 4.2°/g | 3.8°/g |
+| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 5,400 | 54% | rear | 9.4 s | 17.2 s at 84 mph | 149 ft | 0.75 g | 4.2°/g | 3.8°/g |
 | Compact | 1120 kg | 2.63 m | 5 × 4.06 | 6,800 | 61% | front | 10.6 s | 17.9 s at 80 mph | 141 ft | 0.81 g | 3.0°/g | 3.9°/g |
 | Minivan | 1800 kg | 2.96 m | 4 × 3.40 | 5,600 | 57% | front | 11.4 s | 18.4 s at 76 mph | 152 ft | 0.73 g | 4.8°/g | 4.7°/g |
 | Midsize | 1500 kg | 2.72 m | 4 × 3.60 | 6,300 | 62% | front | 9.6 s | 17.2 s at 83 mph | 149 ft | 0.79 g | 3.4°/g | 3.5°/g |
@@ -415,6 +415,8 @@ One sedan, bashed further and further, on dry asphalt:
 - **Brakes** are split so that the front wheels always lock first. The hatch,
   wedge, coupe and muscle car get a quarter less at the back: engine braking
   comes on top there, and a gentle stop in a turn used to spin them.
+  The other rear-driven cars get 85%: with the full share, braking lightly at
+  0.55 g in a turn brought their tails round by 32° to 54°.
 - **Keyboard throttle:** ramps open over about 0.3 s, so tapping isn't
   required to avoid wheelspin.
 

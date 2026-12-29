@@ -23,7 +23,7 @@ extends RefCounted
 ## to match its road tests (docs/VEHICLE_PHYSICS.md, "Road tests").
 const SPECS := {
 	CarBodyBuilder.Style.SEDAN: {
-		"mass": 1900.0, "power": 1.0, "brakes": 1.0, "body": 1.0, "firm": 1.0, "lean": 1.0,
+		"mass": 1900.0, "power": 1.0, "brakes": 1.0, "rear_brakes": 0.85, "body": 1.0, "firm": 1.0, "lean": 1.0,
 		"height": 0.0, "balance": -0.15, "tires": 10.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.98, "give": 0.045, "lock": 38.0,
 		"idle": 700.0, "redline": 5000.0, "curve": "lazy", "ratios": [2.48, 1.48, 1.0],
@@ -37,7 +37,7 @@ const SPECS := {
 		"about": "A lighter sedan: tidier in turns, less metal round you.",
 	},
 	CarBodyBuilder.Style.WAGON: {
-		"mass": 2100.0, "power": 1.078, "brakes": 1.0, "body": 1.15, "firm": 0.95, "lean": 0.95,
+		"mass": 2100.0, "power": 1.078, "brakes": 1.0, "rear_brakes": 0.85, "body": 1.15, "firm": 0.95, "lean": 0.95,
 		"height": 0.02, "balance": -0.03, "tires": 9.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 1.02, "give": 0.055,
 		"idle": 650.0, "redline": 4600.0, "curve": "lazy", "ratios": [2.4, 1.47, 1.0],
@@ -51,7 +51,7 @@ const SPECS := {
 		"about": "Small engine, quick hands. Dodge, because hits hurt.",
 	},
 	CarBodyBuilder.Style.VAN: {
-		"mass": 2300.0, "power": 1.002, "brakes": 1.1, "body": 1.2, "firm": 1.1, "lean": 1.5,
+		"mass": 2300.0, "power": 1.002, "brakes": 1.1, "rear_brakes": 0.85, "body": 1.2, "firm": 1.1, "lean": 1.5,
 		"height": 0.14, "balance": -0.13, "tires": 8.0, "slip": 0.15,
 		"front_drive": 0.0, "final": 3.5, "locked": 0, "drag": 1.45, "give": 0.045,
 		"idle": 620.0, "redline": 4400.0, "curve": "six", "ratios": [2.46, 1.46, 1.0],
@@ -65,7 +65,7 @@ const SPECS := {
 		"about": "The most power, and two back tires that can't hold it.",
 	},
 	CarBodyBuilder.Style.FLEET: {
-		"mass": 1780.0, "power": 0.93, "brakes": 1.05, "body": 1.08, "firm": 1.12, "lean": 1.1,
+		"mass": 1780.0, "power": 0.93, "brakes": 1.05, "rear_brakes": 0.85, "body": 1.08, "firm": 1.12, "lean": 1.1,
 		"height": 0.01, "balance": -0.145, "tires": 10.2, "slip": 0.22,
 		"front_drive": 0.0, "final": 2.93, "locked": 0, "drag": 0.95, "give": 0.035,
 		"idle": 680.0, "redline": 5100.0, "curve": "lazy", "ratios": [2.45, 1.45, 1.0],
@@ -86,7 +86,7 @@ const SPECS := {
 		"about": "Slow, simple and cheap to replace. The front wheels do it all.",
 	},
 	CarBodyBuilder.Style.CRUISER: {
-		"mass": 1850.0, "power": 0.851, "brakes": 1.1, "body": 1.05, "firm": 1.1, "lean": 1.15,
+		"mass": 1850.0, "power": 0.851, "brakes": 1.1, "rear_brakes": 0.85, "body": 1.05, "firm": 1.1, "lean": 1.15,
 		"height": 0.0, "balance": -0.145, "tires": 10.5, "slip": 0.22,
 		"front_drive": 0.0, "final": 3.08, "locked": 0, "drag": 0.92, "give": 0.04,
 		"idle": 650.0, "redline": 5400.0, "curve": "smooth", "ratios": [2.84, 1.55, 1.0, 0.7],
@@ -201,8 +201,9 @@ static func apply(car: DHVehicle, style: int) -> void:
 
 ## The back brakes get what the back tires can hold in a hard stop, when much
 ## of the weight has gone to the nose. Any more and the tail comes round. In
-## gentler stops engine braking comes on top, which the light and the powerful
-## rear-driven cars can't take: theirs get `rear_brakes` of it.
+## gentler stops engine braking comes on top, which rear-driven cars can't take
+## in a turn, the light and the powerful ones least: theirs get `rear_brakes` of
+## it, for up to 5 ft more to stop.
 static func rear_brake_share(car: DHVehicle) -> float:
 	var sag := car.mass * 9.81 / 4.0 / car.spring_rate
 	var height := car.center_of_mass.y - car.mount_height + car.rest_length - sag + car.wheel_radius

@@ -170,6 +170,40 @@ func test_newer_small_cars_are_pulled_by_their_front_wheels() -> void:
 	assert_true(coupe.get_wheel_slip(2).x > 0.05 and absf(coupe.get_wheel_slip(0).x) < 0.05, "the coupe isn't rear-wheel drive")
 
 
+func test_braking_gently_in_a_turn_keeps_the_tail_behind() -> void:
+	# Regression: braking at a third of the pedal in a 0.5 g turn, the sedan
+	# came round by 45 degrees and the fleet car by 54.
+	const SPEED := 22.0
+	_ground()
+	var cars: Array[Car] = []
+	var steer: Array[float] = []
+	for style: int in [CarBodyBuilder.Style.SEDAN, CarBodyBuilder.Style.WAGON, CarBodyBuilder.Style.VAN, CarBodyBuilder.Style.FLEET, CarBodyBuilder.Style.CRUISER]:
+		cars.append(_car(style, Vector3(cars.size() * 130.0, 0.8, 0.0)))
+		steer.append(0.05)
+	await physics_frames(TICKS_PER_SECOND)
+	for car in cars:
+		car.set_driving_help(false)
+		car.linear_velocity = Vector3(0.0, 0.0, -SPEED)
+	for tick in 4 * TICKS_PER_SECOND:
+		for i in cars.size():
+			var g := cars[i].linear_velocity.length() * -cars[i].angular_velocity.y / 9.81
+			steer[i] = clampf(steer[i] + (0.55 - g) * 0.35 / TICKS_PER_SECOND, 0.0, 1.0)
+			cars[i].set_driver_input(clampf((SPEED - cars[i].linear_velocity.length()) * 0.8 + 0.12, 0.0, 1.0), 0.0, steer[i], false)
+		await tree.physics_frame
+
+	var slid := cars.map(func(_car: Car) -> float: return 0.0)
+	for tick in 3 * TICKS_PER_SECOND:
+		for i in cars.size():
+			cars[i].set_driver_input(0.0, 0.35, steer[i], false)
+			var along := cars[i].global_basis.inverse() * cars[i].linear_velocity
+			if along.length() > 5.0:
+				slid[i] = maxf(slid[i], absf(rad_to_deg(atan2(along.x, -along.z))))
+		await tree.physics_frame
+
+	for i in cars.size():
+		assert_true(slid[i] < 15.0, "the %s's tail came round by %.0f degrees" % [CarBodyBuilder.STYLE_NAMES[cars[i].body_style], slid[i]])
+
+
 func test_every_style_has_its_own_size() -> void:
 	var sizes := {}
 	for style in CarBodyBuilder.STYLE_NAMES.size():
