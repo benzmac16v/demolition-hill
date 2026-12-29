@@ -5,6 +5,7 @@ add_library(dh_core STATIC
     src/lap_progress.cpp
     src/track/track_path.cpp
     src/vehicle/surface.cpp
+    src/vehicle/ruts.cpp
     src/vehicle/tire.cpp
     src/vehicle/suspension.cpp
     src/vehicle/drivetrain.cpp

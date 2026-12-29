@@ -22,7 +22,7 @@
 # way while the next one loads, and its ticks and input numbers start over.
 extends Node
 
-const VERSION := 8
+const VERSION := 9
 const PHASE_WAITING := 255
 const NO_PLACE := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
@@ -49,6 +49,12 @@ const HISTORY_SIZE := 256
 const FIRST_RTT_MS := 60.0
 const TICK_MS := SnapshotClock.TICK_MS
 const EVENT_IMPACT := 1
+const EVENT_RUTS := 3  # ArcadeRace has 2
+## Host: what has changed in the ground goes out a piece of it at a time, worst
+## first. About 3 kB/s for each player at most; a relay has little to spare.
+const RUTS_EVERY := 12  # physics ticks
+const RUTS_AT_ONCE := 3
+const RUT_BYTES := 300  # that no other piece is added to
 const RESET_REPEATS := 6
 const RESET_COOLDOWN_MS := 2000
 
@@ -111,6 +117,8 @@ func setup(round_ref: Node) -> void:
 	_ease_rot.fill(Quaternion.IDENTITY)
 	_heard_ms = _now_ms()
 	_waiting_since = _heard_ms
+	if round_node.ruts() != null:
+		round_node.ruts().ground.set_ruts_from_host(not _is_host())
 	if _is_host():
 		for i in round_node.cars.size():
 			round_node.cars[i].impacted.connect(_on_host_impact.bind(i))
@@ -180,6 +188,8 @@ func _physics_process(_delta: float) -> void:
 	if _is_host():
 		if tick % SNAPSHOT_INTERVAL == 0:
 			_send_snapshots()
+		if tick % RUTS_EVERY == 0:
+			_send_ruts()
 	else:
 		# Not as the packet arrives: between physics steps a body's node still
 		# has the transform from before the last step, and correcting from that
@@ -237,6 +247,24 @@ func _send_snapshots() -> void:
 		var packet := header.data_array
 		packet.append_array(tail)
 		Net.send_packet(peer, Net.Kind.SNAPSHOT, packet)
+
+
+func _send_ruts() -> void:
+	var peers := _round_peers().filter(func(peer: int) -> bool: return _ready_peers.has(peer))
+	if round_node.ruts() == null or peers.is_empty():
+		return
+	var sent := 0
+	for i in RUTS_AT_ONCE:
+		var news: PackedByteArray = round_node.ruts().ground.tell_ruts()
+		if news.is_empty():
+			return
+		var packet := PackedByteArray([EVENT_RUTS, round_node.round_id])
+		packet.append_array(news)
+		for peer in peers:
+			Net.send_packet(peer, Net.Kind.EVENT, packet, true)
+		sent += packet.size()
+		if sent >= RUT_BYTES:
+			return
 
 
 ## Connected players with a car in this round. Others wait in the lobby.
@@ -333,7 +361,10 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 	var steer := clampf(buf.get_8() / 127.0, -1.0, 1.0)
 	var flags := buf.get_u8()
 	var gear := buf.get_8()  # checked by set_gear_request
-	_ready_peers[from_peer] = true
+	if not _ready_peers.has(from_peer):
+		_ready_peers[from_peer] = true
+		if round_node.ruts() != null:
+			round_node.ruts().ground.tell_ruts_anew()
 	for i in round_node.cars.size():
 		var driver: Node = round_node.cars[i].get_node_or_null("NetInputDriver")
 		if driver == null or driver.peer != from_peer:
@@ -689,6 +720,10 @@ func _on_packet(from_peer: int, kind: int, data: PackedByteArray) -> void:
 func _client_receive_event(data: PackedByteArray) -> void:
 	if round_node.arcade != null and not data.is_empty() and data[0] == ArcadeRace.EVENT_KIND:
 		round_node.arcade.receive(data)
+		return
+	if data.size() > 2 and data[0] == EVENT_RUTS and data[1] == round_node.round_id:
+		if round_node.ruts() != null:
+			round_node.ruts().ground.hear_ruts(data.slice(2))
 		return
 	if data.size() != 3 + 8 * 4 or data[0] != EVENT_IMPACT or data[1] != round_node.round_id:
 		return

@@ -9,6 +9,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/terrain.gdshaderinc"
+#include "res://shaders/include/ruts.gdshaderinc"
 
 uniform sampler2D packed_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D packed_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -39,6 +40,26 @@ void fragment() {
 	float detail = texture(macro_noise, world_pos.xz * 0.07 + vec2(0.3, 0.7)).r;
 	float across = UV.x * track_width;
 	float along = UV.y * lap_length;
+	float close = smoothstep(60.0, 25.0, length(VERTEX));
+	vec2 track_size = vec2(track_width, lap_length);
+	Ground ruts = Ground(0.0, vec2(0.0));
+	if (close > 0.01) {
+		vec2 right = normalize((INV_VIEW_MATRIX * vec4(TANGENT, 0.0)).xz);
+		vec2 back = normalize((INV_VIEW_MATRIX * vec4(BINORMAL, 0.0)).xz);
+		vec2 onward = vec2(right.y, -right.x);
+		vec3 view = vec3(dot(VIEW, TANGENT), dot(VIEW, BINORMAL), dot(VIEW, NORMAL));
+		if (ruts_from_above) {
+			vec2 at = world_pos.xz;
+			ruts = look_into_ruts(at, right, back, view, track_size, close);
+			across += dot(at - world_pos.xz, right);
+			along += dot(at - world_pos.xz, onward);
+		} else {
+			vec2 at = vec2(across, along);
+			ruts = look_into_ruts(at, vec2(1.0, 0.0), vec2(0.0, sign(dot(back, onward))), view, track_size, close);
+			across = at.x;
+			along = at.y;
+		}
+	}
 	vec2 wear = texture(wear_map, UV).rg;
 
 	float off_groove = abs(UV.x - groove_center) / groove_width + (macro - 0.5) * 0.7;
@@ -69,9 +90,8 @@ void fragment() {
 
 	// Wheel tracks run the length of the lap; the deepest are down to slush.
 	float wander = (texture(macro_noise, vec2(along * 0.004, 0.37)).r - 0.5) * 3.0;
-	float track_line = texture(macro_noise, vec2((across + wander) * 0.23, along * 0.0025)).r;
 	float fine = texture(macro_noise, vec2((across + wander * 0.4) * 1.1, along * 0.0125 + 0.5)).r;
-	float rut = smoothstep(0.42, 0.75, track_line) * 0.7 + fine * 0.3;
+	float rut = clamp(ruts.depth / 0.035, 0.0, 1.0) * 0.7 + fine * 0.3;
 	float slush = groove * clamp(smoothstep(0.45, 0.85, rut) * 0.45 + wear.r * 0.55 + (detail - 0.5) * 0.35, 0.0, 1.0);
 
 	vec3 albedo = l.albedo * mix(vec3(0.82, 0.86, 0.92), vec3(0.62, 0.64, 0.67), groove) * mix(0.88, 1.06, macro);
@@ -79,6 +99,9 @@ void fragment() {
 	float roughness = mix(0.88, 0.62, groove);
 	roughness = mix(roughness, 0.4, slush * 0.6);
 	vec3 normal = l.normal;
+	normal.xy -= ruts.slope * 0.55 * close;
+	// Down in a rut less of the sky shows.
+	albedo *= mix(1.0, 0.78, clamp(ruts.depth / DEEPEST, 0.0, 1.0));
 
 	// Tread prints, clearest in fresh snow that somebody has just crossed.
 	float near = smoothstep(26.0, 9.0, length(VERTEX));

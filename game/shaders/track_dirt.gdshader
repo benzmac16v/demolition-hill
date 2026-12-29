@@ -13,6 +13,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/terrain.gdshaderinc"
 #include "res://shaders/include/weather.gdshaderinc"
+#include "res://shaders/include/ruts.gdshaderinc"
 
 uniform sampler2D groove_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D groove_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -43,14 +44,11 @@ uniform float track_width = 18.0;
 uniform bool start_line = true;
 uniform float rut_strength : hint_range(0.0, 1.0) = 0.55;
 
-// Height of the ruts across the track, 0..1: a few deep wheel ruts and many
-// shallow scratches from the grader's blade, wandering along the lap.
+// Shallow scratches from the grader's blade, wandering along the lap, 0..1.
 // `across` and `along` are metres.
-float rut_height(float across, float along) {
+float scratches(float across, float along) {
 	float wander = (textureLod(macro_noise, vec2(along * 0.004, 0.37), 0.0).r - 0.5) * 3.0;
-	float deep = textureLod(macro_noise, vec2((across + wander) * 0.21, along * 0.0025), 0.0).r;
-	float fine = textureLod(macro_noise, vec2((across + wander * 0.4) * 1.1, along * 0.0125 + 0.5), 0.0).r;
-	return smoothstep(0.3, 0.7, deep) * 0.7 + fine * 0.3;
+	return textureLod(macro_noise, vec2((across + wander * 0.4) * 1.1, along * 0.0125 + 0.5), 0.0).r;
 }
 
 // The rutted clay, laid along the lap. Like sample_layer, but the second
@@ -82,8 +80,6 @@ Layer sample_ruts(vec2 metres, float tile, float mask, LayerGrads at) {
 	return a;
 }
 
-const float RUT_DEPTH = 0.1; // m
-
 varying vec3 world_pos;
 
 void vertex() {
@@ -97,12 +93,25 @@ void fragment() {
 
 	float across = UV.x * track_width;
 	float along = UV.y * lap_length;
-	float close = smoothstep(45.0, 15.0, length(VERTEX)) * rut_strength;
+	float close = smoothstep(60.0, 25.0, length(VERTEX));
+	vec2 track_size = vec2(track_width, lap_length);
+	Ground ruts = Ground(0.0, vec2(0.0));
 	if (close > 0.01) {
-		// Look into the ruts: what's down in one shows further over than its
-		// rim. They run along the lap, so only sideways.
-		float lean = dot(VIEW, TANGENT) / max(dot(VIEW, NORMAL), 0.3);
-		across -= lean * (1.0 - rut_height(across, along)) * RUT_DEPTH * close;
+		vec2 right = normalize((INV_VIEW_MATRIX * vec4(TANGENT, 0.0)).xz);
+		vec2 back = normalize((INV_VIEW_MATRIX * vec4(BINORMAL, 0.0)).xz);
+		vec2 onward = vec2(right.y, -right.x);
+		vec3 view = vec3(dot(VIEW, TANGENT), dot(VIEW, BINORMAL), dot(VIEW, NORMAL));
+		if (ruts_from_above) {
+			vec2 at = world_pos.xz;
+			ruts = look_into_ruts(at, right, back, view, track_size, close);
+			across += dot(at - world_pos.xz, right);
+			along += dot(at - world_pos.xz, onward);
+		} else {
+			vec2 at = vec2(across, along);
+			ruts = look_into_ruts(at, vec2(1.0, 0.0), vec2(0.0, sign(dot(back, onward))), view, track_size, close);
+			across = at.x;
+			along = at.y;
+		}
 	}
 	vec2 wear = texture(wear_map, UV).rg;
 	float off_groove = abs(UV.x - groove_center) / groove_width + (macro - 0.5) * 0.7;
@@ -132,13 +141,15 @@ void fragment() {
 		l = blend_layers(loose, packed, groove, 0.18);
 	}
 
-	// Ruts: only near enough to read, and flattened where it's piled loose.
-	float near = smoothstep(70.0, 25.0, length(VERTEX)) * (1.0 - cushion) * rut_strength;
+	// How high it lies, 0 the floor of the deepest rut and 1 the top of a heap;
+	// the scratches only show where it's packed.
+	float near = smoothstep(70.0, 25.0, length(VERTEX));
 	float rut = 0.5;
 	float slope = 0.0;
 	if (near > 0.01) {
-		rut = rut_height(across, along);
-		slope = (rut_height(across + 0.06, along) - rut) / 0.06;
+		float fine = scratches(across, along);
+		slope = (scratches(across + 0.06, along) - fine) / 0.06 * groove * rut_strength;
+		rut = clamp(0.62 - ruts.depth * 6.0 + (fine - 0.5) * 0.3 * groove, 0.0, 1.0);
 	}
 
 	// Packed clay holds moisture: darker and with a soft sheen. The water
@@ -192,7 +203,8 @@ void fragment() {
 	// Lean the normal away from the rut's slope (tangent x runs across).
 	vec3 normal = l.normal;
 	normal.xy += (prints.xy - 0.5) * printed * 1.1;
-	normal.x -= slope * 0.11 * near;
+	normal.x -= slope * 0.033 * near;
+	normal.xy -= ruts.slope * 0.55 * close;
 	// Still water lies flat over whatever is under it.
 	normal.xy = mix(normal.xy, vec2(0.5), pooled * 0.94);
 	if (raining * pooled * print_near > 0.05) {

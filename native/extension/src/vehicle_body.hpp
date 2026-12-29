@@ -20,9 +20,12 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include "dh/damage/crumple.hpp"
 #include "dh/damage/damage_model.hpp"
+#include "dh/vehicle/ruts.hpp"
 #include "dh/vehicle/vehicle_sim.hpp"
 
 namespace dh {
+
+class DHGroundMap;
 
 // A drivable car: a Jolt rigid body plus the dh::vehicle simulation.
 // Each physics tick it shape-casts a wheel-sized cylinder down from each
@@ -185,6 +188,16 @@ private:
         double spin_angle = 0.0;
         godot::Vector3 contact_point;
         int64_t collider_id = 0;
+        vehicle::RutFeel rut;
+    };
+
+    // What a wheel stands on, and what the ruts there do to it.
+    struct Footing {
+        vehicle::GroundSample ground;
+        godot::Ref<DHGroundMap> map;    // if it's ground that gives way
+        godot::Transform3D map_place;   // of the body it belongs to
+        vehicle::Ruts::Place at;
+        godot::Vector3 uphill;          // m the ground rises per metre, as a vector along it
     };
 
     struct WheelHit {
@@ -198,6 +211,11 @@ private:
         double compression = 0.0;
     };
 
+    Footing footing_under(const WheelHit& hit, const godot::Vector3& point) const;
+    // Sets the wheel down in the ruts. False if it hangs over one.
+    bool stand_in_ruts(int wheel, Footing& footing, const WheelHit& hit, double delta);
+    // Leaves the wheel's mark. `over_ground`: its velocity there, m/s.
+    void press_ruts(int wheel, const Footing& footing, const godot::Vector3& over_ground, double delta);
     WheelHit probe_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
                          const godot::Vector3& up, int wheel);
     // One sweep down of `length` from `from` above the mount.

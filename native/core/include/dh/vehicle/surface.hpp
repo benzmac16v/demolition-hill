@@ -113,10 +113,9 @@ struct GroundMap {
     int damp_rows = 0;
 
     double dampness(double along, double lateral) const;
-    GroundSample sample(double x, double z, Tires tires = Tires::AllTerrain) const;
-
-private:
+    // 0 in the packed line .. 1 where it lies loose.
     double looseness(double lateral) const;
+    GroundSample sample(double x, double z, Tires tires = Tires::AllTerrain) const;
 };
 
 }  // namespace dh::vehicle

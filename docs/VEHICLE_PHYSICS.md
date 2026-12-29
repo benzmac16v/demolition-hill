@@ -139,6 +139,37 @@ because playtesters wanted cars that feel planted.) The truck and trailer keep
 Snow and ice follow [SAE 960657](https://saemobilus.sae.org/content/960657),
 which measured 0.35-0.38 on packed snow and 0.09 on bare ice at -6 °C.
 
+### Ruts
+
+Clay and snow give way under the tires (`dh::vehicle::Ruts`, one per track in
+its `DHGroundMap`); pavement doesn't. The map holds how deep the ground lies
+under the track as built, in cells of 12.5 cm across by 50 cm along the lap, or
+15 cm squares seen from above in an arena, whose turns are too tight for that.
+
+- **Digging:** every pass goes deeper by less (depth³ grows evenly), up to what
+  the ground gives: 4.5 cm on packed clay, 10 on loose, 12 in mud, 13 in loose
+  snow. A tire goes in with its load to the power of 2/3 (Bekker), and 2.2
+  times as far spinning or sliding. Half of what's pushed out heaps up beside.
+- **The wheel** follows the ground on the tire's own spring (10 Hz), so slow
+  waves carry the car and quick ones shake the wheel: it goes light, and grips
+  less, on the far side of a bump. The suspension works from there.
+- **Slopes:** a wheel on the side of a groove is pushed down it. That leads a
+  car along a groove, and has to be overcome to climb out.
+- **Grip:** a driven line is firmer in loose ground, polished towards ice on
+  packed snow, and slicker in churned mud. A heap is loose.
+- **Rolling resistance** is the table's on fresh ground and falls to half where
+  it no longer gives. Mud never gets easier, slowly slides back into its ruts,
+  and holds water in the rain, which costs with the square of speed.
+- **Locked wheels** push up a wedge on loose ground and stop shorter than
+  rolling ones, as in NHTSA's tests on gravel (SAE 1999-01-1287). It holds at
+  most a quarter of the ground's grip, or mud would be an anchor.
+
+`track_ruts.gd` hands the map to the track's shader ten times a second, so
+what's drawn is what's driven on. The collider stays flat: only wheels go down
+into ruts. Where a lap crosses itself the ground stays flat too.
+The depths are estimates; the numbers and their reasons are at the top of
+`ruts.cpp`. `game/tests/test_ruts.gd` drives real cars through them.
+
 ## Tires
 
 `DHVehicle.tires` picks one of six sets. The surface table above is for the

@@ -68,6 +68,8 @@ var path := DHTrackPath.new()
 var racing_line: Path3D
 ## Tyre marks painted into a texture the track shader reads.
 var wear: TrackWear
+## What the tires have dug, on clay and snow; null on pavement.
+var ruts: TrackRuts
 ## Where the wall segments stand: a 1 m box scaled to each one's length.
 var wall_places: Array[Transform3D] = []
 var _rebuild_pending := false
@@ -339,6 +341,7 @@ func _rebuild() -> void:
 	wear.name = "Wear"
 	wear.track = self
 	add_child(wear)
+	ruts = null
 	_build_ground()
 	_build_track_surface()
 	_build_walls(track_width * 0.5 + wall_thickness * 0.5, "OuterWall")
@@ -355,7 +358,13 @@ func _build_ground() -> void:
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	body.set_meta("dh_surface", SURFACE_PACKED_DIRT)
-	body.set_meta("dh_ground_map", TrackGround.build(self))
+	var ground := TrackGround.build(self)
+	body.set_meta("dh_ground_map", ground)
+	if not Engine.is_editor_hint():
+		ground.make_ruts(is_raining())
+	if ground.has_ruts():
+		ruts = TrackRuts.create(ground)
+		add_child(ruts)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(600.0, 2.0, 600.0)
 	var collider := CollisionShape3D.new()
@@ -482,6 +491,8 @@ func _build_track_surface() -> void:
 	material.set_shader_parameter("start_line", layout != Layout.ARENA)
 	if is_raining():
 		SurfaceMaterials.soak(material, paving)
+	if ruts != null:
+		ruts.apply(material)
 	visual.material_override = material
 	add_child(visual)
 

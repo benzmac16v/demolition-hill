@@ -276,3 +276,6 @@ class FakeRound:
 	func _init(cars_: Array, id: int) -> void:
 		cars = cars_
 		round_id = id
+
+	func ruts() -> TrackRuts:
+		return null

@@ -127,6 +127,11 @@ func _enter_tree() -> void:
 	$FairDressing.daytime = clean_choice(Game.round_config.get("daytime"), Conditions.DAYTIME_NAMES) as Conditions.Daytime
 
 
+## What the tires have dug, or null on pavement.
+func ruts() -> TrackRuts:
+	return _track.ruts
+
+
 ## An index into `names` from an untrusted value; the first if it isn't one.
 static func clean_choice(raw, names: Array) -> int:
 	return raw if typeof(raw) == TYPE_INT and raw >= 0 and raw < names.size() else 0

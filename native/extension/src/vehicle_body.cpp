@@ -54,6 +54,19 @@ vehicle::GroundSample uniform_ground(int surface, vehicle::Tires tires) {
     return {surface, vehicle::surface_grip(surface, tires)};
 }
 
+// The body's ground map, if it's what decides here (see ground_under).
+Ref<DHGroundMap> ground_map_of(Object* collider, int shape) {
+    CollisionObject3D* body = Object::cast_to<CollisionObject3D>(collider);
+    if (body == nullptr || !body->has_meta(ground_map_meta_key())) {
+        return {};
+    }
+    Object* owner = body->shape_owner_get_owner(body->shape_find_owner(shape));
+    if (owner != nullptr && owner->has_meta(surface_meta_key())) {
+        return {};
+    }
+    return body->get_meta(ground_map_meta_key());
+}
+
 // What a contact stands on. A "dh_surface" meta on the CollisionShape3D node
 // wins over the body, so one body can mix materials (trailer deck vs ramp);
 // then a ground map; then the body's own "dh_surface". Defaults to 0 (loose
@@ -407,6 +420,75 @@ DHVehicle::WheelHit DHVehicle::sweep_wheel(PhysicsDirectSpaceState3D* space, con
     return hit;
 }
 
+DHVehicle::Footing DHVehicle::footing_under(const WheelHit& hit, const Vector3& point) const {
+    Footing out;
+    out.ground = ground_under(hit.collider, hit.shape, hit.point, tires_);
+    out.map = ground_map_of(hit.collider, hit.shape);
+    if (out.map.is_valid() && !out.map->ruts().any()) {
+        out.map.unref();
+    }
+    if (out.map.is_valid()) {
+        out.map_place = Object::cast_to<Node3D>(hit.collider)->get_global_transform();
+        const Vector3 local = out.map_place.affine_inverse().xform(point);
+        out.at = out.map->ruts().place(local.x, local.z);
+    }
+    return out;
+}
+
+bool DHVehicle::stand_in_ruts(int wheel, Footing& footing, const WheelHit& hit, double delta) {
+    const auto idx = static_cast<std::size_t>(wheel);
+    WheelState& ws = wheels_[idx];
+    if (footing.map.is_null()) {
+        ws.rut = {};
+        return true;
+    }
+    const vehicle::Ruts& ruts = footing.map->ruts();
+    const vehicle::RutSample rut = ruts.under(footing.at.at);
+    // Last tick's: the springs haven't been worked out yet.
+    const double carried = sim_.wheels()[idx].suspension_force;
+    ws.rut.follow(-rut.depth, carried, delta);
+    ws.compression = std::min(ws.compression + ws.rut.height, params_.suspension.rest_length);
+    if (ws.compression <= 0.0) {
+        ws.rut = {};
+        return false;
+    }
+    const auto along_ground = [&](const track::Point& way) {
+        const Vector3 level = footing.map_place.basis.xform(Vector3(static_cast<real_t>(way.x), 0, static_cast<real_t>(way.z)));
+        return (level - hit.normal * level.dot(hit.normal)).normalized();
+    };
+    footing.uphill = along_ground(footing.at.out) * static_cast<real_t>(rut.outward) +
+                     along_ground(footing.at.on) * static_cast<real_t>(rut.ahead);
+    footing.ground.grip = vehicle::grip_in(footing.ground, rut, ruts.snowy(), ws.rut,
+                                           {tires_, carried, params_.tire.nominal_load,
+                                            std::fabs(ground_relative_speed_)});
+    return true;
+}
+
+void DHVehicle::press_ruts(int wheel, const Footing& footing, const Vector3& over_ground, double delta) {
+    vehicle::Ruts* ruts = footing.map.is_valid() ? footing.map->ruts_to_press() : nullptr;
+    if (ruts == nullptr) {
+        return;
+    }
+    const vehicle::WheelOutput& out = sim_.wheels()[static_cast<std::size_t>(wheel)];
+    const Vector3 local = footing.map_place.basis.inverse().xform(over_ground);
+    const double speed = std::hypot(local.x, local.z);
+    const double travel = vehicle::worked_distance(speed, out.omega * params_.wheel_radius, delta);
+    if (travel < 1e-5) {
+        return;
+    }
+    // Spinning on the spot it digs the way it points.
+    const Vector3 nose = footing.map_place.basis.inverse().xform(-get_global_transform().basis.get_column(2));
+    const double x = speed > 0.2 ? local.x : nose.x, z = speed > 0.2 ? local.z : nose.z;
+    const double size = std::hypot(x, z);
+    if (size < 1e-6) {
+        return;
+    }
+    const vehicle::Ruts::Place& at = footing.at;
+    ruts->press(at.at, (x * at.out.x + z * at.out.z) / size, (x * at.on.x + z * at.on.z) / size, travel,
+                out.ground_load * wheels_[static_cast<std::size_t>(wheel)].rut.load,
+                vehicle::dig_share(out.slip_ratio, out.slip_angle, speed));
+}
+
 void DHVehicle::physics_tick(double delta) {
     const int64_t start = static_cast<int64_t>(Time::get_singleton()->get_ticks_usec());
 
@@ -430,7 +512,12 @@ void DHVehicle::physics_tick(double delta) {
             ws.in_contact = hit.hit;
             ws.compression = hit.hit ? hit.compression : 0.0;
             if (hit.hit) {
-                ws.surface = ground_under(hit.collider, hit.shape, hit.point, tires_).surface;  // for sound and dust
+                const Footing footing = footing_under(hit, hit.point);
+                ws.surface = footing.ground.surface;  // for sound and dust
+                if (footing.map.is_valid()) {
+                    ws.compression = std::clamp(ws.compression - footing.map->ruts().under(footing.at.at).depth, 0.0,
+                                                params_.suspension.rest_length);
+                }
             }
             ws.spin_angle = std::fmod(ws.spin_angle - forward_speed_ / params_.wheel_radius * delta,
                                       2.0 * 3.14159265358979323846);
@@ -446,6 +533,8 @@ void DHVehicle::physics_tick(double delta) {
     std::array<Vector3, vehicle::kWheelCount> wheel_fwd{};
     std::array<Vector3, vehicle::kWheelCount> wheel_side{};
     std::array<Object*, vehicle::kWheelCount> ground{};
+    std::array<Footing, vehicle::kWheelCount> footing{};
+    std::array<Vector3, vehicle::kWheelCount> over_ground{};
     for (int i = 0; i < vehicle::kWheelCount; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         WheelState& ws = wheels_[idx];
@@ -454,6 +543,7 @@ void DHVehicle::physics_tick(double delta) {
         if (!ws.in_contact) {
             ws.compression = 0.0;
             ws.collider_id = 0;
+            ws.rut = {};
             continue;
         }
         const Vector3 point = hit.point;
@@ -463,8 +553,6 @@ void DHVehicle::physics_tick(double delta) {
 
         ws.compression = hit.compression;
         ws.collider_id = hit.collider_id;
-        const vehicle::GroundSample under = ground_under(collider, hit.shape, point, tires_);
-        ws.surface = under.surface;
 
         const double steer = sim_.wheels()[idx].steer_angle;
         const Vector3 steered = body_forward.rotated(up, static_cast<real_t>(-steer));
@@ -482,6 +570,13 @@ void DHVehicle::physics_tick(double delta) {
         const double drop = params_.suspension.rest_length - hit.compression + params_.wheel_radius;
         const Vector3 foot = xf.xform(mount_local(i)) - up * static_cast<real_t>(drop);
         ws.contact_point = point - wheel_side[idx] * (point - foot).dot(wheel_side[idx]);
+        footing[idx] = footing_under(hit, ws.contact_point);
+        ws.surface = footing[idx].ground.surface;
+        if (!stand_in_ruts(i, footing[idx], hit, delta)) {
+            ws.in_contact = false;
+            ws.compression = 0.0;
+            continue;
+        }
 
         Vector3 v_rel = self->get_velocity_at_local_position(ws.contact_point - xf.origin);
         if (Object::cast_to<RigidBody3D>(collider) != nullptr) {
@@ -493,15 +588,16 @@ void DHVehicle::physics_tick(double delta) {
             on_moving_ground = on_moving_ground || ground_velocity.length() > kMovingGroundSpeed ||
                                collider->has_meta(no_reverse_meta_key());
         }
+        over_ground[idx] = v_rel;
         relative_speed_sum += v_rel.dot(body_forward);
         ++contact_count;
         vehicle::WheelContact& c = contacts[idx];
         c.in_contact = true;
         c.compression = ws.compression;
-        c.compression_velocity = -static_cast<double>(v_rel.dot(up));
+        c.compression_velocity = -static_cast<double>(v_rel.dot(up)) + ws.rut.speed;
         c.ground_vx = v_rel.dot(fwd);
         c.ground_vy = v_rel.dot(wheel_side[idx]);
-        c.ground = under.grip;
+        c.ground = footing[idx].ground.grip;
     }
 
     ground_relative_speed_ = contact_count > 0 ? relative_speed_sum / contact_count : forward_speed_;
@@ -519,7 +615,11 @@ void DHVehicle::physics_tick(double delta) {
         const Vector3 side = wheel_side[idx] * static_cast<real_t>(out.fy);
         const Vector3 along = wheel_fwd[idx] * static_cast<real_t>(out.fx);
         const Vector3 arm = ws.contact_point - xf.origin;
-        apply_force(up * static_cast<real_t>(out.suspension_force) + along, arm);
+        // Whatever stands on a slope is pushed down it, however small the slope: a
+        // groove leads a tire along, and its side has to be climbed.
+        const Vector3 downhill = footing[idx].uphill * static_cast<real_t>(-out.ground_load * wheels_[idx].rut.load);
+        apply_force(up * static_cast<real_t>(out.suspension_force) + along + downhill, arm);
+        press_ruts(i, footing[idx], over_ground[idx], delta);
         apply_force(side, arm + up * static_cast<real_t>(out.side_force_height));
         const Vector3 force = up * static_cast<real_t>(out.ground_load) + along + side;
         // Newton's third law for dynamic ground (other cars, the trailer).
