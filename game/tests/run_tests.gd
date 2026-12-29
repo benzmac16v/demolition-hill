@@ -82,6 +82,10 @@ func _run() -> void:
 			await suite.call(name)
 			if suite.has_method("cleanup"):
 				suite.call("cleanup")
+			# What cars lost lands beside the scene, not in it: the next test mustn't trip over it.
+			for node in root.get_children():
+				if node is RigidBody3D and node.name.begins_with("Debris"):
+					node.free()
 			var errors: PackedStringArray = suite.get("failures")
 			errors.append_array(script_errors.take())
 			if errors.is_empty():
