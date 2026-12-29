@@ -82,9 +82,10 @@ struct VehicleParams {
     double clutch_share = 0.2;               // and this much of the drive torque on top
     double drag_area = 0.95;                 // Cd * frontal area, m^2
     int substeps = 2;                        // wheel-spin substeps per physics tick
-    // Static lateral friction ("bristle" model): at near-zero contact speed the
+    // Static friction ("bristle" model): at near-zero contact speed the
     // patch deflects like a stiff spring instead of creeping, so a car can park
-    // on a slope or ride a cornering trailer. Fades out by static_fade_speed.
+    // on a slope or ride a cornering trailer. Sideways always, lengthwise while a
+    // brake holds the wheel. Fades out by static_fade_speed.
     double static_stiffness = 120000.0;  // N/m per wheel
     double static_damping = 8000.0;      // N*s/m per wheel
     // Metres a tire rolls before its side force catches up with a new slip
@@ -170,8 +171,9 @@ public:
     void reset();
 
 private:
-    double blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load, double dt,
-                                double dynamic_fy);
+    // Puts the bristles' hold in the place of the tire's own forces as wheel `i`
+    // comes to rest.
+    void hold_still(std::size_t i, const WheelContact& contact, const WheelLoad& load, double dt, WheelOutput& out);
 
     // Engine-side wheel speed: the driven axles', through the centre differential.
     double driven_omega() const;
@@ -192,6 +194,7 @@ private:
     Steering steering_;
     std::array<double, kWheelCount> omega_{};
     std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
+    std::array<double, kWheelCount> lengthwise_deflection_{};
     std::array<double, kWheelCount> brake_ease_{1.0, 1.0, 1.0, 1.0};  // 0..1, share of the pedal let through
     double handbrake_ = 0.0;                                 // 0..1, how far it's pulled
     std::array<double, 2> brake_heat_{kColdBrakes, kColdBrakes};  // degrees C per axle

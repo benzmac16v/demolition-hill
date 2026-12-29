@@ -159,11 +159,12 @@ SurfaceGrip all_terrain_grip(int surface) {
         // Rain takes about a fifth off pavement and it lets go more suddenly. The
         // rest goes with speed, as the water gets too deep to clear (water_grip).
         case Surface::WetAsphalt: return {0.67, 0.82, 1.0, 0.0, 0.015, 0.95, 0.12, 2.0};
-        // SAE 960657 measured 0.35-0.38 on packed snow and 0.09 on bare ice at
-        // -6 C. Rutted, dirty track ice is a little rougher than that.
+        // SAE 960652 measured 0.35-0.38 on packed snow and 0.09 on bare ice at
+        // -6 C. Rutted, dirty track ice is a little rougher than that. Sliding on
+        // it keeps about 70% (0.07 against 0.10 in Wong's Theory of Ground Vehicles).
         case Surface::PackedSnow: return {0.38, 0.92, 1.7, 0.05, 0.025, 0.45, 0.04};
         case Surface::LooseSnow: return {0.32, 0.95, 2.2, 0.16, 0.055, 0.3, 0.02};
-        case Surface::Ice: return {0.12, 0.85, 1.0, 0.0, 0.012, 0.5, 0.04};
+        case Surface::Ice: return {0.12, 0.72, 1.0, 0.0, 0.012, 0.5, 0.04};
         case Surface::Count: break;
     }
     return all_terrain_grip(static_cast<int>(Surface::LooseDirt));

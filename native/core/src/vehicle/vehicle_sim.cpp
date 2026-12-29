@@ -42,6 +42,7 @@ constexpr double kFrontIron = 3.9, kRearIron = 5.0;  // J/K per N*m of one wheel
 constexpr double kCooling = 0.002, kCoolingMoving = 0.0006;  // share a second, and more per m/s
 constexpr double kCreepsTo = 2.0;     // m/s of wheel speed where the idle no longer pushes
 constexpr double kClutchedFrom = 0.3;  // of the stall speed past it by which the converter carries the engine along
+constexpr double kSpinsLoose = 0.5;  // m/s of wheelspin by which a tire holds nothing still
 constexpr double kWedgeBelow = 1.0;  // m/s it fades out at
 constexpr double kLinkEase = 0.025;   // s for the links to take up or let go of the side force
 constexpr double kTugEase = 0.06;     // s for a rut to turn the wheels
@@ -62,27 +63,45 @@ VehicleSim::VehicleSim(const VehicleParams& params)
     params_.substeps = std::max(1, params_.substeps);
 }
 
-double VehicleSim::blend_static_lateral(std::size_t i, const WheelContact& contact, const WheelLoad& load,
-                                        double dt, double dynamic_fy) {
-    double& deflection = lateral_deflection_[i];
+void VehicleSim::hold_still(std::size_t i, const WheelContact& contact, const WheelLoad& load, double dt,
+                            WheelOutput& out) {
+    double& across = lateral_deflection_[i];
+    double& along = lengthwise_deflection_[i];
     const double limit = load.ground.mu * load.normal_load;
     // Travel over the ground, not slip: a rolling tyre keeps laying fresh rubber
     // down, so deflection can only build when the wheel is nearly stationary.
     const double contact_speed = std::hypot(contact.ground_vx, contact.ground_vy);
     const double fade_start = 0.2 * params_.static_fade_speed;
-    const double weight = std::clamp((params_.static_fade_speed - contact_speed) /
-                                         (params_.static_fade_speed - fade_start), 0.0, 1.0);
+    double weight = std::clamp((params_.static_fade_speed - contact_speed) /
+                                   (params_.static_fade_speed - fade_start), 0.0, 1.0);
+    // Rubber that spins over the ground slides, and holds nothing sideways either.
+    weight *= 1.0 - std::clamp(std::fabs(omega_[i] * load.radius - contact.ground_vx) / kSpinsLoose, 0.0, 1.0) *
+                        (omega_[i] != 0.0 ? 1.0 : 0.0);
     if (!contact.in_contact || limit <= 0.0 || weight <= 0.0 || params_.static_stiffness <= 0.0) {
-        deflection = 0.0;
-        return dynamic_fy;
+        across = along = 0.0;
+        return;
     }
-    deflection += contact.ground_vy * dt;
     // The patch can't hold more than friction allows: it slips and the spring re-seats.
     const double max_deflection = limit / params_.static_stiffness;
-    deflection = std::clamp(deflection, -max_deflection, max_deflection);
-    const double static_fy = std::clamp(-(params_.static_stiffness * deflection +
-                                          params_.static_damping * contact.ground_vy), -limit, limit);
-    return dynamic_fy + (static_fy - dynamic_fy) * weight;
+    const auto bristle = [&](double& deflection, double speed, double most) {
+        deflection = std::clamp(deflection + speed * dt, -max_deflection, max_deflection);
+        return std::clamp(-(params_.static_stiffness * deflection + params_.static_damping * speed), -most, most);
+    };
+    double fy = bristle(across, contact.ground_vy, limit);
+    double fx = out.fx;
+    // Lengthwise only a wheel that's held can lean on it, as hard as its brake holds.
+    if (omega_[i] == 0.0 && load.brake_torque > 0.0) {
+        fx = bristle(along, contact.ground_vx, std::min(limit, load.brake_torque / load.radius));
+    } else {
+        along = 0.0;
+    }
+    const double size = std::hypot(fx, fy);
+    if (size > limit) {
+        fx *= limit / size;
+        fy *= limit / size;
+    }
+    out.fx += (fx - out.fx) * weight;
+    out.fy += (fy - out.fy) * weight;
 }
 
 double VehicleSim::relax_side_slip(std::size_t i, const WheelContact& contact, double dt) {
@@ -109,6 +128,7 @@ void VehicleSim::reset() {
     steering_ = Steering(params_.steering);
     omega_.fill(0.0);
     lateral_deflection_.fill(0.0);
+    lengthwise_deflection_.fill(0.0);
     lagged_vy_.fill(0.0);
     brake_ease_.fill(1.0);
     handbrake_ = 0.0;
@@ -444,7 +464,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         out.side_force_height = (i < kRearLeft ? params_.front_roll_center : params_.rear_roll_center) * linked_[i / 2];
         out.fx = accum[i].fx / params_.substeps + wedge_force(loads[i], results[i].slip_ratio);
         out.fy = accum[i].fy / params_.substeps;
-        out.fy = blend_static_lateral(i, contacts[i], loads[i], dt, out.fy);
+        hold_still(i, contacts[i], loads[i], dt, out);
         out.omega = omega_[i];
         out.slip_ratio = results[i].slip_ratio;
         out.slide = results[i].forces.slide;
