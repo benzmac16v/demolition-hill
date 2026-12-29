@@ -42,6 +42,11 @@ constexpr double kFrontIron = 3.9, kRearIron = 5.0;  // J/K per N*m of one wheel
 constexpr double kCooling = 0.002, kCoolingMoving = 0.0006;  // share a second, and more per m/s
 constexpr double kCreepsTo = 2.0;     // m/s of wheel speed where the idle no longer pushes
 constexpr double kClutchedFrom = 0.3;  // of the stall speed past it by which the converter carries the engine along
+// A flat tire stands lower and its loose carcass turns a good deal before it
+// pulls sideways (estimates; the grip it loses is the damage model's).
+constexpr double kFlatDrop = 0.04;    // m
+constexpr double kFlatSlip = 3.0;     // times the slip for the same force
+constexpr double kFlatDrag = 0.05;    // of the load, rolling
 constexpr double kSpinsLoose = 0.5;  // m/s of wheelspin by which a tire holds nothing still
 constexpr double kWedgeBelow = 1.0;  // m/s it fades out at
 constexpr double kLinkEase = 0.025;   // s for the links to take up or let go of the side force
@@ -205,13 +210,13 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         const double toward = (i % 2 == 0 ? -1.0 : 1.0) * (i < kRearLeft ? 1.0 : -1.0);
         if (contacts[i].in_contact) {
             contacts[i].compression =
-                std::max(0.0, contacts[i].compression + toward * body_twist_ * params_.track_width * 0.25);
+                std::max(0.0, contacts[i].compression + toward * body_twist_ * params_.track_width * 0.25 -
+                                  kFlatDrop * modifiers_.flat[i]);
         }
     }
 
     // Steering.
-    const double steer_input = std::clamp(input.steer + modifiers_.steer_offset, -1.0, 1.0);
-    const double centre = steering_.update(dt, steer_input, forward_speed, rear_slide(contacts), front_heading(contacts));
+    const double centre = steering_.update(dt, input.steer, forward_speed, rear_slide(contacts), front_heading(contacts));
     WheelAngles angles =
         ackermann_angles(centre, params_.wheelbase, params_.track_width, params_.steering.ackermann);
     // Turning left squashes the right springs; understeer is then the front
@@ -231,8 +236,8 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double led = std::clamp(params_.rut_tug * falls, -params_.rut_tug_most, params_.rut_tug_most) *
                        std::clamp(std::fabs(forward_speed) / kSlideMinSpeed, 0.0, 1.0);
     tug_ += (led - tug_) * std::min(1.0, dt / kTugEase);
-    angles.left += front_turn + give + tug_;
-    angles.right += front_turn + give + tug_;
+    angles.left += front_turn + give + tug_ + modifiers_.toe[kFrontLeft];
+    angles.right += front_turn + give + tug_ + modifiers_.toe[kFrontRight];
 
     // Suspension loads, with anti-roll transfer per axle.
     std::array<double, kWheelCount> load{};
@@ -326,7 +331,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         const double pull_rpm = std::max(std::fabs(coupled_now), params_.engine.stall_rpm);
         engine_out = engine_torque(params_.engine, pull_rpm) * pedals.drive *
                      converter_multiplier(params_.engine, coupled_now) * gearbox_.pull_through() *
-                     (input.help ? wheelspin_factor(pedals.drive, steer_input, wheels_omega, contacts) : 1.0);
+                     (input.help ? wheelspin_factor(pedals.drive, input.steer, wheels_omega, contacts) : 1.0);
     }
     // Closed throttle: engine braking opposes the wheels' direction, fading
     // out as the throttle opens.
@@ -385,7 +390,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         const auto idx = static_cast<std::size_t>(i);
         const WheelContact& c = contacts[idx];
         WheelLoad& w = loads[idx];
-        w.radius = params_.wheel_radius;
+        w.radius = params_.wheel_radius - kFlatDrop * modifiers_.flat[idx];
         w.inertia = params_.wheel_inertia + flywheel * (i < kRearLeft ? params_.front_drive : 1.0 - params_.front_drive);
         w.normal_load = load[idx];
         w.ground = c.ground;
@@ -393,7 +398,8 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
                        water_grip(c.ground, std::hypot(c.ground_vx, c.ground_vy));
         const double edge = tipped[static_cast<std::size_t>(i / 2)];
         w.ground.mu *= std::max(params_.lean_grip_floor, 1.0 - params_.lean_grip_loss * edge);
-        w.ground.rolling_resistance += params_.lean_drag * edge;
+        w.ground.rolling_resistance += params_.lean_drag * edge + modifiers_.drag[idx] + kFlatDrag * modifiers_.flat[idx];
+        w.ground.slip_scale *= 1.0 + (kFlatSlip - 1.0) * modifiers_.flat[idx];
         if (!c.in_contact) {
             w.ground.rolling_resistance = 0.0;
         }
@@ -411,6 +417,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         if (!front) {
             w.brake_torque += handbrake_ * params_.handbrake_torque;
         }
+        w.brake_torque += modifiers_.rub[idx];
     }
 
     // Wheel spin substeps; tire forces are averaged over the tick.
@@ -469,7 +476,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         out.slip_ratio = results[i].slip_ratio;
         out.slide = results[i].forces.slide;
         out.slip_angle = slip_angle(contacts[i].ground_vx, contacts[i].ground_vy);
-        out.steer_angle = i == kFrontLeft ? angles.left : (i == kFrontRight ? angles.right : rear_turn);
+        out.steer_angle = i == kFrontLeft ? angles.left : (i == kFrontRight ? angles.right : rear_turn + modifiers_.toe[static_cast<std::size_t>(i)]);
     }
 
     telemetry_.engine_rpm = engine_rpm;

@@ -416,18 +416,55 @@ TEST_SUITE("vehicle sim") {
         CHECK(sim.telemetry().drive_torque == 0.0);
     }
 
-    TEST_CASE("steering pull steers the wheels with no driver input") {
+    TEST_CASE("a bent wheel points its own way, the others stay in line") {
         // Arrange
         VehicleSim sim;
         HandlingModifiers bent;
-        bent.steer_offset = 0.1;
+        bent.toe = {-0.07, 0.0, 0.0, 0.03};
         sim.set_modifiers(bent);
 
         // Act
         for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, {}, 5.0, resting(0.1, 5.0));
 
         // Assert
-        CHECK(sim.wheels()[kFrontLeft].steer_angle > 0.0);
+        CHECK(sim.wheels()[kFrontLeft].steer_angle == doctest::Approx(-0.07).epsilon(0.02));
+        CHECK(std::fabs(sim.wheels()[kFrontRight].steer_angle) < 0.002);
+        CHECK(std::fabs(sim.wheels()[kRearLeft].steer_angle) < 0.002);
+        CHECK(sim.wheels()[kRearRight].steer_angle == doctest::Approx(0.03).epsilon(0.02));
+    }
+
+    TEST_CASE("a flat tire carries less, drags more and turns lazily") {
+        const auto front_left = [&](double flat, double sideways) {
+            VehicleSim sim;
+            HandlingModifiers down;
+            down.flat[kFrontLeft] = flat;
+            sim.set_modifiers(down);
+            auto contacts = resting(0.12, 15.0);
+            for (auto& c : contacts) c.ground_vy = sideways;
+            DriverInput coasting;
+            coasting.gear = 0;
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, coasting, 15.0, contacts);
+            return sim.wheels()[kFrontLeft];
+        };
+
+        CHECK(front_left(1.0, 0.0).ground_load < 0.9 * front_left(0.0, 0.0).ground_load);
+        CHECK(front_left(1.0, 0.0).fx < front_left(0.0, 0.0).fx - 0.02 * front_left(1.0, 0.0).ground_load);
+        CHECK(std::fabs(front_left(1.0, 0.4).fy) < 0.6 * std::fabs(front_left(0.0, 0.4).fy));
+    }
+
+    TEST_CASE("bodywork that rubs on a wheel slows the car") {
+        const auto drag = [&](double rub) {
+            VehicleSim sim;
+            HandlingModifiers bent;
+            bent.rub[kFrontRight] = rub;
+            sim.set_modifiers(bent);
+            DriverInput coasting;
+            coasting.gear = 0;
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, coasting, 15.0, resting(0.12, 15.0));
+            return -sim.wheels()[kFrontRight].fx;
+        };
+
+        CHECK(drag(250.0) - drag(0.0) == doctest::Approx(250.0 / VehicleParams{}.wheel_radius).epsilon(0.05));
     }
 
     TEST_CASE("drive torque rises evenly with the pedal from a standstill") {

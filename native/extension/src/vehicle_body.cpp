@@ -174,7 +174,7 @@ constexpr int kImpactWindowTicks = 12;
 constexpr double kReportImpulse = 800.0;
 constexpr double kShakenBy = 3.0;         // m/s knocked into or out of a car that shakes it fully
 constexpr double kShakenSeconds = 0.9;    // to settle again after that
-constexpr double kShakenGripLoss = 0.6;   // share of the grip gone meanwhile
+constexpr double kShakenGripLoss = 0.2;   // share of the grip gone meanwhile
 }  // namespace
 
 void DHVehicle::gather_impacts(PhysicsDirectBodyState3D* state, const Transform3D& xf) {
@@ -229,19 +229,19 @@ void DHVehicle::flush_impact(const PendingImpact& p) {
         normal.normalize();
     }
     // Dropping onto the ground isn't driving into a wall.
-    const double dealt = take_hit(point, p.impulse, p.wall && std::fabs(normal.y) < kMinGroundNormalDot);
+    const double dealt = take_hit(point, p.impulse, p.wall && std::fabs(normal.y) < kMinGroundNormalDot, get_mass());
     emit_signal("impacted", point, normal, p.impulse, dealt);
 }
 
 double DHVehicle::apply_impact(const Vector3& local_point, double impulse) {
-    return take_hit(local_point, impulse, false);
+    return take_hit(local_point, impulse, false, get_mass());
 }
 
-double DHVehicle::take_hit(const Vector3& local_point, double impulse, bool wall) {
+double DHVehicle::take_hit(const Vector3& local_point, double impulse, bool wall, double mass) {
     if (!damage_enabled_) {
         return 0.0;
     }
-    const double dealt = damage_.apply_impact({local_point.x, local_point.y, local_point.z, impulse, wall});
+    const double dealt = damage_.apply_impact({local_point.x, local_point.y, local_point.z, impulse, wall, mass > 0.0 ? mass : get_mass()});
     update_damage_effects();
     return dealt;
 }
@@ -274,7 +274,10 @@ void DHVehicle::update_damage_effects() {
     mods.broken = fx.spring_broken;
     mods.body = fx.body_stiffness;
     mods.standing = get_mass() * 9.81 / 4.0 / std::max(params_.suspension.spring_rate, 1.0);
-    mods.steer_offset = fx.steer_pull;
+    mods.toe = fx.wheel_toe;
+    mods.drag = fx.wheel_drag;
+    mods.rub = fx.wheel_rub;
+    mods.flat = fx.wheel_flat;
     sim_.set_modifiers(mods);
     if (was_alive_ && !fx.alive) {
         was_alive_ = false;

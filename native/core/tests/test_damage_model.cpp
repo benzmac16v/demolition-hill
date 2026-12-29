@@ -32,7 +32,7 @@ TEST_SUITE("DamageModel") {
         // Arrange
         DamageModel by_wall;
         DamageModel by_car;
-        ImpactEvent hit = front_hit(9000.0);
+        ImpactEvent hit = front_hit(20000.0);
 
         // Act
         by_car.apply_impact(hit);
@@ -40,7 +40,7 @@ TEST_SUITE("DamageModel") {
         by_wall.apply_impact(hit);
 
         // Assert
-        CHECK(kFullHealth - by_wall.health(kFront) > 1.7 * (kFullHealth - by_car.health(kFront)));
+        CHECK(kFullHealth - by_wall.health(kFront) > 1.5 * (kFullHealth - by_car.health(kFront)));
         CHECK(by_wall.alive());
     }
 
@@ -52,7 +52,33 @@ TEST_SUITE("DamageModel") {
         model.apply_impact(hit);
 
         CHECK(model.alive());
-        CHECK(model.health(kFront) > 0.0);
+        CHECK(model.health(kEngine) > 5.0);
+    }
+
+    TEST_CASE("the faster a car hits a wall, the more it hurts") {
+        // Regression: everything from 22 mph up did the same damage.
+        double last = kFullHealth;
+        for (const double speed : {4.0, 8.0, 12.0, 16.0, 20.0}) {
+            DamageModel model;
+            ImpactEvent hit = front_hit(1900.0 * 1.12 * speed);
+            hit.wall = true;
+            model.apply_impact(hit);
+            CHECK(model.health(kEngine) < last - 5.0);
+            last = model.health(kEngine);
+        }
+        CHECK(last > 0.0);
+    }
+
+    TEST_CASE("a 5 mph bump against a wall does no harm, whatever the car weighs") {
+        for (const double mass : {1000.0, 1900.0, 2600.0}) {
+            DamageModel model;
+            ImpactEvent bump = front_hit(mass * 2.3);
+            bump.wall = true;
+            bump.mass = mass;
+            CHECK(model.apply_impact(bump) == 0.0);
+            bump.impulse = mass * 4.0;
+            CHECK(model.apply_impact(bump) > 0.0);
+        }
     }
 
     TEST_CASE("hits are assigned to the face of the car they land on") {
@@ -103,7 +129,7 @@ TEST_SUITE("DamageModel") {
 
         // Assert
         CHECK(model.alive());
-        CHECK(model.health(kFront) == doctest::Approx(kFullHealth - model.params().max_single_hit));
+        CHECK(model.health(kEngine) == doctest::Approx(kFullHealth - model.params().max_single_hit * model.params().engine_share_front));
     }
 
     TEST_CASE("repeated frontal hits eventually kill the car") {
@@ -148,7 +174,7 @@ TEST_SUITE("DamageModel") {
         CHECK(left_after(1.0) > 3.0 * left_after(0.0));
     }
 
-    TEST_CASE("hits near a wheel damage that wheel and make the car pull toward it") {
+    TEST_CASE("hits near a wheel damage that wheel and bend it outward") {
         // Arrange: impact right at the front-left wheel.
         DamageModel model;
         const ImpactEvent at_wheel{-0.9, 0.0, -1.5, 15000.0};
@@ -161,7 +187,35 @@ TEST_SUITE("DamageModel") {
         CHECK(model.health(kWheelFL) < kFullHealth);
         CHECK(model.health(kWheelRR) == kFullHealth);
         CHECK(fx.wheel_grip[0] < 1.0);
-        CHECK(fx.steer_pull < 0.0);  // pulls left
+        CHECK(fx.wheel_toe[0] < 0.0);  // points left
+        CHECK(fx.wheel_drag[0] > 0.0);
+        CHECK(fx.wheel_toe[3] == 0.0);
+        CHECK(fx.wheel_drag[3] == 0.0);
+    }
+
+    TEST_CASE("a hit square on a wheel's side ruins it sooner than one on the nose") {
+        DamageModel side, nose;
+        side.apply_impact({-0.95, 0.0, -1.5, 18000.0});
+        nose.apply_impact({-0.8, 0.0, -2.4, 18000.0});
+
+        CHECK(side.health(kWheelFL) < 50.0);
+        CHECK(nose.health(kWheelFL) > side.health(kWheelFL) + 20.0);
+    }
+
+    TEST_CASE("only a wheel that's nearly gone rubs and goes flat") {
+        const auto with = [](std::uint8_t left) {
+            DamageModel model;
+            auto state = model.pack();
+            state[kWheelRL] = left;
+            model.unpack(state);
+            return model.effects();
+        };
+
+        CHECK(with(30).wheel_rub[2] == 0.0);
+        CHECK(with(30).wheel_flat[2] == 0.0);
+        CHECK(with(0).wheel_rub[2] > 200.0);
+        CHECK(with(5).wheel_flat[2] == doctest::Approx(1.0));
+        CHECK(with(0).wheel_flat[1] == 0.0);
     }
 
     TEST_CASE("a lightly damaged engine keeps full power and a badly damaged one loses it") {

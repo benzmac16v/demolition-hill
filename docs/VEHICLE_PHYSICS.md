@@ -476,12 +476,33 @@ and the same physics as a player.
 - **Online:** the host works out crashes. A client's copy of a car takes its
   dents from the damage state the host sends.
 - **Model:** `dh::damage::DamageModel`. Damage = (impulse − 3000 N·s) / 300,
-  capped at 60 per hit, applied to the face hit (front/rear/left/right),
-  with a share to the engine (front 35%, side 15%, rear 4%), the radiator
-  (front 70%) and any wheel within 1.3 m.
+  applied to the face hit (front/rear/left/right), with a share to the engine
+  (front 35%, side 15%, rear 4%), the radiator (front 70%) and any wheel within
+  1.3 m (60%, or 120% square on its side). Against a wall it's 1.7 times that,
+  from 2.4 m/s lost: bumpers had to take 5 mph. A hit is capped at 250, which
+  no fresh engine dies of; at 60 every crash from 22 mph up did the same harm.
 - **Effects** (`HandlingModifiers` on `VehicleSim`): engine power fades from
-  100% at 60 health to 35% just before death; wheel grip down to 60%; a bent
-  front wheel adds steering pull; dead = no drive. The body gets softer,
-  leans and twists more, and springs break (see *Lean, twist and broken
+  100% at 60 health to 35% just before death; dead = no drive. The body gets
+  softer, leans and twists more, and springs break (see *Lean, twist and broken
   springs*).
-- **Calibration:** a sedan into a wall at ~6 m/s takes ~40 front, ~15 engine.
+- **Bent wheels** point out of line by up to 4° in front and 2° at the back, roll
+  harder (up to 0.15 of their load) and grip up to 30% less. The pull to one
+  side, the scrubbing and the tail that steps out come from the tires. Below 15
+  health the tire goes flat: it stands 4 cm lower and turns three times as far
+  before it pulls. Below 10 the bodywork rubs on it.
+- **After a hit from a car** the tires hold up to 20% less, for under a second,
+  while the car settles on its springs. The spin is what the hit gives it.
+- **Calibration:** a sedan square into a wall:
+
+  | Speed | Front | Engine | Radiator | Peak |
+  | --- | --- | --- | --- | --- |
+  | 5 mph | 100 | 100 | 100 | 7 g |
+  | 13 mph | 58 | 86 | 71 | 14 g |
+  | 22 mph | 12 | 69 | 38 | 22 g |
+  | 35 mph | 0 | 46 | 0 | 51 g |
+  | 45 mph | 0 | 28 | 0 | 133 g |
+
+  Coasting, a car with one front wheel at 30 health slows by 0.03 g more and
+  drifts 10° in 2 s; with nothing left of it, by 0.09 g. One real car on a flat
+  front tire slowed by about 0.05-0.07 g in all
+  ([J.S. Held](https://www.jsheld.com/uploads/Deceleration-Rates-of-Vehicles-with-Disabled-Tires.pdf)).
