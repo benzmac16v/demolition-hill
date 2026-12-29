@@ -18,26 +18,29 @@ const OVERCAST_SKY := "res://assets/sky/farmland_overcast_2k.hdr"
 
 ## By Daytime, for clear weather:
 ##   sky, sky_energy, sun, sun_color, sun_energy
+##   snow_sun: the most sun the snow track gets, or it's blinding
 ##   ambient: how much of the sky's light reaches into the shade
 ##   fog_color, fog: the haze far off, and its density
+##   haze: that over the hills, where it isn't the same (no lamps out there)
+##   lowered: how many degrees to let the photo's horizon down behind the hills
 ##   lamps: how much of the fair's own lighting is on (0-1)
 const CLEAR := [
 	{"sky": NIGHT_SKY, "sky_energy": 0.2, "sun": Vector2(0.599, 0.404), "sun_color": Color(0.62, 0.7, 0.92), "sun_energy": 0.12,
-		"ambient": 1.4, "fog_color": Color(0.035, 0.04, 0.05), "fog": 0.0035, "lamps": 1.0, "contrast": 1.12},
+		"ambient": 1.4, "fog_color": Color(0.035, 0.04, 0.05), "fog": 0.0035, "lamps": 1.0, "contrast": 1.12, "haze": Color(0.075, 0.09, 0.115), "lowered": 3.5},
 	{"sky": "res://assets/sky/bambanani_sunset_2k.hdr", "sky_energy": 0.6, "sun": Vector2(0.601, 0.455), "sun_color": Color(1.0, 0.56, 0.27),
-		"sun_energy": 2.2, "ambient": 1.0, "fog_color": Color(0.3, 0.2, 0.15), "fog": 0.0014, "lamps": 0.55, "contrast": 1.08},
-	{"sky": "res://assets/sky/kloppenheim_05_2k.hdr", "sky_energy": 1.5, "sun": Vector2(0.601, 0.2), "sun_color": Color(1.0, 0.95, 0.86),
-		"sun_energy": 2.6, "ambient": 1.0, "fog_color": Color(0.5, 0.55, 0.66), "fog": 0.0007, "lamps": 0.0, "contrast": 1.05},
+		"sun_energy": 2.2, "ambient": 1.0, "fog_color": Color(0.3, 0.2, 0.15), "fog": 0.0014, "lamps": 0.55, "contrast": 1.08, "lowered": 1.5},
+	{"sky": "res://assets/sky/kloppenheim_05_2k.hdr", "sky_energy": 1.25, "sun": Vector2(0.601, 0.28), "sun_color": Color(1.0, 0.89, 0.72),
+		"sun_energy": 4.6, "snow_sun": 2.4, "ambient": 0.8, "fog_color": Color(0.5, 0.55, 0.66), "fog": 0.0007, "lamps": 0.0, "contrast": 1.1, "saturation": 1.12, "lowered": 4.5},
 	{"sky": "res://assets/sky/spruit_sunrise_2k.hdr", "sky_energy": 1.0, "sun": Vector2(0.599, 0.44), "sun_color": Color(1.0, 0.8, 0.55),
-		"sun_energy": 2.2, "ambient": 1.0, "fog_color": Color(0.5, 0.46, 0.38), "fog": 0.0022, "lamps": 0.0, "contrast": 1.05},
+		"sun_energy": 2.2, "ambient": 1.0, "fog_color": Color(0.5, 0.46, 0.38), "fog": 0.0022, "lamps": 0.0, "contrast": 1.05, "lowered": 6.0},
 ]
 ## Under cloud the sky does the lighting: its energy, the haze's colour and
 ## how much of the fair's lighting is on, by Daytime.
 const CLOUDY := [
-	{"sky": OVERCAST_SKY, "sky_energy": 0.022, "ambient": 2.0, "sun_energy": 0.03, "fog_color": Color(0.03, 0.034, 0.042), "lamps": 1.0},
-	{"sky": OVERCAST_SKY, "sky_energy": 0.16, "sun_energy": 0.06, "fog_color": Color(0.12, 0.115, 0.125), "lamps": 1.0},
-	{"sky": OVERCAST_SKY, "sky_energy": 0.72, "sun_energy": 0.3, "fog_color": Color(0.48, 0.52, 0.58), "lamps": 0.35},
-	{"sky": OVERCAST_SKY, "sky_energy": 0.45, "sun_energy": 0.18, "fog_color": Color(0.32, 0.33, 0.35), "lamps": 0.6},
+	{"sky": OVERCAST_SKY, "lowered": 4.0, "sky_energy": 0.022, "ambient": 2.0, "sun_energy": 0.03, "fog_color": Color(0.03, 0.034, 0.042), "lamps": 1.0},
+	{"sky": OVERCAST_SKY, "lowered": 4.0, "sky_energy": 0.16, "sun_energy": 0.06, "fog_color": Color(0.12, 0.115, 0.125), "lamps": 1.0},
+	{"sky": OVERCAST_SKY, "lowered": 4.0, "sky_energy": 0.72, "sun_energy": 0.3, "fog_color": Color(0.48, 0.52, 0.58), "lamps": 0.35},
+	{"sky": OVERCAST_SKY, "lowered": 4.0, "sky_energy": 0.45, "sun_energy": 0.18, "fog_color": Color(0.32, 0.33, 0.35), "lamps": 0.6},
 ]
 const RAIN_FOG := 0.006
 const THICK_FOG := 0.021

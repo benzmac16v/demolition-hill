@@ -15,6 +15,8 @@ const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite"]
 const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground"]
 ## Marks the detailed one of two figures; rays make do with the other.
 const FINER := &"finer"
+## Set on scenery too far off to throw light on anything here, or get any.
+const APART := &"apart"
 ## Not worth a ray: too small, too many.
 const LEFT_OUT := ["cigarette_smoke", "grass_blades"]
 const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22)}
@@ -195,7 +197,7 @@ func _add(node: GeometryInstance3D) -> void:
 		copies.clear()
 		for i in (multimesh.instance_count if multimesh.visible_instance_count < 0 else multimesh.visible_instance_count):
 			copies.append(multimesh.get_instance_transform(i))
-	if mesh == null or copies.is_empty() or String(node.name).begins_with("Clods") or node.has_meta(FINER):
+	if mesh == null or copies.is_empty() or String(node.name).begins_with("Clods") or node.has_meta(FINER) or node.has_meta(APART):
 		return
 	for surface in mesh.get_surface_count():
 		var material := node.material_override

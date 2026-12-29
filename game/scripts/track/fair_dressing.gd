@@ -48,6 +48,8 @@ func _ready() -> void:
 	_bulb_material.shader = bulb_shader()
 	weather = _track.weather
 	_look = Conditions.look(daytime, weather)
+	if _snowy():
+		_look.sun_energy = minf(_look.sun_energy, _look.get("snow_sun", INF))
 	CarLights.lit = not Conditions.is_light(daytime, weather)
 	CarLights.haze = [0.0, 0.4, 1.0][weather]
 	CarEffects.raining = _track.is_raining() and not _snowy()
@@ -59,6 +61,10 @@ func _ready() -> void:
 	floor_collision.position = Vector3(0.0, -1.0, 0.0)
 	add_child(floor_collision)
 	_build_infield()
+	if weather != Conditions.Weather.FOG:  # nobody would see it
+		var countryside := Countryside.new()
+		add_child(countryside)
+		countryside.build(_track, _look, _snowy(), _light_budget() >= 64)
 	_build_towers()
 	_build_catch_fence()
 	_build_string_lights()
@@ -108,11 +114,8 @@ func _set_sky() -> void:
 	var world := get_node_or_null(environment_path) as WorldEnvironment
 	if world != null and world.environment != null:
 		var env := world.environment.duplicate() as Environment
-		var sky_material := PanoramaSkyMaterial.new()
-		sky_material.panorama = panorama
-		sky_material.energy_multiplier = _look.sky_energy
 		var sky := Sky.new()
-		sky.sky_material = sky_material
+		sky.sky_material = Countryside.sky(panorama, _look.sky_energy, _look.lowered)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		env.sky = sky
 		env.background_mode = Environment.BG_SKY
@@ -134,8 +137,7 @@ func _set_sky() -> void:
 			env.background_color = env.fog_light_color
 			env.fog_aerial_perspective = 0.0
 		var ground := SurfaceMaterials.fairground(_snowy())
-		ground.set_shader_parameter("horizon_panorama", panorama)
-		ground.set_shader_parameter("horizon_energy", _look.sky_energy)
+		ground.set_shader_parameter("horizon_energy", 0.0)  # Countryside is out there
 		for material: ShaderMaterial in [ground, SurfaceMaterials.infield()]:
 			if material.shader != null:
 				SurfaceMaterials.fog_over(material, weather == Conditions.Weather.FOG)
@@ -163,7 +165,7 @@ func _set_sky() -> void:
 		env.ssil_enabled = true
 		env.adjustment_enabled = true
 		env.adjustment_contrast = _look.contrast
-		env.adjustment_saturation = 1.04
+		env.adjustment_saturation = _look.get("saturation", 1.04)
 		world.environment = env
 	var sun := get_node_or_null(moon_path) as DirectionalLight3D
 	if sun != null:
@@ -732,6 +734,16 @@ func _build_props() -> void:
 		places[prop.is].append(xform)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
+	if places.has("tree") and not _snowy():
+		var beds := {}
+		for place: Transform3D in places.tree:
+			var kind := Countryside.Kind.CONIFER if rng.randf() < 0.3 else Countryside.Kind.BROADLEAF
+			if not beds.has(kind):
+				beds[kind] = []
+			beds[kind].append([Countryside.standing(place.origin, kind, rng), Countryside.foliage(kind, false, rng)])
+		for kind: Countryside.Kind in beds:
+			add_child(Countryside.bed("Props_tree%d" % kind, Countryside.tree(kind, false), beds[kind]))
+		places.erase("tree")
 	for kind: String in places:
 		var each := 3 if kind == "tyres" else 1
 		var mesh: Mesh
@@ -745,7 +757,7 @@ func _build_props() -> void:
 				mesh.size = Vector3(1.05, 0.48, 0.5)
 				material = TrackDetails._straw()
 			"tree":
-				mesh = ChristmasDressing._conifer(7, 9, ChristmasDressing.SNOW if _snowy() else Color(0.07, 0.13, 0.05))
+				mesh = ChristmasDressing._conifer(7, 9)
 				material = ChristmasDressing._branches()
 			"car":
 				mesh = _parked_car_mesh(CarBodyBuilder.Style.SEDAN)

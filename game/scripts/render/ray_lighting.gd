@@ -61,10 +61,11 @@ static func attach(root: Node, world: WorldEnvironment) -> RayLighting:
 	rays.setup(root)
 	effect.scene = rays
 	var env := world.environment
-	var sky := env.sky.sky_material as PanoramaSkyMaterial if env.sky != null else null
-	if sky != null and sky.panorama != null:
-		effect._sky = RenderingServer.texture_get_rd_texture(sky.panorama.get_rid())
-		effect._sky_energy = sky.energy_multiplier * env.background_energy_multiplier
+	var sky := env.sky.sky_material as ShaderMaterial if env.sky != null else null
+	var panorama: Texture2D = sky.get_shader_parameter("panorama") if sky != null else null
+	if panorama != null:
+		effect._sky = RenderingServer.texture_get_rd_texture(panorama.get_rid())
+		effect._sky_energy = sky.get_shader_parameter("energy") * env.background_energy_multiplier
 	effect._ambient = env.ambient_light_energy
 	effect._fog = env.fog_density if env.fog_enabled else 0.0
 	effect._find_lamps(root)
