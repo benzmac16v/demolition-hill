@@ -170,6 +170,29 @@ func test_battered_wheel_leans() -> void:
 	car.free()
 
 
+func test_bent_front_wheels_are_drawn_pointing_outward() -> void:
+	# Regression: the drawn wheel turned inward and undid what the physics did.
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = WorldBoundaryShape3D.new()
+	ground.add_child(shape)
+	spawn(ground)
+	for only_shown: bool in [true, false]:
+		var car := _damaged_car()
+		car.freeze = only_shown
+		car.set_damage_state(PackedByteArray([100, 100, 100, 100, 100, 100, 20, 20, 100, 100]))
+		await physics_frames(30)
+		await tree.process_frame
+		await tree.process_frame
+
+		# Ahead is -Z: a wheel turned left has its right end forward.
+		var left: Vector3 = car.get_node("Wheels/FL").transform.basis.x
+		var right: Vector3 = car.get_node("Wheels/FR").transform.basis.x
+		var turned := [rad_to_deg(atan2(-left.z, left.x)), rad_to_deg(atan2(-right.z, right.x))]
+		assert_true(turned[0] > 2.0 and turned[1] < -2.0, "turned left by %.1f and %.1f degrees" % turned)
+		car.free()
+
+
 func test_a_rub_right_after_a_repaint_still_shows() -> void:
 	# Arrange: just repainted, so the next rub has to wait its turn.
 	var car := _damaged_car()
