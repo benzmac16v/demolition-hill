@@ -33,6 +33,14 @@ const MAX_CAR_LEAD_MS := 300.0      # furthest a car is carried past its last sn
 const MAX_RIG_LEAD_MS := 300.0      # the truck and trailer are more predictable
 const EASE_SECONDS := 0.09          # how fast a wrong guess is eased out
 const EASE_LIMIT := 4.0             # m; beyond this a body is just moved
+## Loading players tell the host how far they are, in packets with this mark,
+const LOADING_MARK := 0xF1
+## and it waits for them, unless one says nothing for this long (building
+## the round is one long silence), gets no further, or takes forever. They
+## can still join in when they're done.
+const LOADING_SILENCE_MS := 30000.0
+const LOADING_STUCK_MS := 60000.0
+const LOADING_LIMIT_MS := 240000.0
 const QUIET_MS := 1000.0            # no snapshots for this long is worth a warning
 const SNAP_DISTANCE := 4.0          # m; beyond this the local car is snapped
 const SOFT_GAIN := 0.2              # fraction of the error corrected per snapshot
@@ -90,6 +98,8 @@ var inputs_received := 0
 var _snapshot_count := 0
 var _last_reset := {}            # car id -> msec
 var _ready_peers := {}           # peers that have sent input (round loaded)
+var _loading_peers := {}         # peer -> {percent, heard (ms), moved (ms)}
+var _waiting_since := 0.0
 
 
 func setup(round_ref: Node) -> void:
@@ -100,24 +110,36 @@ func setup(round_ref: Node) -> void:
 	_ease_rot.resize(round_node.cars.size() + _first)
 	_ease_rot.fill(Quaternion.IDENTITY)
 	_heard_ms = _now_ms()
+	_waiting_since = _heard_ms
 	if _is_host():
 		for i in round_node.cars.size():
 			round_node.cars[i].impacted.connect(_on_host_impact.bind(i))
 
 
 ## Host: every client with a car in this round (and still connected) has
-## loaded it and started sending input.
+## loaded it and started sending input, or isn't worth waiting for.
 func all_clients_ready() -> bool:
 	return still_loading().is_empty()
 
 
-## Host: names of the players whose game hasn't loaded the round yet.
+## Host: the players it's waiting for, with how far they are if they've said.
 func still_loading() -> PackedStringArray:
 	var names := PackedStringArray()
+	var now := _now_ms()
 	for spec in round_node.car_specs:
-		if spec.kind == "human" and spec.peer != 1 and Net.roster.has(spec.peer) and not _ready_peers.has(spec.peer):
-			names.append(spec.name)
+		if spec.kind != "human" or spec.peer == 1 or not Net.roster.has(spec.peer) or _ready_peers.has(spec.peer):
+			continue
+		var news: Dictionary = _loading_peers.get(spec.peer, {})
+		if worth_waiting(now, _waiting_since, news):
+			names.append("%s (%d%%)" % [spec.name, news.percent] if not news.is_empty() else str(spec.name))
 	return names
+
+
+## Whether to go on waiting for a player who's been loading since `since` and
+## last sent `news` (empty: nothing yet).
+static func worth_waiting(now: float, since: float, news: Dictionary) -> bool:
+	return now - since < LOADING_LIMIT_MS and now - news.get("heard", since) < LOADING_SILENCE_MS \
+		and now - news.get("moved", since) < LOADING_STUCK_MS
 
 
 ## Client: the smoothed round trip to the host, in milliseconds.
@@ -165,7 +187,10 @@ func _physics_process(_delta: float) -> void:
 		if not _unreconciled.is_empty():
 			_reconcile(_unreconciled)
 			_unreconciled = {}
-		if tick % INPUT_INTERVAL == 0:
+		# The first input tells the host we're ready.
+		if round_node.loading:
+			Game.tell_host_loading(round_node.loaded)
+		elif tick % INPUT_INTERVAL == 0:
 			_send_input()
 		_apply_client_view()
 
@@ -281,7 +306,22 @@ func _on_host_impact(local_point: Vector3, local_normal: Vector3, impulse: float
 		Net.send_packet(peer, Net.Kind.EVENT, data.data_array, dents)
 
 
+static func loading_news(round_id: int, done: float) -> PackedByteArray:
+	return PackedByteArray([round_id, LOADING_MARK, clampi(int(done * 100.0), 0, 100)])
+
+
+func _host_receive_loading(from_peer: int, data: PackedByteArray) -> void:
+	if data[0] != round_node.round_id or data[1] != LOADING_MARK or data[2] > 100:
+		return
+	var now := _now_ms()
+	var before: Dictionary = _loading_peers.get(from_peer, {"percent": -1, "moved": now})
+	_loading_peers[from_peer] = {"percent": maxi(data[2], before.percent), "heard": now, "moved": now if data[2] > before.percent else before.moved}
+
+
 func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
+	if data.size() == 3:
+		_host_receive_loading(from_peer, data)
+		return
 	if data.size() != 8 or data[0] != round_node.round_id:
 		return
 	var buf := StreamPeerBuffer.new()

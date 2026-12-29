@@ -21,12 +21,11 @@ extends Node3D
 enum Contest { HILL, RACE, DERBY, ARCADE }
 const CONTEST_NAMES := ["King of the hill", "Race", "Demo derby", "Arcade race"]
 enum Mode { OFFLINE, HOST, CLIENT }
-## WAITING: network host waits for every client to load (or a timeout).
+## WAITING: network host waits for every client to load (see RoundNet).
 ## COUNTDOWN: everything held still. RACING: go.
 enum Phase { WAITING, COUNTDOWN, RACING }
 
 const COUNTDOWN_SECONDS := 3.0
-const WAIT_FOR_PLAYERS_SECONDS := 30.0
 const DRIVER_NODES := ["PlayerDriver", "Chaser", "Racer", "Derby", "NetInputDriver", "TruckDriver"]
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -74,6 +73,10 @@ var net: Node  # RoundNet in HOST/CLIENT
 var phase := Phase.WAITING
 var _engines_started := false
 var countdown := COUNTDOWN_SECONDS
+## The loading screen is still up: the start waits, and so does the host.
+var loading := false
+## How far that is, 0 to 1.
+var loaded := 0.0
 ## Seconds since the start, in every mode (see RoundClock).
 var elapsed := 0.0
 ## Which of the session's rounds this is (0-255, wrapping), in every packet.
@@ -84,7 +87,6 @@ var restart_armed := 0.0
 var leave_armed := 0.0
 ## Session points before this round, by score key (see Game.score_key).
 var scores_before := {}
-var _waited := 0.0
 var _controls_locked := false
 var _spectate_index := 0
 var _spectating := false
@@ -186,7 +188,13 @@ func _ready() -> void:
 	var samples: Array[Node3D] = []
 	if arcade_show != null:
 		samples = arcade_show.samples()
-	FirstLook.begin(self, player, samples)
+	if DisplayServer.get_name() == "headless":
+		FirstLook.begin(self, player, samples)
+	else:
+		loading = true
+		var prep := ShaderPrep.begin(self, player, samples, Game.loading_screen())
+		prep.progressed.connect(func(done: float): loaded = done)
+		prep.finished.connect(func(): loading = false)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--report-after="):
 			get_tree().create_timer(clampf(float(arg.get_slice("=", 1)), 1.0, 600.0)).timeout.connect(_report_and_quit)
@@ -406,11 +414,12 @@ func _feed_bots() -> void:
 
 
 func _update_phase(delta: float) -> void:
+	if loading:
+		return
 	match phase:
 		Phase.WAITING:
 			if mode == Mode.HOST:
-				_waited += delta
-				if net.all_clients_ready() or _waited >= WAIT_FOR_PLAYERS_SECONDS:
+				if net.all_clients_ready():
 					phase = Phase.COUNTDOWN
 		Phase.COUNTDOWN:
 			if mode != Mode.CLIENT:
@@ -447,7 +456,7 @@ func _start_engines() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _engines_started and phase != Phase.WAITING:
+	if not _engines_started and phase != Phase.WAITING and not loading:
 		_start_engines()
 	leave_armed = maxf(leave_armed - delta, 0.0)
 	restart_armed = maxf(restart_armed - delta, 0.0)

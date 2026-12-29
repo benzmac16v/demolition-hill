@@ -38,7 +38,7 @@ var figures: Array[MeshInstance3D] = []
 var _smoke: MeshInstance3D
 var _wind := Vector3.ZERO
 var _sculpting := -1
-var _sculpted: ArrayMesh
+var _sculpted := []  # the detailed figure's data, once it's done
 
 
 ## Someone at random: hair, hat, beard, clothes and vices.
@@ -108,7 +108,10 @@ static func seat(at: Dictionary, wheel: Vector3, belted: bool, person: Dictionar
 	if person.smoke != Smoke.NONE:
 		driver._light_up(at.hip + HEAD + PersonShape.face_at(0.014, -0.0705) + CIGARETTE.normalized() * 0.075)
 	# A face takes a while to sculpt; until it's done the simple one stands in.
-	driver._sculpting = WorkerThreadPool.add_task(func() -> void: driver._sculpted = build(at, wheel, belted, person, 3))
+	# Only sums in there, and nothing of the driver's: making the mesh needs the
+	# main thread, which would be waiting for this if the round's left early.
+	var sculpted := driver._sculpted
+	driver._sculpting = WorkerThreadPool.add_task(func() -> void: sculpted.append(_shape(at, wheel, belted, person, 3).arrays()))
 	return driver
 
 
@@ -123,7 +126,10 @@ func finish() -> void:
 		return
 	WorkerThreadPool.wait_for_task_completion(_sculpting)
 	_sculpting = -1
-	figures[0].mesh = _sculpted
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _sculpted[0])
+	_sculpted.clear()
+	figures[0].mesh = mesh
 	figures[1].visibility_range_begin = FAR
 	set_process(false)
 
@@ -198,6 +204,10 @@ static func _shared_material() -> ShaderMaterial:
 # --- Building ----------------------------------------------------------------------
 
 static func build(at: Dictionary, wheel: Vector3, belted: bool, person: Dictionary, detail: int) -> ArrayMesh:
+	return _shape(at, wheel, belted, person, detail).mesh()
+
+
+static func _shape(at: Dictionary, wheel: Vector3, belted: bool, person: Dictionary, detail: int) -> PersonShape:
 	var hip: Vector3 = at.hip
 	var ground: float = at.floor - hip.y
 	var shape := PersonShape.new(detail)
@@ -272,7 +282,7 @@ static func build(at: Dictionary, wheel: Vector3, belted: bool, person: Dictiona
 		shape.shades(person.aviators)
 	if person.smoke != Smoke.NONE:
 		shape.cigarette(PersonShape.face_at(0.014, -0.0705, -0.003), CIGARETTE)
-	return shape.mesh()
+	return shape
 
 
 ## Harness over the shoulders and across the lap, lying on the shirt.

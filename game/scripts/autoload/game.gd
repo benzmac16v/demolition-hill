@@ -7,6 +7,7 @@ const MENU_SCENE := "res://scenes/menu/main_menu.tscn"
 const ROUND_SCENE := "res://scenes/hill/hill_round.tscn"
 const HILL_ROUND := preload("res://scenes/hill/hill_round.gd")
 const NET_SESSION := preload("res://scripts/net/net_session.gd")
+const ROUND_NET := preload("res://scripts/net/round_net.gd")
 const MAX_BOTS := 15
 const BOT_NAMES := ["Rusty", "Dent", "Bondo", "Hoss", "Junior", "Scrap", "Tex", "Moose",
 	"Gravel", "Lugnut", "Sparky", "Cooter", "Duke", "Patch", "Boomer"]
@@ -43,6 +44,15 @@ var career: Career
 var open_page := ""
 ## The track being tried out from the editor, or -1.
 var testing := -1
+var _loading: LoadingScreen
+var _entering := false
+var _entries := 0
+## The first launch is still busy (see _compile_shaders).
+var compiling := false
+signal compiled
+const SHADERS_READY_PATH := "user://shaders_ready.txt"
+const TELL_MS := 250
+var _told := 0
 const EDITOR_SCENE := "res://scenes/editor/track_editor.tscn"
 const TEST_BOTS := 3
 
@@ -52,7 +62,83 @@ func _ready() -> void:
 	Net.session_ended.connect(func(reason):
 		notice = "Disconnected: %s" % reason
 		return_to_menu())
-	Net.lobby_requested.connect(func(): get_tree().change_scene_to_file(MENU_SCENE))
+	if DisplayServer.get_name() != "headless" and get_tree().get_script() == null:  # not for tools
+		_compile_shaders()
+	Net.lobby_requested.connect(func(): _go_to(MENU_SCENE))
+
+
+## Compiles most shaders behind the loading screen, unless that's been done
+## with this version, graphics card and quality before.
+func _compile_shaders() -> void:
+	var signature := ShaderPrep.signature()
+	if FileAccess.get_file_as_string(SHADERS_READY_PATH) == signature:
+		return
+	compiling = true
+	get_tree().root.disable_3d = true
+	var screen := loading_screen()
+	await RenderingServer.frame_post_draw
+	await ShaderPrep.at_launch(self, func(done: float):
+		screen.show_compiling(done)
+		if _entering:
+			tell_host_loading(done * 0.5))  # the round's own loading is still to come
+	var file := FileAccess.open(SHADERS_READY_PATH, FileAccess.WRITE)
+	if file != null:
+		file.store_string(signature)
+	get_tree().root.disable_3d = false
+	compiling = false
+	compiled.emit()
+	if not _entering:
+		screen.close()
+
+
+## Building a round stops the picture, so the loading screen goes up first.
+## The round takes the screen over from there (see ShaderPrep).
+func _enter_round() -> void:
+	if DisplayServer.get_name() == "headless":
+		get_tree().change_scene_to_file(ROUND_SCENE)
+		return
+	if _entering:
+		return  # it reads round_config when it gets there
+	_entering = true
+	_entries += 1
+	var entry := _entries
+	if compiling:
+		await compiled
+	if entry != _entries:
+		return  # sent somewhere else meanwhile
+	loading_screen().show_building()
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	if entry != _entries:
+		return
+	_entering = false
+	get_tree().change_scene_to_file(ROUND_SCENE)
+
+
+## Anywhere but a round, also when one was still loading.
+func _go_to(scene: String) -> void:
+	_entries += 1
+	if _entering:
+		_entering = false
+		if not compiling:
+			loading_screen().close()
+	get_tree().change_scene_to_file(scene)
+
+
+## Client: tells the host now and then how far loading is, so that it waits.
+func tell_host_loading(done: float) -> void:
+	if not Net.is_online() or Net.is_host() or Time.get_ticks_msec() - _told < TELL_MS:
+		return
+	_told = Time.get_ticks_msec()
+	Net.send_packet(1, Net.Kind.INPUT, ROUND_NET.loading_news(int(round_config.get("round", 0)) & 0xFF, done))
+
+
+## The one that's up, or a new one. Whoever is loading closes it.
+func loading_screen() -> LoadingScreen:
+	if not is_instance_valid(_loading) or _loading.closing:
+		_loading = LoadingScreen.new()
+		add_child(_loading)
+	return _loading
 
 
 func start_offline(bots: int) -> void:
@@ -62,7 +148,7 @@ func start_offline(bots: int) -> void:
 	var me := NET_SESSION._entry("You", Net.local_look)
 	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for({1: me}, bots)}
 	round_config.merge(picks())
-	get_tree().change_scene_to_file(ROUND_SCENE)
+	_enter_round()
 
 
 ## A race on a track that's being drawn. Leaving it goes back to the editor.
@@ -74,7 +160,7 @@ func test_drive(track: int) -> void:
 	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": {}, "cars": _cars_for({1: me}, TEST_BOTS)}
 	round_config.merge(picks())
 	round_config = TrackCatalog.pack(round_config.merged({"contest": HILL_ROUND.Contest.RACE, "layout": track}, true))
-	get_tree().change_scene_to_file(ROUND_SCENE)
+	_enter_round()
 
 
 ## The career, loaded the first time. Tests and tools without a screen leave
@@ -94,7 +180,7 @@ func start_career_event(index: int) -> bool:
 	scores.clear()
 	round_config = career.round_config(event)
 	round_config.mode = HILL_ROUND.Mode.OFFLINE
-	get_tree().change_scene_to_file(ROUND_SCENE)
+	_enter_round()
 	return true
 
 
@@ -134,7 +220,7 @@ func leave_round() -> void:
 		testing = -1
 		round_config = {}
 		scores.clear()
-		get_tree().change_scene_to_file(EDITOR_SCENE)
+		_go_to(EDITOR_SCENE)
 	elif Net.is_host():
 		Net.return_to_lobby()
 	else:
@@ -146,7 +232,7 @@ func return_to_menu() -> void:
 	Net.leave()
 	round_config = {}
 	scores.clear()
-	get_tree().change_scene_to_file(MENU_SCENE)
+	_go_to(MENU_SCENE)
 
 
 ## Host/offline: adds this round's points (called once when it finishes).
@@ -224,7 +310,7 @@ func _on_round_start_requested(config: Dictionary) -> void:
 		"daytime": HILL_ROUND.clean_choice(config.get("daytime"), Conditions.DAYTIME_NAMES),
 		"weather": HILL_ROUND.clean_choice(config.get("weather"), Conditions.WEATHER_NAMES), "scores": _validated_scores(config.get("scores"))}
 	round_config = TrackCatalog.pack(round_config)
-	get_tree().change_scene_to_file(ROUND_SCENE)
+	_enter_round()
 
 
 static func _validated_scores(raw) -> Dictionary:

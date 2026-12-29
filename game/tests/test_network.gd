@@ -218,6 +218,43 @@ func test_player_shifts_a_manual_gearbox() -> void:
 	assert_true(car.get_gear_request() == DHVehicle.GEAR_AUTOMATIC, "still manual")
 
 
+func test_host_waits_while_loading_moves_forward() -> void:
+	# Arrange
+	var since := 1000.0
+	var minute := 60000.0
+
+	# Act / Assert
+	assert_true(ROUND_NET.worth_waiting(since + 20000.0, since, {}), "gave up on a player still building the round")
+	assert_true(not ROUND_NET.worth_waiting(since + 31000.0, since, {}), "waits for a player who never says anything")
+	var now := since + 2.0 * minute
+	assert_true(ROUND_NET.worth_waiting(now, since, {"percent": 60, "heard": now - 300.0, "moved": now - 5000.0}), "gave up on a slow computer that's getting there")
+	assert_true(not ROUND_NET.worth_waiting(now, since, {"percent": 60, "heard": now - 31000.0, "moved": now - 31000.0}), "waits for a player who's gone quiet")
+	assert_true(not ROUND_NET.worth_waiting(now, since, {"percent": 60, "heard": now, "moved": now - 61000.0}), "waits for a player who's stuck")
+	now = since + 5.0 * minute
+	assert_true(not ROUND_NET.worth_waiting(now, since, {"percent": 60, "heard": now, "moved": now}), "waits for ever")
+
+
+func test_loading_news_is_checked_and_never_counts_as_ready() -> void:
+	# Arrange
+	var net: Node = ROUND_NET.new()
+	var round_node := FakeRound.new([], 5)
+	net.round_node = round_node
+
+	# Act
+	net._host_receive_input(7, ROUND_NET.loading_news(5, 0.405))
+	net._host_receive_input(7, PackedByteArray([5, ROUND_NET.LOADING_MARK, 20]))
+	net._host_receive_input(8, PackedByteArray([4, ROUND_NET.LOADING_MARK, 40]))
+	net._host_receive_input(8, PackedByteArray([5, ROUND_NET.LOADING_MARK, 101]))
+	net._host_receive_input(8, PackedByteArray([5, 0, 40]))
+
+	# Assert
+	assert_true(net._loading_peers[7].percent == 40, "progress went backwards")
+	assert_true(not net._loading_peers.has(8), "bad news was believed")
+	assert_true(net._ready_peers.is_empty(), "a loading player counts as ready")
+	net.free()
+	round_node.free()
+
+
 func test_duplicate_names_are_numbered() -> void:
 	# Arrange
 	var session: Node = NET_SESSION.new()
