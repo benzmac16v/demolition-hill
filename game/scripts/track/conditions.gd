@@ -30,7 +30,7 @@ const CLEAR := [
 	{"sky": "res://assets/sky/bambanani_sunset_2k.hdr", "sky_energy": 0.6, "sun": Vector2(0.601, 0.455), "sun_color": Color(1.0, 0.56, 0.27),
 		"sun_energy": 2.2, "ambient": 1.0, "fog_color": Color(0.3, 0.2, 0.15), "fog": 0.0014, "lamps": 0.55, "contrast": 1.08, "lowered": 1.5},
 	{"sky": "res://assets/sky/kloppenheim_05_2k.hdr", "sky_energy": 1.25, "sun": Vector2(0.601, 0.28), "sun_color": Color(1.0, 0.89, 0.72),
-		"sun_energy": 4.6, "snow_sun": 2.4, "ambient": 0.8, "fog_color": Color(0.5, 0.55, 0.66), "fog": 0.0007, "lamps": 0.0, "contrast": 1.1, "saturation": 1.12, "lowered": 4.5},
+		"sun_energy": 4.6, "snow_sun": 2.4, "ambient": 0.92, "fog_color": Color(0.5, 0.55, 0.66), "fog": 0.0007, "lamps": 0.0, "contrast": 1.1, "saturation": 1.12, "lowered": 4.5},
 	{"sky": "res://assets/sky/spruit_sunrise_2k.hdr", "sky_energy": 1.0, "sun": Vector2(0.599, 0.44), "sun_color": Color(1.0, 0.8, 0.55),
 		"sun_energy": 2.2, "ambient": 1.0, "fog_color": Color(0.5, 0.46, 0.38), "fog": 0.0022, "lamps": 0.0, "contrast": 1.05, "lowered": 6.0},
 ]

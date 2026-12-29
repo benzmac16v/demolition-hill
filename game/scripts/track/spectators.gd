@@ -13,7 +13,8 @@ const ELBOW := Vector3(0.23, 0.195, 0.035)
 const CIGARETTE := Vector3(0.35, -0.22, -1.0)
 ## UV.x of the arm that holds something; the other is 2.
 const HOLDING := 5.0
-enum Hold { NONE, CAN, CUP, SODA, CIGARETTE }
+const WAVING := 6.0
+enum Hold { NONE, CAN, CUP, SODA, CIGARETTE, FLAG }
 
 ## `odds` are how often each turns up.
 const CAST := [
@@ -29,6 +30,7 @@ const CAST := [
 	{"odds": 5, "standing": true, "hair": PersonShape.Hair.PERM_MULLET, "beard": PersonShape.Beard.MOUSTACHE, "shades": true, "hold": Hold.CAN},
 	{"odds": 5, "standing": true, "hair": PersonShape.Hair.MULLET, "hat": PersonShape.Hat.CAP, "stout": 0.9, "beard": PersonShape.Beard.GOATEE, "smokes": true, "hold": Hold.CUP},
 	{"odds": 4, "standing": true, "woman": true, "hair": PersonShape.Hair.LONG, "hat": PersonShape.Hat.COWBOY},
+	{"odds": 5, "standing": true, "hair": PersonShape.Hair.SHORT, "hat": PersonShape.Hat.CAP_BACK, "beard": PersonShape.Beard.GOATEE, "hold": Hold.FLAG},
 ]
 
 static var _material: ShaderMaterial
@@ -45,6 +47,11 @@ static func material() -> ShaderMaterial:
 ## 0-1: how much of the crowd is on its feet with its arms up.
 static func set_excitement(amount: float) -> void:
 	material().set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
+
+
+## Turns every head to `at`; `rush`, 0-1, is how fast things are going there.
+static func watch(at: Vector3, rush: float) -> void:
+	RenderingServer.global_shader_parameter_set("dh_watched", Vector4(at.x, at.y, at.z, 1.0 + rush))
 
 
 ## Which of the cast a roll of 0-1 lands on.
@@ -86,12 +93,14 @@ static func _build(one: Dictionary, detail: int) -> ArrayMesh:
 		var across := Vector3(side * narrow, 1.0, 1.0)
 		var shoulder := SHOULDER * across
 		var elbow := ELBOW * across
-		var part := HOLDING if side > 0.0 and hold != Hold.NONE else 2.0
+		var part := 2.0
+		if side > 0.0 and hold != Hold.NONE:
+			part = WAVING if hold == Hold.FLAG else HOLDING
 		var wrist := Vector3(side * 0.14, 0.125 + 0.02 * shape.stout, -0.2)
 		var reach := Vector3(-side * 0.35, -0.3, -1.0).normalized()
 		var palm := Vector3(0.0, -1.0, 0.1)
 		var curl := 0.35
-		if part == HOLDING:
+		if part != 2.0:
 			# Whatever it is, level in front of them.
 			wrist = Vector3(0.2, 0.2, -0.21)
 			reach = Vector3(-0.3, 0.1, -1.0).normalized()
@@ -103,12 +112,14 @@ static func _build(one: Dictionary, detail: int) -> ArrayMesh:
 			palm = Vector3(-side, 0.0, 0.0)
 		shape.arm(shoulder, elbow, wrist, side, part)
 		shape.hand(wrist, reach, palm, side, curl, 0.066)
-		if part == HOLDING:
+		if part != 2.0:
 			match hold:
 				Hold.CAN:
 					shape.can(PersonShape.held(wrist, reach, palm, 0.033, 0.122), Color(0.42, 0.03, 0.025) if shape.stout > 0.0 else Color(0.03, 0.08, 0.3))
 				Hold.CUP, Hold.SODA:
 					shape.cup(PersonShape.held(wrist, reach, palm, 0.037, 0.118), Color(0.5, 0.02, 0.02) if hold == Hold.CUP else Color(0.55, 0.53, 0.48), hold == Hold.SODA)
+				Hold.FLAG:
+					shape.flag(PersonShape.held(wrist, reach, palm, 0.01, 0.0))
 				Hold.CIGARETTE:
 					shape.cigarette(wrist + reach * 0.135 + palm * 0.034, Vector3(0.35, 0.55, -0.6), HOLDING)
 		shape.along = 0.0

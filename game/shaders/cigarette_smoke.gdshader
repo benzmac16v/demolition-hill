@@ -17,7 +17,7 @@ varying flat float seed;
 void vertex() {
 	vec3 tip = INSTANCE_CUSTOM.xyz;
 	if (INSTANCE_CUSTOM.a > 0.0) {
-		float yaw = person_gaze(TIME, INSTANCE_CUSTOM.a);
+		float yaw = person_gaze(TIME, INSTANCE_CUSTOM.a, MODEL_MATRIX);
 		tip.xz = vec2(tip.x * cos(yaw) - tip.z * sin(yaw), tip.x * sin(yaw) + tip.z * cos(yaw));
 	}
 	vec3 foot = (MODEL_MATRIX * vec4(tip, 1.0)).xyz;

@@ -10,7 +10,7 @@ class_name PersonShape
 extends RefCounted
 
 ## What a surface is made of, following on from CabInterior.Stuff.
-enum Stuff { SKIN = 7, HAIR, TOP, TROUSERS, SHOES, GEAR, CAN, EMBER, HAT, UNDER }
+enum Stuff { SKIN = 7, HAIR, TOP, TROUSERS, SHOES, GEAR, CAN, EMBER, HAT, UNDER, FLAG }
 enum Hair { SHORT, MULLET, PERM_MULLET, LONG, PONYTAIL, BALDING, FLATTOP }
 enum Hat { NONE, CAP, CAP_BACK, COWBOY, BANDANA, BEER_HELMET }
 enum Beard { NONE, MOUSTACHE, HORSESHOE, GOATEE, FULL }
@@ -636,6 +636,26 @@ func cup(foot: Vector3, paint: Color, straw := false) -> void:
 		color = Color(0.8, 0.8, 0.8, 0.5)
 		tube([foot + Vector3(0.008, 0.08, 0), foot + Vector3(-0.004, 0.165, 0.012), foot + Vector3(-0.01, 0.185, 0.032)], [0.0032, 0.0032, 0.0032], 5)
 		color = Color.WHITE
+
+
+## A flag on a stick, held at `grip`. The shader has its colours.
+func flag(grip: Vector3) -> void:
+	stuff = Stuff.GEAR
+	color = Color(0.3, 0.2, 0.1, 0.2)
+	tube([grip + Vector3(0, -0.12, 0), grip + Vector3(0, 0.92, 0)], [0.008, 0.007], 3 if detail == 1 else 6)
+	stuff = Stuff.FLAG
+	color = Color.WHITE
+	var across := 4 if detail == 1 else 10
+	for face: float in [1.0, -1.0]:
+		var rows := []
+		for y: float in [0.52, 0.9]:
+			var row := []
+			for k in across + 1:
+				row.append(grip + Vector3(0.58 * k / across, y, 0.002 * face))
+			if face < 0.0:
+				row.reverse()
+			rows.append(row)
+		grid(rows, false)
 
 
 # --- Hands ------------------------------------------------------------------------------

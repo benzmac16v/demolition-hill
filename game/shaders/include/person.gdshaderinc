@@ -156,9 +156,22 @@ vec3 person_trousers(vec3 cloth, vec3 p, float along, float soft) {
 	return (cloth + vec3(0.05, 0.06, 0.075) * fade) * (1.0 + 0.15 * crease);
 }
 
+// Where the cars nearest the stand are (world), and in w: 0 nobody's looking,
+// 1 they're there, up to 2 they're going flat out. CrowdAudio sets it.
+global uniform vec4 dh_watched;
+
+// 0-1: how close to someone in the stand the cars are roaring past.
+float person_rush(mat4 model) {
+	return smoothstep(36.0, 14.0, distance(model[3].xz, dh_watched.xz)) * clamp(dh_watched.w - 1.0, 0.0, 1.0);
+}
+
 // Which way someone in the stand is looking, radians off the track: they all
 // follow the cars, each a little out of step.
-float person_gaze(float time, float who) {
+float person_gaze(float time, float who, mat4 model) {
+	vec3 toward = transpose(mat3(model)) * (dh_watched.xyz - model[3].xyz);
+	float cars = clamp(atan(toward.x, -toward.z), -1.2, 1.2);
 	float own = fract(sin(who * 91.7 + 14.0 * 17.3) * 4375.85);
-	return 0.4 * sin(time * 0.45 + who * 1.5) + 0.35 * sin(time * mix(0.2, 0.6, own) + who * 70.0);
+	float idle = 0.4 * sin(time * 0.45 + who * 1.5) + 0.35 * sin(time * mix(0.2, 0.6, own) + who * 70.0);
+	// One in six is busy with something else.
+	return mix(idle, cars + idle * 0.2, min(dh_watched.w, 1.0) * step(0.17, own));
 }
