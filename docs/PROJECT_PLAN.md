@@ -75,7 +75,7 @@ Open design questions:
 | Networking | Godot ENet + custom snapshot layer | Unreliable, sequenced snapshots plus reliable RPCs for events. |
 | NAT | UPnP (Godot `UPNP`), direct IP, LAN broadcast discovery; later an optional self-hostable FOSS relay/lobby | Keeps v1 free of any central servers. |
 | Platforms | Linux, Windows, **Steam Deck** (native Linux build); macOS best-effort; itch.io, Flathub, Steam later | Windows builds cross-compile from Linux (MinGW). Release Linux builds link libstdc++ statically for SteamOS. |
-| CI | **Forgejo Actions** (`.forgejo/workflows`, `docker` runner): native unit tests, GDScript tests, headless benchmark, Windows cross-build | |
+| CI | **GitHub Actions** (`.github/workflows`): native unit tests, GDScript tests, headless benchmark, Windows cross-build | |
 
 Alternatives we considered:
 - **Bevy (Rust)**: pre-1.0 API churn and a less mature renderer.
