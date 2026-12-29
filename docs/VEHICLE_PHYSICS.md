@@ -461,14 +461,20 @@ and the same physics as a player.
 
 - **Crumple zones** (`dh::damage::Crumple`, `vehicle_crumple.cpp`): the
   collision boxes are only the car's rigid core, 0.6 m short of each bumper
-  and 0.2 m inside each side. The metal around it is 20 strips that push back
+  and 0.2 m inside each side, 0.35 m at the doors. The metal around it is 20 strips that push back
   with *yield force + stiffness × crush*, the law crash investigators use,
   and stay crushed. Walls, the truck and the trailer are found with short
-  rays; other cars are checked against their own dented outlines, and each
+  rays, three to a strip so that a post can't slip between them; other cars are checked against their own dented outlines, and each
   gives about half. Without this a crash was over in one 8 ms step at up to
   200 g. Now a 15 m/s wall crash takes about 80 ms at 46 g or less, with
   about a tenth of the speed given back. Only very hard offset hits still
-  reach the core. The truck and trailer have no crumple zones.
+  reach the core. The truck and trailer have no crumple zones. Two dents deeper
+  than 0.25 m that have met drag on each other with up to 15 kN as they part:
+  torn metal catches, but always comes free.
+- **What you see** is drawn at first touch by a rule of thumb (`DHCrush.crush`),
+  then fitted to the metal's real dents 0.3 s later (`DHCrush.fit_outline`), so
+  cars touch where they look like touching, within 5 cm. An online client only
+  knows how damaged each side is, so its dents are approximate.
 - **Input:** a crash is reported at first touch, sized by the momentum it is
   about to stop, so sound and damage don't wait for the metal to fold. More
   is reported later if it turns out harder. Rigid contacts (roof, core) are

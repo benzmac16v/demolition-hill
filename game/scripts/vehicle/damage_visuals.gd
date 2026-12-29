@@ -34,6 +34,12 @@ const SCRAPE_INTERVAL_MS := 100
 const SCRAPE_MIN_IMPULSE := 1200.0
 ## How far (radians) a panel must bend for its paint to be fully cracked.
 const BEND_SCALE := 0.6
+## Seconds after a hit by which the metal has finished folding: the bodywork is
+## then drawn to where it ended up, give or take the slack (metres). A hit is
+## drawn at once, before anyone knows how deep it will go.
+const FOLDED_AFTER := 0.3
+const FIT_SLACK := 0.05
+const STRIPS := 5
 const MASK_FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 
 ## Cars with hits still to show, in the order they get their turn.
@@ -46,6 +52,8 @@ var _next_mesh := 0  # round-robin start, so no mesh starves
 var _smoke: GPUParticles3D
 ## New hits since the last frame.
 var _hit := false
+## Seconds until the drawn dents are fitted to the metal's, or 0 for no need.
+var _fit_in := 0.0
 ## Engine and radiator health and alive, as last shown by smoke and steam.
 var _shown_health := Vector3(-1.0, -1.0, -1.0)
 var _steam: GPUParticles3D
@@ -76,8 +84,12 @@ func _ready() -> void:
 	_car.destroyed.connect(_refresh_effects)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_refresh_effects()
+	if _fit_in > 0.0:
+		_fit_in -= delta
+		if _fit_in <= 0.0 and not _fit():
+			_fit_in = 0.05  # there's still metal to draw
 	if _hit:
 		_hit = false
 		if not self in _waiting:
@@ -135,6 +147,31 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 		if hit.depth >= CAB_DEPTH or (entry.give as PackedFloat32Array).is_empty():
 			(entry.hits as Array).append(hit)
 	_hit = true
+	_fit_in = FOLDED_AFTER
+
+
+## Has every part follow the metal as the physics crushed it, so that cars touch
+## where they look like touching. False if the body still has hits to show.
+func _fit() -> bool:
+	var body := _meshes.filter(func(entry: Dictionary) -> bool: return entry.instance.name == "Body")
+	if body.is_empty() or not _car.crumple_zones:
+		return true
+	if not (body[0].hits as Array).is_empty():
+		return false
+	var half := _car.body_size * 0.5
+	var dents := PackedFloat32Array()
+	for face in 4:
+		for strip in STRIPS:
+			var along := (strip * 2.0 / (STRIPS - 1) - 1.0) * 0.95 * (half.x if face < 2 else half.y)
+			dents.append(_car.get_dent(face, along))
+	var fit := DHCrush.fit_outline(body[0].current, body[0].original, body[0].to_car, dents, half, FIT_SLACK)
+	for share in fit:
+		if absf(share - 1.0) > 0.05:
+			for entry in _meshes:
+				(entry.hits as Array).append({"fit": fit, "half": half})
+			_hit = true
+			break
+	return true
 
 
 ## Old damage: dents for the health each side has lost, the same ones every
@@ -158,7 +195,11 @@ func batter(health: PackedByteArray) -> void:
 			_on_impacted(point, -out, damage * 300.0, damage)
 	while _apply_next():
 		pass
+	_fit()
+	while _apply_next():
+		pass
 	_hit = false
+	_fit_in = 0.0
 
 
 ## Crushes the next mesh with queued hits, rebuilding it once. Returns
@@ -176,7 +217,7 @@ func _apply_next() -> bool:
 			hits.clear()
 			continue
 		var now := Time.get_ticks_msec()
-		var rubs_only := hits.all(func(hit: Dictionary) -> bool: return not hit.has("depth"))
+		var rubs_only := hits.all(func(hit: Dictionary) -> bool: return not (hit.has("depth") or hit.has("fit")))
 		if rubs_only and now - int(entry.rebuilt_at) < SCRAPE_INTERVAL_MS:
 			_hit = true  # not yet: ask again next frame
 			continue
@@ -187,6 +228,11 @@ func _apply_next() -> bool:
 		var bent := false
 		var moved := false
 		for hit in hits:
+			if hit.has("fit"):
+				current = DHCrush.apply_fit(current, entry.original, entry.to_car, hit.fit, hit.half)
+				bent = true
+				moved = true
+				continue
 			var point: Vector3 = to_mesh * (hit.point as Vector3)
 			var push: Vector3 = (to_mesh.basis * (hit.push as Vector3)).normalized()
 			if hit.has("depth"):

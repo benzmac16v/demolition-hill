@@ -2,6 +2,7 @@
 #include "crush_node.hpp"
 
 #include <cmath>
+#include <vector>
 
 #include <godot_cpp/core/class_db.hpp>
 
@@ -70,6 +71,64 @@ PackedVector3Array DHCrush::give(const PackedVector3Array& before, const PackedV
     const float* weight = weights.ptr();
     for (int64_t i = 0; i < out.size(); ++i) {
         to[i] += (from[i] - to[i]) * weight[i];
+    }
+    return out;
+}
+
+namespace {
+
+// A part's vertices in the car's space.
+std::vector<damage::Float3> in_car(const PackedVector3Array& vertices, const Transform3D& to_car) {
+    std::vector<damage::Float3> out;
+    out.reserve(static_cast<std::size_t>(vertices.size()));
+    for (const Vector3& v : vertices) {
+        out.push_back(f3(to_car.xform(v)));
+    }
+    return out;
+}
+
+bool usable(const PackedVector3Array& current, const PackedVector3Array& original, const PackedFloat32Array& strips,
+            const Vector2& half) {
+    return current.size() == original.size() && strips.size() == static_cast<int64_t>(damage::OutlineFit{}.size()) &&
+           half.is_finite() && half.x > 0.1f && half.y > 0.1f;
+}
+
+damage::OutlineFit strips_of(const PackedFloat32Array& values) {
+    damage::OutlineFit out{};
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        out[i] = static_cast<double>(values[static_cast<int64_t>(i)]);
+    }
+    return out;
+}
+
+}  // namespace
+
+PackedFloat32Array DHCrush::fit_outline(const PackedVector3Array& current, const PackedVector3Array& original,
+                                        const Transform3D& to_car, const PackedFloat32Array& dents, const Vector2& half,
+                                        double slack) {
+    PackedFloat32Array out;
+    ERR_FAIL_COND_V(!usable(current, original, dents, half), out);
+    const auto now = in_car(current, to_car);
+    const auto before = in_car(original, to_car);
+    for (const double share : damage::fit_outline(now.data(), before.data(), now.size(), strips_of(dents),
+                                                  static_cast<double>(half.y), static_cast<double>(half.x), slack)) {
+        out.push_back(static_cast<float>(share));
+    }
+    return out;
+}
+
+PackedVector3Array DHCrush::apply_fit(const PackedVector3Array& current, const PackedVector3Array& original,
+                                      const Transform3D& to_car, const PackedFloat32Array& fit, const Vector2& half) {
+    ERR_FAIL_COND_V(!usable(current, original, fit, half), current);
+    auto now = in_car(current, to_car);
+    const auto before = in_car(original, to_car);
+    damage::apply_fit(now.data(), before.data(), now.size(), strips_of(fit), static_cast<double>(half.y),
+                      static_cast<double>(half.x));
+    const Transform3D back = to_car.affine_inverse();
+    PackedVector3Array out = current;
+    Vector3* v = out.ptrw();
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        v[i] = back.xform(Vector3(now[i].x, now[i].y, now[i].z));
     }
     return out;
 }
@@ -151,6 +210,10 @@ void DHCrush::_bind_methods() {
         "DHCrush", D_METHOD("break_colors", "vertices", "colors", "point", "direction", "depth", "radius", "threshold"),
         &DHCrush::break_colors);
     ClassDB::bind_static_method("DHCrush", D_METHOD("give", "before", "crushed", "weights"), &DHCrush::give);
+    ClassDB::bind_static_method(
+        "DHCrush", D_METHOD("fit_outline", "current", "original", "to_car", "dents", "half", "slack"), &DHCrush::fit_outline);
+    ClassDB::bind_static_method("DHCrush", D_METHOD("apply_fit", "current", "original", "to_car", "fit", "half"),
+                                &DHCrush::apply_fit);
     ClassDB::bind_static_method("DHCrush", D_METHOD("normals", "vertices", "indices"), &DHCrush::normals);
     ClassDB::bind_static_method("DHCrush",
                                 D_METHOD("scrape", "wear", "vertices", "normals", "point", "direction", "length",

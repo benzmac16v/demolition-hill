@@ -13,6 +13,7 @@
 // parts: deforming them all with the same hit keeps bumpers on the body.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -43,6 +44,23 @@ struct CrushParams {
 // displacement. Returns the largest movement this hit caused.
 double apply_crush(Float3* vertices, const Float3* original, std::size_t count, const CrushHit& hit,
                    const CrushParams& params);
+
+// How far the bodywork as drawn may differ from the metal as crushed: a hit is
+// drawn before the metal has finished folding, by a rule of thumb. For each
+// strip of the outline (Crumple's nodes: front, rear, left, right, five each)
+// what the drawn displacement has to be multiplied by.
+constexpr std::size_t kFitFaces = 4, kFitStrips = 5;
+using OutlineFit = std::array<double, kFitFaces * kFitStrips>;
+
+// `dents` is how far each strip's metal has moved in, metres. The body is drawn
+// up to `slack` deeper than that, never by more than it was drawn already.
+OutlineFit fit_outline(const Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& dents,
+                       double half_length, double half_width, double slack);
+
+// Scales the displacements of any part of the car by that. The middle of the car
+// belongs to its sides, the ends to the nose and tail.
+void apply_fit(Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& fit, double half_length,
+               double half_width);
 
 // Weight in [0, 1] of how hard the hit pressed at `position` (1 at the
 // contact, 0 outside its reach). Used to break lamps and similar effects.

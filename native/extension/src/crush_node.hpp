@@ -33,6 +33,17 @@ public:
     static godot::PackedVector3Array give(const godot::PackedVector3Array& before,
                                           const godot::PackedVector3Array& crushed,
                                           const godot::PackedFloat32Array& weights);
+    // What a drawn body's displacements must be scaled by, strip by strip, to match
+    // `dents` (metres; front, rear, left, right, five strips each), and doing it
+    // to any part. `half` is the car's half width and length.
+    static godot::PackedFloat32Array fit_outline(const godot::PackedVector3Array& current,
+                                                 const godot::PackedVector3Array& original,
+                                                 const godot::Transform3D& to_car, const godot::PackedFloat32Array& dents,
+                                                 const godot::Vector2& half, double slack);
+    static godot::PackedVector3Array apply_fit(const godot::PackedVector3Array& current,
+                                               const godot::PackedVector3Array& original,
+                                               const godot::Transform3D& to_car, const godot::PackedFloat32Array& fit,
+                                               const godot::Vector2& half);
     // Smooth normals for an indexed (or, with no indices, sequential) triangle list.
     static godot::PackedVector3Array normals(const godot::PackedVector3Array& vertices,
                                              const godot::PackedInt32Array& indices);

@@ -317,4 +317,44 @@ TEST_SUITE("Crush") {
         CHECK(rgba[0] == 0);
         CHECK(rgba[4] == 0);
     }
+
+    TEST_CASE("bodywork drawn too deep is fitted to the metal, and stays there") {
+        // A nose drawn 0.5 m in where the metal only gave 0.15.
+        std::vector<Float3> original;
+        for (int x = -4; x <= 4; ++x) {
+            for (int z = 0; z <= 10; ++z) {
+                original.push_back({static_cast<float>(x) * 0.24f, 0.0f, -2.7f + static_cast<float>(z) * 0.1f});
+            }
+        }
+        auto v = original;
+        for (auto& p : v) {
+            if (p.z < -2.15f) p.z = -2.2f;
+            p.y += 0.1f;
+        }
+        dh::damage::OutlineFit dents{};
+        for (std::size_t i = 0; i < 5; ++i) dents[i] = 0.15;
+
+        const auto fit = dh::damage::fit_outline(v.data(), original.data(), v.size(), dents, 2.7, 1.0, 0.05);
+        dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, 2.7, 1.0);
+
+        float furthest = 0.0f;
+        for (const auto& p : v) furthest = std::min(furthest, p.z);
+        CHECK(furthest == doctest::Approx(-2.5).epsilon(0.02));
+        CHECK(v[0].y < 0.1f);  // its folds shrink with it
+        const auto again = dh::damage::fit_outline(v.data(), original.data(), v.size(), dents, 2.7, 1.0, 0.05);
+        CHECK(again[2] == doctest::Approx(1.0).epsilon(0.02));
+    }
+
+    TEST_CASE("bodywork that hasn't moved isn't pushed in by a fit") {
+        auto original = side_panel();
+        auto v = original;
+        dh::damage::OutlineFit dents{};
+        dents.fill(0.3);
+
+        const auto fit = dh::damage::fit_outline(v.data(), original.data(), v.size(), dents, 2.7, 1.0, 0.05);
+        dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, 2.7, 1.0);
+
+        for (const double share : fit) CHECK(share == doctest::Approx(1.0));
+        CHECK(v[0].x == original[0].x);
+    }
 }

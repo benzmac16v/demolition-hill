@@ -168,6 +168,33 @@ func test_post_anywhere_on_the_nose_or_the_door_folds_metal() -> void:
 		assert_true(cars[i].get_crushed_share(0 if i < 2 else 2) > 0.2, "post %d crushed %.0f%%" % [i, cars[i].get_crushed_share(0 if i < 2 else 2) * 100.0])
 
 
+func test_drawn_nose_ends_where_the_metal_does() -> void:
+	# Regression: it was drawn 0.4 m further in, so cars shoved each other
+	# across a gap.
+	_ground()
+	_box(Vector3(0, 1, -6), Vector3(20, 4, 2))
+	var car := _car(Vector3(0, 0.62, 0))
+	var body := car.get_node("Body") as MeshInstance3D
+	await physics_frames(2)
+	var whole := _reach(body)
+	await _launch(car, 7.0)
+	await tree.create_timer(0.6).timeout
+
+	var drawn := whole - _reach(body)
+	var metal := car.get_dent(0, 0.0)
+	assert_true(metal > 0.1, "only dented %.2f m" % metal)
+	assert_true(drawn > metal - 0.05 and drawn < metal + 0.12, "drawn %.2f m in, the metal %.2f" % [drawn, metal])
+
+
+## How far forward a body mesh reaches near its middle.
+func _reach(body: MeshInstance3D) -> float:
+	var most := -INF
+	for v: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if absf(v.x) < 0.3:
+			most = maxf(most, -v.z)
+	return most
+
+
 func test_reset_damage_straightens_the_metal() -> void:
 	# Arrange
 	var car := _car(Vector3(0, 5, 0))
