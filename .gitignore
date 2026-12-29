@@ -21,3 +21,4 @@ game/.godot/
 .env
 .env.*
 dist/
+/.ccache/

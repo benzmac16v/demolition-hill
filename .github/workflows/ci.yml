@@ -20,6 +20,9 @@ defaults:
 
 env:
   GODOT_VERSION: 4.8-stable
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_MAXSIZE: 500M
 
 jobs:
   linux:
@@ -32,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build g++ curl unzip ca-certificates git-lfs
+          apt-get install -y --no-install-recommends cmake ninja-build g++ curl unzip ca-certificates git-lfs ccache
 
       - uses: actions/checkout@v4
         with:
@@ -53,8 +56,15 @@ jobs:
       - name: Install Rust
         run: scripts/install-rust.sh
 
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-linux-${{ github.sha }}
+          restore-keys: ccache-linux-
+
       - name: Build native code
         run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
           cmake --preset linux-debug
           cmake --build --preset linux-debug -j"$(nproc)"
 
@@ -92,15 +102,22 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build gcc curl ca-certificates mingw-w64 binutils-mingw-w64-x86-64
+          apt-get install -y --no-install-recommends cmake ninja-build gcc curl ca-certificates mingw-w64 binutils-mingw-w64-x86-64 ccache
           update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
 
       - name: Install Rust
         run: scripts/install-rust.sh
 
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.sha }}
+          restore-keys: ccache-windows-
+
       - name: Build native code
         run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
           cmake --preset windows-cross-release
           cmake --build --preset windows-cross-release -j"$(nproc)"
 
