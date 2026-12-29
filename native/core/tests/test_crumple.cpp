@@ -109,6 +109,21 @@ TEST_CASE("ensure_crushed catches a face up and never repairs it") {
     CHECK(car.crushed_share(kFaceRear) == doctest::Approx(0.0));
 }
 
+TEST_CASE("doors fold deeper than the metal beside the wheels") {
+    Crumple car;
+    const int door = car.nearest_node(kFaceLeft, 0.0);
+    const int wheel = car.nearest_node(kFaceLeft, 1.4);
+    car.press(door, 1.0, 5.0);
+    car.press(wheel, 1.0, 5.0);
+    CHECK(car.dent(door) > car.dent(wheel) + 0.1);
+    CHECK(car.crushed_share(kFaceLeft) == doctest::Approx(1.0));
+
+    Crumple copy;
+    copy.ensure_crushed(kFaceLeft, 0.5);
+    CHECK(copy.dent(door) == doctest::Approx(0.5 * (copy.depth(door) - copy.params().spring_back)));
+    CHECK(copy.crushed_share(kFaceLeft) == doctest::Approx(0.5));
+}
+
 TEST_CASE("nodes ring the outline and find themselves again") {
     Crumple car;
     for (int node = 0; node < kCrumpleNodes; ++node) {

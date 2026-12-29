@@ -38,6 +38,12 @@ void Crumple::face_normal(int face, double& nx, double& nz) {
     nz = face == kFaceFront ? -1.0 : (face == kFaceRear ? 1.0 : 0.0);
 }
 
+double Crumple::depth(int node) const {
+    const int face = face_of(node);
+    const bool door = (face == kFaceLeft || face == kFaceRight) && node % kNodesPerFace == kNodesPerFace / 2;
+    return door ? params_.door_depth : law(face).depth;
+}
+
 double Crumple::dent(int node) const {
     return furthest_[static_cast<std::size_t>(node)] - params_.spring_back;
 }
@@ -59,15 +65,16 @@ int Crumple::nearest_node(int face, double along) const {
 double Crumple::crushed_share(int face) const {
     double most = 0.0;
     for (int i = 0; i < kNodesPerFace; ++i) {
-        most = std::max(most, dent(face * kNodesPerFace + i));
+        const int node = face * kNodesPerFace + i;
+        const double room = depth(node) - params_.spring_back;
+        most = std::max(most, room > 0.0 ? dent(node) / room : 0.0);
     }
-    const double room = law(face).depth - params_.spring_back;
-    return room > 0.0 ? std::clamp(most / room, 0.0, 1.0) : 0.0;
+    return std::min(most, 1.0);
 }
 
-double Crumple::node_force(int face, double crush) const {
-    const CrumpleLaw& l = law(face);
-    const double packed = std::clamp((crush / l.depth - params_.packed_from) / (1.0 - params_.packed_from), 0.0, 1.0);
+double Crumple::node_force(int node, double crush) const {
+    const CrumpleLaw& l = law(face_of(node));
+    const double packed = std::clamp((crush / depth(node) - params_.packed_from) / (1.0 - params_.packed_from), 0.0, 1.0);
     return (l.yield_force + l.stiffness * std::max(0.0, crush - params_.spring_back)) *
            (1.0 + (params_.packed_force - 1.0) * packed * packed) / kNodesPerFace;
 }
@@ -76,9 +83,8 @@ double Crumple::press(int node, double crush, double closing, bool yields) {
     if (!std::isfinite(crush) || !std::isfinite(closing)) {
         return 0.0;
     }
-    const int face = face_of(node);
     double& furthest = furthest_[static_cast<std::size_t>(node)];
-    const double pushed = std::clamp(crush, 0.0, law(face).depth);
+    const double pushed = std::clamp(crush, 0.0, depth(node));
     if (yields) {
         furthest = std::max(furthest, pushed);
     }
@@ -89,16 +95,16 @@ double Crumple::press(int node, double crush, double closing, bool yields) {
     }
     // Folded metal gives back little of what it took.
     const double parting = std::clamp(-closing / params_.rebound_speed, 0.0, 1.0);
-    return node_force(face, furthest) * flex * (1.0 - (1.0 - params_.rebound_share) * parting);
+    return node_force(node, furthest) * flex * (1.0 - (1.0 - params_.rebound_share) * parting);
 }
 
 void Crumple::ensure_crushed(int face, double share) {
     if (face < 0 || face >= kFaceCount || !std::isfinite(share)) {
         return;
     }
-    const double room = std::max(0.0, law(face).depth - params_.spring_back);
-    const double least = params_.spring_back + room * std::clamp(share, 0.0, 1.0);
     for (int i = 0; i < kNodesPerFace; ++i) {
+        const double room = std::max(0.0, depth(face * kNodesPerFace + i) - params_.spring_back);
+        const double least = params_.spring_back + room * std::clamp(share, 0.0, 1.0);
         double& furthest = furthest_[static_cast<std::size_t>(face * kNodesPerFace + i)];
         furthest = std::max(furthest, least);
     }

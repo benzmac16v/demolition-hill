@@ -134,7 +134,8 @@ func test_our_cars_are_untouched() -> void:
 	var plain := _car(-1)
 	var sedan := _car(CarBodyBuilder.Style.SEDAN)
 	assert_true(plain.body_size == sedan.body_size and plain.wheelbase == sedan.wheelbase, "a sedan was refitted")
-	assert_true((sedan.get_node("LowerCollider") as CollisionShape3D).shape.size == Vector3(1.6, 0.7, 4.2), "its collider changed")
+	assert_true((sedan.get_node("LowerCollider") as CollisionShape3D).shape.size.is_equal_approx(Vector3(1.3, 0.7, 4.2)), "its collider changed")
+	assert_almost((sedan.get_node("FrontCollider") as CollisionShape3D).shape.size.x, 1.6, "its axle's collider changed")
 
 
 func test_a_car_goes_anywhere_and_comes_back_the_same() -> void:

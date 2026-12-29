@@ -34,6 +34,7 @@ struct CrumpleParams {
     CrumpleLaw front{130e3, 900e3, 0.6};
     CrumpleLaw rear{120e3, 800e3, 0.6};
     CrumpleLaw side{170e3, 1300e3, 0.2};
+    double door_depth = 0.35;      // m, between the axles, where there's no wheel to run into
     double spring_back = 0.04;     // m the metal recovers when the load goes
     double rebound_share = 0.1;    // of the force left while it springs back
     // The last part of the metal is packed solid: over it the force climbs to
@@ -55,6 +56,7 @@ public:
     // Where a node sits on the undamaged outline, and which way is out.
     void node_outline(int node, double& x, double& z) const;
     static void face_normal(int face, double& nx, double& nz);
+    double depth(int node) const;  // m of metal a node has to give
 
     // How far the outline has moved in for good at a node, metres.
     double dent(int node) const;
@@ -75,7 +77,7 @@ public:
     void ensure_crushed(int face, double share);
 
 private:
-    double node_force(int face, double crush) const;
+    double node_force(int node, double crush) const;
 
     CrumpleParams params_;
     // Furthest each strip has been pushed, including the part that springs back.

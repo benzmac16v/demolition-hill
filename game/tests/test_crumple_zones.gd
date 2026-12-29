@@ -97,6 +97,37 @@ func test_head_on_crash_crushes_both_noses_alike() -> void:
 	assert_true(absf(a.linear_velocity.z) < 2.0, "bounced off at %.1f m/s" % a.linear_velocity.z)
 
 
+func test_torn_noses_catch_but_come_free() -> void:
+	# Arrange: two pairs nose to nose, one with its noses bashed in.
+	_ground()
+	var gaps := []
+	for crushed: bool in [false, true]:
+		var x := 30.0 if crushed else 0.0
+		var a := _car(Vector3(x, 0.62, 0))
+		var b := _car(Vector3(x, 0.62, -4.7 if crushed else -5.4), PI)
+		for car: Car in [a, b]:
+			car.set_gear_request(0)
+			if crushed:
+				var state := car.get_damage_state()
+				state[Car.Zone.FRONT] = 30
+				car.set_damage_state(state)
+		await physics_frames(30)
+		gaps.append([a, b])
+
+	# Act: pulled apart.
+	for pair: Array in gaps:
+		pair[0].linear_velocity = Vector3(0, 0, 1.5)
+	await physics_frames(60)
+	var kept: Array = gaps.map(func(pair: Array) -> float: return pair[0].linear_velocity.z)
+	for i in 180:
+		gaps[1][0].apply_central_force(Vector3(0, 0, 6000))
+		await physics_frames(1)
+
+	# Assert
+	assert_true(kept[1] < kept[0] - 0.2, "bashed noses part at %.2f m/s, whole ones at %.2f" % [kept[1], kept[0]])
+	assert_true(gaps[1][0].global_position.z - gaps[1][1].global_position.z > 5.5, "they never came free")
+
+
 func test_shoving_a_car_does_not_dent_it() -> void:
 	# Arrange
 	_ground()
@@ -112,6 +143,29 @@ func test_shoving_a_car_does_not_dent_it() -> void:
 	# Assert
 	assert_true(pushed.global_position.z < -8.0, "the car wasn't pushed (z %.1f)" % pushed.global_position.z)
 	assert_true(pushed.get_crushed_share(1) < 0.05, "a shove crushed the tail %.0f%%" % (pushed.get_crushed_share(1) * 100.0))
+
+
+func test_post_anywhere_on_the_nose_or_the_door_folds_metal() -> void:
+	# Regression: a post slipped between the strips and hit the rigid core.
+	_ground()
+	for i in 4:
+		var x := i * 20.0
+		if i < 2:
+			_box(Vector3(x + [0.24, 0.7][i], 1, -6), Vector3(0.3, 4, 0.3))
+		else:
+			_box(Vector3(x - 5, 1, [0.4, 0.6][i - 2]), Vector3(0.3, 4, 0.3))
+	var cars: Array[Car] = []
+	for i in 4:
+		cars.append(_car(Vector3(i * 20.0, 0.62, 0)))
+	await physics_frames(60)
+	for i in 4:
+		cars[i].set_gear_request(0)
+		cars[i].linear_velocity = Vector3(0, 0, -9) if i < 2 else Vector3(-9, 0, 0)
+
+	await physics_frames(120)
+
+	for i in 4:
+		assert_true(cars[i].get_crushed_share(0 if i < 2 else 2) > 0.2, "post %d crushed %.0f%%" % [i, cars[i].get_crushed_share(0 if i < 2 else 2) * 100.0])
 
 
 func test_reset_damage_straightens_the_metal() -> void:

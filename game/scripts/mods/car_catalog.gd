@@ -30,6 +30,9 @@ const DRIVE := {"mass": [200.0, 30000.0], "power": [0.0, 50.0], "brakes": [0.0, 
 	"front_drive": [0.0, 1.0], "drag": [0.0, 10.0], "give": [0.0, 0.2],
 	"final": [0.5, 20.0], "gears": [3.0, 4.0], "locked": [0.0, 1.0], "idle": [300.0, 3000.0], "redline": [2000.0, 15000.0]}
 const MOST_GEARS := 8
+## Metres the doors fold in past what the metal at the wheels does, both sides
+## together (see CrumpleParams::door_depth).
+const DOORS_GIVE := 0.3
 ## Set on the car as they are, after everything else (see DHVehicle).
 const PHYSICS := ["grip_scale", "peak_slip_ratio", "peak_slip_angle_deg", "sliding_grip", "relaxation_length", "max_steer_deg",
 	"drag_area", "converter_multiplier", "engine_brake_torque", "handbrake_torque", "front_roll_center", "rear_roll_center",
@@ -414,19 +417,30 @@ static func fit(car: DHVehicle, style: int) -> void:
 	var l2 := length * length / (5.4 * 5.4)
 	var w2 := width * width / 4.0
 	car.inertia *= Vector3(l2, lerpf(w2, l2, 0.88), w2)
-	# The rigid core is what's left inside the crushable metal.
-	# It's as wide as the wheels stand, or against a wall they'd end up inside it.
+	# The rigid core is what's left inside the crushable metal. At the axles it's
+	# as wide as the wheels stand, or against a wall they'd end up inside it.
+	# Between them only the doors are in the way.
 	var core := maxf(maxf(width - 0.4, minf(car.track_width, width - 0.1)), 0.6)
+	var waist := maxf(core - DOORS_GIVE, 0.4) if car.get_node_or_null(^"FrontCollider") != null else core
+	var core_length := maxf(length - 1.2, 1.0)
+	var doors := clampf(car.wheelbase * 0.5 - car.wheel_radius - 0.08, 0.1, core_length * 0.5 - 0.1)
+	for side: float in [-1.0, 1.0]:
+		var end := car.get_node_or_null(^"FrontCollider" if side < 0.0 else ^"RearCollider") as CollisionShape3D
+		if end != null:
+			var box := (end.shape as BoxShape3D).duplicate() as BoxShape3D
+			box.size = Vector3(core, box.size.y, core_length * 0.5 - doors)
+			end.shape = box
+			end.position.z = side * (core_length * 0.5 + doors) * 0.5
 	var lower := car.get_node_or_null(^"LowerCollider") as CollisionShape3D
 	if lower != null:
 		var box := (lower.shape as BoxShape3D).duplicate() as BoxShape3D
-		box.size = Vector3(core, box.size.y, maxf(length - 1.2, 1.0))
+		box.size = Vector3(waist, box.size.y, core_length)
 		lower.shape = box
 	var upper := car.get_node_or_null(^"CabinCollider") as CollisionShape3D
 	if upper != null:
 		var box := (upper.shape as BoxShape3D).duplicate() as BoxShape3D
 		var taller := maxf(p.cabin.height - drawn.height, 0.15 - box.size.y)
-		box.size = Vector3(core, box.size.y + taller, maxf(box.size.z * p.cabin.length / drawn.length, 0.5))
+		box.size = Vector3(waist, box.size.y + taller, maxf(box.size.z * p.cabin.length / drawn.length, 0.5))
 		upper.shape = box
 		upper.position += Vector3(0.0, taller * 0.5, p.cabin.z - drawn.z)
 	for wheel in CarBodyBuilder.WHEEL_NAMES:
