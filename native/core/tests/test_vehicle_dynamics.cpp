@@ -4,6 +4,7 @@
 
 #include <cmath>
 
+#include "dh/vehicle/surface.hpp"
 #include "dh/vehicle/vehicle_sim.hpp"
 #include "dh/vehicle/wheel.hpp"
 
@@ -512,6 +513,32 @@ TEST_SUITE("vehicle sim") {
 
         CHECK(rolling(false) == doctest::Approx(0.0));
         CHECK(rolling(true) > 0.5);
+    }
+
+    TEST_CASE("locked wheels push up a wedge on gravel, but no tire is an anchor in mud or snow") {
+        const auto locked = [&](Surface surface, Tires tires) {  // share of the load
+            VehicleSim sim;
+            DriverInput in;
+            in.brake = 1.0;
+            in.help = false;
+            auto contacts = resting(0.05, 10.0);
+            for (auto& c : contacts) {
+                c.ground = surface_grip(static_cast<int>(surface), tires);
+            }
+            for (int i = 0; i < 240; ++i) {
+                sim.step(1.0 / 120.0, in, 10.0, contacts);
+            }
+            return -sim.wheels()[kFrontLeft].fx / sim.wheels()[kFrontLeft].ground_load;
+        };
+        const auto grips = [](Surface surface, Tires tires) { return surface_grip(static_cast<int>(surface), tires).mu; };
+
+        CHECK(locked(Surface::LooseDirt, Tires::AllTerrain) > 1.1 * grips(Surface::LooseDirt, Tires::AllTerrain));
+        CHECK(locked(Surface::Asphalt, Tires::AllTerrain) < grips(Surface::Asphalt, Tires::AllTerrain));
+        for (const Surface surface : {Surface::Mud, Surface::LooseSnow}) {
+            for (const Tires tires : {Tires::AllTerrain, Tires::Mud, Tires::Snow}) {
+                CHECK(locked(surface, tires) < 1.3 * grips(surface, tires));
+            }
+        }
     }
 
     TEST_CASE("engine braking fades out as the throttle opens") {
