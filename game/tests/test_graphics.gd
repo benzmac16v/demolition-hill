@@ -120,3 +120,18 @@ func test_deck_preset_apply_uses_lite_paint_and_fewer_particles() -> void:
 	assert_true(lite and density < 1.0, "deck preset kept full paint/particles")
 	assert_true(not CarBodyBuilder.lite_paint and CarEffects.density == 1.0, "high preset did not restore full detail")
 	settings.free()
+
+
+func test_ground_textures_are_quick_to_draw() -> void:
+	# Uncompressed, or without smaller copies for what's far off, one of these
+	# can cost more than everything else in the picture.
+	for folder in DirAccess.get_directories_at("res://assets/textures"):
+		for file in DirAccess.get_files_at("res://assets/textures/" + folder):
+			if not file.ends_with(".jpg.import"):  # the photographs
+				continue
+			var settings := ConfigFile.new()
+			settings.load("res://assets/textures/%s/%s" % [folder, file])
+			if settings.get_value("remap", "importer", "") != "texture":
+				continue
+			assert_true(settings.get_value("params", "compress/mode") == 2, "%s/%s isn't VRAM compressed" % [folder, file])
+			assert_true(settings.get_value("params", "mipmaps/generate"), "%s/%s has no mipmaps" % [folder, file])
