@@ -159,6 +159,8 @@ func test_battered_wheel_leans() -> void:
 	car.set_damage_state(state)
 
 	# Act
+	# The signal comes before the frame is worked out, so the next one shows it.
+	await tree.process_frame
 	await tree.process_frame
 
 	# Assert: the wheel's axle is no longer level.
