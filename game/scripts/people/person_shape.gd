@@ -60,22 +60,27 @@ func triangles() -> int:
 
 ## `loose` leaves out the index, for SurfaceTool.append_from().
 func mesh(loose := false) -> ArrayMesh:
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = _vertices
-	arrays[Mesh.ARRAY_NORMAL] = _normals
-	arrays[Mesh.ARRAY_COLOR] = _colors
-	arrays[Mesh.ARRAY_TEX_UV] = _uvs
-	arrays[Mesh.ARRAY_TEX_UV2] = _uv2s
-	arrays[Mesh.ARRAY_INDEX] = _indices
 	var made := ArrayMesh.new()
-	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays())
 	if loose:
 		var st := SurfaceTool.new()
 		st.create_from(made, 0)
 		st.deindex()
 		made = st.commit()
 	return made
+
+
+## What the mesh is made from.
+func arrays() -> Array:
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX] = _vertices
+	data[Mesh.ARRAY_NORMAL] = _normals
+	data[Mesh.ARRAY_COLOR] = _colors
+	data[Mesh.ARRAY_TEX_UV] = _uvs
+	data[Mesh.ARRAY_TEX_UV2] = _uv2s
+	data[Mesh.ARRAY_INDEX] = _indices
+	return data
 
 
 # --- Surfaces ---------------------------------------------------------------------

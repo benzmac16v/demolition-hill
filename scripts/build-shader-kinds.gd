@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Writes game/assets/shader_kinds.json: every kind of thing the game draws,
+# found by building rounds of all sorts (see ShaderKinds). They're compiled at
+# the first launch. Run it after adding or changing materials or meshes (one
+# that's missing is compiled when a round loads instead):
+#   godot --headless --path game --script ../scripts/build-shader-kinds.gd
+extends SceneTree
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await process_frame
+	# Loaded here because they need the autoloads, which this script comes before.
+	var prep: GDScript = load("res://scripts/render/shader_prep.gd")
+	var shader_kinds: GDScript = load("res://scripts/render/shader_kinds.gd")
+	var game := root.get_node("Game")
+	var kinds := {}
+	# contest, layout, paving, daytime, weather
+	var builder: GDScript = load("res://scripts/vehicle/car_body_builder.gd")
+	for picks: Array in [[0, 0, 0, 0, 0], [1, 2, 1, 2, 1], [2, 0, 0, 1, 2], [0, 1, 2, 3, 0], [3, 0, 0, 0, 1], [3, 0, 2, 0, 0],
+			[0, 0, 0, 0, 0, true], [1, 2, 1, 2, 1, true], [3, 0, 2, 1, 2, true]]:
+		builder.lite_paint = picks.size() > 5  # as on a Deck
+		var cars := []
+		for i in 14:
+			cars.append({"kind": "human" if i == 0 else "bot", "peer": 1 if i == 0 else 0, "name": "Car %d" % i, "paint": Color.RED, "style": i, "number": i + 1})
+		game.round_config = {"mode": 0, "seed": 1, "contest": picks[0], "layout": picks[1], "paving": picks[2], "daytime": picks[3], "weather": picks[4], "cars": cars}
+		var round_node: Node = load("res://scenes/hill/hill_round.tscn").instantiate()
+		root.add_child(round_node)
+		var extras: Array[Node3D] = []
+		if round_node.arcade_show != null:
+			extras = round_node.arcade_show.samples()
+			extras.append(round_node.arcade_show._flames(0))
+		for thing in prep.samples_of(round_node, extras):
+			for kind in shader_kinds.kinds_of(thing):
+				kinds[JSON.stringify(kind, "", true)] = kind
+		round_node.free()
+		await process_frame
+	var lines := kinds.keys()
+	lines.sort()
+	var file := FileAccess.open(shader_kinds.PATH, FileAccess.WRITE)
+	file.store_string("[\n" + ",\n".join(lines) + "\n]\n")
+	print("%d kinds" % lines.size())
+	quit()

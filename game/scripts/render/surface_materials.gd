@@ -122,11 +122,15 @@ static func fresh_snow() -> StandardMaterial3D:
 static func fog_over(material: ShaderMaterial, thick: bool) -> void:
 	if material.shader != GROUND_SHADER and material.shader != _cache.get("foggy_ground"):
 		return
-	if thick and not _cache.has("foggy_ground"):
+	material.shader = foggy_ground() if thick else GROUND_SHADER
+
+
+static func foggy_ground() -> Shader:
+	if not _cache.has("foggy_ground"):
 		var shader := Shader.new()
 		shader.code = GROUND_SHADER.code.replace("shader_type spatial;", "shader_type spatial;\n#define THICK_FOG")
 		_cache["foggy_ground"] = shader
-	material.shader = _cache["foggy_ground"] if thick else GROUND_SHADER
+	return _cache["foggy_ground"]
 
 
 ## Ground outside the track: gravel with patches of trampled grass, or snow

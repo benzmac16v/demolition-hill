@@ -34,14 +34,18 @@ var _wheel: Node3D
 var _bulb_material: ShaderMaterial
 
 
+static func bulb_shader() -> Shader:
+	var shader := Shader.new()
+	shader.code = BULB_SHADER
+	return shader
+
+
 func _ready() -> void:
 	_track = get_node_or_null(track_path) as RaceTrack
 	if _track == null:
 		return
 	_bulb_material = ShaderMaterial.new()
-	var shader := Shader.new()
-	shader.code = BULB_SHADER
-	_bulb_material.shader = shader
+	_bulb_material.shader = bulb_shader()
 	weather = _track.weather
 	_look = Conditions.look(daytime, weather)
 	CarLights.lit = not Conditions.is_light(daytime, weather)

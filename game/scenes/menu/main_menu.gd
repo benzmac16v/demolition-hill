@@ -123,6 +123,10 @@ func _fit_window() -> void:
 
 
 func _build_stage() -> void:
+	if Game.compiling:
+		await Game.compiled
+	if not is_inside_tree():
+		return
 	_stage = MenuStage.new()
 	add_child(_stage)
 	_refresh_stage()
