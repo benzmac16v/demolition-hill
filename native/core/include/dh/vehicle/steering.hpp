@@ -4,15 +4,22 @@
 namespace dh::vehicle {
 
 struct SteeringParams {
-    double max_angle = 0.56;        // rad (~32 degrees) at the road wheels, at a standstill
+    double max_angle = 0.628;       // rad (36 degrees) at the road wheels, at a standstill: the stops
     double rate = 3.0;              // full-lock fractions per second the wheel can turn
     double return_rate = 4.0;       // faster self-centring when input is released
-    double speed_reference = 22.0;  // m/s; max angle halves at this speed
+    double speed_reference = 16.0;  // m/s; max angle halves at this speed
     // Steering into a skid: hands move faster, and the wheels may turn far
-    // enough to point along the slide plus this much, whatever the speed.
+    // enough to point along the slide plus this much, whatever the speed, up to
+    // the stops.
     double counter_rate = 7.0;
     double counter_margin = 0.14;   // rad (~8 degrees)
-    double counter_max_angle = 0.70;  // rad (~40 degrees)
+    // Nobody winds a 16:1 box faster than 1100 degrees a second (NHTSA measured
+    // about 960 held for a second, DOT HS 809 875). Caster can, and does it alone.
+    double hand_speed = 1.22;       // rad/s at the road wheels
+    double caster_speed = 2.1;      // rad/s
+    // Let go of, the wheels trail the way the front axle is really going, as on
+    // casters: this share of the angle, once the car slides.
+    double caster_share = 0.85;
     double ackermann = 0.6;         // 0 = parallel steer, 1 = full Ackermann geometry
 };
 
@@ -27,16 +34,15 @@ public:
 
     // input: -1..1 (sanitized by caller). speed: m/s magnitude.
     // slide: rad, how far the car's tail travels sideways of its nose,
-    // positive = toward the right.
+    // positive = toward the right. heading: the same for its front axle.
     // Returns the centre steer angle in radians (positive = right).
-    double update(double dt, double input, double speed, double slide = 0.0);
+    double update(double dt, double input, double speed, double slide = 0.0, double heading = 0.0);
 
     double angle() const { return angle_; }
     double max_angle_at(double speed) const;
 
 private:
     SteeringParams params_;
-    double position_ = 0.0;  // -1..1 rack position
     double angle_ = 0.0;
 };
 

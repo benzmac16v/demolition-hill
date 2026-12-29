@@ -41,6 +41,18 @@ func _process(delta: float) -> void:
 	_pad.update(_car.get_engine_rpm() if _car.is_alive() else 0.0, last_throttle, delta, _car.get_redline_rpm())
 
 
+## The tires and the ground, through the gamepad. The front ones tell most: the
+## steering goes light in a real car's hands as they let go.
+func _feel_road(delta: float) -> void:
+	var slide := 0.0
+	var squashed := 0.0
+	if absf(_car.get_ground_relative_speed()) > 2.0:
+		for wheel in 4:
+			slide = maxf(slide, _car.get_wheel_slide(wheel) * (1.0 if wheel < 2 else 0.7))
+			squashed = maxf(squashed, _car.get_wheel_bump(wheel))
+	_pad.feel_road(slide, squashed, delta)
+
+
 ## The stick, plus the tilt of the gamepad if that's switched on.
 func _steering(delta: float) -> float:
 	var stick := eased(Input.get_axis("steer_left", "steer_right"), Settings.steering_curve)
@@ -72,6 +84,7 @@ func _physics_process(delta: float) -> void:
 		_car.set_driver_input(0.0, 0.0, 0.0, false)  # wrecked: coast to a stop
 		return
 	_time += delta
+	_feel_road(delta)
 	if _autopilot:
 		# Test driver for headless network runs: gentle throttle, slow weave.
 		last_throttle = 0.45

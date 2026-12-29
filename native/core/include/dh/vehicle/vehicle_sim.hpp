@@ -52,6 +52,10 @@ struct VehicleParams {
     // How far side force bends the front wheels out of the turn, through worn
     // bushings and a soft steering box: rad per unit of side force over load.
     double front_give = 0.0;
+    // How hard the side of a rut turns the front wheels down into it, rad per
+    // unit of slope, against a driver's hands; at most rut_tug_most.
+    double rut_tug = 0.12;
+    double rut_tug_most = 0.035;  // rad, 2 degrees
     TireParams tire;
     double grip_scale = 1.0;  // tuning multiplier on every surface's friction
     EngineParams engine;
@@ -91,6 +95,7 @@ struct WheelContact {
     double compression_velocity = 0.0;  // m/s, + compressing
     double ground_vx = 0.0;             // m/s along the steered rolling direction
     double ground_vy = 0.0;             // m/s along the wheel's lateral axis
+    double falls_right = 0.0;           // m per m the ground under it drops toward its right (the side of a rut)
     SurfaceGrip ground = surface_grip(static_cast<int>(Surface::PackedDirt));
 };
 
@@ -104,6 +109,7 @@ struct WheelOutput {
     double omega = 0.0;             // rad/s
     double slip_ratio = 0.0;
     double slip_angle = 0.0;
+    double slide = 0.0;             // slip against where the tire holds most: past 1 it's letting go
 };
 
 // Runtime changes to handling (from damage). Neutral by default.
@@ -165,6 +171,8 @@ private:
 
     // Angle the rear axle travels sideways of the nose, + = to the right.
     double rear_slide(const std::array<WheelContact, kWheelCount>& contacts) const;
+    // The same for the front axle.
+    double front_heading(const std::array<WheelContact, kWheelCount>& contacts) const;
     // Share of engine torque let through, 0..1 (see wheelspin_limit).
     double wheelspin_factor(double pedal, double steer, double driven_omega,
                             const std::array<WheelContact, kWheelCount>& contacts) const;
@@ -180,6 +188,7 @@ private:
     std::array<double, kWheelCount> brake_ease_{1.0, 1.0, 1.0, 1.0};  // 0..1, share of the pedal let through
     std::array<double, kWheelCount> lagged_vy_{};            // m/s, side slip the carcass has caught up with
     std::array<double, 2> linked_{1.0, 1.0};                 // 0..1 per axle, share of the side force the links hand to the body high up
+    double tug_ = 0.0;                                       // rad, + = right: the front wheels led by a rut
     double shaft_twist_ = 0.0;                               // N*m, see VehicleTelemetry
     double body_twist_ = 0.0;                                // rad, + = front leans right of the rear
     std::array<WheelOutput, kWheelCount> wheels_{};

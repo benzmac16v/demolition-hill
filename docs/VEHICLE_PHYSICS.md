@@ -98,8 +98,18 @@ How cars work in Demo Hill, and which settings to change when tuning.
   of how fast the car spins round. Cars use 0.2; the truck has none.
 - **Catching a slide:** steering the way the tail is sliding turns the wheel
   faster and allows enough lock to point the front wheels along the slide,
-  plus about 8 degrees, whatever the speed. That extra lock shrinks as the
-  car straightens, so holding the stick over doesn't flick it the other way.
+  plus about 8 degrees, whatever the speed, up to the car's own stops. That
+  extra lock shrinks as the car straightens, so holding the stick over doesn't
+  flick it the other way.
+- **Hands:** the front wheels turn at most 70° a second, which is 1,100 at a
+  16:1 steering wheel. NHTSA measured 960 held for a second (DOT HS 809 875).
+- **Letting go in a slide:** real front wheels trail the way the axle is going,
+  like a shopping trolley's. So with the stick let go they turn into the slide
+  by themselves, at up to 120° a second, once the tail is out by 3 to 9 degrees
+  and the car does 3 to 5 m/s. After a dab of the handbrake at 65 km/h every car
+  comes back straight; they used to spin right round.
+- **Ruts pull at the wheel:** the side of a groove turns the front wheels down
+  into it by up to 2 degrees.
 - **Lifting off:** engine braking (which fades out over the first 15% of the
   pedal) loads the front tires and tightens the line.
 - **No engine damping:** Godot slows every body by 10% of its speed a second
@@ -370,10 +380,17 @@ One sedan, bashed further and further, on dry asphalt:
   engine when the driven wheels spin and the brakes when a wheel locks, as a
   practised foot would. It never adds grip. Bots always have it. Off, a floored
   brake locks the wheels and the car won't steer.
-- **Steering lock** shrinks with speed, but steering *into* a skid gets as much
+- **Gamepad:** the light motor trembles as the tires let go (the front ones most),
+  and the heavy one knocks when a wheel drops into a hole. Both follow
+  *Vibration* in the settings.
+- **Steering lock** is 38° for the sedan and 36° for the rest, which gives the
+  turning circles Michigan's police measured in 1986: 41 ft for the fleet car
+  (a Diplomat: 40.7), 35 for the econobox (a Reliant: 35.2). It shrinks with speed, but steering *into* a skid gets as much
   as it takes to point the wheels along the slide. (Until 0.6.0-beta.6 a
   swapped sign gave that to the wrong direction, which helped cars spin.)
-- **Brakes** are split so that the front wheels always lock first.
+- **Brakes** are split so that the front wheels always lock first. The hatch,
+  wedge, coupe and muscle car get a quarter less at the back: engine braking
+  comes on top there, and a gentle stop in a turn used to spin them.
 - **Keyboard throttle:** ramps open over about 0.3 s, so tapping isn't
   required to avoid wheelspin.
 

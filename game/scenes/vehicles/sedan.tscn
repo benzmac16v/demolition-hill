@@ -58,6 +58,7 @@ tire_model = 1
 grip_scale = 1.0
 front_weight = 0.55
 front_give = 0.045
+max_steer_deg = 38.0
 drag_area = 0.98
 brake_torque_front = 2470.0
 brake_torque_rear = 1030.0

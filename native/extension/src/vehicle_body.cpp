@@ -554,6 +554,7 @@ void DHVehicle::physics_tick(double delta) {
         ws.in_contact = hit.hit;
         if (!ws.in_contact) {
             ws.compression = 0.0;
+            ws.closing = 0.0;
             ws.collider_id = 0;
             ws.rut = {};
             continue;
@@ -608,8 +609,10 @@ void DHVehicle::physics_tick(double delta) {
         c.compression = ws.compression;
         wheel_normal[idx] = normal;
         c.compression_velocity = closing_speed(v_rel, normal, up) + ws.rut.speed;
+        ws.closing = c.compression_velocity;
         c.ground_vx = v_rel.dot(fwd);
         c.ground_vy = v_rel.dot(wheel_side[idx]);
+        c.falls_right = footing[idx].uphill.dot(wheel_side[idx]);  // that axis points left
         c.ground = footing[idx].ground.grip;
     }
 
@@ -719,6 +722,16 @@ Vector2 DHVehicle::get_wheel_slip(int wheel) const {
     ERR_FAIL_COND_V(!valid_wheel(wheel), Vector2());
     const vehicle::WheelOutput& w = sim_.wheels()[static_cast<std::size_t>(wheel)];
     return Vector2(static_cast<real_t>(w.slip_ratio), static_cast<real_t>(w.slip_angle));
+}
+
+double DHVehicle::get_wheel_slide(int wheel) const {
+    ERR_FAIL_COND_V(!valid_wheel(wheel), 0.0);
+    return wheels_[static_cast<std::size_t>(wheel)].in_contact ? sim_.wheels()[static_cast<std::size_t>(wheel)].slide : 0.0;
+}
+
+double DHVehicle::get_wheel_bump(int wheel) const {
+    ERR_FAIL_COND_V(!valid_wheel(wheel), 0.0);
+    return wheels_[static_cast<std::size_t>(wheel)].closing;
 }
 
 int DHVehicle::get_wheel_surface(int wheel) const {
@@ -903,6 +916,8 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_body_twist"), &DHVehicle::get_body_twist);
     ClassDB::bind_method(D_METHOD("get_wheel_load", "wheel"), &DHVehicle::get_wheel_load);
     ClassDB::bind_method(D_METHOD("get_wheel_slip", "wheel"), &DHVehicle::get_wheel_slip);
+    ClassDB::bind_method(D_METHOD("get_wheel_slide", "wheel"), &DHVehicle::get_wheel_slide);
+    ClassDB::bind_method(D_METHOD("get_wheel_bump", "wheel"), &DHVehicle::get_wheel_bump);
     ClassDB::bind_method(D_METHOD("get_wheel_surface", "wheel"), &DHVehicle::get_wheel_surface);
     ClassDB::bind_method(D_METHOD("get_wheel_contact_point", "wheel"), &DHVehicle::get_wheel_contact_point);
     ClassDB::bind_method(D_METHOD("get_wheel_transform", "wheel"), &DHVehicle::get_wheel_transform);
