@@ -236,7 +236,7 @@ static func _like_a_round() -> Environment:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
-	environment.sky.sky_material = PanoramaSkyMaterial.new()
+	environment.sky.sky_material = Countryside.sky(null, 1.0, 0.0)
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
 	environment.fog_enabled = true
