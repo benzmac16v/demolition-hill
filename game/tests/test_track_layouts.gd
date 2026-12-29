@@ -82,12 +82,13 @@ func test_a_car_parks_on_the_banking() -> void:
 
 func test_a_car_dropped_crooked_on_the_banking_finds_its_wheels() -> void:
 	# Arrange: leaning as far the wrong way as the track leans the right way.
+	# Any lower and its sill starts inside the track, which throws it over.
 	var track := _track(Layout.OVAL)
 	var car: DHVehicle = preload("res://scenes/vehicles/sedan.tscn").instantiate()
 	var turn := track.straight_length - RaceTrack.RUN_UP + PI * track.turn_radius * 0.5
 	var xform := track.transform_at(turn, 0.0)
 	xform.basis = xform.basis.rotated(Vector3.UP, PI)
-	car.transform = Transform3D(xform.basis, xform.origin + Vector3.UP * 0.5)
+	car.transform = Transform3D(xform.basis, xform.origin + Vector3.UP * 0.7)
 	spawn(car)
 
 	# Act

@@ -38,7 +38,8 @@ func _speed_after_launch(style: int) -> float:
 	await physics_frames(TICKS_PER_SECOND)
 	# Off the line every car is held back by its tires, not its engine.
 	for i in 8 * TICKS_PER_SECOND:
-		car.set_driver_input(1.0, 0.0, 0.0, false)
+		# Held straight: a live axle pulls to the right under power.
+		car.set_driver_input(1.0, 0.0, clampf(car.rotation.y * 2.0 + car.angular_velocity.y * 0.4, -1.0, 1.0), false)
 		await tree.physics_frame
 	return car.get_forward_speed()
 

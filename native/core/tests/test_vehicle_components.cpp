@@ -185,8 +185,27 @@ TEST_SUITE("suspension") {
     }
 
     TEST_CASE("anti-roll bar moves load to the more compressed side") {
-        CHECK(anti_roll_transfer(10000.0, 0.15, 0.05) == doctest::Approx(1000.0));
-        CHECK(anti_roll_transfer(10000.0, 0.05, 0.15) == doctest::Approx(-1000.0));
+        CHECK(anti_roll_transfer(10000.0, 40000.0, 0.15, 0.05) == doctest::Approx(1000.0));
+        CHECK(anti_roll_transfer(10000.0, 40000.0, 0.05, 0.15) == doctest::Approx(-1000.0));
+    }
+
+    TEST_CASE("anti-roll bar pushes no harder than the lifted wheel's spring lets it") {
+        // The bar and the hanging wheel's spring give in line: 10 and 40 kN/m make 8.
+        CHECK(anti_roll_transfer(10000.0, 40000.0, 0.2, 0.0) == doctest::Approx(1600.0));
+        CHECK(anti_roll_transfer(10000.0, 40000.0, 0.0, 0.2) == doctest::Approx(-1600.0));
+        CHECK(anti_roll_transfer(0.0, 40000.0, 0.2, 0.0) == 0.0);
+    }
+
+    TEST_CASE("bump stop gives back only part of the push that went in") {
+        SuspensionParams undamped = p;
+        undamped.bump_damping = undamped.rebound_damping = 0.0;
+        const double deep = p.travel + 0.05;
+        const double spring = p.spring_rate * deep;
+
+        const double going_in = suspension_force(undamped, deep, 1.0) - spring;
+        const double coming_out = suspension_force(undamped, deep, -1.0) - spring;
+
+        CHECK(coming_out == doctest::Approx(p.bump_stop_return * going_in));
     }
 }
 

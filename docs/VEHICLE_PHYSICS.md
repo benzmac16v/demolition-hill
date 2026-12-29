@@ -21,8 +21,9 @@ How cars work in Demo Hill, and which settings to change when tuning.
    on another car or the trailer, that body's point velocity is subtracted.
    This is what lets a car ride the moving trailer.
 3. **The sim:**
-   - suspension force (spring + bump/rebound damping + bump stop);
-   - anti-roll transfer;
+   - suspension force (spring + bump/rebound damping + bump stop, which gives
+     back half of what goes in);
+   - anti-roll transfer, also from a wheel in the air: it hangs on its spring;
    - engine through a torque converter and 3-speed auto;
    - wheel spin integration with 2 substeps (240 Hz) per tick;
    - combined-slip tire forces.
@@ -46,6 +47,17 @@ How cars work in Demo Hill, and which settings to change when tuning.
 - **Contact point:** the probe is as wide as the tire and leans with the body,
   so it touches at the tire's edge. Forces act at the *middle* of the tire,
   or the edges prop the body up and hide most of its lean.
+- **Which way the ground pushes:** square to itself, not along the car's roof
+  axis, and the dampers feel how fast the strut shortens over the ground's
+  slope. Both used to go by the car's own up axis, so a leaning car was pushed
+  out of its turn (a tenth of its grip), a bent one crept off by itself, and a
+  diving one sank onto its stops at speed.
+- **Rolling over:** the links hold side force above the ground only as far as
+  the inside wheel still has weight to give. Cars tip at about half their track
+  over the height of their centre of mass, as they should: 1.1 to 1.5 g.
+- **Shaft twist:** the propeller shaft of a rear-driven car leans the body to
+  the right under power and takes weight off the right rear wheel, which spins
+  first. Front-driven cars have none, and pull straight.
 - **Against a wall** the probe can touch only the wall. A ray straight down
   through the hub then finds the ground, or the corner would drop on its belly.
 - **Axles** (`front_`/`rear_roll_center`, `front_`/`rear_roll_steer`): links

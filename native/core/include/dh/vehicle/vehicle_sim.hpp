@@ -122,6 +122,9 @@ struct VehicleTelemetry {
     int gear = 1;
     bool shifting = false;
     double drive_torque = 0.0;  // N*m at the axle
+    // N*m the propeller shaft twists the body with, + = leans it to the right.
+    // A live axle takes the opposite, off its right wheel's load.
+    double shaft_twist = 0.0;
 };
 
 class VehicleSim {
@@ -176,6 +179,8 @@ private:
     std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
     std::array<double, kWheelCount> brake_ease_{1.0, 1.0, 1.0, 1.0};  // 0..1, share of the pedal let through
     std::array<double, kWheelCount> lagged_vy_{};            // m/s, side slip the carcass has caught up with
+    std::array<double, 2> linked_{1.0, 1.0};                 // 0..1 per axle, share of the side force the links hand to the body high up
+    double shaft_twist_ = 0.0;                               // N*m, see VehicleTelemetry
     double body_twist_ = 0.0;                                // rad, + = front leans right of the rear
     std::array<WheelOutput, kWheelCount> wheels_{};
     VehicleTelemetry telemetry_;

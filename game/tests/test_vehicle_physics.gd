@@ -254,3 +254,70 @@ func test_manual_car_reverses_on_the_throttle() -> void:
 	await _drive(car, 2.0, 0.6, 0.0, 0.0)
 
 	assert_true(car.get_forward_speed() < -2.0, "v=%.2f" % car.get_forward_speed())
+
+
+## A corner on a snapped spring leans the car, but flat ground pushes straight up.
+func test_leaning_car_on_flat_ground_stays_where_it_is() -> void:
+	_flat_ground()
+	var car := _car_at()
+	car.crumple_zones = false
+	for i in 40:
+		car.apply_impact(Vector3(0.8, 0.0, -1.5), 5000.0)
+		if car.is_spring_broken(1):
+			break
+	assert_true(car.is_spring_broken(1), "the hits should have snapped the front right spring")
+	await physics_frames(240)
+	var from := car.global_position
+	for i in 600:
+		car.can_sleep = false
+		car.set_gear_request(0)
+		await physics_frames(1)
+	assert_true(car.global_position.distance_to(from) < 0.05, "a leaning car moved %.2f m by itself" % car.global_position.distance_to(from))
+
+
+func test_braking_from_speed_dives_without_sinking() -> void:
+	var car := await _rolling_car(28.0)
+	await physics_frames(60)
+	var stood := car.global_position.y
+	var sank := 0.0
+	for i in 120:
+		car.set_driver_input(0.0, 0.8, 0.0, false)
+		await physics_frames(1)
+		sank = maxf(sank, stood - car.global_position.y)
+	assert_true(car.rotation.x < -0.01, "the nose should go down, not %.3f" % car.rotation.x)
+	assert_true(sank < 0.025, "the whole body sank %.3f m" % sank)
+
+
+## Pushed over at the ground by tires that won't let go, a car tips about where
+## half its track over its height says.
+func test_tall_car_tips_where_its_height_says() -> void:
+	_flat_ground()
+	var car: DHVehicle = load("res://scenes/vehicles/sedan.tscn").instantiate()
+	car.body_style = CarBodyBuilder.Style.SUV
+	car.position = Vector3(0, 0.9, 0)
+	spawn(car)
+	car.grip_scale = 5.0
+	car.can_sleep = false
+	await physics_frames(180)
+	var height := (car.global_transform * car.center_of_mass).y
+	var stable := car.track_width * 0.5 / height
+	var pull := stable * 0.6
+	while pull < 3.0 and absf(car.global_basis.x.y) < 0.4:
+		pull += 0.08 / 120.0  # slow, as it takes a while to go over
+		car.set_driver_input(0.0, 1.0, 0.0, true)
+		car.set_gear_request(0)
+		car.apply_central_force(Vector3.RIGHT * pull * car.mass * 9.81)
+		await physics_frames(1)
+	assert_true(pull > stable * 0.8 and pull < stable * 1.1, "tipped at %.2f g, against %.2f g by its shape" % [pull, stable])
+
+
+func test_full_throttle_from_rest_leans_a_rear_driven_car_right() -> void:
+	_flat_ground()
+	var car := _car_at()
+	await physics_frames(240)
+	var most := 0.0
+	for i in 60:
+		car.set_driver_input(1.0, 0.0, 0.0, false)
+		await physics_frames(1)
+		most = maxf(most, rad_to_deg(-asin(car.global_basis.x.y)))
+	assert_true(most > 0.3 and most < 2.5, "leaned %.2f degrees to the right" % most)

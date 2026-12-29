@@ -273,6 +273,64 @@ TEST_SUITE("vehicle sim") {
               doctest::Approx(w[outside].suspension_force + w[inside].suspension_force));
     }
 
+    // A car sliding to the right, its left side `lifted` off its springs.
+    WheelOutput outside_rear(VehicleSim& sim, double inside, bool inside_down) {
+        std::array<WheelContact, kWheelCount> contacts = resting(0.18, 15.0);
+        for (const auto i : {kFrontLeft, kRearLeft}) {
+            contacts[i].in_contact = inside_down;
+            contacts[i].compression = inside;
+        }
+        for (WheelContact& c : contacts) c.ground_vy = -6.0;
+        for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, {}, 15.0, contacts);
+        return sim.wheels()[kRearRight];
+    }
+
+    TEST_CASE("side force is held up at the links only as far as they shift the weight") {
+        VehicleParams params;
+        params.rear_roll_center = 0.3;
+        VehicleSim flat(params), nearly_up(params), up(params);
+
+        CHECK(outside_rear(flat, 0.18, true).side_force_height == doctest::Approx(0.3));
+        const double partly = outside_rear(nearly_up, 0.01, true).side_force_height;
+        CHECK(partly > 0.0);
+        CHECK(partly < 0.2);
+        CHECK(outside_rear(up, 0.0, false).side_force_height < 1e-3);
+    }
+
+    TEST_CASE("the anti-roll bar still pushes the outside wheel when the inside one lifts") {
+        VehicleParams params;
+        params.rear_roll_center = params.front_roll_center = 0.0;
+        VehicleParams barless = params;
+        barless.front_anti_roll = barless.rear_anti_roll = 0.0;
+        VehicleSim touching(params), up(params), without(barless);
+
+        const double just_touching = outside_rear(touching, 0.001, true).suspension_force;
+        const double lifted = outside_rear(up, 0.0, false).suspension_force;
+
+        CHECK(lifted == doctest::Approx(just_touching).epsilon(0.02));
+        CHECK(lifted > outside_rear(without, 0.0, false).suspension_force + 500.0);
+    }
+
+    TEST_CASE("a live axle's shaft leans the body right and lightens the right rear wheel") {
+        DriverInput floored;
+        floored.throttle = 1.0;
+        floored.help = false;
+        VehicleParams front_driven;
+        front_driven.front_drive = 1.0;
+        VehicleSim rear(VehicleParams{}), front(front_driven);
+
+        for (int i = 0; i < 60; ++i) {
+            rear.step(1.0 / 120.0, floored, 0.0, resting(0.1));
+            front.step(1.0 / 120.0, floored, 0.0, resting(0.1));
+        }
+
+        const double twist = rear.telemetry().shaft_twist;
+        CHECK(twist > 500.0);
+        CHECK(rear.wheels()[kRearLeft].ground_load - rear.wheels()[kRearRight].ground_load ==
+              doctest::Approx(2.0 * twist / rear.params().track_width));
+        CHECK(front.telemetry().shaft_twist == 0.0);
+    }
+
     TEST_CASE("static lateral friction is inactive when rolling at speed") {
         // Arrange: identical cars, one with the static model disabled.
         VehicleParams off;
@@ -348,7 +406,9 @@ TEST_SUITE("vehicle sim") {
             auto contacts = resting(0.05, 8.0);  // light on its springs
             for (auto& c : contacts) c.ground = surface_grip(static_cast<int>(Surface::Mud));
             for (int i = 0; i < 240; ++i) sim.step(1.0 / 120.0, in, 8.0, contacts);
-            return sim.wheels()[kRearLeft].omega * p.wheel_radius - 8.0;
+            // The two together: the shaft lightens the right one, which spins more.
+            const double both = 0.5 * (sim.wheels()[kRearLeft].omega + sim.wheels()[kRearRight].omega);
+            return both * p.wheel_radius - 8.0;
         };
 
         CHECK(spin_with(0.0) > 8.0);
@@ -381,12 +441,13 @@ TEST_SUITE("vehicle sim") {
             DriverInput in;
             in.throttle = 1.0;
             for (int i = 0; i < 30; ++i) sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
-            return std::array<double, 2>{sim.wheels()[kFrontLeft].fx, sim.wheels()[kRearLeft].fx};
+            const auto& w = sim.wheels();
+            return std::array<double, 2>{0.5 * (w[kFrontLeft].fx + w[kFrontRight].fx), 0.5 * (w[kRearLeft].fx + w[kRearRight].fx)};
         };
 
         CHECK(pull(1.0)[0] > 1000.0);
         CHECK(std::fabs(pull(1.0)[1]) < 1.0);
-        CHECK(pull(0.5)[0] == doctest::Approx(pull(0.5)[1]));
+        CHECK(pull(0.5)[0] == doctest::Approx(pull(0.5)[1]).epsilon(0.01));
     }
 
     TEST_CASE("a bashed corner's spring pushes less") {

@@ -35,6 +35,8 @@ constexpr double kDoughnutSpeed = 8.0;   // m/s; faster than this it's a corner
 constexpr double kWedge = 2.0, kWedgeFrom = 0.3, kFirmPlow = 0.05;
 constexpr double kMostWedge = 0.25;  // of the ground's grip: mud and snow shear before they'd hold more
 constexpr double kWedgeBelow = 1.0;  // m/s it fades out at
+constexpr double kLinkEase = 0.025;   // s for the links to take up or let go of the side force
+constexpr double kShaftEase = 0.05;   // s for the driveline to wind up
 constexpr double kCrawlResponse = 26.0;  // m^2/s^2; relaxation is at its real length above ~5 m/s
 
 double wedge_force(const WheelLoad& w, double slip_ratio) {
@@ -91,6 +93,8 @@ double VehicleSim::relax_side_slip(std::size_t i, const WheelContact& contact, d
 
 void VehicleSim::reset() {
     body_twist_ = 0.0;
+    linked_.fill(1.0);
+    shaft_twist_ = 0.0;
     gearbox_ = Gearbox(params_.gearbox);
     steering_ = Steering(params_.steering);
     omega_.fill(0.0);
@@ -203,20 +207,22 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
                 kKeptHeight * (share - left) * params_.suspension.spring_rate * modifiers_.standing * set;
         }
     }
-    auto apply_anti_roll = [&](int left, int right, double rate) {
+    auto apply_anti_roll = [&](int left, int right, double rate, double share) {
         const auto l = static_cast<std::size_t>(left);
         const auto r = static_cast<std::size_t>(right);
-        if (!contacts[l].in_contact || !contacts[r].in_contact) {
+        if (!contacts[l].in_contact && !contacts[r].in_contact) {
             return;
         }
         // A bar twists only as hard as its weaker mount holds.
         const double held = std::clamp(std::min(modifiers_.structure[l], modifiers_.structure[r]), 0.1, 1.0);
-        const double transfer = anti_roll_transfer(rate * held, contacts[l].compression, contacts[r].compression);
+        const double transfer = anti_roll_transfer(rate * held, params_.suspension.spring_rate * share * held,
+                                                   contacts[l].in_contact ? contacts[l].compression : 0.0,
+                                                   contacts[r].in_contact ? contacts[r].compression : 0.0);
         load[l] = std::max(0.0, load[l] + transfer);
         load[r] = std::max(0.0, load[r] - transfer);
     };
-    apply_anti_roll(kFrontLeft, kFrontRight, params_.front_anti_roll);
-    apply_anti_roll(kRearLeft, kRearRight, params_.rear_anti_roll);
+    apply_anti_roll(kFrontLeft, kFrontRight, params_.front_anti_roll, 2.0 * params_.front_weight);
+    apply_anti_roll(kRearLeft, kRearRight, params_.rear_anti_roll, 2.0 * (1.0 - params_.front_weight));
     const std::array<double, kWheelCount> spring = load;
     // Left springs push harder: that end is turned to the right.
     if (params_.body_twist_rate > 0.0) {
@@ -227,15 +233,21 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         body_twist_ += (target - body_twist_) * std::min(1.0, dt / params_.body_twist_time);
     }
     // The links' share of the weight shift, from last tick's side force.
+    // An inside wheel can't give more than it carries, and one in the air gives
+    // nothing. What the links can't shift that way isn't held up high either, or
+    // the car would be kept from rolling over by a force that comes from nowhere.
     const auto shift = [&](std::size_t l, std::size_t r, double height) {
-        if (height <= 0.0 || !contacts[l].in_contact || !contacts[r].in_contact) {
-            return;
+        double& linked = linked_[l / 2];
+        double share = 0.0;
+        if (height > 0.0 && contacts[l].in_contact && contacts[r].in_contact) {
+            // Side force is + to the left, and shifts the weight right.
+            const double wanted = -(wheels_[l].fy + wheels_[r].fy) * height / params_.track_width;
+            const double moved = std::clamp(wanted, -load[l], load[r]);
+            load[l] += moved;
+            load[r] -= moved;
+            share = std::fabs(wanted) > 1.0 ? moved / wanted : 1.0;
         }
-        // Side force is + to the left, and shifts the weight right.
-        double moved = -(wheels_[l].fy + wheels_[r].fy) * height / params_.track_width;
-        moved = std::clamp(moved, -load[l], load[r]);
-        load[l] += moved;
-        load[r] -= moved;
+        linked += (share - linked) * std::min(1.0, dt / kLinkEase);
     };
     shift(kFrontLeft, kFrontRight, params_.front_roll_center);
     shift(kRearLeft, kRearRight, params_.rear_roll_center);
@@ -282,6 +294,18 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double axle_torque = (gearbox_.shifting() || !params_.powered)
                                    ? 0.0
                                    : engine_out * ratio_now * params_.gearbox.efficiency;
+
+    // The shaft to a live axle turns it one way and the body the other. The
+    // axle's half comes off the right wheel, which is why that one spins first.
+    // The springs hand the body's half back to the ground at all four.
+    const double wound = axle_torque * (1.0 - params_.front_drive) / std::max(params_.gearbox.final_drive, 0.1);
+    shaft_twist_ += (wound - shaft_twist_) * std::min(1.0, dt / kShaftEase);
+    double shaft_shift = 0.0;
+    if (contacts[kRearLeft].in_contact && contacts[kRearRight].in_contact) {
+        shaft_shift = std::clamp(shaft_twist_ / params_.track_width, -load[kRearLeft], load[kRearRight]);
+        load[kRearLeft] += shaft_shift;
+        load[kRearRight] -= shaft_shift;
+    }
 
     // How far each axle leans on the ground, past what's normal.
     const auto over = [&](int left, int right) { return std::max(0.0, std::fabs(lean(left, right)) - params_.lean_free); };
@@ -350,7 +374,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         WheelOutput& out = wheels_[i];
         out.suspension_force = spring[i];
         out.ground_load = load[i];
-        out.side_force_height = i < kRearLeft ? params_.front_roll_center : params_.rear_roll_center;
+        out.side_force_height = (i < kRearLeft ? params_.front_roll_center : params_.rear_roll_center) * linked_[i / 2];
         out.fx = accum[i].fx / params_.substeps + wedge_force(loads[i], results[i].slip_ratio);
         out.fy = accum[i].fy / params_.substeps;
         out.fy = blend_static_lateral(i, contacts[i], loads[i], dt, out.fy);
@@ -364,6 +388,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     telemetry_.gear = gearbox_.gear();
     telemetry_.shifting = gearbox_.shifting();
     telemetry_.drive_torque = axle_torque;
+    telemetry_.shaft_twist = shaft_shift * params_.track_width;
 }
 
 }  // namespace dh::vehicle

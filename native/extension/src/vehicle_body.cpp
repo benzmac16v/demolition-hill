@@ -31,6 +31,8 @@ constexpr double kDegToRad = kPi / 180.0;
 constexpr real_t kWheelWidth = 0.24f;          // m, width of the wheel probe cylinder
 constexpr real_t kMinGroundNormalDot = 0.35f;  // steeper contacts (walls) aren't ground
 constexpr real_t kMovingGroundSpeed = 0.5f;    // m/s; ground body counts as moving above this
+constexpr real_t kLeastUpright = 0.5f;         // the strut's share of a push from a slope, at least
+constexpr double kLipSpeed = 3.0;              // m/s a lip can drive a wheel up at; the tire folds round the rest
 // Constructed on first use: godot-cpp isn't initialized while static
 // globals are being constructed at library load.
 const StringName& surface_meta_key() {
@@ -98,6 +100,15 @@ Vector3 body_point_velocity(const RID& body, const Vector3& world_point) {
         return Vector3();
     }
     return state->get_velocity_at_local_position(world_point - state->get_transform().origin);
+}
+
+// How fast the strut shortens over ground that faces `normal`: a car leaning or
+// diving over flat ground isn't sinking, and one driving up a ramp is, both
+// more so the faster it goes.
+double closing_speed(const Vector3& over_ground, const Vector3& normal, const Vector3& up) {
+    const double closing = -over_ground.dot(normal) / std::max(normal.dot(up), kLeastUpright);
+    const double most = std::max(kLipSpeed, std::fabs(static_cast<double>(over_ground.dot(up))));
+    return std::clamp(closing, -most, most);
 }
 
 }  // namespace
@@ -532,6 +543,7 @@ void DHVehicle::physics_tick(double delta) {
     std::array<vehicle::WheelContact, vehicle::kWheelCount> contacts{};
     std::array<Vector3, vehicle::kWheelCount> wheel_fwd{};
     std::array<Vector3, vehicle::kWheelCount> wheel_side{};
+    std::array<Vector3, vehicle::kWheelCount> wheel_normal{};
     std::array<Object*, vehicle::kWheelCount> ground{};
     std::array<Footing, vehicle::kWheelCount> footing{};
     std::array<Vector3, vehicle::kWheelCount> over_ground{};
@@ -594,7 +606,8 @@ void DHVehicle::physics_tick(double delta) {
         vehicle::WheelContact& c = contacts[idx];
         c.in_contact = true;
         c.compression = ws.compression;
-        c.compression_velocity = -static_cast<double>(v_rel.dot(up)) + ws.rut.speed;
+        wheel_normal[idx] = normal;
+        c.compression_velocity = closing_speed(v_rel, normal, up) + ws.rut.speed;
         c.ground_vx = v_rel.dot(fwd);
         c.ground_vy = v_rel.dot(wheel_side[idx]);
         c.ground = footing[idx].ground.grip;
@@ -618,15 +631,20 @@ void DHVehicle::physics_tick(double delta) {
         // Whatever stands on a slope is pushed down it, however small the slope: a
         // groove leads a tire along, and its side has to be climbed.
         const Vector3 downhill = footing[idx].uphill * static_cast<real_t>(-out.ground_load * wheels_[idx].rut.load);
-        apply_force(up * static_cast<real_t>(out.suspension_force) + along + downhill, arm);
+        // Ground pushes square to itself, however the car leans over it. The strut
+        // only takes the part along itself; the links hold the rest.
+        const Vector3 push = wheel_normal[idx] / std::max(wheel_normal[idx].dot(up), kLeastUpright);
+        apply_force(push * static_cast<real_t>(out.suspension_force) + along + downhill, arm);
         press_ruts(i, footing[idx], over_ground[idx], delta);
         apply_force(side, arm + up * static_cast<real_t>(out.side_force_height));
-        const Vector3 force = up * static_cast<real_t>(out.ground_load) + along + side;
+        const Vector3 force = push * static_cast<real_t>(out.ground_load) + along + side;
         // Newton's third law for dynamic ground (other cars, the trailer).
         if (RigidBody3D* other = Object::cast_to<RigidBody3D>(ground[idx])) {
             other->apply_force(-force, ws.contact_point - other->get_global_position());
         }
     }
+
+    apply_torque(body_forward * static_cast<real_t>(sim_.telemetry().shaft_twist));
 
     const double speed = velocity.length();
     if (speed > 0.1) {
