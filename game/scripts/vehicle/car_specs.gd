@@ -16,14 +16,15 @@ extends RefCounted
 ## locked: 1 if both back wheels always turn together, as in a limited-slip axle.
 ## front_drive: share of the engine that goes to the front wheels. drag: how
 ## much air it pushes, drag coefficient times frontal area, m^2. give: how far
-## side force bends the front wheels straight, rad per g.
+## side force bends the front wheels straight, rad per g. lock: degrees the
+## front wheels turn. rear_brakes: share of what the back brakes would get.
 ## Weight, balance and drag are typical for each kind of car, and power is set
 ## to match its road tests (docs/VEHICLE_PHYSICS.md, "Road tests").
 const SPECS := {
 	CarBodyBuilder.Style.SEDAN: {
 		"mass": 1900.0, "power": 1.0, "brakes": 1.0, "body": 1.0, "firm": 1.0, "lean": 1.0,
 		"height": 0.0, "balance": -0.15, "tires": 10.0, "slip": 0.2,
-		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.98, "give": 0.045,
+		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.98, "give": 0.045, "lock": 38.0,
 		"idle": 700.0, "redline": 5000.0, "curve": "lazy", "ratios": [2.48, 1.48, 1.0],
 		"about": "Soft and steady. No vices, no surprises.",
 	},
@@ -139,6 +140,9 @@ const GEARS := {3: [2.48, 1.48, 1.0], 4: [3.06, 1.63, 1.0, 0.7]}
 
 ## How much being light costs in a crash: 1 would be in proportion to weight.
 const HIT_BY_WEIGHT := 0.2
+## Degrees the front wheels turn, where a car has no `lock` of its own. Turning
+## circles come out as Michigan's police measured them in 1986.
+const LOCK := 36.0
 ## The hardest stop the brakes are balanced for, g.
 const HARD_STOP := 0.85
 
@@ -183,6 +187,7 @@ static func apply(car: DHVehicle, style: int) -> void:
 	car.front_drive = spec.front_drive
 	car.drag_area = spec.drag
 	car.front_give = spec.give
+	car.max_steer_deg = spec.get("lock", LOCK)
 	car.cornering_stiffness = spec.tires
 	car.wheelspin_limit = spec.slip
 	# The same hit throws a light car harder, and its driver and engine with it.

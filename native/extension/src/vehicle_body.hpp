@@ -71,6 +71,10 @@ public:
     double get_body_twist() const;
     double get_wheel_load(int wheel) const;
     godot::Vector2 get_wheel_slip(int wheel) const;  // (slip ratio, slip angle rad)
+    // Slip as a multiple of what the tire grips best at: past 1 it's letting go.
+    double get_wheel_slide(int wheel) const;
+    // How fast its spring is being squashed, m/s.
+    double get_wheel_bump(int wheel) const;
     int get_wheel_surface(int wheel) const;
     godot::Vector3 get_wheel_contact_point(int wheel) const;
     // Instance id of the body under a wheel (0 when airborne).
@@ -184,6 +188,7 @@ private:
     struct WheelState {
         bool in_contact = false;
         double compression = 0.0;
+        double closing = 0.0;  // m/s, + compressing
         int surface = 0;
         double spin_angle = 0.0;
         godot::Vector3 contact_point;

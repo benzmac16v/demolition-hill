@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The gamepad in the player's hands: crashes and the engine to feel, and
-# steering by tilting it like a wheel.
+# The gamepad in the player's hands: crashes, the engine, the tires and the
+# ground to feel, and steering by tilting it like a wheel.
 #
 # A gamepad plays one vibration at a time, so crash and engine are mixed here
 # and sent together, a short piece at a time: if the game stops, so does it.
@@ -25,6 +25,15 @@ const REDLINE := 4850.0
 const OFF_REDLINE := 4650.0
 const KICKS := 9.0
 const KICK := 0.4
+## Tires letting go: a tremble of the light motor, from just before they grip
+## best to when they only slide (DHVehicle.get_wheel_slide), and how strong.
+const SCRUB_SLIDE := Vector2(0.9, 2.5)
+const SCRUB := Vector2(0.1, 0.35)
+## Ruts and holes: a knock of the heavy one, from how fast a spring is squashed
+## (m/s), at most this hard, and gone in this many seconds.
+const BUMP_SPEED := Vector2(0.45, 2.2)
+const BUMP_MOST := 0.45
+const BUMP_SECONDS := 0.12
 ## Tilting less than this (degrees) is holding it straight.
 const TILT_SLACK := 2.0
 
@@ -43,6 +52,8 @@ var _humming := false
 var _beat := 0.0
 var _thumping := false
 var _redlining := false
+var _scrub := 0.0
+var _bump := 0.0
 
 
 func hit(hard: float) -> void:
@@ -52,6 +63,24 @@ func hit(hard: float) -> void:
 	_hit_seconds = 0.15 + 0.3 * hard
 	_hit_left = _hit_seconds
 	_until_send = 0.0
+
+
+## What the tires and springs are doing, every tick: how far past their best the
+## tires are and how fast the hardest hit spring is being squashed.
+func feel_road(slide: float, squashed: float, delta: float) -> void:
+	_scrub = scrub_level(slide)
+	var knock := bump_level(squashed)
+	if knock > _bump + 0.05:
+		_until_send = 0.0
+	_bump = maxf(knock, _bump - BUMP_MOST * delta / BUMP_SECONDS)
+
+
+static func scrub_level(slide: float) -> float:
+	return lerpf(SCRUB.x, SCRUB.y, clampf(inverse_lerp(SCRUB_SLIDE.x, SCRUB_SLIDE.y, slide), 0.0, 1.0)) if slide > SCRUB_SLIDE.x else 0.0
+
+
+static func bump_level(squashed: float) -> float:
+	return BUMP_MOST * clampf(inverse_lerp(BUMP_SPEED.x, BUMP_SPEED.y, squashed), 0.0, 1.0)
 
 
 func _hit_now() -> float:
@@ -73,10 +102,11 @@ func update(revs: float, throttle: float, delta: float, redline := TOP_RPM) -> v
 	_until_send = SEND_SECONDS
 	var mixed: Vector2
 	if _redlining:
-		mixed = mix(_hit_now(), 0.0, kick(Settings.engine_vibration) if thump else 0.0) * Settings.vibration
+		mixed = mix(_hit_now(), 0.0, kick(Settings.engine_vibration) if thump else 0.0)
 	else:
 		var engine := engine_level(rpm, throttle) * (1.0 if thump else LULL)
-		mixed = mix(_hit_now(), engine * Settings.engine_vibration) * Settings.vibration
+		mixed = mix(_hit_now(), engine * Settings.engine_vibration)
+	mixed = mixed.max(Vector2(_scrub, _bump)) * Settings.vibration
 	sent = mixed
 	if not may_shake or not InputSetup.using_pad or mixed.length() < 0.01:
 		if _humming:

@@ -252,7 +252,7 @@ static func _near(rows: Array, g: float) -> Array:
 ## What the driver asks for at the wheel, in degrees at the road. The wheels
 ## themselves give a little under load, which is part of the understeer.
 static func _steer_angle(car) -> float:
-	return car.get_driver_input()[2] * deg_to_rad(car.max_steer_deg) / (1.0 + absf(car.get_forward_speed()) / 22.0)
+	return car.get_driver_input()[2] * deg_to_rad(car.max_steer_deg) / (1.0 + absf(car.get_forward_speed()) / 16.0)
 
 
 static func _lean(car) -> float:

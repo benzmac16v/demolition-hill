@@ -36,6 +36,7 @@ struct TireParams {
 struct TireForces {
     double fx = 0.0;  // along the wheel's rolling direction, N
     double fy = 0.0;  // along the wheel's lateral axis, N (opposes lateral slip)
+    double slide = 0.0;  // slip as a multiple of the slip it grips best at
 };
 
 // Grip curve: 0 at no slip, 1 at normalized slip 1, `sliding` far past it.

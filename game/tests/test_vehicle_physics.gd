@@ -198,6 +198,23 @@ func test_steering_into_a_skid_catches_it() -> void:
 	assert_true(caught[1] < 15.0, "snapped %.0f degrees the other way" % caught[1])
 
 
+func test_letting_go_of_the_wheel_in_a_slide_straightens_the_car() -> void:
+	# Regression: the wheels centred themselves, and every car spun right round.
+	var car: DHVehicle = await _rolling_car(18.0)
+	for i in TICKS_PER_SECOND / 2:
+		car.set_driver_input(0.0, 0.0, 0.5, i > TICKS_PER_SECOND / 4)
+		await tree.physics_frame
+	var widest := 0.0
+	for i in 3 * TICKS_PER_SECOND:
+		car.set_driver_input(0.0, 0.0, 0.0, false)
+		await tree.physics_frame
+		if car.linear_velocity.length() > 4.0:
+			widest = maxf(widest, absf(_slide(car)))
+
+	assert_true(widest > 8.0, "that was no slide: %.0f degrees" % widest)
+	assert_true(widest < 60.0, "hands off, it went %.0f degrees sideways" % widest)
+
+
 func test_ignoring_a_skid_lets_it_grow() -> void:
 	var ignored: Array = await _throw_into_a_slide(false)
 	cleanup()

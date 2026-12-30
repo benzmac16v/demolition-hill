@@ -36,6 +36,7 @@ constexpr double kWedge = 2.0, kWedgeFrom = 0.3, kFirmPlow = 0.05;
 constexpr double kMostWedge = 0.25;  // of the ground's grip: mud and snow shear before they'd hold more
 constexpr double kWedgeBelow = 1.0;  // m/s it fades out at
 constexpr double kLinkEase = 0.025;   // s for the links to take up or let go of the side force
+constexpr double kTugEase = 0.06;     // s for a rut to turn the wheels
 constexpr double kShaftEase = 0.05;   // s for the driveline to wind up
 constexpr double kCrawlResponse = 26.0;  // m^2/s^2; relaxation is at its real length above ~5 m/s
 
@@ -95,6 +96,7 @@ void VehicleSim::reset() {
     body_twist_ = 0.0;
     linked_.fill(1.0);
     shaft_twist_ = 0.0;
+    tug_ = 0.0;
     gearbox_ = Gearbox(params_.gearbox);
     steering_ = Steering(params_.steering);
     omega_.fill(0.0);
@@ -114,6 +116,19 @@ double VehicleSim::rear_slide(const std::array<WheelContact, kWheelCount>& conta
     }
     // ground_vy is + to the left.
     return std::atan2(-0.5 * (l.ground_vy + r.ground_vy), vx);
+}
+
+double VehicleSim::front_heading(const std::array<WheelContact, kWheelCount>& contacts) const {
+    double sum = 0.0;
+    for (const std::size_t i : {std::size_t{kFrontLeft}, std::size_t{kFrontRight}}) {
+        const WheelContact& c = contacts[i];
+        if (!c.in_contact || c.ground_vx < kSlideMinSpeed) {
+            return 0.0;
+        }
+        // Measured from where the wheel points, which is turned already.
+        sum += wheels_[i].steer_angle + std::atan2(-c.ground_vy, c.ground_vx);
+    }
+    return 0.5 * sum;
 }
 
 double VehicleSim::driven_omega() const {
@@ -166,7 +181,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
 
     // Steering.
     const double steer_input = std::clamp(input.steer + modifiers_.steer_offset, -1.0, 1.0);
-    const double centre = steering_.update(dt, steer_input, forward_speed, rear_slide(contacts));
+    const double centre = steering_.update(dt, steer_input, forward_speed, rear_slide(contacts), front_heading(contacts));
     WheelAngles angles =
         ackermann_angles(centre, params_.wheelbase, params_.track_width, params_.steering.ackermann);
     // Turning left squashes the right springs; understeer is then the front
@@ -182,8 +197,12 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double pushed = front_load > 100.0 ? (wheels_[kFrontLeft].fy + wheels_[kFrontRight].fy) / front_load : 0.0;
     const double give = params_.front_give * std::clamp(pushed, -1.5, 1.5);
     const double rear_turn = -params_.rear_roll_steer * lean(kRearLeft, kRearRight);
-    angles.left += front_turn + give;
-    angles.right += front_turn + give;
+    const double falls = 0.5 * (contacts[kFrontLeft].falls_right + contacts[kFrontRight].falls_right);
+    const double led = std::clamp(params_.rut_tug * falls, -params_.rut_tug_most, params_.rut_tug_most) *
+                       std::clamp(std::fabs(forward_speed) / kSlideMinSpeed, 0.0, 1.0);
+    tug_ += (led - tug_) * std::min(1.0, dt / kTugEase);
+    angles.left += front_turn + give + tug_;
+    angles.right += front_turn + give + tug_;
 
     // Suspension loads, with anti-roll transfer per axle.
     std::array<double, kWheelCount> load{};
@@ -380,6 +399,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         out.fy = blend_static_lateral(i, contacts[i], loads[i], dt, out.fy);
         out.omega = omega_[i];
         out.slip_ratio = results[i].slip_ratio;
+        out.slide = results[i].forces.slide;
         out.slip_angle = slip_angle(contacts[i].ground_vx, contacts[i].ground_vy);
         out.steer_angle = i == kFrontLeft ? angles.left : (i == kFrontRight ? angles.right : rear_turn);
     }

@@ -384,6 +384,34 @@ func test_a_gyro_that_comes_as_the_stick_leaves_the_menus_alone() -> void:
 	InputSetup.set_process(true)
 
 
+func test_tires_letting_go_tremble_and_holes_knock() -> void:
+	# Arrange
+	var pad := PadFeel.new()
+	var was := Settings.vibration
+	Settings.vibration = 1.0
+
+	# Act
+	pad.feel_road(0.6, 0.2, 0.01)
+	pad.update(0.0, 0.0, 0.1)
+	var gripping := pad.sent
+	pad.feel_road(3.0, 0.2, 0.01)
+	pad.update(0.0, 0.0, 0.1)
+	var sliding := pad.sent
+	pad.feel_road(0.6, 2.0, 0.01)
+	pad.update(0.0, 0.0, 0.01)
+	var knocked := pad.sent
+	pad.feel_road(0.6, 0.0, 0.2)
+	pad.update(0.0, 0.0, 0.1)
+	var after := pad.sent
+	Settings.vibration = was
+
+	# Assert
+	assert_true(gripping == Vector2.ZERO, "gripping tires shake it: %s" % gripping)
+	assert_true(sliding.x > 0.3 and sliding.y == 0.0, "sliding feels like %s" % sliding)
+	assert_true(knocked.y > 0.3 and knocked.x == 0.0, "a hole feels like %s" % knocked)
+	assert_true(after == Vector2.ZERO, "the knock stays: %s" % after)
+
+
 func test_tests_never_shake_a_real_gamepad() -> void:
 	assert_true(not PadFeel.may_shake, "whoever holds this computer feels the tests")
 

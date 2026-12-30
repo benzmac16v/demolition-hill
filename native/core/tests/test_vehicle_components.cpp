@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <limits>
 
 #include "dh/vehicle/drivetrain.hpp"
@@ -471,7 +472,7 @@ TEST_SUITE("steering") {
     TEST_CASE("max angle shrinks with speed") {
         Steering steering;
 
-        CHECK(steering.max_angle_at(22.0) == doctest::Approx(steering.max_angle_at(0.0) * 0.5));
+        CHECK(steering.max_angle_at(16.0) == doctest::Approx(steering.max_angle_at(0.0) * 0.5));
     }
 
     TEST_CASE("steering into a skid gives enough lock to point along the slide") {
@@ -525,7 +526,53 @@ TEST_SUITE("steering") {
         }
 
         CHECK(normal <= 0.01);
-        CHECK(catching > 0.25);
+        CHECK(catching > 0.2);  // as fast as hands go
+    }
+
+    TEST_CASE("catching a skid stops at the car's own steering stops") {
+        Steering steering;
+        double angle = 0.0;
+
+        for (int i = 0; i < 240; ++i) angle = steering.update(kDt, 1.0, 20.0, 1.2, 1.2);
+
+        CHECK(angle == doctest::Approx(steering.max_angle_at(0.0)));
+    }
+
+    TEST_CASE("hands turn the wheels no faster than hands can") {
+        const SteeringParams params;
+        Steering steering;
+        double before = 0.0;
+        double fastest = 0.0;
+
+        for (int i = 0; i < 60; ++i) {
+            const double angle = steering.update(kDt, 1.0, 0.0);
+            fastest = std::max(fastest, (angle - before) / kDt);
+            before = angle;
+        }
+
+        CHECK(fastest == doctest::Approx(params.hand_speed));
+    }
+
+    TEST_CASE("let go of in a slide the wheels trail the way the front axle goes") {
+        const SteeringParams params;
+        Steering steering;
+        double angle = 0.0;
+
+        for (int i = 0; i < 60; ++i) angle = steering.update(kDt, 0.0, 15.0, 0.3, 0.4);
+
+        CHECK(angle == doctest::Approx(params.caster_share * 0.4));
+    }
+
+    TEST_CASE("let go of without a slide, or at a crawl, the wheels straighten") {
+        for (const auto& [speed, slide] : {std::pair{25.0, 0.04}, std::pair{2.5, 0.3}}) {
+            Steering steering;
+            double angle = 0.0;
+            for (int i = 0; i < 60; ++i) steering.update(kDt, 1.0, speed);
+
+            for (int i = 0; i < 120; ++i) angle = steering.update(kDt, 0.0, speed, slide, slide);
+
+            CHECK(std::fabs(angle) < 1e-9);
+        }
     }
 
     TEST_CASE("inner wheel turns more than the outer wheel") {

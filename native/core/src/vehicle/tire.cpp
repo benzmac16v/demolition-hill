@@ -71,7 +71,7 @@ TireForces measured_forces(const TireParams& tire, double load, const SurfaceGri
     const double ux = pull_x / pull * (1.0 - blend) + sx / slip * blend;
     const double uy = pull_y / pull * (1.0 - blend) + sy / slip * blend;
     const double length = std::max(std::hypot(ux, uy), 1e-9);
-    return {force * ux / length, -force * uy / length};
+    return {force * ux / length, -force * uy / length, slip / at_peak};
 }
 
 }  // namespace
@@ -104,7 +104,7 @@ TireForces tire_forces(const TireParams& tire, double normal_load, const Surface
     // on top of friction; it grows with the share of travel that's sideways.
     const double sideways = std::sin(std::clamp(slip_angle, -1.5, 1.5));
     const double shove = ground.plow * load * sideways * std::fabs(sideways);
-    return {force * sx / s, -force * sy / s - shove};
+    return {force * sx / s, -force * sy / s - shove, s};
 }
 
 }  // namespace dh::vehicle

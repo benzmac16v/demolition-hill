@@ -433,6 +433,34 @@ TEST_SUITE("vehicle sim") {
         CHECK(wheels_at(-1.0, 8.0) > 1.5 * wheels_at(1.0, 8.0));
     }
 
+    TEST_CASE("the side of a rut turns the front wheels down into it, but only so far") {
+        const auto led = [&](double falls_right) {
+            VehicleSim sim;
+            auto contacts = resting(0.1, 12.0);
+            for (auto& c : contacts) c.falls_right = falls_right;
+            for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, {}, 12.0, contacts);
+            return sim.wheels()[kFrontRight].steer_angle;
+        };
+
+        CHECK(led(0.1) > 0.005);
+        CHECK(led(-0.1) == doctest::Approx(-led(0.1)));
+        CHECK(led(3.0) == doctest::Approx(VehicleParams{}.rut_tug_most).epsilon(0.02));
+    }
+
+    TEST_CASE("a tire knows when it's past its best") {
+        const auto slide_at = [&](double vy) {
+            VehicleSim sim;
+            auto contacts = resting(0.1, 15.0);
+            for (auto& c : contacts) c.ground_vy = vy;
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, {}, 15.0, contacts);
+            return sim.wheels()[kRearLeft].slide;
+        };
+
+        CHECK(slide_at(0.0) < 0.1);
+        CHECK(slide_at(1.0) < 1.0);
+        CHECK(slide_at(8.0) > 1.5);
+    }
+
     TEST_CASE("torque goes to the axles that are driven") {
         const auto pull = [&](double front_drive) {
             VehicleParams p;
