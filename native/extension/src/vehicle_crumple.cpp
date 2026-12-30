@@ -3,7 +3,7 @@
 // car's rigid core and pushes back with dh::damage::Crumple's force.
 //
 // Walls, the truck and the trailer are found with short rays out through the
-// crushable metal. Other cars are checked against their own dented outlines,
+// crushable metal, close enough together that a post can't slip between them. Other cars are checked against their own dented outlines,
 // so two crushed noses meet where the metal really is.
 #include "vehicle_body.hpp"
 
@@ -26,6 +26,7 @@ namespace {
 
 constexpr double kInsideCore = 0.1;        // m; rays start this far inside the rigid core
 constexpr real_t kRowHeights[] = {-0.24f, 0.12f};  // m, car space: bumper and beltline
+constexpr int kRaysAcross = 3;             // per strip and row
 constexpr real_t kOutlineHalfHeight = 0.36f;
 constexpr double kMinFacing = 0.3;         // strips only push on what they roughly face
 constexpr real_t kGroundNormal = 0.5f;     // flatter than this is ground: it scuffs, it doesn't fold metal
@@ -35,7 +36,12 @@ constexpr double kPartingSpeed = 0.4;      // m/s; the most one tick of folding 
 constexpr double kNearCars = 6.5;          // m between centres at which outlines can touch
 constexpr double kBounce = 0.12;           // share of the closing speed a crash gives back
 constexpr double kShoveForce = 10e3;       // N; leaning on something isn't a crash
-constexpr double kTwist = 0.45;            // extra turning a car gets out of another's hit
+// Torn metal catches: two deep dents that have met drag on each other as they
+// part. It only resists, so cars always come free (15 kN is an estimate).
+constexpr double kHookForce = 15e3;        // N, with whole faces caught
+constexpr double kHookSpeed = 1.0;         // m/s of parting at which it pulls that hard
+constexpr double kHookDent = 0.25;         // m; both dents must be this deep
+constexpr double kHookReach = 0.15;        // m apart by which they've let go
 constexpr double kReportCrash = 800.0;     // N*s; below this a touch isn't reported
 constexpr double kReportExtra = 1500.0;    // N*s beyond what was reported at first touch
 constexpr int kCrashWindowTicks = 24;
@@ -168,10 +174,8 @@ void DHVehicle::apply_push(const CrumplePush& push, double delta) {
     apply_force(force, arm);
     if (push.other_body != nullptr) {
         push.other_body->apply_force(-force, other_arm);
-        // Off-centre hits swing a car round, and it takes a moment to settle.
+        // A knocked car takes a moment to settle on its tires.
         const auto knock = [&](DHVehicle* car, PhysicsDirectBodyState3D* state, const Vector3& at, const Vector3& by) {
-            const Vector3 from_com = at - state->get_center_of_mass();
-            car->apply_torque(Vector3(0.0f, from_com.cross(by).y * static_cast<real_t>(kTwist), 0.0f));
             car->shake(state->get_transform().basis.xform_inv(at),
                        static_cast<double>(by.length()) * delta * static_cast<double>(state->get_inverse_mass()));
         };
@@ -234,13 +238,22 @@ void DHVehicle::press_on_cars(PhysicsDirectBodyState3D* self, const Transform3D&
                 Vector3(static_cast<real_t>(other_nx), 0.0f, static_cast<real_t>(other_nz))).normalized();
             const double facing = -static_cast<double>(normal.dot(xf.basis.xform(out)));
             const double overlap = (1.0 - hit.fraction) * length - crumple_.dent(node);
-            if (facing < kMinFacing || overlap <= 0.0) {
+            if (facing < kMinFacing || overlap <= -kHookReach) {
                 continue;
             }
             const Vector3 point = other_xf.xform(at) - up * (at.y * 0.5f);  // half way between their heights
             const double closing = -static_cast<double>(
                 (self->get_velocity_at_local_position(point - xf.origin) -
                  state->get_velocity_at_local_position(point - other_xf.origin)).dot(normal));
+            if (overlap <= 0.0) {
+                if (closing < 0.0 && std::min(crumple_.dent(node), other->crumple_.dent_at(hit.face, hit.along)) > kHookDent) {
+                    const Vector3 pull = normal * static_cast<real_t>(
+                        kHookForce / damage::kNodesPerFace * share * std::min(1.0, -closing / kHookSpeed));
+                    apply_force(-pull, point - xf.origin);
+                    other->apply_force(pull, point - other_xf.origin);
+                }
+                continue;
+            }
             // The two give way in series, near enough half each.
             const double mine = crumple_.press(node, crumple_.dent(node) + overlap * 0.5, closing);
             // From the shallower of the strip and the spot between strips, or a
@@ -273,17 +286,31 @@ void DHVehicle::press_on_world(PhysicsDirectSpaceState3D* space, PhysicsDirectBo
         return;
     }
     pushes_.clear();
+    // The strips at the corners say how far apart those of a face are.
+    double outer_x = 0.0, outer_z = 0.0, unused = 0.0;
+    crumple_.node_outline(damage::kFaceFront * damage::kNodesPerFace, outer_x, unused);
+    crumple_.node_outline(damage::kFaceLeft * damage::kNodesPerFace, unused, outer_z);
     for (int node = 0; node < damage::kCrumpleNodes; ++node) {
         const int face = damage::Crumple::face_of(node);
         double x = 0.0, z = 0.0, nx = 0.0, nz = 0.0;
         crumple_.node_outline(node, x, z);
         damage::Crumple::face_normal(face, nx, nz);
-        const double length = crumple_.law(face).depth + kInsideCore;
+        const double length = crumple_.depth(node) + kInsideCore;
         const Vector3 out(static_cast<real_t>(nx), 0.0f, static_cast<real_t>(nz));
         double deepest = 0.0;
         Dictionary touched;
-        for (const real_t height : kRowHeights) {
-            const Vector3 outer(static_cast<real_t>(x), height, static_cast<real_t>(z));
+        // Rays at the strip and a third of the way to its neighbours, in two rows.
+        const bool end = face == damage::kFaceFront || face == damage::kFaceRear;
+        const double apart = 2.0 * (end ? std::fabs(outer_x) : std::fabs(outer_z)) / (damage::kNodesPerFace - 1.0);
+        for (int ray = 0; ray < 2 * kRaysAcross; ++ray) {
+            const int aside = ray / 2 - kRaysAcross / 2;
+            const int place = node % damage::kNodesPerFace;
+            if ((aside < 0 && place == 0) || (aside > 0 && place == damage::kNodesPerFace - 1)) {
+                continue;  // off the corner
+            }
+            const double along = apart * aside / kRaysAcross;
+            const real_t height = kRowHeights[ray % 2];
+            const Vector3 outer(static_cast<real_t>(end ? x + along : x), height, static_cast<real_t>(end ? z : z + along));
             const Vector3 from = xf.xform(outer - out * static_cast<real_t>(length));
             crumple_ray_->set_from(from);
             crumple_ray_->set_to(xf.xform(outer));
@@ -357,6 +384,7 @@ void DHVehicle::note_crash(int64_t other_id, const Vector3& point, const Vector3
     it->tick_impulse += impulse;
     it->quiet = 0;
     if (!it->reported && inverse_mass > 0.0) {
+        it->mass = std::max(it->mass, 1.0 / inverse_mass);
         it->expected = std::max(it->expected, std::max(0.0, closing) * (1.0 + kBounce) / inverse_mass);
     }
 }
@@ -402,7 +430,7 @@ void DHVehicle::report_crash(Crash& crash, double impulse) {
     crash.weight = 0.0;
     crash.weighted_point = Vector3();
     crash.weighted_normal = Vector3();
-    const double dealt = take_hit(point, impulse, crash.wall && std::fabs(normal.y) < kGroundNormal);
+    const double dealt = take_hit(point, impulse, crash.wall && std::fabs(normal.y) < kGroundNormal, crash.mass);
     emit_signal("impacted", point, normal, impulse, dealt);
 }
 

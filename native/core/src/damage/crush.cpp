@@ -158,6 +158,76 @@ double apply_crush(Float3* vertices, const Float3* original, std::size_t count, 
     return moved_most;
 }
 
+namespace {
+
+// Where a place along a face falls among its strips, 0..4.
+double strip_at(double along, double half) {
+    return std::clamp((along / (half * 0.95) + 1.0) * 0.5 * (kFitStrips - 1.0), 0.0, kFitStrips - 1.0);
+}
+
+double fit_at(const OutlineFit& fit, std::size_t face, double strip) {
+    const std::size_t low = std::min(static_cast<std::size_t>(strip), kFitStrips - 2);
+    const double a = fit[face * kFitStrips + low];
+    const double b = fit[face * kFitStrips + low + 1];
+    return a + (b - a) * (strip - static_cast<double>(low));
+}
+
+constexpr double kLeastDrawn = 0.02;  // m; less than this isn't worth fitting
+constexpr double kMostGrown = 1.6;    // times a dent that's drawn too shallow is deepened
+
+}  // namespace
+
+OutlineFit fit_outline(const Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& dents,
+                       double half_length, double half_width, double slack) {
+    OutlineFit fit;
+    fit.fill(1.0);
+    // How far out the bodywork reaches in each strip, before and now.
+    OutlineFit before, now;
+    before.fill(-1e9);
+    now.fill(-1e9);
+    for (std::size_t i = 0; i < count; ++i) {
+        const Float3& o = original[i];
+        const Float3& v = vertices[i];
+        const auto x_strip = static_cast<std::size_t>(std::lround(strip_at(o.x, half_width)));
+        const auto z_strip = static_cast<std::size_t>(std::lround(strip_at(o.z, half_length)));
+        const std::array<std::array<double, 2>, kFitFaces> reach{{{-o.z, -v.z}, {o.z, v.z}, {-o.x, -v.x}, {o.x, v.x}}};
+        for (std::size_t face = 0; face < kFitFaces; ++face) {
+            const std::size_t strip = face * kFitStrips + (face < 2 ? x_strip : z_strip);
+            before[strip] = std::max(before[strip], reach[face][0]);
+            now[strip] = std::max(now[strip], reach[face][1]);
+        }
+    }
+    for (std::size_t strip = 0; strip < fit.size(); ++strip) {
+        const double drawn = before[strip] - now[strip];
+        if (drawn > kLeastDrawn && std::isfinite(dents[strip])) {
+            const double wanted = std::max(0.0, dents[strip]) + std::min(slack, drawn);
+            fit[strip] = std::min(wanted / drawn, kMostGrown);
+        }
+    }
+    return fit;
+}
+
+void apply_fit(Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& fit, double half_length,
+               double half_width) {
+    for (std::size_t i = 0; i < count; ++i) {
+        const V o = to_v(original[i]);
+        V moved = to_v(vertices[i]) - o;
+        if (length(moved) < 1e-5) {
+            continue;
+        }
+        const double t = std::clamp((std::fabs(o.z) / half_length - 0.3) / 0.4, 0.0, 1.0);
+        const double ends = t * t * (3.0 - 2.0 * t);
+        const double sides = std::clamp(std::fabs(o.x) / half_width, 0.0, 1.0);
+        const double end = 1.0 + (fit_at(fit, o.z < 0.0 ? 0 : 1, strip_at(o.x, half_width)) - 1.0) * ends;
+        const double side = 1.0 + (fit_at(fit, o.x < 0.0 ? 2 : 3, strip_at(o.z, half_length)) - 1.0) * sides;
+        moved.z *= end;
+        // Metal that bulges out does so because the end was pushed in.
+        moved.x *= moved.x * o.x < 0.0 ? side : std::min(end, 1.0);
+        moved.y *= std::min({end, side, 1.0});
+        vertices[i] = to_f(o + moved);
+    }
+}
+
 void compute_normals(const Float3* vertices, std::size_t vertex_count, const int* indices,
                      std::size_t index_count, bool clockwise, Float3* normals) {
     for (std::size_t i = 0; i < vertex_count; ++i) {

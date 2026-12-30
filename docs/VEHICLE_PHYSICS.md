@@ -256,24 +256,24 @@ help on, and the most it corners at (`proving_ground.gd --sets
 
 | | All-terrain | Dirt | Mud | Slicks | Rain | Snow |
 | --- | --- | --- | --- | --- | --- | --- |
-| Packed clay | 9.6 m, 0.60 g | 8.7 m, 0.65 g | 10.0 m, 0.58 g | 10.6 m, 0.54 g | 9.8 m, 0.58 g | 10.1 m, 0.57 g |
-| Loose dirt | 11.4 m, 0.50 g | 10.5 m, 0.54 g | 11.0 m, 0.52 g | 13.8 m, 0.41 g | 12.2 m, 0.46 g | 11.4 m, 0.50 g |
-| Mud | 15.5 m, 0.36 g | 16.1 m, 0.34 g | 10.8 m, 0.53 g | 29.9 m, 0.18 g | 17.1 m, 0.32 g | 14.2 m, 0.40 g |
-| Grass | 13.7 m, 0.42 g | 13.1 m, 0.44 g | 11.4 m, 0.49 g | 19.8 m, 0.29 g | 14.4 m, 0.39 g | 13.0 m, 0.43 g |
-| Asphalt | 8.3 m, 0.69 g | 8.9 m, 0.66 g | 9.0 m, 0.63 g | 7.2 m, 0.79 g | 8.9 m, 0.66 g | 9.3 m, 0.63 g |
-| Asphalt, 2 mm of water | 11.7 m, 0.51 g | 13.3 m, 0.45 g | 12.8 m, 0.46 g | 21.8 m, 0.25 g | 9.4 m, 0.62 g | 12.0 m, 0.48 g |
-| Packed snow | 17.9 m, 0.33 g | 19.6 m, 0.30 g | 18.5 m, 0.32 g | 34.6 m, 0.17 g | 20.7 m, 0.28 g | 15.1 m, 0.39 g |
-| Ice | 63 m, 0.10 g | 74 m, 0.09 g | 74 m, 0.09 g | 94 m, 0.07 g | 66 m, 0.10 g | 37 m, 0.17 g |
+| Packed clay | 9.3 m, 0.64 g | 8.3 m, 0.70 g | 9.6 m, 0.62 g | 10.3 m, 0.58 g | 9.7 m, 0.61 g | 9.7 m, 0.61 g |
+| Loose dirt | 10.9 m, 0.53 g | 10.2 m, 0.57 g | 10.6 m, 0.55 g | 13.4 m, 0.43 g | 11.8 m, 0.49 g | 11.0 m, 0.53 g |
+| Mud | 14.9 m, 0.38 g | 15.6 m, 0.36 g | 10.5 m, 0.56 g | 26.2 m, 0.19 g | 16.5 m, 0.34 g | 13.7 m, 0.42 g |
+| Grass | 13.4 m, 0.44 g | 12.7 m, 0.46 g | 11.1 m, 0.53 g | 19.4 m, 0.31 g | 14.2 m, 0.42 g | 12.6 m, 0.46 g |
+| Asphalt | 8.2 m, 0.73 g | 8.7 m, 0.70 g | 8.9 m, 0.67 g | 7.1 m, 0.86 g | 8.6 m, 0.70 g | 9.1 m, 0.66 g |
+| Asphalt, 2 mm of water | 11.7 m, 0.55 g | 13.1 m, 0.48 g | 12.6 m, 0.49 g | 21.3 m, 0.27 g | 9.2 m, 0.66 g | 11.8 m, 0.52 g |
+| Packed snow | 17.6 m, 0.35 g | 19.3 m, 0.32 g | 17.9 m, 0.34 g | 32.8 m, 0.18 g | 20.8 m, 0.30 g | 14.7 m, 0.41 g |
+| Ice | 71 m, 0.11 g | 83 m, 0.09 g | 83 m, 0.09 g | 106 m, 0.07 g | 75 m, 0.10 g | 40.6 m, 0.18 g |
 
 **A bot's flying lap of the oval, in seconds:**
 
 | | All-terrain | Dirt | Mud | Slicks | Rain | Snow |
 | --- | --- | --- | --- | --- | --- | --- |
-| Dry dirt | 24.6 | **23.8** | 24.4 | 26.3 | 25.2 | 24.7 |
-| Wet dirt | 25.9 | 25.4 | **24.7** | 28.6 | 26.9 | 25.8 |
-| Dry pavement | 21.0 | 21.3 | 22.1 | **19.8** | 21.6 | 22.0 |
-| Wet pavement | 23.7 | 24.7 | 24.6 | 27.9 | **22.5** | 24.4 |
-| Snow | 34.8 | 35.1 | 34.2 | 46.6 | 39.9 | **31.1** |
+| Dry dirt | 22.9 | **22.0** | 23.1 | 24.5 | 23.8 | 23.7 |
+| Wet dirt | 25.0 | **24.4** | 24.7 | 27.4 | 25.7 | 25.2 |
+| Dry pavement | 20.1 | 20.5 | 21.2 | **18.9** | 20.7 | 21.1 |
+| Wet pavement | 23.0 | 24.1 | 23.9 | 28.0 | **21.5** | 23.6 |
+| Snow | 32.8 | 34.2 | 34.1 | 42.6 | 35.0 | **29.8** |
 
 The menus and the bots ask the physics for all of this through `tires.gd`,
 which holds only the names, the prices and what each track is made of.
@@ -291,20 +291,20 @@ godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground
 
 | Car | Weight | Wheelbase | Gears × axle | Redline | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 55% | rear | 9.5 s | 17.3 s at 85 mph | 155 ft | 0.68 g | 2.9°/g | 4.1°/g |
-| Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 5,200 | 56% | rear | 8.8 s | 16.8 s at 89 mph | 151 ft | 0.73 g | 4.7°/g | 3.7°/g |
-| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 51% | rear | 10.0 s | 17.5 s at 83 mph | 158 ft | 0.65 g | 2.7°/g | 4.1°/g |
-| Hatch | 1100 kg | 2.40 m | 4 × 3.20 | 5,700 | 54% | rear | 11.9 s | 18.6 s at 75 mph | 146 ft | 0.73 g | 4.0°/g | 4.5°/g |
-| Van | 2300 kg | 3.20 m | 3 × 3.50 | 4,400 | 54% | rear | 11.4 s | 18.7 s at 75 mph | 163 ft | 0.65 g | 1.1°/g | 3.6°/g |
-| Muscle | 1800 kg | 2.95 m | 3 × 3.23 | 6,000 | 57% | rear | 8.2 s | 15.9 s at 101 mph | 151 ft | 0.72 g | 2.8°/g | 3.1°/g |
-| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 5,100 | 55% | rear | 9.3 s | 17.1 s at 84 mph | 153 ft | 0.70 g | 3.6°/g | 3.9°/g |
-| Wedge | 1420 kg | 2.55 m | 5 × 3.08 | 5,800 | 53% | rear | 8.6 s | 16.9 s at 86 mph | 146 ft | 0.75 g | 2.8°/g | 3.3°/g |
-| Econobox | 1150 kg | 2.50 m | 3 × 3.37 | 5,500 | 62% | front | 12.0 s | 19.0 s at 72 mph | 149 ft | 0.75 g | 4.0°/g | 4.8°/g |
-| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 5,400 | 55% | rear | 9.6 s | 17.3 s at 84 mph | 155 ft | 0.73 g | 4.6°/g | 3.6°/g |
-| Compact | 1120 kg | 2.63 m | 5 × 4.06 | 6,800 | 62% | front | 10.6 s | 17.9 s at 81 mph | 148 ft | 0.77 g | 3.1°/g | 3.9°/g |
-| Minivan | 1800 kg | 2.96 m | 4 × 3.40 | 5,600 | 58% | front | 11.3 s | 18.5 s at 76 mph | 157 ft | 0.69 g | 4.1°/g | 4.6°/g |
-| Midsize | 1500 kg | 2.72 m | 4 × 3.60 | 6,300 | 63% | front | 9.5 s | 17.2 s at 83 mph | 152 ft | 0.75 g | 3.5°/g | 3.5°/g |
-| SUV | 2200 kg | 2.85 m | 4 × 3.55 | 5,250 | 52% | all four | 9.9 s | 17.6 s at 78 mph | 162 ft | 0.67 g | 3.4°/g | 4.3°/g |
+| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 54% | rear | 9.4 s | 17.3 s at 84 mph | 147 ft | 0.73 g | 4.8°/g | 4.2°/g |
+| Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 5,200 | 55% | rear | 8.7 s | 16.8 s at 88 mph | 151 ft | 0.76 g | 3.6°/g | 3.8°/g |
+| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 50% | rear | 10.0 s | 17.6 s at 82 mph | 149 ft | 0.71 g | 5.0°/g | 4.5°/g |
+| Hatch | 1100 kg | 2.40 m | 4 × 3.20 | 5,700 | 53% | rear | 12.0 s | 18.7 s at 75 mph | 141 ft | 0.78 g | 3.2°/g | 4.4°/g |
+| Van | 2300 kg | 3.20 m | 3 × 3.50 | 4,400 | 53% | rear | 11.5 s | 18.6 s at 75 mph | 153 ft | 0.79 g | 6.3°/g | 4.2°/g |
+| Muscle | 1800 kg | 2.95 m | 3 × 3.23 | 6,000 | 56% | rear | 7.5 s | 15.5 s at 99 mph | 150 ft | 0.78 g | 3.0°/g | 3.1°/g |
+| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 5,100 | 54% | rear | 9.3 s | 17.2 s at 84 mph | 147 ft | 0.74 g | 4.1°/g | 3.7°/g |
+| Wedge | 1420 kg | 2.55 m | 5 × 3.08 | 5,800 | 52% | rear | 8.6 s | 16.8 s at 86 mph | 145 ft | 0.80 g | 2.5°/g | 3.2°/g |
+| Econobox | 1150 kg | 2.50 m | 3 × 3.37 | 5,500 | 61% | front | 12.2 s | 19.0 s at 72 mph | 143 ft | 0.83 g | 3.7°/g | 4.7°/g |
+| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 5,400 | 54% | rear | 9.4 s | 17.2 s at 84 mph | 148 ft | 0.75 g | 4.2°/g | 3.8°/g |
+| Compact | 1120 kg | 2.63 m | 5 × 4.06 | 6,800 | 61% | front | 10.6 s | 17.9 s at 80 mph | 141 ft | 0.81 g | 3.0°/g | 3.9°/g |
+| Minivan | 1800 kg | 2.96 m | 4 × 3.40 | 5,600 | 57% | front | 11.4 s | 18.4 s at 76 mph | 152 ft | 0.73 g | 4.8°/g | 4.7°/g |
+| Midsize | 1500 kg | 2.72 m | 4 × 3.60 | 6,300 | 62% | front | 9.6 s | 17.2 s at 83 mph | 149 ft | 0.79 g | 3.4°/g | 3.5°/g |
+| SUV | 2200 kg | 2.85 m | 4 × 3.55 | 5,250 | 51% | all four | 9.9 s | 17.5 s at 78 mph | 157 ft | 0.71 g | 5.1°/g | 4.9°/g |
 
 Stops are with driving help on, as a good driver would brake; sliding all the
 way takes about 10 ft more. Understeer is how much more the driver has to steer
@@ -315,12 +315,12 @@ for each g, in degrees at the road, and repeats to within about 1°/g.
 | Figure | Real | Here |
 | --- | --- | --- |
 | 1977 full-size police sedan, 0-60 | [9.6 s](https://code3garage.com/articles/1977-chevrolet-impala-9c1-tested) | fleet car 9.3 s |
-| Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.3 s |
-| The same, 70-0, worked out for 60-0 | 144-154 ft | 157 ft |
-| The same, skidpad | 0.67-0.72 g | 0.69 g |
-| 1990 luxury 4x4, skidpad | [0.70 g](https://autos.yahoo.com/tested-1990-luxury-off-road-220000382.html) | SUV 0.67 g |
-| 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.72 g, wedge 0.75 g |
-| Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 1.1-4.7°/g, most about 3.5 |
+| Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.4 s |
+| The same, 70-0, worked out for 60-0 | 144-154 ft | 152 ft |
+| The same, skidpad | 0.67-0.72 g | 0.73 g |
+| 1990 luxury 4x4, skidpad | [0.70 g](https://autos.yahoo.com/tested-1990-luxury-off-road-220000382.html) | SUV 0.71 g |
+| 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.78 g, wedge 0.80 g |
+| Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 2.5-6.3°/g, most about 4 |
 
 No good source turned up for body lean, centre of mass or drag of these cars;
 those are typical values, not measured ones. The economy cars' and coupes'
@@ -368,10 +368,10 @@ One sedan, bashed further and further, on dry asphalt:
 
 | State | Leans at 0.45 g | Corners at | 0-60 mph |
 | --- | --- | --- | --- |
-| New | 1.8° | 0.71 g | 9.4 s |
-| Half gone all round | 3.3° | 0.62 g | 11.3 s |
-| A wreck that still runs | 3.9° | 0.49 g | 13.7 s |
-| Front right spring broken, that corner at 60% | sits 2.2° over and 1.2° nose down | 0.55 g | 9.8 s |
+| New | 1.9° | 0.73 g | 9.5 s |
+| Everything at 50 | 3.1° | 0.60 g | 13.3 s |
+| Everything at 20: a wreck that still runs | 5.4° | 0.47 g | tops out at 50 mph |
+| Front right wheel gone and its spring broken, that corner at 60 | sits over on it | 0.61 g | 17.6 s |
 
 ## Tuning knobs (Inspector on any `DHVehicle`)
 
@@ -461,14 +461,20 @@ and the same physics as a player.
 
 - **Crumple zones** (`dh::damage::Crumple`, `vehicle_crumple.cpp`): the
   collision boxes are only the car's rigid core, 0.6 m short of each bumper
-  and 0.2 m inside each side. The metal around it is 20 strips that push back
+  and 0.2 m inside each side, 0.35 m at the doors. The metal around it is 20 strips that push back
   with *yield force + stiffness × crush*, the law crash investigators use,
   and stay crushed. Walls, the truck and the trailer are found with short
-  rays; other cars are checked against their own dented outlines, and each
+  rays, three to a strip so that a post can't slip between them; other cars are checked against their own dented outlines, and each
   gives about half. Without this a crash was over in one 8 ms step at up to
   200 g. Now a 15 m/s wall crash takes about 80 ms at 46 g or less, with
   about a tenth of the speed given back. Only very hard offset hits still
-  reach the core. The truck and trailer have no crumple zones.
+  reach the core. The truck and trailer have no crumple zones. Two dents deeper
+  than 0.25 m that have met drag on each other with up to 15 kN as they part:
+  torn metal catches, but always comes free.
+- **What you see** is drawn at first touch by a rule of thumb (`DHCrush.crush`),
+  then fitted to the metal's real dents 0.3 s later (`DHCrush.fit_outline`), so
+  cars touch where they look like touching, within 5 cm. An online client only
+  knows how damaged each side is, so its dents are approximate.
 - **Input:** a crash is reported at first touch, sized by the momentum it is
   about to stop, so sound and damage don't wait for the metal to fold. More
   is reported later if it turns out harder. Rigid contacts (roof, core) are
@@ -476,12 +482,33 @@ and the same physics as a player.
 - **Online:** the host works out crashes. A client's copy of a car takes its
   dents from the damage state the host sends.
 - **Model:** `dh::damage::DamageModel`. Damage = (impulse − 3000 N·s) / 300,
-  capped at 60 per hit, applied to the face hit (front/rear/left/right),
-  with a share to the engine (front 35%, side 15%, rear 4%), the radiator
-  (front 70%) and any wheel within 1.3 m.
+  applied to the face hit (front/rear/left/right), with a share to the engine
+  (front 35%, side 15%, rear 4%), the radiator (front 70%) and any wheel within
+  1.3 m (60%, or 120% square on its side). Against a wall it's 1.7 times that,
+  from 2.4 m/s lost: bumpers had to take 5 mph. A hit is capped at 250, which
+  no fresh engine dies of; at 60 every crash from 22 mph up did the same harm.
 - **Effects** (`HandlingModifiers` on `VehicleSim`): engine power fades from
-  100% at 60 health to 35% just before death; wheel grip down to 60%; a bent
-  front wheel adds steering pull; dead = no drive. The body gets softer,
-  leans and twists more, and springs break (see *Lean, twist and broken
+  100% at 60 health to 35% just before death; dead = no drive. The body gets
+  softer, leans and twists more, and springs break (see *Lean, twist and broken
   springs*).
-- **Calibration:** a sedan into a wall at ~6 m/s takes ~40 front, ~15 engine.
+- **Bent wheels** point out of line by up to 4° in front and 2° at the back, roll
+  harder (up to 0.15 of their load) and grip up to 30% less. The pull to one
+  side, the scrubbing and the tail that steps out come from the tires. Below 15
+  health the tire goes flat: it stands 4 cm lower and turns three times as far
+  before it pulls. Below 10 the bodywork rubs on it.
+- **After a hit from a car** the tires hold up to 20% less, for under a second,
+  while the car settles on its springs. The spin is what the hit gives it.
+- **Calibration:** a sedan square into a wall:
+
+  | Speed | Front | Engine | Radiator | Peak |
+  | --- | --- | --- | --- | --- |
+  | 5 mph | 100 | 100 | 100 | 7 g |
+  | 13 mph | 58 | 86 | 71 | 14 g |
+  | 22 mph | 12 | 69 | 38 | 22 g |
+  | 35 mph | 0 | 46 | 0 | 51 g |
+  | 45 mph | 0 | 14 | 0 | 134 g |
+
+  Coasting, a car with one front wheel at 30 health slows by 0.02 g more and
+  drifts 9° in 2 s; with nothing left of it, by 0.09 g. One real car on a flat
+  front tire slowed by about 0.05-0.07 g in all
+  ([J.S. Held](https://www.jsheld.com/uploads/Deceleration-Rates-of-Vehicles-with-Disabled-Tires.pdf)).

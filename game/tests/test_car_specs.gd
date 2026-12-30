@@ -178,7 +178,12 @@ func test_every_style_has_its_own_size() -> void:
 		assert_almost(car.wheelbase, size.wheelbase, "wheelbase")
 		assert_almost(CarBodyBuilder.profile(style).length, size.length, "%s's length" % CarBodyBuilder.STYLE_NAMES[style])
 		var core := (car.get_node("LowerCollider") as CollisionShape3D).shape as BoxShape3D
-		assert_true(core.size.x >= size.track - 0.001, "%s's wheels can end up inside a wall" % CarBodyBuilder.STYLE_NAMES[style])
+		for end: String in ["FrontCollider", "RearCollider"]:
+			var axle := car.get_node(end) as CollisionShape3D
+			var box := axle.shape as BoxShape3D
+			assert_true(box.size.x >= size.track - 0.001, "%s's wheels can end up inside a wall" % CarBodyBuilder.STYLE_NAMES[style])
+			assert_true(absf(absf(axle.position.z) - size.wheelbase * 0.5) < box.size.z * 0.5, "%s's axle isn't covered" % CarBodyBuilder.STYLE_NAMES[style])
+		assert_true(core.size.x > 0.6, "%s has nothing rigid between its doors" % CarBodyBuilder.STYLE_NAMES[style])
 		assert_true(core.size.z < size.length - 1.0 and core.size.x < size.width, "the rigid core sticks out")
 		assert_true(size.wheelbase < size.length - 1.3 and size.track < size.width - 0.2, "wheels out of the body")
 		sizes[size] = true

@@ -27,17 +27,20 @@ constexpr double kFullHealth = 100.0;
 struct DamageParams {
     double impulse_threshold = 3000.0;     // N*s; harder than a shove
     double damage_per_impulse = 1.0 / 300.0;  // health per N*s above threshold
-    double max_single_hit = 60.0;          // cap per event (no one-shot deaths)
+    // Cap per event: high enough that a crash at any speed the cars reach hurts
+    // more than a slower one, low enough that a fresh engine outlives it.
+    double max_single_hit = 250.0;
     // Concrete gives nothing, where another car folds and rolls away: it hurts
-    // from a lighter touch, more for every N*s, and more at once.
-    double wall_threshold = 1400.0;
+    // more for every N*s. Bumpers of the time had to take 5 mph into a barrier.
+    double wall_bump_speed = 2.4;          // m/s lost against one that does no harm
     double wall_severity = 1.7;
-    double wall_max_single_hit = 85.0;
     double engine_share_front = 0.35;      // of a hit's damage
     double engine_share_side = 0.15;
     double engine_share_rear = 0.04;
     double radiator_share_front = 0.7;
     double wheel_share = 0.6;              // of a hit's damage at the wheel itself
+    double wheel_side_share = 1.2;         // the same square into its side, which folds its arms
+    double wheel_side_reach = 0.6;         // m from the hub that counts as that
     double wheel_reach = 1.3;              // m; wheels farther than this are untouched
     double corner_firmness = 4.0;          // a sound corner of the body against its spring
     double overheat_rate = 1.0;            // engine health/s once the radiator is gone, at half load
@@ -53,6 +56,7 @@ struct ImpactEvent {
     double px = 0.0, py = 0.0, pz = 0.0;  // contact point
     double impulse = 0.0;                 // N*s, magnitude
     bool wall = false;                    // against something that can't move
+    double mass = 1900.0;                 // kg behind the hit: the car's, less if it's off centre
 };
 
 // How damage changes the car's handling. Fed to VehicleSim.
@@ -66,7 +70,10 @@ struct DamageEffects {
     std::array<bool, 4> spring_broken{};
     // What's left of its stiffness against twisting from end to end.
     double body_stiffness = 1.0;
-    double steer_pull = 0.0;                         // steering offset, + = right
+    std::array<double, 4> wheel_toe{};     // rad a bent wheel points out of line, + = right
+    std::array<double, 4> wheel_drag{};    // added to its rolling resistance
+    std::array<double, 4> wheel_rub{};     // N*m the bodywork holds it back with
+    std::array<double, 4> wheel_flat{};    // 0..1, how flat its tire is
     bool alive = true;
 };
 

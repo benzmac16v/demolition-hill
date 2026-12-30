@@ -127,7 +127,10 @@ struct HandlingModifiers {
     std::array<bool, kWheelCount> broken{};                  // the corner's spring has snapped
     double standing = 0.0;                                   // m the springs are squashed at rest; a bashed corner settles from there
     double body = 1.0;                                       // stiffness left against twisting end to end
-    double steer_offset = 0.0;                               // added to steering input, + = right
+    std::array<double, kWheelCount> toe{};                   // rad each wheel is bent out of line, + = right
+    std::array<double, kWheelCount> drag{};                  // added to its rolling resistance
+    std::array<double, kWheelCount> rub{};                   // N*m that holds it back whatever the driver does
+    std::array<double, kWheelCount> flat{};                  // 0..1, how flat its tire is
 };
 
 struct VehicleTelemetry {

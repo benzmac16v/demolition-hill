@@ -265,6 +265,7 @@ private:
         double measured = 0.0;   // N*s this window
         double credited = 0.0;   // N*s already reported ahead of time
         double expected = 0.0;   // N*s it will take to stop, judged at first touch
+        double mass = 0.0;  // kg behind it where it hit: all of the car's only if it's square on
         int ticks = 0;
         int quiet = 0;
         bool reported = false;
@@ -292,7 +293,7 @@ private:
     void gather_impacts(godot::PhysicsDirectBodyState3D* state, const godot::Transform3D& xf);
     void flush_impact(const PendingImpact& pending);
     void update_damage_effects();
-    double take_hit(const godot::Vector3& local_point, double impulse, bool wall);
+    double take_hit(const godot::Vector3& local_point, double impulse, bool wall, double mass);
     // Knocked about by another vehicle: the tires near the hit lose their bite
     // for a moment, and it twists the car round more than a rigid box would be.
     void shake(const godot::Vector3& local_point, double speed_change);

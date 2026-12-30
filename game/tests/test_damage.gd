@@ -78,6 +78,40 @@ func test_gentle_bump_does_no_damage() -> void:
 	assert_true(car.get_zone_health(ZONE_FRONT) == 100.0, "a 1.5 m/s bump damaged the car")
 
 
+func test_faster_wall_crash_does_more_harm() -> void:
+	# Regression: every crash from 22 mph up did the same.
+	_arena()
+	var engines := []
+	for speed: float in [10.0, 16.0]:
+		var car := _vehicle(SEDAN)
+		await physics_frames(TICKS_PER_SECOND / 2)
+		car.global_position.z = -30.0
+		car.linear_velocity = Vector3(0.0, 0.0, -speed)
+		await physics_frames(TICKS_PER_SECOND)
+		engines.append(car.get_zone_health(ZONE_ENGINE))
+		car.queue_free()
+		await physics_frames(2)
+
+	assert_true(engines[1] < engines[0] - 10.0, "engine %.0f after 10 m/s, %.0f after 16" % engines)
+	assert_true(engines[1] > 0.0, "one crash killed a fresh car")
+
+
+func test_bent_front_wheel_drags_the_car_its_way() -> void:
+	_arena()
+	var car := _vehicle(SEDAN)
+	var state := car.get_damage_state()
+	state[6] = 30  # front left
+	car.set_damage_state(state)
+	car.set_gear_request(0)
+	await physics_frames(TICKS_PER_SECOND)
+	car.global_position.z = 150.0
+	car.linear_velocity = Vector3(0.0, 0.0, -15.0)
+	await physics_frames(2 * TICKS_PER_SECOND)
+
+	assert_true(car.rotation.y > deg_to_rad(3.0), "turned %.1f degrees to the left" % rad_to_deg(car.rotation.y))
+	assert_true(car.linear_velocity.length() < 14.3, "still doing %.1f m/s" % car.linear_velocity.length())
+
+
 func test_truck_is_immune_to_damage() -> void:
 	# Arrange
 	_arena()
