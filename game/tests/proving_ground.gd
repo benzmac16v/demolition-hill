@@ -109,11 +109,13 @@ func _launch(cars: Array, speed: float) -> void:
 		await physics_frame
 
 
+## The driver holds it straight: a live axle pulls to the right under power.
 func _accel(cars: Array) -> void:
 	var from: Array = cars.map(func(car): return car.global_position)
 	for t in 45 * TPS:
 		for i in cars.size():
-			cars[i].set_driver_input(1.0, 0.0, 0.0, false)
+			var turned: float = atan2(-cars[i].linear_velocity.x, maxf(-cars[i].linear_velocity.z, 3.0)) + cars[i].rotation.y
+			cars[i].set_driver_input(1.0, 0.0, clampf(turned * 2.0 + cars[i].angular_velocity.y * 0.4, -1.0, 1.0), false)
 		await physics_frame
 		for i in cars.size():
 			var done: Dictionary = _results[_styles[i]]

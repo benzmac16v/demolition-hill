@@ -28,7 +28,7 @@ const SPECS := {
 		"about": "Soft and steady. No vices, no surprises.",
 	},
 	CarBodyBuilder.Style.COUPE: {
-		"mass": 1720.0, "power": 0.981, "brakes": 1.0, "body": 0.92, "firm": 1.15, "lean": 1.1,
+		"mass": 1720.0, "power": 0.981, "brakes": 1.0, "rear_brakes": 0.75, "body": 0.92, "firm": 1.15, "lean": 1.1,
 		"height": -0.02, "balance": -0.18, "tires": 11.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.92, "give": 0.04,
 		"idle": 720.0, "redline": 5200.0, "curve": "lazy", "ratios": [2.52, 1.52, 1.0],
@@ -42,7 +42,7 @@ const SPECS := {
 		"about": "Heavy at the back: the tail swings wide and hits hard.",
 	},
 	CarBodyBuilder.Style.HATCH: {
-		"mass": 1100.0, "power": 0.343, "brakes": 0.75, "body": 0.8, "firm": 1.25, "lean": 1.1,
+		"mass": 1100.0, "power": 0.343, "brakes": 0.75, "rear_brakes": 0.75, "body": 0.8, "firm": 1.25, "lean": 1.1,
 		"height": 0.04, "balance": -0.1, "tires": 12.5, "slip": 0.2,
 		"front_drive": 0.0, "final": 3.2, "locked": 0, "drag": 0.8, "give": 0.03,
 		"idle": 850.0, "redline": 5700.0, "curve": "four", "ratios": [3.65, 1.97, 1.37, 1.0],
@@ -56,7 +56,7 @@ const SPECS := {
 		"about": "Tall, slow and hard to stop. So is what it hits.",
 	},
 	CarBodyBuilder.Style.MUSCLE: {
-		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "body": 1.25, "firm": 1.25, "lean": 1.2,
+		"mass": 1800.0, "power": 1.35, "brakes": 1.1, "rear_brakes": 0.75, "body": 1.25, "firm": 1.25, "lean": 1.2,
 		"height": -0.02, "balance": -0.195, "tires": 11.0, "slip": 0.25,
 		"front_drive": 0.0, "final": 3.23, "locked": 1, "drag": 0.92, "give": 0.035,
 		"idle": 900.0, "redline": 6000.0, "curve": "cam", "ratios": [2.42, 1.47, 1.0],
@@ -70,7 +70,7 @@ const SPECS := {
 		"about": "Two hundred thousand miles as a taxi. One more won't hurt.",
 	},
 	CarBodyBuilder.Style.WEDGE: {
-		"mass": 1420.0, "power": 0.586, "brakes": 1.0, "body": 0.84, "firm": 1.3, "lean": 1.3,
+		"mass": 1420.0, "power": 0.586, "brakes": 1.0, "rear_brakes": 0.75, "body": 0.84, "firm": 1.3, "lean": 1.3,
 		"height": -0.01, "balance": -0.075, "tires": 11.8, "slip": 0.3,
 		"front_drive": 0.0, "final": 3.08, "locked": 0, "drag": 0.68, "give": 0.022,
 		"idle": 750.0, "redline": 5800.0, "curve": "cam", "ratios": [2.95, 1.94, 1.34, 1.0, 0.63],
@@ -177,7 +177,7 @@ static func apply(car: DHVehicle, style: int) -> void:
 	car.engine_brake_torque *= clampf(spec.power, 0.3, 2.0)
 	# As hard at the road, whatever the size of the wheel.
 	var brakes: float = (car.brake_torque_front + car.brake_torque_rear) * spec.brakes * car.wheel_radius / 0.36
-	var rear := rear_brake_share(car)
+	var rear: float = rear_brake_share(car) * spec.get("rear_brakes", 1.0)
 	car.brake_torque_front = brakes * (1.0 - rear)
 	car.brake_torque_rear = brakes * rear
 	car.front_drive = spec.front_drive
@@ -191,7 +191,9 @@ static func apply(car: DHVehicle, style: int) -> void:
 
 
 ## The back brakes get what the back tires can hold in a hard stop, when much
-## of the weight has gone to the nose. Any more and the tail comes round.
+## of the weight has gone to the nose. Any more and the tail comes round. In
+## gentler stops engine braking comes on top, which the light and the powerful
+## rear-driven cars can't take: theirs get `rear_brakes` of it.
 static func rear_brake_share(car: DHVehicle) -> float:
 	var sag := car.mass * 9.81 / 4.0 / car.spring_rate
 	var height := car.center_of_mass.y - car.mount_height + car.rest_length - sag + car.wheel_radius

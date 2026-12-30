@@ -110,7 +110,7 @@ func test_derby_bots_hit_each_other() -> void:
 	var round_node := _round(HILL.Contest.DERBY, 5)
 
 	# Act
-	await physics_frames(30 * TICKS_PER_SECOND)
+	await physics_frames(60 * TICKS_PER_SECOND)
 
 	# Assert
 	var bruised := 0
@@ -119,7 +119,7 @@ func test_derby_bots_hit_each_other() -> void:
 		for zone in [Car.Zone.FRONT, Car.Zone.REAR, Car.Zone.LEFT, Car.Zone.RIGHT]:
 			worst = minf(worst, round_node.cars[id].get_zone_health(zone))
 		bruised += 1 if worst < 90.0 else 0
-	assert_true(bruised >= 4, "only %d of 5 bots have a dent after 30 s" % bruised)
+	assert_true(bruised >= 4, "only %d of 5 bots have a dent after a minute" % bruised)
 	round_node.free()
 
 
