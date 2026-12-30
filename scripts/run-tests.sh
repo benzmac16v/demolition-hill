@@ -16,8 +16,10 @@ trap 'rm -rf "$LOGS"' EXIT
 export GODOT LOGS PARTS
 
 bad=0
+# Each part gets its own user folder: tests write and wipe the same files there.
 seq 1 "$PARTS" | xargs -P "$PROCESSES" -I{} bash -c '
-    timeout 1200 "$GODOT" --headless --fixed-fps 120 --path game \
+    mkdir "$LOGS/{}"
+    XDG_DATA_HOME="$LOGS/{}" timeout 1200 "$GODOT" --headless --fixed-fps 120 --path game \
         --script res://tests/run_tests.gd -- "--part={}/$PARTS" > "$LOGS/{}.log" 2>&1 \
         || { echo "part {} ended with code $?" >> "$LOGS/{}.log"; exit 1; }' || bad=1
 
