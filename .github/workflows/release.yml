@@ -7,27 +7,46 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
+# In a container GitHub would use sh.
+defaults:
+  run:
+    shell: bash
+
 env:
   GODOT_VERSION: 4.8-stable
 
 jobs:
   export:
-    runs-on: docker
+    runs-on: ubuntu-latest
     container:
       image: node:20-bookworm
     steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          lfs: true
-
       - name: Install build tools
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build g++ mingw-w64 binutils-mingw-w64-x86-64 curl unzip zip ca-certificates
+          apt-get install -y --no-install-recommends cmake ninja-build g++ mingw-w64 binutils-mingw-w64-x86-64 curl unzip zip ca-certificates git-lfs
           update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # GitHub counts every download of the big files, so keep them.
+      - name: List the big files
+        run: |
+          git config --global --add safe.directory "*"
+          git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-files
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-files') }}
+      - name: Fetch the big files
+        run: rm .lfs-files && git lfs pull
 
       - name: Install Rust
         run: scripts/install-rust.sh
@@ -38,7 +57,7 @@ jobs:
       - name: Export release builds
         run: scripts/export-release.sh "$GODOT" "${GITHUB_REF_NAME#v}"
 
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
           name: demo-hill-${{ github.ref_name }}
           path: dist/*.zip

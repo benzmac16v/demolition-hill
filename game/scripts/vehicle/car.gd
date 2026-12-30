@@ -100,15 +100,16 @@ func _process(delta: float) -> void:
 	_update_grime(delta)
 
 
-## A hammered wheel sits crooked: the top leans in (bent suspension) and a
-## front wheel toes out. Purely visual; grip loss lives in the simulation.
+## A hammered wheel sits crooked: the top leans in. A simulated car's
+## transform already has it pointing out of line; one that's only shown (a
+## remote player's, the menu's) gets that here.
 func _bend_wheel(xf: Transform3D, index: int) -> Transform3D:
 	var wear := 1.0 - clampf(get_zone_health(Zone.WHEEL_FL + index) / 100.0, 0.0, 1.0)
 	if wear < 0.15:
 		return xf
 	var side := -1.0 if xf.origin.x < 0.0 else 1.0
 	var camber := Basis(Vector3.BACK, side * wear * 0.16)
-	var toe := Basis(Vector3.UP, side * wear * 0.08) if index < 2 else Basis.IDENTITY
+	var toe := Basis(Vector3.UP, -side * wear * (0.07 if index < 2 else 0.035)) if freeze else Basis.IDENTITY
 	return Transform3D(toe * camber * xf.basis, xf.origin)
 
 

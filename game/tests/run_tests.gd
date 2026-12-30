@@ -4,6 +4,8 @@
 # A test fails by calling fail(), or when a script error stops it. Run with a fixed frame rate so physics tests
 # run faster than real time and deterministically:
 #   godot --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
+# With `-- --part=2/8` it runs every eighth test, from the second; see
+# scripts/run-tests.sh, which runs them all that way side by side.
 extends SceneTree
 
 const TEST_DIR := "res://tests/"
@@ -39,6 +41,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var part := 1
+	var parts := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--part="):
+			var words := arg.get_slice("=", 1).split("/")
+			part = int(words[0])
+			parts = int(words[1]) if words.size() == 2 else 0
+	if parts < 1 or part < 1 or part > parts:
+		printerr("--part wants a number out of a total, like 2/8")
+		quit(1)
+		return
+	var nth := 0
 	var failures := 0
 	var count := 0
 	var script_errors := ScriptErrors.new()
@@ -59,12 +73,19 @@ func _run() -> void:
 			var name: String = method["name"]
 			if not name.begins_with("test_"):
 				continue
+			nth += 1
+			if nth % parts != part % parts:
+				continue
 			count += 1
 			suite.set("failures", PackedStringArray())
 			script_errors.take()
 			await suite.call(name)
 			if suite.has_method("cleanup"):
 				suite.call("cleanup")
+			# What cars lost lands beside the scene, not in it: the next test mustn't trip over it.
+			for node in root.get_children():
+				if node is RigidBody3D and node.name.begins_with("Debris"):
+					node.free()
 			var errors: PackedStringArray = suite.get("failures")
 			errors.append_array(script_errors.take())
 			if errors.is_empty():

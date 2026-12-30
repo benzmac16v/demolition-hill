@@ -3,34 +3,68 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# In a container GitHub would use sh.
+defaults:
+  run:
+    shell: bash
 
 env:
   GODOT_VERSION: 4.8-stable
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_MAXSIZE: 500M
 
 jobs:
   linux:
-    # Runner label, not name (same runner setup as the user's other repos).
-    runs-on: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     container:
       image: node:20-bookworm
     steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          lfs: true
-
       - name: Install build tools
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build g++ curl unzip ca-certificates
+          apt-get install -y --no-install-recommends cmake ninja-build g++ curl unzip ca-certificates git-lfs ccache
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # GitHub counts every download of the big files, so keep them.
+      - name: List the big files
+        run: |
+          git config --global --add safe.directory "*"
+          git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-files
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-files') }}
+      - name: Fetch the big files
+        run: rm .lfs-files && git lfs pull
 
       - name: Install Rust
         run: scripts/install-rust.sh
 
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-linux-${{ github.sha }}
+          restore-keys: ccache-linux-
+
       - name: Build native code
         run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
           cmake --preset linux-debug
           cmake --build --preset linux-debug -j"$(nproc)"
 
@@ -44,7 +78,7 @@ jobs:
         run: scripts/import-project.sh "$GODOT"
 
       - name: GDScript tests
-        run: $GODOT --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
+        run: scripts/run-tests.sh "$GODOT"
 
       - name: Network smoke test (host + client, 50 ms lag, 2% loss)
         run: scripts/net-smoke-test.sh "$GODOT" 50 2 0.25
@@ -55,28 +89,35 @@ jobs:
           --cars=16 --seconds=15
 
   windows-cross:
-    runs-on: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     container:
       image: node:20-bookworm
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          lfs: true
 
       - name: Install MinGW toolchain
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build gcc curl ca-certificates mingw-w64 binutils-mingw-w64-x86-64
+          apt-get install -y --no-install-recommends cmake ninja-build gcc curl ca-certificates mingw-w64 binutils-mingw-w64-x86-64 ccache
           update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
 
       - name: Install Rust
         run: scripts/install-rust.sh
 
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.sha }}
+          restore-keys: ccache-windows-
+
       - name: Build native code
         run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
           cmake --preset windows-cross-release
           cmake --build --preset windows-cross-release -j"$(nproc)"
 

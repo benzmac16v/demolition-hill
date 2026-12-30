@@ -107,7 +107,7 @@ ctest --preset linux-debug
 # Run the game / tests
 scripts/import-project.sh            # first time only (see script for why)
 godot --path game
-godot --headless --fixed-fps 120 --path game --script res://tests/run_tests.gd
+scripts/run-tests.sh godot   # the GDScript tests, side by side
 ```
 
 Windows DLLs cross-compile from Linux with MinGW-w64:
