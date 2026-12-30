@@ -72,13 +72,15 @@ How cars work in Demo Hill, and which settings to change when tuning.
   ones, or all four through an open centre differential.
 - **Low-speed handling:** below 1 m/s, slip is measured against 1 m/s. That
   turns tire forces into damping and avoids divide-by-zero.
-- **Static lateral friction (bristle model):** damping alone lets a parked car
+- **Static friction (bristle model):** damping alone lets a parked car
   creep sideways under a steady load (a slope, or a trailer going round a
   turn). When a wheel is nearly stationary over its ground (< 1.5 m/s travel,
   fully on below 0.3 m/s) its contact patch deflects like a stiff spring
   (`static_stiffness`, `static_damping`), capped at the friction limit. A
   rolling tire lays down fresh rubber, so it fades out with travel speed and
-  never changes cornering at speed.
+  never changes cornering at speed. Lengthwise it works for a wheel that its
+  brake holds, or a car would creep down a hill against its handbrake. A
+  spinning wheel has none: it slides, sideways as well.
 - **Shift governor:** the automatic shifts on *road speed* (ground-relative
   forward speed through the gearing), not engine rpm. The converter holds the
   engine near stall under load, so rpm alone never downshifted while climbing
@@ -179,7 +181,7 @@ Cars get exactly this: `grip_scale` is 1. (Until 0.6.0-beta.6 it was 1.18,
 because playtesters wanted cars that feel planted.) The truck and trailer keep
 1.4, so that a junk pickup can tow a trailer full of cars.
 
-Snow and ice follow [SAE 960657](https://saemobilus.sae.org/content/960657),
+Snow and ice follow [SAE 960652](https://saemobilus.sae.org/content/960652),
 which measured 0.35-0.38 on packed snow and 0.09 on bare ice at -6 °C.
 
 ### Ruts

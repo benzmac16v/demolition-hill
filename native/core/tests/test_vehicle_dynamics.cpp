@@ -233,6 +233,56 @@ TEST_SUITE("vehicle sim") {
         CHECK(std::fabs(w.fy) <= contacts[0].ground.mu * w.ground_load * 1.01);
     }
 
+    TEST_CASE("a held wheel doesn't creep lengthwise, a rolling one is free") {
+        const auto held_with = [&](bool handbrake) {
+            VehicleSim sim;
+            DriverInput in;
+            in.handbrake = handbrake;
+            in.gear = 0;
+            for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 0.01, resting(0.1, 0.01));
+            return sim.wheels()[kRearLeft].fx;
+        };
+
+        CHECK(held_with(true) < -1000.0);
+        CHECK(std::fabs(held_with(false)) < 200.0);
+    }
+
+    TEST_CASE("held both ways at once a tire still has only so much grip") {
+        VehicleSim sim;
+        DriverInput in;
+        in.handbrake = true;
+        in.gear = 0;
+        for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, in, 0.0, resting(0.1));
+        auto pulled = resting(0.1, 0.2);
+        for (auto& c : pulled) c.ground_vy = 0.2;
+
+        for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 0.2, pulled);
+
+        const WheelOutput& w = sim.wheels()[kRearLeft];
+        CHECK(std::hypot(w.fx, w.fy) <= pulled[0].ground.mu * w.ground_load * 1.01);
+        CHECK(std::fabs(w.fy) > 500.0);
+    }
+
+    TEST_CASE("spinning wheels don't hold a car on a side slope") {
+        const auto hold = [&](double throttle) {
+            VehicleSim sim;
+            DriverInput in;
+            in.throttle = throttle;
+            in.help = false;
+            in.gear = throttle > 0.0 ? 1 : 0;
+            auto contacts = resting(0.1);
+            for (auto& c : contacts) {
+                c.ground_vy = 0.02;
+                c.ground = surface_grip(static_cast<int>(Surface::PackedSnow));
+            }
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 0.0, contacts);
+            return std::fabs(sim.wheels()[kRearRight].fy);
+        };
+
+        CHECK(hold(1.0) < 0.2 * hold(0.0));
+    }
+
     TEST_CASE("side force builds over the distance rolled, not at once") {
         // Arrange: rolling straight at 15 m/s, then the patch starts sliding sideways.
         VehicleSim sim;

@@ -364,3 +364,29 @@ func test_shoved_backward_a_floored_car_drives_out_of_it() -> void:
 		await tree.physics_frame
 
 	assert_true(car.get_gear() == 1, "still in gear %d" % car.get_gear())
+
+
+func test_handbrake_holds_a_car_on_a_hill() -> void:
+	# Regression: it slid 17 cm in five seconds on clay.
+	var slope := StaticBody3D.new()
+	slope.set_meta("dh_surface", SURFACE_PACKED_DIRT)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(100.0, 2.0, 100.0)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position.y = -1.0
+	slope.add_child(collider)
+	slope.rotation.x = deg_to_rad(9.0)
+	spawn(slope)
+	var car: DHVehicle = SEDAN.instantiate()
+	car.transform = Transform3D(slope.basis, slope.basis.y * 0.75)
+	spawn(car)
+	car.set_driver_input(0.0, 0.0, 0.0, true)
+	await physics_frames(2 * TICKS_PER_SECOND)
+	var from := car.global_position
+
+	car.can_sleep = false
+	await physics_frames(5 * TICKS_PER_SECOND)
+
+	var slid := car.global_position.distance_to(from)
+	assert_true(slid < 0.02, "slid %.0f mm" % (slid * 1000.0))
