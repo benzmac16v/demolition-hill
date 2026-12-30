@@ -34,6 +34,14 @@ constexpr double kDoughnutSpeed = 8.0;   // m/s; faster than this it's a corner
 // (SAE 1999-01-1287). Packed ground has nothing to push.
 constexpr double kWedge = 2.0, kWedgeFrom = 0.3, kFirmPlow = 0.05;
 constexpr double kMostWedge = 0.25;  // of the ground's grip: mud and snow shear before they'd hold more
+// Brakes hold until they're hot, then lose up to two fifths. Iron goes with the
+// torque they're made for: a stop from 60 mph heats a sedan's front ones by 50
+// degrees. No curve for these cars turned up; FMVSS 105 only says that they fade.
+constexpr double kFadeFrom = 300.0, kFadeTo = 550.0, kFaded = 0.6;  // degrees C
+constexpr double kFrontIron = 3.9, kRearIron = 5.0;  // J/K per N*m of one wheel's brake torque
+constexpr double kCooling = 0.002, kCoolingMoving = 0.0006;  // share a second, and more per m/s
+constexpr double kCreepsTo = 2.0;     // m/s of wheel speed where the idle no longer pushes
+constexpr double kClutchedFrom = 0.3;  // of the stall speed past it by which the converter carries the engine along
 constexpr double kWedgeBelow = 1.0;  // m/s it fades out at
 constexpr double kLinkEase = 0.025;   // s for the links to take up or let go of the side force
 constexpr double kTugEase = 0.06;     // s for a rut to turn the wheels
@@ -103,6 +111,8 @@ void VehicleSim::reset() {
     lateral_deflection_.fill(0.0);
     lagged_vy_.fill(0.0);
     brake_ease_.fill(1.0);
+    handbrake_ = 0.0;
+    brake_heat_.fill(kColdBrakes);
     wheels_ = {};
     telemetry_ = {};
 }
@@ -278,9 +288,10 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double wheel_rpm = forward_speed / params_.wheel_radius * kRadPerSecToRpm;
     const PedalCommand pedals =
         input.gear == kAutomatic
-            ? gearbox_.update(dt, input, forward_speed, wheel_rpm * gearbox_.overall_ratio(), !on_moving_ground)
+            ? gearbox_.update(dt, input, forward_speed, wheel_rpm * gearbox_.overall_ratio(), !on_moving_ground,
+                              wheels_omega * kRadPerSecToRpm * gearbox_.overall_ratio())
             : gearbox_.update_manual(dt, input, forward_speed, wheel_rpm, params_.engine.redline_rpm);
-    const double ratio_now = gearbox_.overall_ratio();
+    const double ratio_now = gearbox_.felt_ratio();
     const double coupled_now = wheels_omega * ratio_now * kRadPerSecToRpm;
     // Out of gear nothing holds the engine back; otherwise the converter does.
     const double free_top = gearbox_.gear() == 0 ? 0.9 * params_.engine.redline_rpm : params_.engine.stall_rpm;
@@ -288,13 +299,13 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double engine_rpm = std::max(std::fabs(coupled_now), free_rpm);
 
     double engine_out = 0.0;
-    if (!gearbox_.shifting() && engine_rpm < params_.engine.redline_rpm) {
+    if (engine_rpm < params_.engine.redline_rpm) {
         // Pull is looked up at the stall speed at least, so it rises evenly
         // with the pedal. (free_rpm rises with the pedal too; using it here
         // would count the pedal twice.)
         const double pull_rpm = std::max(std::fabs(coupled_now), params_.engine.stall_rpm);
         engine_out = engine_torque(params_.engine, pull_rpm) * pedals.drive *
-                     converter_multiplier(params_.engine, coupled_now) *
+                     converter_multiplier(params_.engine, coupled_now) * gearbox_.pull_through() *
                      (input.help ? wheelspin_factor(pedals.drive, steer_input, wheels_omega, contacts) : 1.0);
     }
     // Closed throttle: engine braking opposes the wheels' direction, fading
@@ -306,13 +317,22 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         // It slows the wheels, and can't turn them round within a tick: light
         // ones in a low gear would spin up by themselves.
         const double stops_them = std::fabs(wheels_omega) * 2.0 * params_.wheel_inertia / dt;
-        engine_drag = std::min(engine_drag, 0.5 * stops_them / std::fabs(ratio_now * params_.gearbox.efficiency));
+        engine_drag = std::min(engine_drag, 0.5 * stops_them * params_.gearbox.efficiency / std::fabs(ratio_now));
     }
-    engine_out -= std::copysign(engine_drag, coupled_now);
-    engine_out *= std::clamp(modifiers_.engine_power, 0.0, 1.0);
-    const double axle_torque = (gearbox_.shifting() || !params_.powered)
+    // At idle it still pushes a little, which has a car in Drive creep off.
+    if (input.gear == kAutomatic && !on_moving_ground && pedals.brake < 0.05 && !input.handbrake) {
+        const double rolling = std::clamp(1.0 - wheels_omega * params_.wheel_radius * std::copysign(1.0, ratio_now) / kCreepsTo, 0.0, 1.0);
+        engine_out += params_.engine.idle_push * params_.engine.torque_scale * closed * rolling *
+                      converter_multiplier(params_.engine, coupled_now);
+    }
+    // A hurt engine pulls less but drags as ever; a dead one lets go of the gearbox.
+    const double power = std::clamp(modifiers_.engine_power, 0.0, 1.0);
+    engine_drag *= power > 0.0 ? gearbox_.braking_through() : 0.0;
+    // The gears rub: they take from the engine's pull and add to its drag.
+    const double axle_torque = !params_.powered
                                    ? 0.0
-                                   : engine_out * ratio_now * params_.gearbox.efficiency;
+                                   : engine_out * power * ratio_now * params_.gearbox.efficiency -
+                                         std::copysign(engine_drag, coupled_now) * ratio_now / params_.gearbox.efficiency;
 
     // The shaft to a live axle turns it one way and the body the other. The
     // axle's half comes off the right wheel, which is why that one spins first.
@@ -330,6 +350,15 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const auto over = [&](int left, int right) { return std::max(0.0, std::fabs(lean(left, right)) - params_.lean_free); };
     const std::array<double, 2> tipped{over(kFrontLeft, kFrontRight), over(kRearLeft, kRearRight)};
 
+    // The engine has to be spun up along with the wheels, once the converter
+    // holds it to them. Its share is out of the way when braking.
+    const double held_by = std::clamp((std::fabs(coupled_now) / params_.engine.stall_rpm - 1.0) / kClutchedFrom, 0.0, 1.0);
+    const double flywheel = params_.powered && power > 0.0
+                                ? 0.5 * params_.engine.inertia * ratio_now * ratio_now * held_by * (1.0 - pedals.brake)
+                                : 0.0;
+
+    handbrake_ = input.handbrake ? std::min(1.0, handbrake_ + dt / std::max(params_.handbrake_time, 1e-3)) : 0.0;
+
     // Per-wheel contact data that stays fixed across substeps.
     std::array<WheelLoad, kWheelCount> loads{};
     for (int i = 0; i < kWheelCount; ++i) {
@@ -337,7 +366,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         const WheelContact& c = contacts[idx];
         WheelLoad& w = loads[idx];
         w.radius = params_.wheel_radius;
-        w.inertia = params_.wheel_inertia;
+        w.inertia = params_.wheel_inertia + flywheel * (i < kRearLeft ? params_.front_drive : 1.0 - params_.front_drive);
         w.normal_load = load[idx];
         w.ground = c.ground;
         w.ground.mu *= params_.grip_scale * std::clamp(modifiers_.grip[idx], 0.0, 1.0) *
@@ -351,13 +380,16 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         w.ground_vx = c.ground_vx;
         w.ground_vy = relax_side_slip(idx, c, dt);
         const bool front = i < kRearLeft;
+        const std::size_t axle = front ? 0 : 1;
+        const double fade = 1.0 - (1.0 - kFaded) * std::clamp((brake_heat_[axle] - kFadeFrom) / (kFadeTo - kFadeFrom), 0.0, 1.0);
         double& ease = brake_ease_[idx];
         const bool locking = input.help && std::fabs(c.ground_vx) > kBrakeEaseSpeed &&
                              slip_ratio(omega_[idx], w.radius, c.ground_vx) * std::copysign(1.0, c.ground_vx) < -kLockingSlip;
-        ease = std::clamp(ease + (locking ? -kBrakeRelease : kBrakeReapply) * dt, 0.1, 1.0);
-        w.brake_torque = pedals.brake * ease * (front ? params_.max_brake_torque_front : params_.max_brake_torque_rear);
-        if (!front && input.handbrake) {
-            w.brake_torque += params_.handbrake_torque;
+        // Ice holds so little that next to no pedal is still too much.
+        ease = std::clamp(ease + (locking ? -kBrakeRelease : kBrakeReapply) * dt, 0.02, 1.0);
+        w.brake_torque = pedals.brake * ease * fade * (front ? params_.max_brake_torque_front : params_.max_brake_torque_rear);
+        if (!front) {
+            w.brake_torque += handbrake_ * params_.handbrake_torque;
         }
     }
 
@@ -378,15 +410,31 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
             omega_[kRearLeft] = shared;
             omega_[kRearRight] = shared;
         } else {
-            step_wheel_group(params_.tire, &loads[kRearLeft], 1, omega_[kRearLeft], rear_torque, sub_dt,
+            // Clutches pull the two toward one speed as hard as they can hold.
+            double held = 0.0;
+            if (params_.differential == Differential::LimitedSlip) {
+                const double most = params_.clutch_preload + params_.clutch_share * std::fabs(2.0 * rear_torque);
+                held = std::clamp((omega_[kRearLeft] - omega_[kRearRight]) * loads[kRearLeft].inertia / (2.0 * sub_dt), -most, most);
+            }
+            step_wheel_group(params_.tire, &loads[kRearLeft], 1, omega_[kRearLeft], rear_torque - held, sub_dt,
                              &results[kRearLeft]);
-            step_wheel_group(params_.tire, &loads[kRearRight], 1, omega_[kRearRight], rear_torque, sub_dt,
+            step_wheel_group(params_.tire, &loads[kRearRight], 1, omega_[kRearRight], rear_torque + held, sub_dt,
                              &results[kRearRight]);
         }
         for (std::size_t i = 0; i < kWheelCount; ++i) {
             accum[i].fx += results[i].forces.fx;
             accum[i].fy += results[i].forces.fy;
         }
+    }
+
+    for (std::size_t axle = 0; axle < 2; ++axle) {
+        const double iron = axle == 0 ? kFrontIron * params_.max_brake_torque_front : kRearIron * params_.max_brake_torque_rear;
+        double work = 0.0;
+        for (std::size_t i = 2 * axle; i < 2 * axle + 2; ++i) {
+            work += loads[i].brake_torque * std::fabs(omega_[i]) * dt;
+        }
+        const double cooled = (brake_heat_[axle] - kColdBrakes) * (kCooling + kCoolingMoving * std::fabs(forward_speed)) * dt;
+        brake_heat_[axle] += work / std::max(iron, 1.0) - cooled;
     }
 
     for (std::size_t i = 0; i < kWheelCount; ++i) {
@@ -408,6 +456,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     telemetry_.gear = gearbox_.gear();
     telemetry_.shifting = gearbox_.shifting();
     telemetry_.drive_torque = axle_torque;
+    telemetry_.brake_heat = brake_heat_;
     telemetry_.shaft_twist = shaft_shift * params_.track_width;
 }
 

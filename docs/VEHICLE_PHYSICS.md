@@ -82,7 +82,28 @@ How cars work in Demo Hill, and which settings to change when tuning.
 - **Shift governor:** the automatic shifts on *road speed* (ground-relative
   forward speed through the gearing), not engine rpm. The converter holds the
   engine near stall under load, so rpm alone never downshifted while climbing
-  onto the trailer, and wheel rpm made wheelspin hunt between gears.
+  onto the trailer, and wheel rpm made wheelspin hunt between gears. Only when
+  the wheels have spun past the shift point for half a second does it shift up
+  on them, as a real governor would.
+- **Shift points** follow Chevrolet's and Chrysler's manuals: on a light foot
+  into second at 12 mph and third at 22, back down at walking pace, and floored
+  into first only below about 30. It used to change gear in and out of every
+  turn. In a shift one clutch takes over from the other under power: the pull
+  dips by 40% and never stops. A manual's does, for 0.18 s.
+- **First gear in Drive freewheels** and second holds the engine back only a
+  little, as in the real gearboxes: lifting off on ice doesn't lock the back
+  wheels. In manual every gear does.
+- **Creep:** in Drive with the feet off the pedals a car rolls off at walking
+  pace. The brake or the handbrake holds it.
+- **Reverse:** pressing the brake at a standstill selects it after 0.25 s, staying
+  on it after stopping after 0.6. Shoved backward, the throttle drives out of it
+  below 3 m/s.
+- **Engine inertia:** once the converter has caught up, the engine has to be spun
+  up with the wheels, so they break loose and grip again more slowly.
+- **Brakes** heat up, by about 50 °C a stop from 60 mph, and fade from 300 °C to
+  60% at 550. That takes a paved race, not a derby. The curve is an estimate.
+- **Limited slip:** the muscle car's clutches hold 100 N·m plus a fifth of the
+  drive between its back wheels, and slip in a turn.
 - **Wheel spin:** uses a *linearized implicit* step for tire torque, so it's
   stable at any speed. Explicit integration explodes below about 10 m/s.
   Brakes act as Coulomb friction, so they hold a wheel at exactly zero
@@ -366,7 +387,8 @@ One sedan, bashed further and further, on dry asphalt:
 | Drivetrain | `converter_multiplier` | Extra pull from a standstill. |
 | Drivetrain | `engine_brake_torque` | How much lifting off slows the car and tucks the nose in. |
 | Drivetrain | `locked_differential` | Welded diff (derby classic): more push mid-corner, both rear tires always drive. |
-| Drivetrain | `handbrake_torque` | How hard the handbrake rotates the car. |
+| Drivetrain | `limited_slip` | Clutches between the back wheels instead: they pull together, but still turn. |
+| Drivetrain | `handbrake_torque` | How hard the handbrake rotates the car. Real ones just about lock the back wheels on pavement. |
 | Suspension | `spring_rate`, dampers | Body float vs. twitchiness. Soft 70s springs are about 1.5 Hz. |
 | Suspension | `front_anti_roll` / `rear_anti_roll` | More rear = more oversteer. |
 | Suspension | `rear_roll_center` | Higher = flatter cornering, but the tail steps out more when you lift. Needs soft rear roll stiffness beside it. |
@@ -400,7 +422,7 @@ One sedan, bashed further and further, on dry asphalt:
   threading / frame timing). Needed before networking (M4); tests avoid
   relying on exact replays.
 - **Open differentials:** real derby cars often have theirs welded
-  (`locked_differential`); only the muscle car's locks, and the others spin one
+  (`locked_differential`); only the muscle car's is limited-slip, and the others spin one
   wheel on a muddy bank.
 - **One engine curve:** every engine makes its power at the same revs.
 - **No aerodynamic lift or tire heat. No tire wear:** rounds are too short.

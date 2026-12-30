@@ -661,7 +661,7 @@ void DHVehicle::physics_tick(double delta) {
         gather_impacts(self, xf);
         report_crashes(delta);
         if (damage_.alive()) {
-            damage_.step(delta);
+            damage_.step(delta, input_.throttle);
             update_damage_effects();
         }
     }
@@ -837,6 +837,20 @@ void DHVehicle::set_locked_differential(bool locked) {
     rebuild_sim();
 }
 
+void DHVehicle::set_limited_slip(bool limited) {
+    params_.differential = limited ? vehicle::Differential::LimitedSlip : vehicle::Differential::Open;
+    rebuild_sim();
+}
+
+bool DHVehicle::get_limited_slip() const {
+    return params_.differential == vehicle::Differential::LimitedSlip;
+}
+
+double DHVehicle::get_brake_heat(int axle) const {
+    ERR_FAIL_INDEX_V(axle, 2, 0.0);
+    return sim_.telemetry().brake_heat[static_cast<std::size_t>(axle)];
+}
+
 bool DHVehicle::get_locked_differential() const {
     return params_.differential == vehicle::Differential::Locked;
 }
@@ -994,6 +1008,11 @@ void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_locked_differential"), &DHVehicle::get_locked_differential);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "locked_differential"), "set_locked_differential",
                  "get_locked_differential");
+    ClassDB::bind_method(D_METHOD("set_limited_slip", "limited"), &DHVehicle::set_limited_slip);
+    ClassDB::bind_method(D_METHOD("get_limited_slip"), &DHVehicle::get_limited_slip);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "limited_slip", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR), "set_limited_slip",
+                 "get_limited_slip");
+    ClassDB::bind_method(D_METHOD("get_brake_heat", "axle"), &DHVehicle::get_brake_heat);
     ADD_GROUP("Wheel Rays", "");
     ClassDB::bind_method(D_METHOD("set_wheel_collision_mask", "mask"), &DHVehicle::set_wheel_collision_mask);
     ClassDB::bind_method(D_METHOD("get_wheel_collision_mask"), &DHVehicle::get_wheel_collision_mask);

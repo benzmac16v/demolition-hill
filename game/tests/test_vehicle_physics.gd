@@ -36,6 +36,7 @@ func _drive(car: DHVehicle, seconds: float, throttle: float, brake: float, steer
 func test_car_dropped_on_ground_settles_on_all_four_wheels() -> void:
 	# Arrange
 	var car := _car_at(1.5)
+	car.set_driver_input(0.0, 0.0, 0.0, true)  # in Drive it would creep
 
 	# Act
 	await physics_frames(3 * TICKS_PER_SECOND)
@@ -201,8 +202,8 @@ func test_steering_into_a_skid_catches_it() -> void:
 func test_letting_go_of_the_wheel_in_a_slide_straightens_the_car() -> void:
 	# Regression: the wheels centred themselves, and every car spun right round.
 	var car: DHVehicle = await _rolling_car(18.0)
-	for i in TICKS_PER_SECOND / 2:
-		car.set_driver_input(0.0, 0.0, 0.5, i > TICKS_PER_SECOND / 4)
+	for i in 78:
+		car.set_driver_input(0.0, 0.0, 0.7, i > 30)
 		await tree.physics_frame
 	var widest := 0.0
 	for i in 3 * TICKS_PER_SECOND:
@@ -283,11 +284,11 @@ func test_leaning_car_on_flat_ground_stays_where_it_is() -> void:
 		if car.is_spring_broken(1):
 			break
 	assert_true(car.is_spring_broken(1), "the hits should have snapped the front right spring")
+	car.set_gear_request(0)
 	await physics_frames(240)
 	var from := car.global_position
 	for i in 600:
 		car.can_sleep = false
-		car.set_gear_request(0)
 		await physics_frames(1)
 	assert_true(car.global_position.distance_to(from) < 0.05, "a leaning car moved %.2f m by itself" % car.global_position.distance_to(from))
 
@@ -338,3 +339,28 @@ func test_full_throttle_from_rest_leans_a_rear_driven_car_right() -> void:
 		await physics_frames(1)
 		most = maxf(most, rad_to_deg(-asin(car.global_basis.x.y)))
 	assert_true(most > 0.3 and most < 2.5, "leaned %.2f degrees to the right" % most)
+
+
+func test_car_left_in_drive_creeps_at_walking_pace_until_held() -> void:
+	var car := _car_at()
+	await physics_frames(5 * TICKS_PER_SECOND)
+	var crept := car.get_forward_speed()
+	car.set_driver_input(0.0, 0.0, 0.0, true)
+	await physics_frames(TICKS_PER_SECOND)
+
+	assert_true(crept > 0.2 and crept < 2.0, "creeps at %.2f m/s" % crept)
+	assert_true(car.linear_velocity.length() < 0.05, "the handbrake doesn't hold it: %.2f m/s" % car.linear_velocity.length())
+
+
+func test_shoved_backward_a_floored_car_drives_out_of_it() -> void:
+	var car := _car_at()
+	await physics_frames(TICKS_PER_SECOND)
+	await _drive(car, 1.5, 0.0, 1.0, 0.0)
+	assert_true(car.get_gear() < 0, "not in reverse")
+	for i in TICKS_PER_SECOND:
+		car.apply_central_force(Vector3.BACK * 6000.0)
+		car.linear_velocity.z = clampf(car.linear_velocity.z, 1.0, 1.8)
+		car.set_driver_input(1.0, 0.0, 0.0, false)
+		await tree.physics_frame
+
+	assert_true(car.get_gear() == 1, "still in gear %d" % car.get_gear())

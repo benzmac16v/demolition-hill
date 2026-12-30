@@ -17,7 +17,10 @@ enum WheelIndex : int { kFrontLeft = 0, kFrontRight = 1, kRearLeft = 2, kRearRig
 enum class Differential : int {
     Open = 0,    // equal torque to both rear wheels; the unloaded one spins up
     Locked = 1,  // welded spider gears, the demo-derby classic: both wheels turn together
+    LimitedSlip = 2,  // clutches between them hold up to so much, more under power
 };
+
+constexpr double kColdBrakes = 20.0;  // degrees C
 
 struct VehicleParams {
     double wheelbase = 3.0;      // m
@@ -74,6 +77,9 @@ struct VehicleParams {
     double max_brake_torque_front = 2200.0;  // N*m per wheel
     double max_brake_torque_rear = 1300.0;   // N*m per wheel
     double handbrake_torque = 3000.0;        // N*m per rear wheel
+    double handbrake_time = 0.2;             // s to pull it all the way
+    double clutch_preload = 100.0;           // N*m a limited-slip axle always holds between its wheels
+    double clutch_share = 0.2;               // and this much of the drive torque on top
     double drag_area = 0.95;                 // Cd * frontal area, m^2
     int substeps = 2;                        // wheel-spin substeps per physics tick
     // Static lateral friction ("bristle" model): at near-zero contact speed the
@@ -131,6 +137,7 @@ struct VehicleTelemetry {
     // N*m the propeller shaft twists the body with, + = leans it to the right.
     // A live axle takes the opposite, off its right wheel's load.
     double shaft_twist = 0.0;
+    std::array<double, 2> brake_heat{};  // degrees C, front and rear
 };
 
 class VehicleSim {
@@ -186,6 +193,8 @@ private:
     std::array<double, kWheelCount> omega_{};
     std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
     std::array<double, kWheelCount> brake_ease_{1.0, 1.0, 1.0, 1.0};  // 0..1, share of the pedal let through
+    double handbrake_ = 0.0;                                 // 0..1, how far it's pulled
+    std::array<double, 2> brake_heat_{kColdBrakes, kColdBrakes};  // degrees C per axle
     std::array<double, kWheelCount> lagged_vy_{};            // m/s, side slip the carcass has caught up with
     std::array<double, 2> linked_{1.0, 1.0};                 // 0..1 per axle, share of the side force the links hand to the body high up
     double tug_ = 0.0;                                       // rad, + = right: the front wheels led by a rut

@@ -70,6 +70,7 @@ func test_example_cars_build_and_stand_on_their_wheels() -> void:
 		x += 8.0
 		car.global_position = Vector3(x, 1.6, 0.0)
 		car.set_meta("style", style)
+		car.set_driver_input(0.0, 0.0, 0.0, true)  # or it creeps off
 	await physics_frames(480)
 	for car in _spawned.filter(func(n): return n is Car):
 		var title := CarBodyBuilder.style_name(car.body_style)

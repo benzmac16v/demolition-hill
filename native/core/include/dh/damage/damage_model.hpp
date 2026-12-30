@@ -40,7 +40,8 @@ struct DamageParams {
     double wheel_share = 0.6;              // of a hit's damage at the wheel itself
     double wheel_reach = 1.3;              // m; wheels farther than this are untouched
     double corner_firmness = 4.0;          // a sound corner of the body against its spring
-    double overheat_rate = 1.2;            // engine health/s once the radiator is gone
+    double overheat_rate = 1.0;            // engine health/s once the radiator is gone, at half load
+    double overheat_idling = 0.4;          // share of that with no load; flat out it's as much more
     double half_length = 2.4;              // m, body footprint used to pick a zone
     double half_width = 0.9;               // m
     double wheel_x = 0.8;                  // m, half track
@@ -76,7 +77,8 @@ public:
     // Applies one impact; returns the total health removed.
     double apply_impact(const ImpactEvent& event);
     // Time-based damage (an engine with no radiator overheats).
-    void step(double dt);
+    // load: 0..1, how hard the engine is working.
+    void step(double dt, double load = 0.5);
 
     double health(Zone zone) const { return health_[static_cast<std::size_t>(zone)]; }
     bool alive() const { return health(kEngine) > 0.0; }

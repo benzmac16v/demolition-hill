@@ -148,6 +148,11 @@ public:
     double get_upshift_rpm() const { return params_.gearbox.upshift_rpm; }
     void set_locked_differential(bool locked);
     bool get_locked_differential() const;
+    // Clutches between the back wheels, as in a factory limited-slip axle.
+    // This and locked_differential each switch the other off.
+    void set_limited_slip(bool limited);
+    bool get_limited_slip() const;
+    double get_brake_heat(int axle) const;  // degrees C; 0 front, 1 rear
     // Damage (gameplay zones, see dh::damage). Collisions are read from the
     // body's contact impulses; disabled bodies (truck, trailer) never take any.
     void set_damage_enabled(bool enabled);

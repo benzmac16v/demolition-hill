@@ -230,7 +230,7 @@ TEST_SUITE("vehicle sim") {
 
         // Assert
         const auto& w = sim.wheels()[kRearLeft];
-        CHECK(std::fabs(w.fy) <= contacts[0].ground.mu * w.suspension_force * 1.01);
+        CHECK(std::fabs(w.fy) <= contacts[0].ground.mu * w.ground_load * 1.01);
     }
 
     TEST_CASE("side force builds over the distance rolled, not at once") {
@@ -678,6 +678,94 @@ TEST_SUITE("vehicle sim") {
 
         CHECK(sim.telemetry().drive_torque == 0.0);
         CHECK(sim.wheels()[kRearLeft].omega == 0.0);
+    }
+
+    TEST_CASE("in Drive with the feet off the pedals a car creeps, up to walking pace") {
+        const auto push_at = [&](double speed, const DriverInput& in, double engine) {
+            VehicleSim sim;
+            HandlingModifiers mods;
+            mods.engine_power = engine;
+            sim.set_modifiers(mods);
+            for (int i = 0; i < 25; ++i) sim.step(1.0 / 120.0, in, speed, resting(0.1, speed));
+            return sim.telemetry().drive_torque;
+        };
+        DriverInput braked, pulled;
+        braked.brake = 0.5;
+        pulled.handbrake = true;
+
+        CHECK(push_at(0.0, {}, 1.0) > 200.0);
+        CHECK(push_at(2.5, {}, 1.0) <= 0.0);
+        CHECK(push_at(0.0, braked, 1.0) == 0.0);
+        CHECK(push_at(0.0, pulled, 1.0) == 0.0);
+        CHECK(push_at(0.0, {}, 0.0) == 0.0);
+    }
+
+    TEST_CASE("brakes fade with one hard stop after another, and come back") {
+        VehicleSim sim;
+        DriverInput in;
+        in.brake = 1.0;
+        const auto hold = [&](double brake, double seconds) {
+            in.brake = brake;
+            for (int i = 0; i < static_cast<int>(seconds * 120.0); ++i) sim.step(1.0 / 120.0, in, 25.0, resting(0.1, 25.0));
+            return sim.telemetry().brake_heat[0];
+        };
+
+        const double once = hold(1.0, 2.0);
+        const double often = hold(1.0, 40.0);
+        const double rested = hold(0.0, 60.0);
+
+        CHECK(once < 300.0);
+        CHECK(often > 400.0);
+        CHECK(rested < 0.6 * often);
+    }
+
+    TEST_CASE("a limited-slip axle holds its wheels together up to a point") {
+        const auto spread = [&](Differential kind) {
+            VehicleParams p;
+            p.differential = kind;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.throttle = 1.0;
+            in.help = false;
+            auto contacts = resting(0.12, 3.0);
+            contacts[kRearRight].ground = surface_grip(static_cast<int>(Surface::Ice));
+            for (int i = 0; i < 240; ++i) sim.step(1.0 / 120.0, in, 3.0, contacts);
+            return std::pair{sim.wheels()[kRearRight].omega - sim.wheels()[kRearLeft].omega, sim.wheels()[kRearLeft].fx};
+        };
+        const auto open = spread(Differential::Open), clutched = spread(Differential::LimitedSlip), welded = spread(Differential::Locked);
+
+        CHECK(open.first > 20.0);
+        CHECK(clutched.first > 1.0);
+        CHECK(clutched.second > open.second + 500.0);
+        CHECK(welded.first == 0.0);
+    }
+
+    TEST_CASE("the engine holds back wheels that spin once the converter has caught up") {
+        const auto spun_up = [&](double inertia) {
+            VehicleParams p;
+            p.engine.inertia = inertia;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.throttle = 1.0;
+            in.help = false;
+            auto contacts = resting(0.12, 5.0);
+            for (auto& c : contacts) c.ground = surface_grip(static_cast<int>(Surface::Ice));
+            for (int i = 0; i < 20; ++i) sim.step(1.0 / 120.0, in, 5.0, contacts);
+            return sim.wheels()[kRearRight].omega;
+        };
+
+        CHECK(spun_up(0.25) < 0.9 * spun_up(0.0));
+    }
+
+    TEST_CASE("the handbrake takes a moment to pull") {
+        VehicleSim sim;
+        DriverInput in;
+        in.handbrake = true;
+        for (int i = 0; i < 60; ++i) sim.step(1.0 / 120.0, {}, 15.0, resting(0.12, 15.0));
+
+        sim.step(1.0 / 120.0, in, 15.0, resting(0.12, 15.0));
+
+        CHECK(sim.wheels()[kRearLeft].omega > 0.9 * sim.wheels()[kFrontLeft].omega);
     }
 
     TEST_CASE("drag grows with the square of speed") {
