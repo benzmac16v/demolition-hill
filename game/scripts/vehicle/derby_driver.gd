@@ -37,6 +37,10 @@ var _clear_steer := 0.0
 var _cleared_for := 0.0
 var _turned_back := false
 var _pushing_for := 0.0
+## Up to this speed (m/s) no more than this much of the lock, on snow.
+const SNOW_PULLS_AWAY := 1.5
+const SNOW_LOCK := 0.3
+
 ## Who we got nowhere with, and until when to forget them.
 var _given_up := {}
 var _clock := 0.0
@@ -79,15 +83,16 @@ func _attack(delta: float) -> void:
 	if _backwards:
 		state = "reverse in"
 		# Backing up, the tail goes the way the wheel is turned.
-		_car.set_driver_input(0.0, pedal, _off_the_wall(clampf(atan2(local.x, local.z) * 1.8, -1.0, 1.0)), false)
+		_go(-1.0, pedal, _off_the_wall(clampf(atan2(local.x, local.z) * 1.8, -1.0, 1.0)), delta)
 	else:
 		state = "ram"
-		_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
-		var throttle := minf(pedal, DrivingUtil.heading_throttle_cap(_car, aim))
-		_car.set_driver_input(minf(throttle, maxf(_throttle_limit, 0.5)), 0.0, _off_the_wall(DrivingUtil.steer_toward(_car, aim, steer_gain)), false)
+		if not _is_slippery():
+			_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
+			pedal = minf(pedal, maxf(_throttle_limit, 0.5))
+		_go(1.0, minf(pedal, DrivingUtil.heading_throttle_cap(_car, aim)), _off_the_wall(DrivingUtil.steer_toward(_car, aim, steer_gain)), delta)
 	# Locked together or against the wall: enough of that.
 	_pushing_for = _pushing_for + delta if _car.linear_velocity.length() < 1.5 else 0.0
-	if _pushing_for > 1.0:
+	if _pushing_for > 1.0 * _patience():
 		_given_up[target.get_instance_id()] = _clock + GIVE_UP_SECONDS
 		_start_clearing()
 
@@ -107,22 +112,40 @@ func _get_clear(delta: float) -> void:
 			_clear_way = -_clear_way
 			_clear_steer = _way_out(_clear_way)
 	_cleared_for += delta
-	if _clear_way < 0.0:
-		_car.set_driver_input(0.0, 1.0, _off_the_wall(_clear_steer), false)
-	else:
-		_car.set_driver_input(0.8, 0.0, _off_the_wall(_clear_steer), false)
+	_go(_clear_way, 1.0 if _clear_way < 0.0 else 0.8, _off_the_wall(_clear_steer), delta)
 	# Not budging: rock it the other way.
 	_pushing_for = _pushing_for + delta if _car.linear_velocity.length() < 0.6 else 0.0
-	if _pushing_for > 1.1:
+	if _pushing_for > 1.1 * _patience():
 		_pushing_for = 0.0
 		_wedged += 1
 		_clear_way = -_clear_way
 		_clear_steer = _way_out(_clear_way) if _wedged % 3 else rng.randf_range(-1.0, 1.0)
-		_clear_left = maxf(_clear_left, 1.2)
+		_clear_left = maxf(_clear_left, 1.2 * _patience())
 	elif _car.linear_velocity.length() > 2.5:
 		_wedged = 0
 	if _clear_left <= 0.0:
 		_choose_target()
+
+
+## It takes that much longer to get going on snow, so as much longer to tell
+## whether it's getting anywhere.
+func _patience() -> float:
+	return 2.5 if _is_slippery() else 1.0
+
+
+func _is_slippery() -> bool:
+	return track.paving == RaceTrack.Paving.SNOW
+
+
+## Pedal down, forward (1) or in reverse (-1). On snow that only spins a wheel,
+## and a car pulls away best with its front wheels nearly straight.
+func _go(way: float, pedal: float, steer: float, delta: float) -> void:
+	if _is_slippery():
+		_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta, way)
+		pedal = minf(pedal, _throttle_limit)
+		if _car.linear_velocity.length() < SNOW_PULLS_AWAY:
+			steer = clampf(steer, -SNOW_LOCK, SNOW_LOCK)
+	_car.set_driver_input(pedal if way > 0.0 else 0.0, pedal if way < 0.0 else 0.0, steer, false)
 
 
 func _start_clearing() -> void:
@@ -130,7 +153,7 @@ func _start_clearing() -> void:
 	_cleared_for = 0.0
 	_turned_back = false
 	_clear_steer = _way_out(_clear_way)
-	_clear_left = rng.randf_range(1.6, 2.8) - aggression * 0.6
+	_clear_left = (rng.randf_range(1.6, 2.8) - aggression * 0.6) * _patience()
 	_pushing_for = 0.0
 
 

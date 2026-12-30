@@ -14,6 +14,7 @@ add_executable(dh_core_tests
     test_track_path.cpp
     test_vehicle_components.cpp
     test_vehicle_dynamics.cpp
+    test_ruts.cpp
     test_hill_rules.cpp
     test_damage_model.cpp
     test_snapshot_codec.cpp

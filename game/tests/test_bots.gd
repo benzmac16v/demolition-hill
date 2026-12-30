@@ -166,3 +166,22 @@ func test_derby_bot_leaves_alone_whoever_it_got_nowhere_with() -> void:
 	# Assert
 	assert_true(bot.target == _round.cars[2], "went for the same car again")
 	_round.free()
+
+
+func test_derby_bots_get_going_on_snow() -> void:
+	# Arrange
+	_start(HILL.Contest.DERBY, 4, RaceTrack.Layout.ARENA, RaceTrack.Paving.SNOW)
+	_round.countdown = 0.1
+	var stuck := [0]
+	var hits := [0]
+	for i in range(1, 5):
+		var car: Car = _round.cars[i]
+		car.get_node("Derby").stuck.connect(func() -> void: stuck[0] += 1)
+		car.impacted.connect(func(_point, _normal, _impulse, _damage) -> void: hits[0] += 1)
+
+	# Act
+	await physics_frames(25 * TICKS_PER_SECOND)
+
+	# Assert
+	assert_true(stuck[0] <= 1, "stuck %d times" % stuck[0])
+	assert_true(hits[0] > 0, "nobody hit anybody")

@@ -70,7 +70,7 @@ impact events on channel 2. RPCs, and impacts that dent, go reliably.
 **Snapshot** (host → each client, 30 Hz):
 
 ```
-u8  version (6)
+u8  version (9)
 u8  round of the session (0-255, wrapping)
 u32 host physics tick
 u16 last input sequence the host applied from *this* client
@@ -108,6 +108,14 @@ damage.
 5 effect          u8 car, u8 effect, u8 other car (hook) or way round (spin)
 6 news            u8 what, u8 car, u8 by whom, u8 item
 ```
+
+**Ruts** (host → each client, reliable, looked at every 0.1 s): u8 3, u8 round,
+then news of one piece of the ground, 8 rows of the rut map, at most 600
+bytes: u16 piece, then runs over its cells: u8 how many are unchanged, u8 how
+many aren't, and u8 × that many depths in mm + 128. The worst piece goes
+first, so a busy track costs about 3 kB/s for each client at most. When
+somebody joins the round everything dug so far is told again. Clients don't dig:
+they drive on the host's ground, and refuse news that doesn't add up.
 
 The host decides everything. Clients fly the things themselves from where
 they started, and put their own car through the effects without waiting for

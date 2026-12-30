@@ -14,6 +14,10 @@ extends Node
 ## never comes out) before asking for a respawn.
 @export var no_progress_seconds := 8.0
 
+## Seconds of not budging until it backs up a little and has another go.
+const ROCK_AFTER := 1.6
+const ROCK_FOR := 0.9
+
 ## Emitted when the bot is stuck (flipped, high-centred, wedged).
 signal stuck
 
@@ -54,6 +58,9 @@ var favourite_lane := 0.0
 ## Current decision, for debugging and tests.
 var state := ""
 var _stuck_for := 0.0
+## Seconds left of backing out of a hole its own wheels dug.
+var _rock_left := 0.0
+var _rocked := false
 ## Seconds pushing on the throttle without getting anywhere (nose in a wall).
 var _blocked_for := 0.0
 var _reverse_left := 0.0
@@ -118,6 +125,7 @@ func _fit_to_drive(delta: float) -> bool:
 		_progress_at = -1.0  # measure afresh from wherever we respawn
 		_turn_side = 0.0
 		_reverse_left = 0.0
+		_rock_left = 0.0
 		stuck.emit()
 		return false
 	if _traffic == null and track != null:
@@ -158,9 +166,26 @@ func _drive_to(target: Vector3, desired: float) -> void:
 	var throttle := minf(pedals[0], DrivingUtil.heading_throttle_cap(_car, target))
 	# Feather both pedals like a driver who can feel the tyres let go.
 	var delta := get_physics_process_delta_time()
+	if _rocks_free(delta):
+		return
 	_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
 	_brake_limit = DrivingUtil.ease_brake(_car, _brake_limit, delta)
 	_car.set_driver_input(minf(throttle, _throttle_limit), minf(pedals[1], _brake_limit), steer, false)
+
+
+## Dug in on soft ground, more throttle only digs deeper: roll back out of the
+## hole and take a run at its edge.
+func _rocks_free(delta: float) -> bool:
+	if _stuck_for == 0.0 and _rock_left <= 0.0:
+		_rocked = false
+	elif _stuck_for > ROCK_AFTER and not _rocked and track != null and track.ruts != null:
+		_rocked = true
+		_rock_left = ROCK_FOR
+	if _rock_left <= 0.0:
+		return false
+	_rock_left -= delta
+	_car.set_driver_input(0.0, 0.7, 0.0, false)
+	return true
 
 
 ## Feels for the limit in the turns: a little faster while the tires hold,

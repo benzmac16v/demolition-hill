@@ -2,6 +2,7 @@
 #include "ground_map.hpp"
 
 #include <algorithm>
+#include <cstring>
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -50,6 +51,43 @@ double DHGroundMap::get_friction(const Vector3& position, int tires, double spee
     return grip.mu * vehicle::water_grip(grip, speed);
 }
 
+void DHGroundMap::make_ruts(bool raining) {
+    ruts_ = vehicle::Ruts(ground_, raining);
+}
+
+double DHGroundMap::get_rut_depth(const Vector3& position) const {
+    return ruts_.any() ? ruts_.under(ruts_.place(position.x, position.z).at).depth : 0.0;
+}
+
+PackedByteArray DHGroundMap::take_rut_map() {
+    PackedByteArray out;
+    if (ruts_.take_changed()) {
+        const std::vector<float>& depths = ruts_.depths();
+        out.resize(static_cast<int64_t>(depths.size() * sizeof(float)));
+        std::memcpy(out.ptrw(), depths.data(), depths.size() * sizeof(float));
+    }
+    return out;
+}
+
+Rect2 DHGroundMap::get_rut_area() const {
+    return Rect2(static_cast<real_t>(ruts_.corner().x), static_cast<real_t>(ruts_.corner().z),
+                 static_cast<real_t>(ruts_.width()), static_cast<real_t>(ruts_.length()));
+}
+
+PackedByteArray DHGroundMap::tell_ruts() {
+    const std::vector<std::uint8_t> news = ruts_.tell();
+    PackedByteArray out;
+    out.resize(static_cast<int64_t>(news.size()));
+    if (!news.empty()) {
+        std::memcpy(out.ptrw(), news.data(), news.size());
+    }
+    return out;
+}
+
+bool DHGroundMap::hear_ruts(const PackedByteArray& news) {
+    return ruts_.hear(news.ptr(), static_cast<std::size_t>(news.size()));
+}
+
 void DHGroundMap::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_path", "path"), &DHGroundMap::set_path);
     ClassDB::bind_method(D_METHOD("set_kind", "kind"), &DHGroundMap::set_kind);
@@ -58,6 +96,19 @@ void DHGroundMap::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_surface", "position"), &DHGroundMap::get_surface);
     ClassDB::bind_method(D_METHOD("get_friction", "position", "tires", "speed"), &DHGroundMap::get_friction,
                          DEFVAL(0), DEFVAL(0.0));
+    ClassDB::bind_method(D_METHOD("make_ruts", "raining"), &DHGroundMap::make_ruts);
+    ClassDB::bind_method(D_METHOD("has_ruts"), &DHGroundMap::has_ruts);
+    ClassDB::bind_method(D_METHOD("get_rut_depth", "position"), &DHGroundMap::get_rut_depth);
+    ClassDB::bind_method(D_METHOD("settle_ruts", "delta"), &DHGroundMap::settle_ruts);
+    ClassDB::bind_method(D_METHOD("set_ruts_from_host", "from_host"), &DHGroundMap::set_ruts_from_host);
+    ClassDB::bind_method(D_METHOD("take_rut_map"), &DHGroundMap::take_rut_map);
+    ClassDB::bind_method(D_METHOD("get_rut_columns"), &DHGroundMap::get_rut_columns);
+    ClassDB::bind_method(D_METHOD("get_rut_rows"), &DHGroundMap::get_rut_rows);
+    ClassDB::bind_method(D_METHOD("are_ruts_from_above"), &DHGroundMap::are_ruts_from_above);
+    ClassDB::bind_method(D_METHOD("get_rut_area"), &DHGroundMap::get_rut_area);
+    ClassDB::bind_method(D_METHOD("tell_ruts"), &DHGroundMap::tell_ruts);
+    ClassDB::bind_method(D_METHOD("tell_ruts_anew"), &DHGroundMap::tell_ruts_anew);
+    ClassDB::bind_method(D_METHOD("hear_ruts", "news"), &DHGroundMap::hear_ruts);
     BIND_ENUM_CONSTANT(CLAY);
     BIND_ENUM_CONSTANT(PAVED);
     BIND_ENUM_CONSTANT(SNOW);

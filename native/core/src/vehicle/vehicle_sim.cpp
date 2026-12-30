@@ -28,7 +28,21 @@ constexpr double kKeptHeight = 0.8;     // of what a bashed corner's softness wo
 constexpr double kMaxBodyTwist = 0.14;  // rad, 8 degrees: past that something tears
 constexpr double kDoughnutSpin = 14.0;   // m/s the back tires may outrun the road in one
 constexpr double kDoughnutSpeed = 8.0;   // m/s; faster than this it's a corner
+// A locked wheel pushes a wedge of whatever lies loose ahead of it, as one going
+// sideways does beside it (SurfaceGrip::plow). On loose gravel cars whose
+// anti-lock brakes never build one took 27% further to stop in NHTSA's tests
+// (SAE 1999-01-1287). Packed ground has nothing to push.
+constexpr double kWedge = 2.0, kWedgeFrom = 0.3, kFirmPlow = 0.05;
+constexpr double kMostWedge = 0.25;  // of the ground's grip: mud and snow shear before they'd hold more
+constexpr double kWedgeBelow = 1.0;  // m/s it fades out at
 constexpr double kCrawlResponse = 26.0;  // m^2/s^2; relaxation is at its real length above ~5 m/s
+
+double wedge_force(const WheelLoad& w, double slip_ratio) {
+    const double way = std::clamp(w.ground_vx / kWedgeBelow, -1.0, 1.0);
+    const double drags = std::clamp((-slip_ratio * (w.ground_vx < 0.0 ? -1.0 : 1.0) - kWedgeFrom) / (1.0 - kWedgeFrom), 0.0, 1.0);
+    const double holds = std::min(kWedge * std::max(w.ground.plow - kFirmPlow, 0.0), kMostWedge * w.ground.mu);
+    return -way * holds * w.normal_load * drags;
+}
 
 }  // namespace
 
@@ -337,7 +351,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         out.suspension_force = spring[i];
         out.ground_load = load[i];
         out.side_force_height = i < kRearLeft ? params_.front_roll_center : params_.rear_roll_center;
-        out.fx = accum[i].fx / params_.substeps;
+        out.fx = accum[i].fx / params_.substeps + wedge_force(loads[i], results[i].slip_ratio);
         out.fy = accum[i].fy / params_.substeps;
         out.fy = blend_static_lateral(i, contacts[i], loads[i], dt, out.fy);
         out.omega = omega_[i];
