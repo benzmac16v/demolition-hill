@@ -183,6 +183,9 @@ func _set_sky() -> void:
 		sun.light_energy = _look.sun_energy
 		# Behind cloud there's nothing sharp enough to cast one.
 		sun.shadow_enabled = weather == Conditions.Weather.CLEAR
+		if Photoreal.on("light"):
+			# As wide as the real sun: shadows blur with the distance they fall.
+			sun.light_angular_distance = 0.53
 		# Only the lamps should light the haze; moonlit fog builds a grey wall.
 		sun.light_volumetric_fog_energy = 0.0
 		var toward := panorama_direction(_look.sun)

@@ -21,7 +21,7 @@ const APART := &"apart"
 ## The photoreal trial's people are only in their seats once their shader has
 ## bent them, and its fence is blended, so what's behind it fills the pixel.
 const LEFT_OUT := ["cigarette_smoke", "grass_blades", "person", "chain_link", "grass_photo", "tree_views"]
-const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22), "carpaint": Color(0.22, 0.21, 0.2), "track_dirt_photo": Color(0.12, 0.076, 0.046), "ground_photo": Color(0.12, 0.11, 0.05), "car_tire_photo": Color(0.035, 0.033, 0.03)}
+const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22), "carpaint": Color(0.22, 0.21, 0.2), "track_dirt_photo": Color(0.24, 0.17, 0.115), "ground_photo": Color(0.12, 0.11, 0.05), "car_tire_photo": Color(0.035, 0.033, 0.03)}
 const MAIN_TEXTURE := {"track_dirt": "groove_albedo", "track_asphalt": "a_albedo", "track_snow": "packed_albedo", "terrain_ground": "a_albedo",
 	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex", "wall": "albedo_tex"}
 const TINT := {"track_dirt": "clay_tint", "track_asphalt": "tint", "terrain_ground": "tint", "wall_concrete": "tint"}
