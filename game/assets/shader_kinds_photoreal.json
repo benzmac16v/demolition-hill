@@ -43,9 +43,8 @@
 {"format":"34359742487","many":[false,true],"material":{"shader":"res://shaders/tree_views.gdshader"},"shadow":false},
 {"format":"34359742487","many":[false,true],"material":{"shader":"res://shaders/tree_views.gdshader"},"shadow":true},
 {"format":"34359742487","many":[false,true],"material":{"shader":"res://shaders/tree_views_far.gdshader"},"shadow":false},
-{"format":"34359742487","many":[false,true],"material":{"shader":"res://shaders/tree_views_far.gdshader"},"shadow":true},
 {"format":"34359742487","material":{"class":"StandardMaterial3D","emission_enabled":true},"particles":{"class":"ParticleProcessMaterial","collision_mode":1,"emission_shape":3,"particle_flag_rotate_y":true},"shadow":false},
-{"format":"34359742487","material":{"shader":"res://shaders/snow_cap_photo.gdshader"},"shadow":true},
+{"format":"34359742487","material":{"shader":"res://shaders/snow_cap_photo.gdshader"},"shadow":false},
 {"format":"34359742487","material":{"shader":"res://shaders/track_dirt_photo.gdshader"},"shadow":false},
 {"format":"34359742487","material":{"shader":"res://shaders/track_snow_photo.gdshader"},"shadow":false},
 {"format":"34359742495","many":[false,false],"material":{"shader":"res://shaders/photoreal/surface.gdshader"},"shadow":false},
@@ -66,7 +65,6 @@
 {"format":"34359742495","material":{"shader":"res://shaders/track_dirt_photo.gdshader"},"shadow":true},
 {"format":"34359742495","material":{"shader":"res://shaders/track_snow_photo.gdshader"},"shadow":true},
 {"format":"34359742519","many":[false,true],"material":{"shader":"res://shaders/tree_near.gdshader"},"shadow":false},
-{"format":"34359742519","many":[false,true],"material":{"shader":"res://shaders/tree_near.gdshader"},"shadow":true},
 {"format":"34359742527","many":[false,true],"material":{"shader":"bulbs"},"shadow":true},
 {"format":"34359742527","many":[false,true],"material":{"shader":"res://shaders/photoreal/person.gdshader"},"shadow":false},
 {"format":"34359742527","material":{"shader":"res://shaders/car_interior_photo.gdshader"},"shadow":false},
@@ -98,6 +96,5 @@
 {"format":"34896613407","material":{"class":"StandardMaterial3D"},"shadow":true},
 {"format":"34896613407","material":{"shader":"res://shaders/photoreal/surface.gdshader"},"shadow":false},
 {"format":"34896613407","material":{"shader":"res://shaders/photoreal/surface.gdshader"},"shadow":true},
-{"format":"34896613431","many":[false,true],"material":{"shader":"res://shaders/tree_near.gdshader"},"shadow":false},
-{"format":"34896613431","many":[false,true],"material":{"shader":"res://shaders/tree_near.gdshader"},"shadow":true}
+{"format":"34896613431","many":[false,true],"material":{"shader":"res://shaders/tree_near.gdshader"},"shadow":false}
 ]

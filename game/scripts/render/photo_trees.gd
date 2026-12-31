@@ -40,13 +40,19 @@ const WINTER_SCANS := [[1, 2, 4, 0, 3], [2, 1, 0], [5, 6, 7, 5, 6]]
 const NEEDLES := 5
 ## Those that also come as meshes, for the trees nearest the track; in the order
 ## of scripts/pack-near-trees.sh.
-const NEAR := ["broad_b", "broad_c", "broad_d", "broad_e", "fir_a"]
-const WINTER_NEAR := ["bare_b", "bare_c", "bare_e", "fir_a"]
+const NEAR := ["broad_b", "broad_c", "broad_d", "broad_e"]
+const WINTER_NEAR := ["bare_b", "bare_c", "bare_e"]
+## After those, in the winter files only: clumps of a fir for PhotoChristmas. As a
+## mesh among the trees it looked worse than its pictures.
+const CLUMPS := "fir_a"
 const MESHES := "res://assets/models/photoreal/trees/"
 ## How many of those there are at most.
 const MOST_NEAR := 48
 ## Trees are cheap here, so the hills get woods.
 const MORE := 3.0
+## Against white every tree shows, and bare ones cost more: their twigs need
+## finer pictures.
+const MORE_IN_WINTER := 1.9
 
 static var _winter := false
 static var _meshes := {}
@@ -77,7 +83,9 @@ static func near() -> Array:
 static func pick(place: Transform3D, kind: int, rng: RandomNumberGenerator, meshed := false) -> Array:
 	var from: Array = scans()[kind]
 	if meshed:
-		from = from.filter(func(scan: int) -> bool: return kinds()[scan][0] in near())
+		var with := from.filter(func(scan: int) -> bool: return kinds()[scan][0] in near())
+		meshed = not with.is_empty()  # there are none of firs
+		from = with if meshed else from
 	var which: int = from[rng.randi() % from.size()]
 	# Woods have saplings and giants, slim ones and wide ones.
 	var size := float(kinds()[which][3]) * lerpf(0.75 if meshed else 0.45, 1.25, sqrt(rng.randf()))
@@ -126,8 +134,10 @@ static func _mesh(tree: String) -> Mesh:
 	return _meshes[tree]
 
 
+## `which` in near(), or the one after them for CLUMPS.
 static func near_material(which: int) -> ShaderMaterial:
-	var key := [near()[which], _winter]
+	var tree: String = near()[which] if which < near().size() else CLUMPS
+	var key := [tree, _winter]
 	if not _materials.has(key):
 		var made := ShaderMaterial.new()
 		made.shader = load("res://shaders/tree_near.gdshader")
@@ -136,10 +146,10 @@ static func near_material(which: int) -> ShaderMaterial:
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		made.set_shader_parameter("layer", float(which))
 		for scan: Array in kinds():
-			if scan[0] == near()[which]:
+			if scan[0] == tree:
 				made.set_shader_parameter("tint", scan[2])
 		made.set_shader_parameter("snow", 1.0 if _winter else 0.0)
-		made.set_shader_parameter("needles", near()[which].begins_with("fir"))
+		made.set_shader_parameter("needles", tree.begins_with("fir"))
 		_materials[key] = made
 	return _materials[key]
 

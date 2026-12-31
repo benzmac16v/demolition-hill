@@ -22,4 +22,5 @@ grid() { magick \( "${KINDS[@]:0:ROW}" +append \) \( "${KINDS[@]:ROW:ROW}" +appe
 KINDS=("${KINDS[@]/%//look.png}")
 grid -define webp:alpha-quality=95 -define webp:exact=true -quality 92 "$OUT/${SEASON}look.webp"
 KINDS=("${KINDS[@]/%look.png/shape.png}")
-grid -alpha off -define webp:lossless=true "$OUT/${SEASON}shape.webp"
+# Which way a leaf faces needs no more than half the size.
+grid -alpha off -filter box -resize 50% -define webp:lossless=true "$OUT/${SEASON}shape.webp"

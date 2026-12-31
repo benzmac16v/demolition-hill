@@ -54,6 +54,10 @@ func add_slab(parent: Node3D, size: Vector3, at: Transform3D) -> void:
 		box.size = size
 		slab.mesh = box
 		slab.material_override = SurfaceMaterials.fresh_snow()
+	if Photoreal.on("ground"):
+		# The roof under it is enough for the rays and throws the shadow.
+		slab.set_meta(RayScene.APART, true)
+		slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	slab.transform = at
 	parent.add_child(slab)
 

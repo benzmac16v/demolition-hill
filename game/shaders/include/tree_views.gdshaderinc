@@ -96,12 +96,11 @@ void fragment() {
 	if (bare) {
 		// Bare twigs melt into a solid crown in the mipmaps that would suit them:
 		// these are finer, for the anti-aliasing to deal with.
-		dx *= 0.3;
-		dy *= 0.3;
+		dx *= 0.5;
+		dy *= 0.5;
 	}
 	vec2 at = picture(uv, next < 0.5 ? from : from + 1.0, rim);
 	vec4 seen = textureGrad(look, vec3(at, kind), dx, dy);
-	vec3 faces = textureGrad(shape, vec3(at, kind), dx, dy).rgb;
 	if (next > 0.01 && next < 0.99) {
 		// Between two pictures: fade the one into the other.
 		vec4 other = textureGrad(look, vec3(picture(uv, next < 0.5 ? from + 1.0 : from, rim), kind), dx, dy);
@@ -109,7 +108,12 @@ void fragment() {
 		seen = vec4(mix(seen.rgb, other.rgb, share), mix(seen.a, other.a, share));
 	}
 	// The far mipmaps average in the gaps between the leaves.
-	ALPHA = clamp(seen.a * (1.0 + (bare ? max(level - 1.7, 0.0) * 0.12 : level * 0.25)), 0.0, 1.0);
+	ALPHA = clamp(seen.a * (1.0 + (bare ? max(level - 1.0, 0.0) * 0.12 : level * 0.25)), 0.0, 1.0);
+	// Most of a card is air, which needs nothing more worked out.
+	if (ALPHA < 0.05) {
+		discard;
+	}
+	vec3 faces = textureGrad(shape, vec3(at, kind), dx, dy).rgb;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = at * texels;

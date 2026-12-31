@@ -3,7 +3,7 @@
 // it out alike, so each dot on the screen belongs to one of the two.
 
 const float NEAR_TO = 85.0; // metres from the camera
-const float NEAR_FADE = 18.0;
+const float NEAR_FADE = 8.0;
 
 // How much snow lies on a leaf or twig: `up` is how far it faces upward, `noise`
 // 0-1 has it lie in lumps, `deep` how far in it is, 1 on the outside.

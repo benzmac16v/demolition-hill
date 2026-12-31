@@ -38,10 +38,10 @@ void vertex() {
 
 // How high the wind has laid it, in metres: long backs across the wind, and
 // ripples on them.
-float drift(vec2 at) {
+float drift(vec2 at, bool ripples) {
 	vec2 blown = vec2(at.x * 0.8 + at.y * 0.6, at.y * 0.8 - at.x * 0.6);
 	return texture(macro_noise, blown * vec2(0.016, 0.006)).r * 1.5 + texture(macro_noise, blown * vec2(0.07, 0.022) + 0.4).r * 0.3
-			+ texture(macro_noise, blown * vec2(0.36, 0.1) + 0.7).r * 0.035;
+			+ (ripples ? texture(macro_noise, blown * vec2(0.36, 0.1) + 0.7).r : 0.5) * 0.035;
 }
 
 void fragment() {
@@ -53,8 +53,9 @@ void fragment() {
 	float small = texture(macro_noise, at * 0.19 + vec2(0.2, 0.9)).r;
 	// Wide enough apart that ripples finer than a pixel don't shimmer.
 	float step_by = max(0.12, (length(dx) + length(dy)) * 0.7);
-	float lie = drift(at);
-	vec2 slope = vec2(drift(at + vec2(step_by, 0.0)) - lie, drift(at + vec2(0.0, step_by)) - lie) / step_by;
+	bool close = length(VERTEX) < 55.0;
+	float lie = drift(at, close);
+	vec2 slope = vec2(drift(at + vec2(step_by, 0.0), close) - lie, drift(at + vec2(0.0, step_by), close) - lie) / step_by;
 
 	float path = abs(texture(macro_noise, at * 0.0045 + vec2(0.7, 0.1)).r - 0.5);
 	float feet = trodden * 0.6 + (middling - 0.5) * 0.9 + smoothstep(0.03, 0.004, path + (small - 0.5) * 0.012) * 0.7;
@@ -63,7 +64,7 @@ void fragment() {
 		feet *= 1.0 - smoothstep(field_radius * 0.8, field_radius * 1.3, length(at) + (macro - 0.5) * 60.0);
 	}
 	feet = smoothstep(0.25, 0.75, feet);
-	Patch place = patch_of(middling);
+	Patch place = patch_of(middling, length(VERTEX));
 	Soil soil = soil_at(loose_surface, loose_detail, at, tiles.x, place, dx, dy);
 	soil.albedo = mix(vec3(dot(soil.albedo, vec3(0.3, 0.6, 0.1))), soil.albedo, 0.5) * loose_tint;
 	soil.height = soil.height * 0.5 + 0.35;

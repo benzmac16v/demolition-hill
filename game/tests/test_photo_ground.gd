@@ -53,7 +53,10 @@ func test_near_trees_have_a_mesh_and_pictures_in_the_same_place() -> void:
 	for bed in PhotoTrees.meshes("Near", trees, false):
 		standing += bed.multimesh.instance_count
 		bed.free()
-	assert_true(standing == trees.size(), "%d meshes for %d near trees" % [standing, trees.size()])
+	# Firs are pictures only: near the camera one without a mesh would vanish.
+	for i in trees.size():
+		assert_true((trees[i][1].a >= 100.0) == (i % 3 != Countryside.Kind.CONIFER), "tree %d gives way to a mesh, or not, against its kind" % i)
+	assert_true(standing == 20, "%d meshes for 20 broad trees" % standing)
 	var far := [PhotoTrees.pick(Transform3D.IDENTITY, 0, rng)]
 	assert_true(PhotoTrees.meshes("Far", far, false).is_empty(), "a far tree has a mesh too")
 

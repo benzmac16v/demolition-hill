@@ -15,7 +15,7 @@ const BAUBLE_COLORS: Array[Color] = [Color(0.55, 0.02, 0.02), Color(0.75, 0.5, 0
 ## The fir, `tall` metres, with its pictures for far off and its baubles.
 static func grow(parent: Node3D, tall: float, shadows: bool) -> void:
 	PhotoTrees.set_winter(true)
-	var needles := PhotoTrees.near_material(PhotoTrees.near().find("fir_a")).duplicate() as ShaderMaterial
+	var needles := PhotoTrees.near_material(PhotoTrees.near().size()).duplicate() as ShaderMaterial
 	needles.set_shader_parameter("alone", true)
 	# Shaken off when they hung up the lights.
 	needles.set_shader_parameter("snow", 0.55)

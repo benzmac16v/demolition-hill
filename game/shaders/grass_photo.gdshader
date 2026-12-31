@@ -10,6 +10,8 @@ uniform sampler2D blades : source_color, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 // Metres from the camera: grows in from x to y, shrinks away from z to w.
 uniform vec4 shown = vec4(-2.0, -1.0, 60.0, 75.0);
+// Every other plant shrinks away sooner, from x to y; 0: they're all alike.
+uniform vec2 half_ends = vec2(0.0);
 uniform float tall = 0.2;
 // The scan's single blades are darker than its clumps.
 uniform float bright = 1.0;
@@ -27,6 +29,9 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float away = distance(root, CAMERA_POSITION_WORLD);
 	float size = smoothstep(shown.x, shown.y, away) * (1.0 - smoothstep(shown.z, shown.w, away));
+	if (half_ends.y > 0.0 && fract(dot(root.xz, vec2(7.13, 3.77))) < 0.5) {
+		size *= 1.0 - smoothstep(half_ends.x, half_ends.y, away);
+	}
 	up = clamp(VERTEX.y / tall, 0.0, 1.0);
 	float gust = textureLod(macro_noise, root.xz * 0.02 + TIME * vec2(0.03, 0.018), 0.0).r - 0.5;
 	// Squashed nearly flat, a card's texture has no slopes to go by: white specks.

@@ -90,7 +90,7 @@ void fragment() {
 	vec2 at = world_pos.xz;
 	vec2 dx = dFdx(at);
 	vec2 dy = dFdy(at);
-	Patch place = patch_of(detail);
+	Patch place = patch_of(detail, length(VERTEX));
 
 	// The paving: bleached, and cracked where the ground under it has moved.
 	Soil soil = soil_at(old_surface, old_detail, at, tiles.x, place, dx, dy);

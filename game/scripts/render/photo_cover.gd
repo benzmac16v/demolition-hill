@@ -12,6 +12,8 @@ const MODELS := "res://assets/models/photoreal/ground_cover.glb"
 const PLANTS := "res://assets/textures/photoreal/plants/"
 const SHADER := "res://shaders/grass_photo.gdshader"
 const PATCH := 32.0  # metres
+## Of stalks in snow there are so few that fewer, larger pieces draw faster.
+const PATCH_IN_SNOW := 48.0
 const FAR_PER_M2 := 15.0
 const WEEDS_PER_M2 := 0.35
 ## Real blades between the cards, where a camera can get close: along the walls.
@@ -20,16 +22,17 @@ const NEAR_STRIP := 11.0
 ## Metres from the camera where each grows in and shrinks away.
 const NEAR := Vector4(-2.0, -1.0, 9.0, 14.0)
 ## Stalks in snow are few, and pictures of whole clumps look like clods there.
-const NEAR_IN_SNOW := Vector4(-2.0, -1.0, 28.0, 45.0)
-const FAR := Vector4(0.5, 2.0, 50.0, 80.0)
-## Half the cards end sooner: further off the rest cover the ground by themselves.
-const MIDDLE := Vector4(0.5, 2.0, 20.0, 40.0)
+const NEAR_IN_SNOW := Vector4(-2.0, -1.0, 20.0, 32.0)
+const FAR := Vector4(0.5, 2.0, 38.0, 64.0)
+## Half the cards end sooner, from x to y: further off the rest cover the ground
+## by themselves.
+const HALF_ENDS := Vector2(20.0, 40.0)
 const WEEDS := Vector4(-2.0, -1.0, 24.0, 36.0)
 ## Where nobody mows: tall tufts gone to seed, which give a field its height
 ## from far off. In larger pieces, as they're few.
 const ROUGH := Vector4(-2.0, -1.0, 115.0, 160.0)
 const ROUGH_PER_M2 := 1.1
-const ROUGH_PATCH := 64.0
+const ROUGH_PATCH := 96.0
 ## How far outside the walls it grows, and from where on it gets sparse.
 const BELT := 46.0
 const BELT_THINS := 14.0
@@ -53,7 +56,10 @@ static var _models := {}
 
 var _materials := {}
 var _snowy := false
-var _rough := {}  # by which piece of ROUGH_PATCH metres
+var _patch := PATCH
+## By which piece of ROUGH_PATCH metres: what grows too thinly for small ones.
+var _rough := {}
+var _weeds := {}
 
 
 static func model(title: String) -> Mesh:
@@ -69,33 +75,46 @@ static func model(title: String) -> Mesh:
 ## In snow only dry tufts here and there stick out.
 func build(track: RaceTrack, snowy := false) -> void:
 	_snowy = snowy
+	_patch = PATCH_IN_SNOW if snowy else PATCH
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var bounds := track.bounds().grow(track.track_width * 0.5 + BELT)
-	var columns := ceili(bounds.size.x / PATCH)
-	var rows := ceili(bounds.size.y / PATCH)
+	var columns := ceili(bounds.size.x / _patch)
+	var rows := ceili(bounds.size.y / _patch)
 	for column in columns:
 		for row in rows:
-			_grow(track, bounds.position + Vector2(column, row) * PATCH, rng)
-	for piece: Vector2i in _rough:
+			_grow(track, bounds.position + Vector2(column, row) * _patch, rng)
+	if not snowy:
+		(_material("far", "grass", FAR, 0.14, 0.88)).set_shader_parameter("half_ends", HALF_ENDS)
+	_plant_pieces("Rough", _tall_tuft(), _rough, _material("rough", "grass", ROUGH, 0.5, 0.72), ROUGH.w)
+	_plant_pieces("Weeds", model("Weed"), _weeds, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
+
+
+static func _add(pieces: Dictionary, place: Transform3D, tint: Color) -> void:
+	var piece := Vector2i(floori(place.origin.x / ROUGH_PATCH), floori(place.origin.z / ROUGH_PATCH))
+	if not pieces.has(piece):
+		pieces[piece] = []
+	pieces[piece].append([place, tint])
+
+
+func _plant_pieces(title: String, mesh: Mesh, pieces: Dictionary, material: Material, range_end: float) -> void:
+	for piece: Vector2i in pieces:
 		var centre := Vector3(piece.x + 0.5, 0.0, piece.y + 0.5) * ROUGH_PATCH
-		_plant("Rough", _tall_tuft(), _rough[piece].map(func(plant: Array) -> Array: return [plant[0].translated(-centre), plant[1]]),
-			centre, _material("rough", "grass", ROUGH, 0.5, 0.72), ROUGH.w)
-	_rough.clear()
+		_plant(title, mesh, pieces[piece].map(func(plant: Array) -> Array: return [plant[0].translated(-centre), plant[1]]),
+			centre, material, range_end, ROUGH_PATCH)
+	pieces.clear()
 
 
 func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> void:
-	var centre := Vector3(corner.x + PATCH * 0.5, 0.0, corner.y + PATCH * 0.5)
+	var centre := Vector3(corner.x + _patch * 0.5, 0.0, corner.y + _patch * 0.5)
 	var reach := track.track_width * 0.5 + track.wall_thickness
 	var here := absf(track.track_coords(centre).y)
-	if here > reach + BELT + PATCH and track.infield_depth(centre) < 0.0:
+	if here > reach + BELT + _patch and track.infield_depth(centre) < 0.0:
 		return
 	var near := []
 	var far := []
-	var middle := []
-	var weeds := []
-	for i in int(PATCH * PATCH * FAR_PER_M2):
-		var at := Vector3(corner.x + rng.randf() * PATCH, 0.0, corner.y + rng.randf() * PATCH)
+	for i in int(_patch * _patch * FAR_PER_M2):
+		var at := Vector3(corner.x + rng.randf() * _patch, 0.0, corner.y + rng.randf() * _patch)
 		var root := rooted(track, at, rng)
 		if root.w == INF:
 			continue
@@ -103,7 +122,7 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		var worn := root.w
 		if rng.randf() > 1.0 - smoothstep(0.3, 0.95, worn):
 			continue
-		if _snowy and rng.randf() > lerpf(0.01, 0.1, smoothstep(0.45, 0.75, SurfaceMaterials.macro_at(Vector2(at.x, at.z) * 0.05))):
+		if _snowy and rng.randf() > lerpf(0.005, 0.07, smoothstep(0.45, 0.75, SurfaceMaterials.macro_at(Vector2(at.x, at.z) * 0.05))):
 			continue
 		var dry := 1.0 if _snowy else clampf(worn * 1.1 + rng.randf_range(-0.12, 0.16), 0.0, 1.0)
 		var bright := rng.randf_range(0.88, 1.1)
@@ -119,26 +138,21 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 			tint *= Color(lerpf(1.16, 0.78, lush), lerpf(1.06, 0.88, lush), lerpf(0.9, 0.85, lush), 1.0)
 			tint *= mown(at, track)
 			if rng.randf() < ROUGH_PER_M2 / FAR_PER_M2 * unmown(flat, absf(track.track_coords(at).y) - reach):
-				var piece := Vector2i(floori(at.x / ROUGH_PATCH), floori(at.z / ROUGH_PATCH))
-				if not _rough.has(piece):
-					_rough[piece] = []
 				var high := rng.randf_range(0.55, 1.25)
-				_rough[piece].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(high, high, high)), at),
-					Color(tint.r, tint.g, tint.b, clampf(dry + rng.randf_range(0.1, 0.65), 0.0, 1.0))])
+				_add(_rough, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(high, high, high)), at),
+					Color(tint.r, tint.g, tint.b, clampf(dry + rng.randf_range(0.1, 0.65), 0.0, 1.0)))
 		var place := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size, size)), at - centre)
 		if _snowy:
 			near.append([place, tint])
 			continue
-		(far if i % 2 == 0 else middle).append([place, tint])
+		far.append([place, tint])
 		if rng.randf() < NEAR_PER_M2 / FAR_PER_M2 and absf(track.track_coords(at).y) < reach + NEAR_STRIP:
 			near.append([place, tint])
 		if rng.randf() < WEEDS_PER_M2 / FAR_PER_M2 and not _snowy:
-			weeds.append([place, Color(bright, bright, bright, 0.0)])
+			_add(_weeds, Transform3D(place.basis, at), Color(bright, bright, bright, 0.0))
 	var range_near := NEAR_IN_SNOW if _snowy else NEAR
-	_plant("Near", model("GrassNear"), near, centre, _material("near", "grass", range_near, 0.25, 2.2 if _snowy else 1.7), range_near.w)
-	_plant("Far", _cards(0), far, centre, _material("far", "grass", FAR, 0.14, 0.88), FAR.w)
-	_plant("Middle", _cards(1), middle, centre, _material("middle", "grass", MIDDLE, 0.14, 0.88), MIDDLE.w)
-	_plant("Weeds", model("Weed"), weeds, centre, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
+	_plant("Near", model("GrassNear"), near, centre, _material("near", "grass", range_near, 0.25, 2.2 if _snowy else 1.7), range_near.w, _patch)
+	_plant("Far", _cards(0), far, centre, _material("far", "grass", FAR, 0.14, 0.88), FAR.w, _patch)
 
 
 ## Where a plant at `at` stands, and in w how worn the ground is there; w is
@@ -191,7 +205,7 @@ func wear_at(at: Vector3, worn: float) -> float:
 	return worn + trampled + (macro - 0.5) * 1.1 + (middling - 0.5) * 0.7 + (small - 0.5) * 0.35
 
 
-func _plant(title: String, mesh: Mesh, plants: Array, centre: Vector3, material: Material, range_end: float) -> void:
+func _plant(title: String, mesh: Mesh, plants: Array, centre: Vector3, material: Material, range_end: float, across: float) -> void:
 	if plants.is_empty():
 		return
 	var instance := MultiMeshInstance3D.new()
@@ -200,7 +214,7 @@ func _plant(title: String, mesh: Mesh, plants: Array, centre: Vector3, material:
 	instance.material_override = material
 	instance.position = centre
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	instance.visibility_range_end = range_end + PATCH * 0.71  # it's measured from the middle
+	instance.visibility_range_end = range_end + across * 0.71  # it's measured from the middle
 	add_child(instance, true)
 
 

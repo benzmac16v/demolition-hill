@@ -76,5 +76,5 @@ void fragment() {
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
 	ALBEDO *= cloud_shade(macro_noise, at) * (1.0 - hazy);
 	// Against the night sky a hill in moonlight is more than an outline.
-	EMISSION = haze_color * hazy + spilled(ALBEDO, up, world_pos, 0.3) + ALBEDO * vec3(0.45, 0.6, 0.85) * (0.3 + 0.7 * up.y) * dh_spill.w * (1.0 - snow * 0.6);
+	EMISSION = haze_color * hazy + spilled(ALBEDO, up, world_pos, 0.3) + ALBEDO * vec3(1.5, 1.9, 2.6) * (0.3 + 0.7 * up.y) * dh_spill.w * (1.0 - snow * 0.8);
 }

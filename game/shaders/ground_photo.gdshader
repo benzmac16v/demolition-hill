@@ -58,8 +58,8 @@ void fragment() {
 	}
 	float bare = smoothstep(0.5, 1.0, wear);
 	float thin = smoothstep(0.1, 0.5, wear);
-	Patch place = patch_of(middling);
-	Patch other = patch_of(fract(middling + 0.37));
+	Patch place = patch_of(middling, length(VERTEX));
+	Patch other = patch_of(fract(middling + 0.37), length(VERTEX));
 	Soil soil;
 	if (thin < 0.96) {
 		soil = soil_at(turf_surface, turf_detail, at, tiles.x, place, dx, dy);

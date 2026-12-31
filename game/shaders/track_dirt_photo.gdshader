@@ -125,8 +125,8 @@ void fragment() {
 	groove *= 1.0 - cushion;
 
 	// Then into the scan's own relief, close by.
-	Patch place = patch_of(middling);
-	Patch other = patch_of(fract(middling + 0.37));
+	Patch place = patch_of(middling, length(VERTEX));
+	Patch other = patch_of(fract(middling + 0.37), length(VERTEX));
 	float near = smoothstep(16.0, 6.0, dist) * step(0.5, dh_terrain_detail);
 	float per_pixel = max(length(dx), length(dy));
 	float self_shade = 0.0;
