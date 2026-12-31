@@ -75,3 +75,28 @@ func test_spinning_on_snow_throws_powder_but_no_mud_or_smoke() -> void:
 	assert_true(thrown.y > 0.5, "no powder")
 	assert_true(thrown.x == 0.0, "expected 0.0, got %s" % thrown.x)
 	assert_true(thrown.z == 0.0, "expected 0.0, got %s" % thrown.z)
+
+
+func test_spinning_on_snow_throws_white_clumps_that_drop() -> void:
+	# Arrange
+	var track := RaceTrack.new()
+	track.paving = RaceTrack.Paving.SNOW
+	spawn(track)
+	var car: Car = SEDAN.instantiate()
+	spawn(car)
+	car.global_transform = track.transform_at(40.0, 6.0).translated(Vector3.UP * 0.6)
+	await physics_frames(60)
+
+	# Act
+	car.set_driver_input(1.0, 0.0, 0.0, false)
+	await physics_frames(180)
+
+	# Assert
+	var effects := car.find_children("*", "CarEffects", true, false)[0] as CarEffects
+	var clods: GPUParticles3D = effects.get_node("Clods")
+	var powder: GPUParticles3D = effects.get_node("Dust")
+	var shade: Color = ((clods.process_material as ParticleProcessMaterial).color_initial_ramp as GradientTexture1D).gradient.get_color(0)
+	assert_true(clods.emitting, "no clumps")
+	assert_true(shade.get_luminance() > 0.5, "the snow is mud coloured")
+	assert_true((powder.process_material as ParticleProcessMaterial).gravity.y < 0.0, "powder rises like dust")
+	assert_true(powder.amount_ratio < clods.amount_ratio, "more powder than clumps")
