@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A scanned tree as pictures from sixteen sides on a card that turns to the
+// camera (or to the sun, for its shadow). The pictures hold colour and the way
+// each leaf faces, not light, so it's lit like anything else. They're made by
+// scripts/bake-tree-views.py. The instance colour tints it.
+
+uniform sampler2D look : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D shape : filter_linear_mipmap, repeat_disable;
+uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+// How wide and high a picture is, in heights of the tree.
+uniform float span = 1.2;
+// Brings trees scanned in different light to one summer.
+uniform vec3 tint = vec3(1.0);
+
+#ifdef FAR_OFF
+uniform vec3 haze_color : source_color = vec3(0.5);
+uniform float haze = 0.0007;
+#endif
+
+const float VIEWS = 16.0;
+const float COLUMNS = 4.0;
+
+varying flat vec3 leaf_tint;
+varying flat vec2 spin; // cosine and sine of how it's planted
+varying flat float side; // which picture, and how far toward the next
+
+void vertex() {
+	vec3 root = MODEL_MATRIX[3].xyz;
+	vec2 size = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
+	spin = normalize(vec2(MODEL_MATRIX[0].x, -MODEL_MATRIX[0].z));
+	leaf_tint = INSTANCE_CUSTOM.rgb;
+	// Shadows are drawn from the light, which has a direction and no place.
+	vec3 toward = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : CAMERA_POSITION_WORLD - root;
+	vec2 facing = normalize(toward.xz + vec2(1e-4, 0.0));
+	vec2 own = vec2(spin.x * facing.x - spin.y * facing.y, spin.y * facing.x + spin.x * facing.y);
+	side = fract(atan(own.x, own.y) / TAU) * VIEWS;
+	vec3 right = vec3(facing.y, 0.0, -facing.x);
+	float up = VERTEX.y * span * size.y;
+	float gust = textureLod(macro_noise, root.xz * 0.01 + TIME * vec2(0.03, 0.02), 0.0).r - 0.5;
+	vec3 at = root + right * (VERTEX.x * span * size.x + gust * VERTEX.y * VERTEX.y * 0.5) + vec3(0.0, up, 0.0);
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+
+vec2 picture(vec2 uv, float number) {
+	number = mod(number, VIEWS);
+	return (clamp(uv, 0.004, 0.996) + vec2(mod(number, COLUMNS), floor(number / COLUMNS))) / COLUMNS;
+}
+
+void fragment() {
+	float from = floor(side);
+	float next = smoothstep(0.35, 0.65, side - from);
+	vec2 dx = dFdx(UV) / COLUMNS;
+	vec2 dy = dFdy(UV) / COLUMNS;
+	vec2 at = picture(UV, next < 0.5 ? from : from + 1.0);
+	vec4 seen = textureGrad(look, at, dx, dy);
+	vec3 faces = textureGrad(shape, at, dx, dy).rgb;
+	if (next > 0.01 && next < 0.99) {
+		// Between two pictures: fade the one into the other.
+		vec4 other = textureGrad(look, picture(UV, next < 0.5 ? from + 1.0 : from), dx, dy);
+		float share = next < 0.5 ? next : 1.0 - next;
+		seen = vec4(mix(seen.rgb, other.rgb, share), mix(seen.a, other.a, share));
+	}
+	// The far mipmaps average in the gaps between the leaves.
+	vec2 texels = vec2(textureSize(look, 0));
+	float level = clamp(0.5 * log2(max(dot(dx * texels, dx * texels), dot(dy * texels, dy * texels))), 0.0, 7.0);
+	ALPHA = clamp(seen.a * (1.0 + level * 0.25), 0.0, 1.0);
+	ALPHA_SCISSOR_THRESHOLD = 0.4;
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = at * texels;
+
+	vec2 octa = faces.rg * 2.0 - 1.0;
+	vec3 n = vec3(octa.x, 1.0 - abs(octa.x) - abs(octa.y), octa.y);
+	if (n.y < 0.0) {
+		n.xz = (1.0 - abs(n.zx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
+	}
+	n.xz = vec2(spin.x * n.x + spin.y * n.z, -spin.y * n.x + spin.x * n.z);
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz);
+
+	float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
+	float light = mix(0.45, 1.0, faces.b);
+	ALBEDO = seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.55, 1.0, light);
+	ROUGHNESS = 0.75;
+	SPECULAR = 0.25;
+	BACKLIGHT = ALBEDO * vec3(1.5, 1.6, 0.9) * green * light;
+	AO = light;
+	AO_LIGHT_AFFECT = 0.3;
+#ifdef FAR_OFF
+	float hazy = 1.0 - exp(-haze * length(VERTEX));
+	ALBEDO *= 1.0 - hazy;
+	SPECULAR *= 1.0 - hazy;
+	BACKLIGHT *= 1.0 - hazy;
+	EMISSION = haze_color * hazy;
+#endif
+}

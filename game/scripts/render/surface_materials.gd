@@ -68,6 +68,8 @@ static func deck(set_name: String, metal: float, scale: float, mud: float) -> Sh
 
 ## Clay oval. Each track gets its own copy so its wear map is its own.
 static func track(wear_map: Texture2D = null) -> ShaderMaterial:
+	if Photoreal.on("ground"):
+		return PhotoGround.track(wear_map)
 	var material := ShaderMaterial.new()
 	material.shader = TRACK_SHADER
 	_layer(material, "groove_", "muddytracks")
@@ -120,6 +122,8 @@ static func fresh_snow() -> StandardMaterial3D:
 ## it out of Godot's fog, lamplight and all. In `thick` fog there's no horizon
 ## to match, so it has the same fog as everything else.
 static func fog_over(material: ShaderMaterial, thick: bool) -> void:
+	if PhotoGround.fog_over(material, thick):
+		return
 	if material.shader != GROUND_SHADER and material.shader != _cache.get("foggy_ground"):
 		return
 	material.shader = foggy_ground() if thick else GROUND_SHADER
@@ -138,6 +142,8 @@ static func foggy_ground() -> Shader:
 static func fairground(snow := false) -> ShaderMaterial:
 	if snow:
 		return _snowfield()
+	if Photoreal.on("ground"):
+		return PhotoGround.fairground()
 	if not _cache.has("fairground"):
 		var material := ShaderMaterial.new()
 		material.shader = GROUND_SHADER
@@ -174,6 +180,8 @@ static func _snowfield() -> ShaderMaterial:
 
 ## Infield grass, worn to dirt toward the track (needs UV.x = 1 at the edge).
 static func infield() -> ShaderMaterial:
+	if Photoreal.on("ground"):
+		return PhotoGround.infield()
 	if not _cache.has("infield"):
 		var material := ShaderMaterial.new()
 		material.shader = GROUND_SHADER
@@ -192,7 +200,9 @@ static func infield() -> ShaderMaterial:
 
 
 ## The back of a banked turn: rough grass, not worn.
-static func embankment(snow := false) -> StandardMaterial3D:
+static func embankment(snow := false) -> Material:
+	if Photoreal.on("ground") and not snow:
+		return PhotoGround.embankment()
 	return fresh_snow() if snow else pbr("grass004", 0.0, 0.4, Color(0.62, 0.68, 0.58))
 
 

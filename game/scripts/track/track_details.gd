@@ -90,6 +90,9 @@ func _berm(wall: float, inward: float, height: float, width: float) -> ArrayMesh
 
 ## Clods and stones, thick along the edges and rare on the racing line.
 func _build_clods() -> void:
+	if PhotoGround.covers(_track.paving):
+		_build_scanned_clods()
+		return
 	var mesh := _lump()
 	var material := SurfaceMaterials.fresh_snow() if _track.paving == RaceTrack.Paving.SNOW \
 		else SurfaceMaterials.pbr("ground112", 0.0, 0.9, Color(0.6, 0.47, 0.38))
@@ -118,6 +121,46 @@ func _build_clods() -> void:
 		var clods := _add_multimesh("Clods%d" % s, multimesh, material)
 		clods.position = center
 		clods.visibility_range_end = CLOD_RANGE + sector * 0.5
+
+
+## The same for the photoreal trial: broken clay in the shape of scanned stones,
+## with crumbs between that only show from close by.
+func _build_scanned_clods() -> void:
+	# Its own chances, so everything else lies where it always does.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 43
+	const KINDS := 4
+	const CRUMB_RANGE := 26.0
+	var material := PhotoCover.clod_material()
+	var half := _track.track_width * 0.5
+	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 20.0))
+	var sector := _track.lap_length() / sectors
+	for s in sectors:
+		var center := _track.point_at(sector * (s + 0.5))
+		var big: Array[Array] = [[], [], [], []]
+		var crumbs: Array[Array] = [[], [], [], []]
+		for i in 900:
+			var crumb := i >= 260
+			var from_wall := minf(0.25 + (7.0 if crumb else 8.0) * pow(rng.randf(), 1.5 if crumb else 2.2), half)
+			var lateral := (half - from_wall) * (1.0 if rng.randf() < 0.62 else -1.0)
+			var size := rng.randf_range(0.015, 0.04) if crumb else rng.randf_range(0.04, 0.1) * (1.6 if rng.randf() < 0.07 else 1.0)
+			if not crumb and from_wall < 1.4 and rng.randf() < 0.16:
+				size = rng.randf_range(0.12, 0.24)  # where no wheel has broken it up
+			var along := sector * (s + rng.randf())
+			if not _track.has_wall(along, signf(lateral)):
+				continue
+			var place := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))).scaled(Vector3.ONE * size),
+				_track.point_at(along, lateral) - center + Vector3.UP * (size * 0.12 + maxf(0.0, 0.16 - from_wall * 0.14)))
+			var shade := rng.randf_range(0.6, 1.1) * lerpf(0.7, 1.0, clampf(1.0 - from_wall / 5.0, 0.0, 1.0))
+			(crumbs if crumb else big)[i % KINDS].append([place, Color(shade, shade, shade)])
+		for kind in KINDS:
+			var mesh := PhotoCover.model("Clod" + "ABCD"[kind])
+			for lot: Array in [["Clods", big[kind], CLOD_RANGE], ["Crumbs", crumbs[kind], CRUMB_RANGE]]:
+				if lot[1].is_empty():
+					continue
+				var clods := _add_multimesh("%s%d_%d" % [lot[0], s, kind], PhotoCover.tinted(mesh, lot[1]), material)
+				clods.position = center
+				clods.visibility_range_end = lot[2] + sector * 0.5
 
 
 ## A torn lump of clay about a metre across: hard edges, no two sides alike.
