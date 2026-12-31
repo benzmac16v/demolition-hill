@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bveyuspdfnegg"
-path="res://.godot/imported/fir_a.glb-7a0a274a8bb942e4d7d8fd3b36420c92.scn"
+uid="uid://bpdnnqn3abbb5"
+path="res://.godot/imported/bare_c.glb-d498c1f068c316e9d2f0aea3824cdf68.scn"
 
 [deps]
 
-source_file="res://assets/models/photoreal/trees/fir_a.glb"
-dest_files=["res://.godot/imported/fir_a.glb-7a0a274a8bb942e4d7d8fd3b36420c92.scn"]
+source_file="res://assets/models/photoreal/trees/bare_c.glb"
+dest_files=["res://.godot/imported/bare_c.glb-d498c1f068c316e9d2f0aea3824cdf68.scn"]
 
 [params]
 

@@ -16,6 +16,11 @@ uniform sampler2DArray bark : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform float layer = 0.0;
 uniform vec3 tint = vec3(1.0);
+// 1 in December. Conifers catch far more of it than bare twigs do.
+uniform float snow = 0.0;
+uniform bool needles = false;
+// There are no pictures to take over from this one far off.
+uniform bool alone = false;
 
 varying flat vec3 leaf_tint;
 varying flat vec3 place;
@@ -25,7 +30,7 @@ varying float open; // how much light gets there
 void vertex() {
 	place = MODEL_MATRIX[3].xyz;
 	leaf_tint = INSTANCE_CUSTOM.rgb;
-	gone = near_tree_gone(place, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	gone = alone ? 0.0 : near_tree_gone(place, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	open = mix(0.7, 1.0, UV2.y);
 	float tall = length(MODEL_MATRIX[1].xyz);
 	// The whole tree as its pictures do it, and every clump by itself.
@@ -84,11 +89,19 @@ void fragment() {
 		float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
 		float light = open * mix(0.6, 1.0, faces.b);
 		// As in the pictures: they leave out the light leaves pass on.
-		ALBEDO = 1.3 * seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
+		ALBEDO = 1.05 * seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
 		ROUGHNESS = 0.7;
 		SPECULAR = 0.12;
-		BACKLIGHT = ALBEDO * vec3(0.75, 0.8, 0.4) * green * light;
+		BACKLIGHT = ALBEDO * vec3(0.7, 0.85, 0.35) * green * light;
 		AO = light;
+	}
+	if (snow > 0.0) {
+		vec3 up = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float lumps = texture(macro_noise, (at.xz + at.y * 0.9) * (needles ? 0.55 : 0.31)).r;
+		float lies = snow_on(snow, up.y, lumps, open, needles);
+		ALBEDO = mix(ALBEDO, TREE_SNOW * mix(0.65, 1.0, AO), lies);
+		BACKLIGHT *= 1.0 - lies;
 	}
 	AO_LIGHT_AFFECT = 0.0;
 	NORMAL = n;

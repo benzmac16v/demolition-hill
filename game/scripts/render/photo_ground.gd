@@ -8,6 +8,7 @@ extends RefCounted
 const TEXTURES := "res://assets/textures/photoreal/"
 const TRACK_SHADER := "res://shaders/track_dirt_photo.gdshader"
 const GROUND_SHADER := "res://shaders/ground_photo.gdshader"
+const SNOWFIELD_SHADER := "res://shaders/snowfield_photo.gdshader"
 
 ## Each scan's own mean colour (linear, printed by the packing script): a
 ## layer's tint is the colour it should have over the one it has.
@@ -44,10 +45,11 @@ const NEW_ASPHALT := Vector3(0.052, 0.050, 0.049)
 
 const FRESH_SNOW := Vector3(0.64, 0.68, 0.74)
 const TRAMPLED_SNOW := Vector3(0.36, 0.36, 0.36)
+const FROZEN_STRAW := Vector3(0.27, 0.225, 0.14)
 const THAWED_MUD := Vector3(0.10, 0.072, 0.052)
 
 static var _cache := {}
-static var _foggy: Shader
+static var _foggy := {}
 
 
 ## Whether the track is scanned clay, which leaves clods and dust about.
@@ -110,11 +112,54 @@ static func embankment() -> ShaderMaterial:
 	return _ground("embankment", "rocky_trail_02", DRY_CLAY, {"worn": 0.24, "tiles": Vector3(2.4, 2.8, 3.0)})
 
 
+## Snow on all of that: the banks, or with a `field_radius` the fairground.
+static func snowfield(trodden: float, field_radius := 0.0) -> ShaderMaterial:
+	var key := "snow %.2f %.0f" % [trodden, field_radius]
+	if not _cache.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = load(SNOWFIELD_SHADER)
+		_layer(material, "loose", "snow_02", FRESH_SNOW)
+		_layer(material, "trampled", "snow_03", TRAMPLED_SNOW)
+		_layer(material, "straw", "grass_ground", FROZEN_STRAW)
+		material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		material.set_shader_parameter("trodden", trodden)
+		material.set_shader_parameter("field_radius", field_radius)
+		_cache[key] = material
+	return _cache[key]
+
+
+## What lies on walls and roofs; `uneven` metres high and low.
+static func snow_cap(uneven := 0.09) -> ShaderMaterial:
+	var key := "cap %.2f" % uneven
+	if not _cache.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = load("res://shaders/snow_cap_photo.gdshader")
+		material.set_shader_parameter("surface", load(TEXTURES + "snow_02/surface.webp"))
+		material.set_shader_parameter("detail", load(TEXTURES + "snow_02/detail.jpg"))
+		material.set_shader_parameter("tint", FRESH_SNOW / MEANS["snow_02"])
+		material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		material.set_shader_parameter("uneven", uneven)
+		_cache[key] = material
+	return _cache[key]
+
+
 ## The hills round the fairground, over farmland.gdshader.
 static func farm(material: ShaderMaterial) -> void:
 	material.shader = load("res://shaders/farmland_photo.gdshader")
 	material.set_shader_parameter("turf_surface", load(TEXTURES + "grass004/surface.webp"))
 	material.set_shader_parameter("worn_surface", load(TEXTURES + "grass_ground/surface.webp"))
+
+
+## How many metres `flat` (x, z) is from the edge of a field on the hills, by
+## the same sums as farmland_photo.gdshader: that's where hedges and trees are.
+static func hedge_at(flat: Vector2) -> float:
+	const FIELD := Vector2(165.0, 105.0)
+	var bend := Vector2(SurfaceMaterials.macro_at(flat * 0.0011), SurfaceMaterials.macro_at(flat * 0.0013 + Vector2(0.4, 0.4)))
+	var bent := Vector2(0.94 * flat.x - 0.34 * flat.y, 0.34 * flat.x + 0.94 * flat.y) + (bend - Vector2(0.5, 0.5)) * 130.0
+	var scaled := bent / FIELD
+	scaled.x += fposmod(floorf(scaled.y) * 0.618034, 1.0) * 0.8
+	var within := scaled - scaled.floor()
+	return minf(minf(within.x, 1.0 - within.x) * FIELD.x, minf(within.y, 1.0 - within.y) * FIELD.y)
 
 
 static func _ground(key: String, bare: String, bare_color: Vector3, settings: Dictionary) -> ShaderMaterial:
@@ -135,15 +180,17 @@ static func _ground(key: String, bare: String, bare_color: Vector3, settings: Di
 static func fog_over(material: ShaderMaterial, thick: bool) -> bool:
 	if not _cache.values().has(material):
 		return false
-	material.shader = foggy_ground() if thick else load(GROUND_SHADER)
+	for path: String in [GROUND_SHADER, SNOWFIELD_SHADER]:
+		if material.shader in [load(path), _foggy.get(path)]:
+			material.shader = foggy_ground(path) if thick else load(path)
 	return true
 
 
-static func foggy_ground() -> Shader:
-	if _foggy == null:
-		_foggy = Shader.new()
-		_foggy.code = (load(GROUND_SHADER) as Shader).code.replace("shader_type spatial;", "shader_type spatial;\n#define THICK_FOG")
-	return _foggy
+static func foggy_ground(path := GROUND_SHADER) -> Shader:
+	if not _foggy.has(path):
+		_foggy[path] = Shader.new()
+		_foggy[path].code = (load(path) as Shader).code.replace("shader_type spatial;", "shader_type spatial;\n#define THICK_FOG")
+	return _foggy[path]
 
 
 static func _layer(material: ShaderMaterial, layer: String, scan: String, color: Vector3) -> void:

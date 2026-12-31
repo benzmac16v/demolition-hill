@@ -96,18 +96,27 @@ void fragment() {
 	float rut = clamp(ruts.depth / 0.035, 0.0, 1.0) * 0.7 + fine * 0.3;
 	float slush = groove * clamp(smoothstep(0.45, 0.85, rut) * 0.45 + wear.r * 0.55 + (detail - 0.5) * 0.35 + lane * 0.6 + (small - 0.5) * 0.4 - 0.05, 0.0, 1.0);
 
-	Patch place = patch_of(detail);
-	Soil soil = soil_at(loose_surface, loose_detail, at, tiles.x, place, dx, dy);
-	soil.albedo = mix(vec3(dot(soil.albedo, vec3(0.3, 0.6, 0.1))), soil.albedo, 0.5) * loose_tint;
-	soil.height = soil.height * 0.5 + 0.35;
+	Patch place = patch_of(detail, length(VERTEX));
 	// Beside the groove only a boot or a stray car has been.
 	float trodden = clamp(groove * mix(0.5, 1.2, lane) + wear.r * 0.5 + smoothstep(0.5, 0.75, small * 0.5 + macro * 0.5) * 0.5 * (1.0 - cushion), 0.0, 1.0);
+	// Under what everybody drives over there's nothing loose left to look up.
+	bool all_trodden = trodden > 0.97;
+	Soil soil;
+	if (!all_trodden) {
+		soil = soil_at(loose_surface, loose_detail, at, tiles.x, place, dx, dy);
+		soil.albedo = mix(vec3(dot(soil.albedo, vec3(0.3, 0.6, 0.1))), soil.albedo, 0.5) * loose_tint;
+		soil.height = soil.height * 0.5 + 0.35;
+	}
 	if (trodden > 0.02) {
 		Soil trampled = soil_at(trampled_surface, trampled_detail, at, tiles.y, place, dx, dy);
 		// How much of the mud under it shows: hardly any where few have driven.
 		vec3 pale = vec3(dot(trampled.albedo, vec3(0.3, 0.6, 0.1))) * vec3(0.95, 0.99, 1.06) * 0.75 + 0.1;
 		trampled.albedo = mix(pale, trampled.albedo, clamp(groove * 0.3 + slush * 0.9, 0.0, 1.0)) * trampled_tint;
-		lay_over(soil, trampled, trodden, 0.35);
+		if (all_trodden) {
+			soil = trampled;
+		} else {
+			lay_over(soil, trampled, trodden, 0.35);
+		}
 	}
 	float roughness = mix(0.9, 0.68, groove);
 	if (slush > 0.03) {
@@ -119,7 +128,8 @@ void fragment() {
 		lay_over(soil, mud, slush * 0.92, 0.4);
 		// Water stands in the bottom of it.
 		float water = smoothstep(0.42, 0.12, soil.height) * smoothstep(0.3, 0.7, slush);
-		roughness = mix(roughness, mix(0.5, 0.14, water), slush);
+		// Below 0.6 a pixel costs a mirror ray: only for what does mirror.
+		roughness = mix(roughness, mix(0.64, 0.14, water), slush);
 		soil.slope *= 1.0 - water * 0.8;
 		soil.albedo *= 1.0 - water * 0.35;
 	}

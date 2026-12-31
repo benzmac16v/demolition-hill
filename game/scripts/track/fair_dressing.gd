@@ -100,6 +100,7 @@ func _snowy() -> bool:
 func _build_christmas() -> void:
 	var christmas := ChristmasDressing.new()
 	christmas.name = "Christmas"
+	christmas.lit_by_lamps = _look.lamps > 0.0
 	add_child(christmas)
 	# Dimmer than the summer ones, or red and green both burn out to white.
 	_set_bulbs(2.0)

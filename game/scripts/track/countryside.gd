@@ -20,6 +20,9 @@ const NEAR_TREES := 80.0
 ## Beyond this a tree is a few dozen pixels: far ones have fewer sprays.
 const FAR := 190.0
 const SECTORS := 12  # what's behind the camera isn't drawn
+## Of the scanned trees near by, which throw shadows: each piece is drawn again
+## for those, and its trees cost next to nothing.
+const NEAR_SECTORS := 4
 
 const GREENS := [Color(0.1, 0.15, 0.035), Color(0.075, 0.12, 0.03), Color(0.11, 0.15, 0.04), Color(0.085, 0.13, 0.05), Color(0.13, 0.145, 0.04)]
 const PINES := [Color(0.035, 0.07, 0.03), Color(0.045, 0.08, 0.035), Color(0.03, 0.06, 0.035)]
@@ -33,6 +36,7 @@ var planted: Array[Vector3] = []
 var _middle: Vector3
 var _reach: Vector2
 var _shape := FastNoiseLite.new()
+var _folds: FastNoiseLite  # smaller valleys, in the photoreal trial
 var _keep_clear: Array[Rect2] = []
 
 
@@ -45,12 +49,19 @@ func build(track: RaceTrack, look: Dictionary, snowy: bool, plenty: bool) -> voi
 	_shape.seed = 11
 	_shape.frequency = 0.0021
 	_shape.fractal_octaves = 3
+	if Photoreal.on("ground"):
+		_folds = FastNoiseLite.new()
+		_folds.seed = 4
+		_folds.frequency = 0.0021
+		_folds.fractal_octaves = 3
 	# Where people park, and round the Ferris wheel.
 	_keep_clear = [Rect2(bounds.end.x, _middle.z - 65.0, 85.0, 135.0), Rect2(_middle.x - 34.0, bounds.position.y - 75.0, 68.0, 80.0)]
+	if Photoreal.on("ground"):
+		PhotoTrees.set_winter(snowy)
 	_build_hills(snowy, look)
 	_plant(snowy, plenty, look.lamps <= 0.0)
 	_set_haze(_leafy(true), look)
-	if Photoreal.on("ground") and not snowy:
+	if Photoreal.on("ground"):
 		_set_haze(PhotoTrees.material(true), look)
 
 
@@ -82,24 +93,27 @@ func ground_at(turn: float, out: float) -> Vector3:
 	var at := _middle + Vector3(cos(turn), 0.0, sin(turn)) * (_edge(turn) + out)
 	var roll := _shape.get_noise_2d(at.x, at.z) * 0.5 + 0.5
 	at.y = smoothstep(HILLS_FROM, 900.0, out) * (38.0 + 70.0 * roll * roll) - 0.4 * (1.0 - smoothstep(HILLS_FROM, HILLS_FROM + 12.0, out))
+	if _folds != null:
+		# Spurs and gullies: slopes that catch the sun or lie in the shade.
+		at.y += smoothstep(HILLS_FROM + 40.0, 520.0, out) * (_folds.get_noise_2d(at.x, at.z) * 58.0 - 4.0)
 	return at
 
 
 func _build_hills(snowy: bool, look: Dictionary) -> void:
-	const ROUND := 144
-	const RINGS := 26
+	var round_by := 144 if _folds == null else 288
+	var rings := 26 if _folds == null else 60
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
-	for ring in RINGS + 1:
-		var out := lerpf(HILLS_FROM, HILLS_TO, pow(float(ring) / RINGS, 1.6))
-		for step in ROUND:
-			st.add_vertex(ground_at(TAU * step / ROUND, out))
-	for ring in RINGS:
-		for step in ROUND:
-			var a := ring * ROUND + step
-			var b := ring * ROUND + (step + 1) % ROUND
-			for index in [a, a + ROUND, b, b, a + ROUND, b + ROUND]:
+	for ring in rings + 1:
+		var out := lerpf(HILLS_FROM, HILLS_TO, pow(float(ring) / rings, 1.6))
+		for step in round_by:
+			st.add_vertex(ground_at(TAU * step / round_by, out))
+	for ring in rings:
+		for step in round_by:
+			var a := ring * round_by + step
+			var b := ring * round_by + (step + 1) % round_by
+			for index in [a, a + round_by, b, b, a + round_by, b + round_by]:
 				st.add_index(index)
 	st.generate_normals()
 	var hills := MeshInstance3D.new()
@@ -107,7 +121,7 @@ func _build_hills(snowy: bool, look: Dictionary) -> void:
 	hills.mesh = st.commit()
 	var material := ShaderMaterial.new()
 	material.shader = FARMLAND
-	if Photoreal.on("ground") and not snowy:
+	if Photoreal.on("ground"):
 		PhotoGround.farm(material)
 	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	material.set_shader_parameter("snow", 1.0 if snowy else 0.0)
@@ -121,7 +135,8 @@ func _build_hills(snowy: bool, look: Dictionary) -> void:
 # --- Trees ------------------------------------------------------------------------
 
 ## Swaying shadows have every lamp redraw its own each frame, so scanned trees
-## only throw them in `daylight`.
+## only throw them in `daylight`. In winter that's only the nearest: the sun
+## shines through the others.
 func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
@@ -130,25 +145,31 @@ func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 	groves.frequency = 0.011
 	var beds := {}
 	var near := []  # scanned trees that get a mesh as well
-	var scanned := Photoreal.on("ground") and not snowy
-	# Groves near by (the snow level has its own wood there), then the hills.
-	for stretch: Array in [[GROVES_FROM, FAR, 0 if snowy else (420 if plenty else 260), 0.08], [FAR, 800.0, 2400 if plenty else 1100, 0.26]]:
+	var scanned := Photoreal.on("ground")
+	# Groves near by (the old snow level has its own wood there), then the hills.
+	for stretch: Array in [[GROVES_FROM, FAR, 0 if snowy and not scanned else (420 if plenty else 260), 0.08], [FAR, 800.0, 2400 if plenty else 1100, 0.26]]:
 		var left: int = stretch[2]
 		if scanned:
-			left = int(left * (PhotoTrees.MORE if stretch[1] > FAR else 1.0))
+			left = int(left * ((PhotoTrees.MORE_IN_WINTER if snowy else PhotoTrees.MORE) if stretch[1] > FAR else 1.0))
 		for attempt in left * 12:
 			if left == 0:
 				break
 			var turn := rng.randf() * TAU
 			var out := lerpf(stretch[0], stretch[1], pow(rng.randf(), 0.8))
 			var at := ground_at(turn, out)
-			if groves.get_noise_2d(at.x, at.z) < stretch[3] or _keep_clear.any(func(rect: Rect2) -> bool: return rect.has_point(Vector2(at.x, at.z))):
+			# On the hills many of them stand in rows, where fields meet.
+			var hedge: bool = scanned and stretch[1] > FAR and attempt % 3 != 0
+			if hedge and PhotoGround.hedge_at(Vector2(at.x, at.z)) > 5.0:
+				continue
+			if not hedge and groves.get_noise_2d(at.x, at.z) < stretch[3]:
+				continue
+			if _keep_clear.any(func(rect: Rect2) -> bool: return rect.has_point(Vector2(at.x, at.z))):
 				continue
 			left -= 1
 			planted.append(at)
-			var kind := Kind.CONIFER if snowy or groves.get_noise_2d(at.x * 0.4 + 900.0, at.z * 0.4) > 0.12 else (Kind.TALL if rng.randf() < 0.2 else Kind.BROADLEAF)
+			var kind := Kind.CONIFER if (snowy and not scanned) or groves.get_noise_2d(at.x * 0.4 + 900.0, at.z * 0.4) > 0.12 else (Kind.TALL if rng.randf() < 0.2 else Kind.BROADLEAF)
 			# Scanned trees of all kinds are drawn together.
-			var key := [0 if scanned else kind, out >= FAR, int(turn / TAU * SECTORS)]
+			var key := [0 if scanned else kind, out >= FAR, int(turn / TAU * (NEAR_SECTORS if scanned and out < FAR else SECTORS))]
 			if not beds.has(key):
 				beds[key] = []
 			if not scanned:
@@ -156,13 +177,13 @@ func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 				continue
 			var close := plenty and out < NEAR_TREES and near.size() < PhotoTrees.MOST_NEAR
 			beds[key].append(PhotoTrees.pick(standing(at, kind, rng), kind, rng, close))
-			if close:
+			if beds[key].back()[1].a >= 100.0:  # it gets a mesh
 				near.append(beds[key].back())
-	for bed in PhotoTrees.meshes("Trees_near", near, daylight):
+	for bed in PhotoTrees.meshes("Trees_near", near, daylight and not snowy):
 		add_child(bed)
 	for key: Array in beds:
 		if scanned:
-			add_child(PhotoTrees.bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], beds[key], true, daylight and not key[1]))
+			add_child(PhotoTrees.bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], beds[key], true, daylight and not key[1] and not snowy))
 			continue
 		add_child(bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], tree(key[0], key[1]), beds[key], true))
 

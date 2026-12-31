@@ -31,14 +31,17 @@ vec4 _piece(float index) {
 	return vec4(fract(index * vec2(0.6180, 0.7548)), cos(turn), sin(turn));
 }
 
-// `noise` 0-1, changing over a few metres.
-Patch patch_of(float noise) {
+// `noise` 0-1, changing over a few metres. `dist` metres from the camera a scan
+// is little more than its mean colour: where two pieces meet needs no blending
+// there, which would look up both.
+Patch patch_of(float noise, float dist) {
 	float at = noise * 9.0;
 	float index = floor(at);
 	Patch p;
 	p.a = _piece(index);
 	p.b = _piece(index + 1.0);
-	p.mix_b = smoothstep(0.36, 0.64, at - index) * step(0.5, dh_terrain_detail);
+	float soft = mix(0.1, 0.012, smoothstep(12.0, 35.0, dist));
+	p.mix_b = smoothstep(0.5 - soft, 0.5 + soft, at - index) * step(0.5, dh_terrain_detail);
 	return p;
 }
 

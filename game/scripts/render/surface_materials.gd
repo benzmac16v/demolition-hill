@@ -66,6 +66,13 @@ static func deck(set_name: String, metal: float, scale: float, mud: float) -> Sh
 	return _cache[key]
 
 
+## What a shader reads from it at `uv`, near enough.
+static func macro_at(uv: Vector2) -> float:
+	var noise := macro_noise_image()
+	var size := noise.get_size()
+	return noise.get_pixel(posmod(int(floorf(uv.x * size.x)), size.x), posmod(int(floorf(uv.y * size.y)), size.y)).r
+
+
 ## Clay oval. Each track gets its own copy so its wear map is its own.
 static func track(wear_map: Texture2D = null) -> ShaderMaterial:
 	if Photoreal.on("ground"):
@@ -166,6 +173,8 @@ static func fairground(snow := false) -> ShaderMaterial:
 
 
 static func _snowfield() -> ShaderMaterial:
+	if Photoreal.on("ground"):
+		return PhotoGround.snowfield(0.25, 135.0)
 	if not _cache.has("snowfield"):
 		var material := ShaderMaterial.new()
 		material.shader = GROUND_SHADER
@@ -205,8 +214,8 @@ static func infield() -> ShaderMaterial:
 
 ## The back of a banked turn: rough grass, not worn.
 static func embankment(snow := false) -> Material:
-	if Photoreal.on("ground") and not snow:
-		return PhotoGround.embankment()
+	if Photoreal.on("ground"):
+		return PhotoGround.snowfield(0.05) if snow else PhotoGround.embankment()
 	return fresh_snow() if snow else pbr("grass004", 0.0, 0.4, Color(0.62, 0.68, 0.58))
 
 
