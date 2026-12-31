@@ -317,7 +317,6 @@ static func look_of(node: GeometryInstance3D, material: Material, average: Calla
 		if not shader.get_shader_parameter("painted"):
 			look.color *= average.call(shader.get_shader_parameter("albedo_tex"))
 			look.metal = shader.get_shader_parameter("metal") if shader.get_shader_parameter("metal") else 0.0
-	elif kind == "car_lamp":
 	elif kind in ["car_lamp", "car_lamp_photo"]:
 		look.color = Color(0.2, 0.2, 0.2)
 		look.glow = Color.WHITE * LAMP_GLOW
