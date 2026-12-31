@@ -77,6 +77,32 @@ What the people wear and are made of, all CC0 from the asset packs on the
 
 They're made from sliders and resemble nobody in particular.
 
+### Photoreal ground trial
+
+Only used with `--photoreal=ground`. The ground scans were packed by
+`scripts/pack-ground-textures.py`, the trees photographed from sixteen sides by
+`scripts/bake-tree-views.py` and `scripts/pack-tree-views.sh`, and the plants
+and stones cut down by `scripts/build-ground-cover.py` and
+`scripts/pack-plant-texture.py`.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/textures/photoreal/rocky_trail_02/` | Amal Kumar | [Poly Haven: Rocky Trail 02](https://polyhaven.com/a/rocky_trail_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/brown_mud_02/` | Rob Tuytel | [Poly Haven: Brown Mud 02](https://polyhaven.com/a/brown_mud_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/brown_mud_03/` | Rob Tuytel | [Poly Haven: Brown Mud 03](https://polyhaven.com/a/brown_mud_03) | CC0 1.0 |
+| `game/assets/textures/photoreal/brown_mud_dry/` | Rob Tuytel | [Poly Haven: Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) | CC0 1.0 |
+| `game/assets/textures/photoreal/grass_ground/` | Charlotte Baglioni | [Poly Haven: Grass Ground](https://polyhaven.com/a/grass_ground) | CC0 1.0 |
+| `game/assets/textures/photoreal/gravel_ground_01/` | Rob Tuytel | [Poly Haven: Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/broad_a/` | Rico Cilliers | [Poly Haven: Tree Small 02](https://polyhaven.com/a/tree_small_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/broad_b/` | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 01](https://polyhaven.com/a/island_tree_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/broad_c/` | Rob Tuytel, Rico Cilliers | [Poly Haven: Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/fir_a/`, `fir_b/` | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/fir_c/` | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | CC0 1.0 |
+| `game/assets/textures/photoreal/plants/grass.webp` and the grass in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/plants/dandelion.webp` and the weeds in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Dandelion 01](https://polyhaven.com/a/dandelion_01) | CC0 1.0 |
+| `game/assets/models/photoreal/ground_cover.glb` (clods) | Greg Zaal, Jenelle van Heerden | [Poly Haven: Namaqualand Stones 01](https://polyhaven.com/a/namaqualand_stones_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/grass004/` | ambientCG | [Grass004](https://ambientcg.com/a/Grass004) | CC0 1.0 |
+
 ## Fonts
 
 | Path | Author | Source | License |

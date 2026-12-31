@@ -143,7 +143,12 @@ func _set_sky() -> void:
 			env.fog_aerial_perspective = 0.0
 		var ground := SurfaceMaterials.fairground(_snowy())
 		ground.set_shader_parameter("horizon_energy", 0.0)  # Countryside is out there
-		for material: ShaderMaterial in [ground, SurfaceMaterials.infield()]:
+		var grounds: Array[ShaderMaterial] = [ground, SurfaceMaterials.infield()]
+		if Photoreal.on("ground") and not _snowy():
+			grounds.append(PhotoGround.embankment())
+			# The wall's material outlives the round: no clay on it beside asphalt.
+			SurfaceMaterials.wall().set_shader_parameter("dust", PhotoGround.DRY_CLAY * 0.8 if PhotoGround.covers(_track.paving) else Vector3.ZERO)
+		for material in grounds:
 			if material.shader != null:
 				SurfaceMaterials.fog_over(material, weather == Conditions.Weather.FOG)
 			material.set_shader_parameter("fog_color", env.fog_light_color)
@@ -182,6 +187,9 @@ func _set_sky() -> void:
 		sun.light_volumetric_fog_energy = 0.0
 		var toward := panorama_direction(_look.sun)
 		sun.global_basis = Basis.looking_at(-toward, Vector3.UP if absf(toward.y) < 0.99 else Vector3.FORWARD)
+		if PhotoGround.covers(_track.paving):
+			var clay := (_track.get_node("TrackSurface") as MeshInstance3D).material_override as ShaderMaterial
+			PhotoGround.light(clay, toward, 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0)
 
 
 ## The string lights, wheel and stand lamps at `level` when they're lit; in
@@ -237,6 +245,11 @@ func _build_infield() -> void:
 					# UV.x: 1 at the track's edge, where the grass wears away.
 					st.set_uv(Vector2(1.0 - clampf(depths[k] / 40.0, 0.0, 1.0), 0.0))
 					st.add_vertex(corners[k])
+	if PhotoGround.covers(_track.paving) and _light_budget() >= 16:
+		var cover := PhotoCover.new()
+		cover.name = "Grass"
+		add_child(cover)
+		cover.build(_track)
 	if not any:
 		return  # an arena has no infield
 	st.generate_tangents()
@@ -245,7 +258,7 @@ func _build_infield() -> void:
 	mesh.mesh = st.commit()
 	mesh.material_override = SurfaceMaterials.fairground(true) if _snowy() else SurfaceMaterials.infield()
 	add_child(mesh)
-	if _light_budget() >= 16 and not _snowy():  # not on the Low and Deck presets
+	if _light_budget() >= 16 and not _snowy() and not Photoreal.on("ground"):  # not on the Low and Deck presets
 		var grass := InfieldGrass.new()
 		grass.name = "Grass"
 		add_child(grass)
@@ -796,8 +809,12 @@ func _build_props() -> void:
 			var kind := Countryside.Kind.CONIFER if rng.randf() < 0.3 else Countryside.Kind.BROADLEAF
 			if not beds.has(kind):
 				beds[kind] = []
-			beds[kind].append([Countryside.standing(place.origin, kind, rng), Countryside.foliage(kind, false, rng)])
+			beds[kind].append([Countryside.standing(place.origin, kind, rng), PhotoTrees.tint(rng) if Photoreal.on("ground") else Countryside.foliage(kind, false, rng)])
 		for kind: Countryside.Kind in beds:
+			if Photoreal.on("ground"):
+				for bed in PhotoTrees.beds("Props_tree%d" % kind, kind, beds[kind], false, _look.lamps <= 0.0):
+					add_child(bed)
+				continue
 			add_child(Countryside.bed("Props_tree%d" % kind, Countryside.tree(kind, false), beds[kind]))
 		places.erase("tree")
 	for kind: String in places:
