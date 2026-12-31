@@ -12,16 +12,18 @@ extends Node
 ## Shaders that open holes where the vertex colour is clear.
 const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite", "car_paint_photo"]
 ## Shaders whose vertex colours are a code for something else, not a colour.
-const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground"]
+const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "carpaint", "track_dirt_photo", "ground_photo"]
 ## Marks the detailed one of two figures; rays make do with the other.
 const FINER := &"finer"
 ## Set on scenery too far off to throw light on anything here, or get any.
 const APART := &"apart"
 ## Not worth a ray: too small, too many.
-const LEFT_OUT := ["cigarette_smoke", "grass_blades"]
-const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "car_tire_photo": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "driver_photo": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22)}
+## The photoreal trial's people are only in their seats once their shader has
+## bent them, and its fence is blended, so what's behind it fills the pixel.
+const LEFT_OUT := ["cigarette_smoke", "grass_blades", "person", "chain_link", "grass_photo", "tree_views"]
+const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "driver_photo": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22), "carpaint": Color(0.22, 0.21, 0.2), "track_dirt_photo": Color(0.24, 0.17, 0.115), "ground_photo": Color(0.12, 0.11, 0.05), "car_tire_photo": Color(0.035, 0.033, 0.03)}
 const MAIN_TEXTURE := {"track_dirt": "groove_albedo", "track_asphalt": "a_albedo", "track_snow": "packed_albedo", "terrain_ground": "a_albedo",
-	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex"}
+	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex", "wall": "albedo_tex"}
 const TINT := {"track_dirt": "clay_tint", "track_asphalt": "tint", "terrain_ground": "tint", "wall_concrete": "tint"}
 ## Which rays can meet a thing: SOLID stops them; SCREEN (chain-link) only
 ## answers when asked what a pixel is made of, as rays mostly go through.
@@ -56,6 +58,8 @@ class Thing:
 	var mask := SOLID
 
 var root: Node
+## What rays can hit this frame. Only what's shown: the card refuses the whole
+## scene if one shape in it is gone, and hidden or removed things lose theirs.
 var instances: Array[RDAccelerationStructureInstance] = []
 var tlas: RID
 var things_buffer: RID
@@ -71,6 +75,9 @@ var _triangle_count := 0
 var _triangle_room := 0
 var _thing_count := 0
 var _thing_room := 0
+var _copy_count := 0
+var _copy_room := 0
+var _changed := false
 var _averages := {}
 # The engine wants every object to name a hit shader, though rays traced from
 # a compute shader never run one: a pipeline that only exists to provide it.
@@ -92,6 +99,8 @@ func setup(scene_root: Node) -> void:
 	for node in _pending:
 		_add(node)
 	_pending.clear()
+	follow_all()
+	_copy_room = _copy_count + SPARE_THINGS
 	_triangle_room = _triangle_count + SPARE_TRIANGLES
 	_thing_room = _thing_count + SPARE_THINGS
 	_triangles.resize(_triangle_room * TRIANGLE_BYTES)
@@ -143,7 +152,7 @@ func build() -> bool:
 	if instances.is_empty():
 		return false
 	if not tlas.is_valid():
-		tlas = _device.tlas_create(instances.size() + SPARE_THINGS, RenderingDevice.ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT)
+		tlas = _device.tlas_create(_copy_room, RenderingDevice.ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT)
 	return tlas.is_valid() and _device.tlas_build(tlas, instances) == OK
 
 
@@ -169,8 +178,22 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(node) and node.is_inside_tree():
 			_add(node)
 	_pending.clear()
+	follow_all()
+
+
+func follow_all() -> void:
+	var gone := false
 	for thing in _things:
 		_follow(thing)
+		gone = gone or not is_instance_valid(thing.node)
+	if gone:
+		_things = _things.filter(func(thing: Thing) -> bool: return is_instance_valid(thing.node))
+	if _changed:
+		_changed = false
+		instances.clear()
+		for thing in _things:
+			if thing.shown:
+				instances.append_array(thing.placed)
 
 
 func _on_node_added(node: Node) -> void:
@@ -226,9 +249,9 @@ func _add(node: GeometryInstance3D) -> void:
 			instance.flags = RenderingDevice.ACCELERATION_STRUCTURE_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT
 			instance.blas = shape.blas
 			thing.placed.append(instance)
-		if tlas.is_valid() and instances.size() + copies.size() > _thing_room:
+		if _copy_room > 0 and _copy_count + copies.size() > _copy_room:
 			return
-		instances.append_array(thing.placed)
+		_copy_count += copies.size()
 		_write_thing(look_of(node, material, _average), shape.first_triangle)
 		_things.append(thing)
 
@@ -287,6 +310,13 @@ static func look_of(node: GeometryInstance3D, material: Material, average: Calla
 			look.color = (look.color as Color).lerp(Color.WHITE * (look.color as Color).get_luminance(), 0.3) * 0.65
 		elif kind == "trailer_deck":
 			look.metal = 0.5
+	elif kind == "surface":
+		# Paint, or the scan with a tint (see PhotorealFair.SURFACES).
+		var tint = shader.get_shader_parameter("tint")
+		look.color = (tint as Color).srgb_to_linear() if tint is Color else Color.WHITE
+		if not shader.get_shader_parameter("painted"):
+			look.color *= average.call(shader.get_shader_parameter("albedo_tex"))
+			look.metal = shader.get_shader_parameter("metal") if shader.get_shader_parameter("metal") else 0.0
 	elif kind in ["car_lamp", "car_lamp_photo"]:
 		look.color = Color(0.2, 0.2, 0.2)
 		look.glow = Color.WHITE * LAMP_GLOW
@@ -403,5 +433,6 @@ func _follow(thing: Thing) -> void:
 				thing.placed[i].transform = at * thing.copies[i]
 	if visible != thing.shown:
 		thing.shown = visible
+		_changed = true
 		for instance in thing.placed:
 			instance.mask = thing.mask if visible else 0

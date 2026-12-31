@@ -46,8 +46,11 @@ func build(track: RaceTrack, look: Dictionary, snowy: bool, plenty: bool) -> voi
 	# Where people park, and round the Ferris wheel.
 	_keep_clear = [Rect2(bounds.end.x, _middle.z - 65.0, 85.0, 135.0), Rect2(_middle.x - 34.0, bounds.position.y - 75.0, 68.0, 80.0)]
 	_build_hills(snowy, look)
-	_plant(snowy, plenty)
+	_plant(snowy, plenty, look.lamps <= 0.0)
 	_set_haze(_leafy(true), look)
+	if Photoreal.on("ground") and not snowy:
+		for material in PhotoTrees.far_materials():
+			_set_haze(material, look)
 
 
 ## The sky behind it all.
@@ -103,6 +106,8 @@ func _build_hills(snowy: bool, look: Dictionary) -> void:
 	hills.mesh = st.commit()
 	var material := ShaderMaterial.new()
 	material.shader = FARMLAND
+	if Photoreal.on("ground") and not snowy:
+		PhotoGround.farm(material)
 	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	material.set_shader_parameter("snow", 1.0 if snowy else 0.0)
 	_set_haze(material, look)
@@ -114,16 +119,21 @@ func _build_hills(snowy: bool, look: Dictionary) -> void:
 
 # --- Trees ------------------------------------------------------------------------
 
-func _plant(snowy: bool, plenty: bool) -> void:
+## Swaying shadows have every lamp redraw its own each frame, so scanned trees
+## only throw them in `daylight`.
+func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	var groves := FastNoiseLite.new()
 	groves.seed = 5
 	groves.frequency = 0.011
 	var beds := {}
+	var scanned := Photoreal.on("ground") and not snowy
 	# Groves near by (the snow level has its own wood there), then the hills.
 	for stretch: Array in [[GROVES_FROM, FAR, 0 if snowy else (420 if plenty else 260), 0.08], [FAR, 800.0, 2400 if plenty else 1100, 0.26]]:
 		var left: int = stretch[2]
+		if scanned:
+			left = int(left * (PhotoTrees.MORE if stretch[1] > FAR else 1.0))
 		for attempt in left * 12:
 			if left == 0:
 				break
@@ -138,8 +148,12 @@ func _plant(snowy: bool, plenty: bool) -> void:
 			var key := [kind, out >= FAR, int(turn / TAU * SECTORS)]
 			if not beds.has(key):
 				beds[key] = []
-			beds[key].append([standing(at, kind, rng), foliage(kind, snowy, rng)])
+			beds[key].append([standing(at, kind, rng), PhotoTrees.tint(rng) if scanned else foliage(kind, snowy, rng)])
 	for key: Array in beds:
+		if scanned:
+			for made in PhotoTrees.beds("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], key[0], beds[key], true, daylight and not key[1]):
+				add_child(made)
+			continue
 		add_child(bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], tree(key[0], key[1]), beds[key], true))
 
 

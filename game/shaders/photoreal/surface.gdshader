@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Anything built for the photoreal trial's fairground: a scanned material, or
+// paint over steel, that ages where scripts/photoreal/fairkit.py says it does.
+// UV is in metres. COLOR: r = light that gets there, g = corners and edges,
+// b = where dirt gathers.
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+#include "res://shaders/include/weather.gdshaderinc"
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D macro_noise : filter_linear_mipmap_anisotropic, repeat_enable;
+// Metres one copy of the scan covers.
+uniform float tile = 2.0;
+uniform vec3 tint : source_color = vec3(1.0);
+// 1: `tint` is a coat of paint and the scan only lends it its unevenness.
+uniform float painted : hint_range(0.0, 1.0) = 0.0;
+uniform float metal : hint_range(0.0, 1.0) = 0.0;
+// 1: wood under the paint, not steel, so it wears to the scan.
+uniform float wooden : hint_range(0.0, 1.0) = 0.0;
+uniform float bump : hint_range(0.0, 2.0) = 1.0;
+uniform float gloss : hint_range(0.0, 1.0) = 0.5;
+// How far gone it is: rust, and bare corners.
+uniform float wear : hint_range(0.0, 1.0) = 0.3;
+uniform float dirt : hint_range(0.0, 1.5) = 0.6;
+// 1: clay in two wheel tracks along the trailer.
+uniform float tracks : hint_range(0.0, 1.0) = 0.0;
+
+// Years of weather: runs, damp and patches that differ from bay to bay.
+uniform float stains : hint_range(0.0, 1.0) = 0.0;
+// Metres to a sheet of roofing; each has faded its own way.
+uniform float sheets = 0.0;
+
+varying vec3 world_pos;
+varying vec3 world_up;
+varying vec3 local_pos;
+varying float lateral;
+
+void vertex() {
+	local_pos = VERTEX;
+	lateral = VERTEX.x;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_up = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
+
+float noise_at(vec2 at) {
+	return texture(macro_noise, at).r;
+}
+
+void fragment() {
+	vec2 at = UV;
+	vec2 uv = vec2(at.x, -at.y) / tile;
+	vec3 scan = texture(albedo_tex, uv).rgb;
+	vec3 orm = texture(orm_tex, uv).rgb;
+	float broad = noise_at(at * 0.21 + local_pos.xz * 0.05);
+	float mid = noise_at(at * vec2(0.9, 1.1) + 0.3);
+	float fine = noise_at(at * 4.3 + 0.7);
+	vec3 albedo = mix(scan * tint, tint * mix(0.78, 1.08, broad), painted);
+	float rough = mix(orm.g, mix(0.75, 0.22, gloss) + (mid - 0.5) * 0.3, painted);
+	float metallic = metal * (1.0 - painted);
+	vec2 lean = (texture(normal_tex, uv).rg * 2.0 - 1.0) * bump * mix(1.0, mix(0.25, 0.9, wooden), painted);
+
+	// Corners first, then in from there; steel shines through before it rusts.
+	float gone = COLOR.g * 0.22 + broad * 0.35 + mid * 0.45 + fine * 0.28 + (1.0 - orm.r) * 0.2;
+	float bare = smoothstep(1.02 - wear * 0.5, 1.1 - wear * 0.5, gone);
+	float pitted = dot(texture(rust_albedo, uv * tile * 0.5).rgb, vec3(0.33));
+	vec3 rusty = mix(vec3(0.045, 0.02, 0.012), vec3(0.3, 0.125, 0.05), smoothstep(0.02, 0.3, pitted) * 0.7 + fine * 0.3);
+	rusty = mix(rusty, scan * 0.9, wooden);
+	albedo = mix(albedo, rusty, bare * max(painted, metal));
+	float shine = bare * smoothstep(0.55, 0.65, fine) * COLOR.g * (1.0 - wooden);
+	albedo = mix(albedo, vec3(0.42, 0.4, 0.38), shine * 0.6 * painted);
+	metallic = mix(metallic, shine * 0.8, bare);
+	rough = mix(rough, mix(0.86, 0.4, shine), bare * max(painted, metal));
+	// Rust runs down from it.
+	float run = smoothstep(0.52, 0.75, noise_at(vec2(at.x * 3.1, at.y * 0.22)) * 0.7 + broad * 0.35) * wear * painted * (1.0 - wooden * 0.7);
+	albedo = mix(albedo, albedo * vec3(0.62, 0.44, 0.32), run * 0.7);
+
+	if (stains > 0.0) {
+		vec2 flat_at = world_pos.xz;
+		float along = world_pos.x + world_pos.z;
+		float wall = 1.0 - smoothstep(0.4, 0.8, abs(world_up.y));
+		float big = noise_at(flat_at * 0.13 + world_pos.y * 0.07);
+		float damp = noise_at(flat_at * 0.41 + vec2(world_pos.y * 0.3, 0.2));
+		// Water comes over an edge and dries on its way down.
+		float runs = smoothstep(0.5, 0.72, noise_at(vec2(along * 0.9, world_pos.y * 0.09)) * 0.75 + noise_at(vec2(along * 3.7, 0.4)) * 0.3) * wall;
+		float pools = smoothstep(0.52, 0.6, damp) * (1.0 - smoothstep(0.6, 0.78, damp) * 0.6) * (1.0 - wall);
+		albedo *= mix(1.0, mix(0.55, 1.2, smoothstep(0.3, 0.7, big)), stains);
+		albedo = mix(albedo, albedo * vec3(0.42, 0.4, 0.37), clamp(runs * 0.8 + pools * 0.6, 0.0, 1.0) * stains);
+		// Gum, spilt drinks, cigarette ends.
+		float spots = smoothstep(0.72, 0.76, noise_at(flat_at * 6.1)) * (1.0 - wall) * (1.0 - painted);
+		albedo = mix(albedo, albedo * 0.35, spots * 0.7 * stains);
+		rough = clamp(rough - pools * 0.12 * stains, 0.05, 1.0);
+	}
+	if (sheets > 0.0) {
+		float sheet = floor(local_pos.x / sheets);
+		float own = fract(sin(sheet * 12.7 + floor(world_pos.x * 0.17 + world_pos.z * 0.17) * 3.1) * 437.5);
+		albedo *= mix(0.62, 1.25, own);
+		// Laps rust first, and so do the lines of screws.
+		float lap = smoothstep(0.05, 0.0, abs(fract(local_pos.x / sheets) - 0.02) * sheets);
+		float screws = smoothstep(0.09, 0.0, abs(fract(local_pos.z / 1.12 + 0.08) - 0.5) * 1.12) * mid;
+		albedo = mix(albedo, rusty, clamp(lap * 0.55 * mid * 1.6 + screws * 0.8, 0.0, 0.85));
+	}
+
+	// Clay, thickest where it was thrown or carried.
+	float relief = 1.0 - orm.r;
+	float lie = COLOR.b * dirt * 0.95 + (mid - 0.5) * 0.8 + (fine - 0.5) * 0.5 + (broad - 0.5) * 0.6 + relief * 0.25;
+	float lane = tracks * exp(-pow((abs(lateral) - 0.78) / 0.25, 2.0));
+	lie += lane * 0.55 - tracks * 0.06;
+	float mud = smoothstep(0.52, 0.86, lie);
+	float dust = clamp(COLOR.b * dirt, 0.0, 1.0) * (0.35 + 0.35 * mid);
+	vec3 clay = texture(mud_albedo, at * 0.5).rgb * vec3(0.98, 0.9, 0.8);
+	// Rolled flat in bars by the tread.
+	float bars = smoothstep(0.35, 0.6, abs(fract(local_pos.z * 9.0 + abs(lateral) * 3.0) - 0.5) * 2.0);
+	clay *= mix(1.0, 0.72 + 0.4 * bars, lane);
+	albedo = mix(albedo, albedo * 0.5 + vec3(0.16, 0.1, 0.06) * 0.6, dust);
+	albedo = mix(albedo, clay, mud * 0.94);
+	rough = mix(rough, 0.9, max(mud, dust));
+	metallic *= (1.0 - mud) * (1.0 - dust * 0.7);
+	lean = mix(lean, (texture(mud_normal, at * 0.5).rg * 2.0 - 1.0), mud * 0.85);
+
+	ALBEDO = albedo * mix(1.0, 0.6, dh_wet);
+	ROUGHNESS = clamp(rough * mix(1.0, 0.5, dh_wet), 0.06, 1.0);
+	METALLIC = metallic;
+	SPECULAR = 0.4;
+	AO = mix(0.25, 1.0, COLOR.r) * mix(1.0, orm.r, 0.7);
+	AO_LIGHT_AFFECT = 0.35;
+	NORMAL_MAP = vec3(lean * 0.5 + 0.5, 1.0);
+	NORMAL_MAP_DEPTH = 1.0;
+}

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Trial of photorealistic assets, off unless the game is started with
-#   -- --photoreal=car,ground,fair
+#   -- --photoreal=car,ground,fair,light
 # (any of them, or "all"), so old and new can be compared in the same round.
 class_name Photoreal
 extends RefCounted
 
-const PARTS := ["car", "ground", "fair"]
+const PARTS := ["car", "ground", "fair", "light"]
 
 
 static func on(part: String) -> bool:

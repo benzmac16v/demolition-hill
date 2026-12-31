@@ -121,3 +121,57 @@ func test_ray_tracing_stays_off_below_the_high_preset() -> void:
 	# Assert
 	assert_true(not settings.ray_traced(), "on at Medium")
 	settings.free()
+
+
+func _thing(scene: RayScene, node: GeometryInstance3D) -> RayScene.Thing:
+	var thing := RayScene.Thing.new()
+	thing.node = node
+	thing.shape = RayScene.Shape.new()
+	thing.shape.mesh = BoxMesh.new()
+	thing.copies = [Transform3D()]
+	thing.placed = [RDAccelerationStructureInstance.new()]
+	scene._things.append(thing)
+	return thing
+
+
+func test_ray_scene_removed_and_hidden_things_leave_the_list() -> void:
+	# Arrange: one shape that's gone from the card spoils the whole scene, as
+	# the shader warm-up's did when a round had loaded.
+	var scene := RayScene.new()
+	var nodes: Array[MeshInstance3D] = []
+	for i in 3:
+		nodes.append(MeshInstance3D.new())
+		spawn(nodes[i])
+		_thing(scene, nodes[i])
+	scene.follow_all()
+	assert_true(scene.size() == 3, "%d of 3 to begin with" % scene.size())
+
+	# Act
+	nodes[0].free()
+	nodes[1].visible = false
+	scene.follow_all()
+
+	# Assert
+	assert_true(scene.size() == 1 and scene.instances[0] == scene._things[1].placed[0], "%d left, want the last one" % scene.size())
+	nodes[1].visible = true
+	scene.follow_all()
+	assert_true(scene.size() == 2, "shown again, but rays still miss it")
+	scene.free()
+
+
+func test_sun_data_points_at_the_sun_and_carries_its_brightness() -> void:
+	# Arrange: straight down.
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color.WHITE
+	sun.light_energy = 4.0
+	spawn(sun)
+	sun.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+
+	# Act
+	var data := RayLighting.sun_data(sun)
+
+	# Assert
+	assert_almost(data[1], 1.0, "should point up at the sun", 1e-4)
+	assert_almost(data[4], 4.0, "brightness", 1e-4)
+	sun.visible = false
+	assert_almost(RayLighting.sun_data(sun)[4], 0.0, "a hidden sun gives no light", 1e-4)

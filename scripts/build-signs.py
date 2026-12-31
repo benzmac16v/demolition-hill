@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Paints the made-up sponsor boards and the start gantry banner.
 
-Usage: build-signs.py <output png>
+Usage: build-signs.py <output png or jpg> [times as large]
 
 One 1024 x 1280 sheet of eight 8:1.25 strips; needs Pillow and the URW base35
 fonts. Every business is fictional.
@@ -11,7 +11,8 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1024, 160
+SCALE = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+W, H = 1024 * SCALE, 160 * SCALE
 FONTS = "/usr/share/fonts/urw-base35/"
 SIGNS = [
     # text, small print, font, paint, lettering
@@ -40,12 +41,13 @@ def main():
     for i, (text, small, font, paint, ink) in enumerate(SIGNS):
         top = i * H
         draw.rectangle((0, top, W, top + H), fill=paint)
-        draw.rectangle((9, top + 9, W - 10, top + H - 10), outline=ink, width=4)
+        edge = 9 * SCALE
+        draw.rectangle((edge, top + edge, W - edge - 1, top + H - edge - 1), outline=ink, width=4 * SCALE)
         middle = top + (H * 0.58 if not small else H * 0.42)
-        draw.text((W / 2, middle), text, font=fit(draw, text, font, 104 if not small else 88, W - 70), fill=ink, anchor="mm")
+        draw.text((W / 2, middle), text, font=fit(draw, text, font, (104 if not small else 88) * SCALE, W - 70 * SCALE), fill=ink, anchor="mm")
         if small:
-            draw.text((W / 2, top + H * 0.8), small, font=ImageFont.truetype(FONTS + "NimbusSansNarrow-Bold.otf", 26), fill=ink, anchor="mm")
-    sheet.save(sys.argv[1], optimize=True)
+            draw.text((W / 2, top + H * 0.8), small, font=ImageFont.truetype(FONTS + "NimbusSansNarrow-Bold.otf", 26 * SCALE), fill=ink, anchor="mm")
+    sheet.save(sys.argv[1], optimize=True, quality=92)
 
 
 if __name__ == "__main__":
