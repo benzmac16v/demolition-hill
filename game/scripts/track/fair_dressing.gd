@@ -74,12 +74,16 @@ func _ready() -> void:
 	_build_grandstand()
 	if Photoreal.on("light") and _look.lamps > 0.0:
 		_light_the_straight()
+	if Photoreal.on("light") and weather == Conditions.Weather.CLEAR and daytime != Conditions.Daytime.NIGHT:
+		_light_from_the_track()
 	_build_booths()
 	_build_props()
 	_build_ferris_wheel()
 	if PhotorealFair.on():
 		PhotorealFair.set_winter(_snowy())
 		_build_clutter()
+		if daytime == Conditions.Daytime.NIGHT:
+			_spare_the_lamps()
 	if _snowy():
 		_build_christmas()
 	elif _track.is_raining():
@@ -368,6 +372,35 @@ func _build_towers() -> void:
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
 		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
+
+
+## What the sunlit track throws back up under the stand's roof.
+func _light_from_the_track() -> void:
+	const OUT := 22.0
+	const SHARE := 0.11
+	var stand := _track.stand()
+	var bounce := SpotLight3D.new()
+	bounce.name = "TrackBounce"
+	bounce.light_color = (_look.sun_color as Color) * Color(1.0, 0.86, 0.7)
+	bounce.light_energy = _look.sun_energy * SHARE
+	bounce.light_specular = 0.0
+	bounce.light_volumetric_fog_energy = 0.0
+	bounce.spot_range = 48.0
+	bounce.spot_attenuation = 0.0
+	bounce.spot_angle = 60.0
+	bounce.spot_angle_attenuation = 0.4
+	add_child(bounce)
+	bounce.global_position = stand.front - stand.back * OUT + Vector3.UP
+	bounce.look_at(stand.front + Vector3.UP * 4.0, Vector3.UP)
+
+
+## Nobody sees the shadows of what stands in the dark behind the fence, but
+## every floodlight would draw them again each frame.
+func _spare_the_lamps() -> void:
+	for node in find_children("*", "GeometryInstance3D", true, false):
+		for unseen: String in ["Back_", "ParkedCars", "CoveredCars", "FairPickups", "Barns"]:
+			if node.name.begins_with(unseen):
+				(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Lamps along the edge of the stand's roof, for the track in front of it: the
