@@ -6,6 +6,9 @@
 class_name DamageVisuals
 extends Node3D
 
+## A panel took a new shape.
+signal reshaped
+
 const ZONE_FRONT := 0
 const ZONE_REAR := 1
 const ZONE_LEFT := 2
@@ -353,6 +356,8 @@ func _rebuild(entry: Dictionary, bent := true) -> void:
 	mesh.clear_surfaces()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], entry.lods, flags)
 	instance.material_override = material
+	if bent:
+		reshaped.emit()
 
 
 func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles3D:

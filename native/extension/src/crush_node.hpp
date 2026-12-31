@@ -64,6 +64,12 @@ public:
                                               const godot::PackedVector3Array& original_normals,
                                               const godot::PackedFloat32Array& wear, double bend_scale);
 
+    // The vertices named by `which`, moved into the car's space.
+    static godot::PackedVector3Array picked(const godot::PackedVector3Array& vertices,
+                                            const godot::PackedInt32Array& which, const godot::Transform3D& to_car);
+    // `indices`, each `by` higher: for joining one mesh on to another.
+    static godot::PackedInt32Array shifted(const godot::PackedInt32Array& indices, int by);
+
 protected:
     static void _bind_methods();
 };

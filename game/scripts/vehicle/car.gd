@@ -87,6 +87,8 @@ func _ready() -> void:
 	# Wheels roll over fallen bumpers instead of climbing them.
 	wheel_collision_mask &= ~LooseParts.DEBRIS_LAYER
 	_apply_paint()
+	if PhotorealCar.wanted(body_style):
+		CarShadow.install(self)
 	var twist := BodyTwist.new()
 	twist.name = "BodyTwist"
 	add_child(twist)

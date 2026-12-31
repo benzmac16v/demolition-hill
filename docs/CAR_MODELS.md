@@ -148,7 +148,12 @@ A model without vertex colours is painted all over.
 (`PhotorealCar`, `car_paint_photo.gdshader`), with a softer-edged cab and one of
 four people from MakeHuman at the wheel (`PhotorealDriver`). It breaks the budgets above on
 purpose: `Body` and `Cabin` have about 19,800 triangles, though coarser versions
-for a distance come with them. To rebuild it, with Blender, numpy, scipy and
+for a distance come with them. What the cast gives a driver (hat, beard, long hair,
+sunglasses, cigarette) is a mesh of its own per person, named after them:
+`YoungBeerHelmet`, `OldMoustache`. The bodywork casts its shadow through one
+joined shape (`CarShadow`); a part that comes loose casts its own again.
+
+To rebuild it, with Blender, numpy, scipy and
 Pillow (`AO.png` is made by the first command and read by the second):
 
 ```sh
