@@ -463,6 +463,9 @@ def build_top():
     skin("top", place, outline, creases, up, lambda m: ["Hood"] * len(m), swap=True, rim=True)
     backing(parts["Body"], place, outline, up, True)
     # Trunk lid.
+    if S.TRUNK_FRONT > S.END:
+        cowl(((S.HOOD_BACK, -1),))
+        return
     us = np.concatenate([np.linspace(S.TRUNK_FRONT, S.END - S.ROUND, 18), np.linspace(S.END - S.ROUND, S.U_END, 4)[1:]])
     outline = np.concatenate([np.stack([np.full(len(us), S.LID), us], 1), np.stack([np.linspace(S.LID, -S.LID, 25)[1:-1], np.full(23, S.U_END)], 1),
                               np.stack([np.full(len(us), -S.LID), us[::-1]], 1), np.stack([np.linspace(-S.LID, S.LID, 25)[1:-1], np.full(23, S.TRUNK_FRONT)], 1)])
@@ -470,9 +473,14 @@ def build_top():
     creases += [(np.stack([np.linspace(-S.LID + 0.03, S.LID - 0.03, 24), np.full(24, u)], 1), False) for u in (S.U_END - 0.012, S.END - S.ROUND)]
     skin("top", place, outline, creases, up, lambda m: ["Trunk"] * len(m), swap=True, rim=True)
     backing(parts["Body"], place, outline, up, True)
-    # Cowl, between the hood and the windscreen, and the deck behind the glass.
+    cowl(((S.HOOD_BACK, -1), (S.TRUNK_FRONT, 1)))
+
+
+def cowl(edges):
+    """Between the hood and the windscreen, and the deck behind the rear glass."""
+    place = lambda x, u: S.top(x, u)
     xs = np.linspace(-S.LID, S.LID, 25)
-    for edge, end, dip in ((S.HOOD_BACK, -1, -0.02), (S.TRUNK_FRONT, 1, 0.02)):
+    for edge, end in edges:
         glass = S.cab_end(end, xs, S.deck_foot(end, xs)) - end * 0.03
         outline = np.concatenate([np.stack([xs, np.full(25, edge)], 1), np.stack([xs, glass], 1)[::-1]])
         skin("top", place, outline, [], up, lambda m: ["Body"] * len(m), swap=True)
@@ -512,8 +520,9 @@ def build_ends():
             depth = 0.150 if end < 0 else 0.035  # room for a radiator behind the grille
             back = p - [0, 0, end * depth]
             ribbon(parts["Body"], np.array([p, back]), np.array([inward, inward]), BLACK)
-            # Chrome frame standing a little proud.
-            sweep(parts["Fittings"], p + inward * 0.004, n, [[-0.02, -0.011], [0.004, -0.011], [0.010, -0.006], [0.010, 0.006], [0.004, 0.011], [-0.02, 0.011]], CHROME, True)
+            # Chrome frame standing a little proud, except round mere slots.
+            if np.ptp(p[:, 1]) > 0.1:
+                sweep(parts["Fittings"], p + inward * 0.004, n, [[-0.02, -0.011], [0.004, -0.011], [0.010, -0.006], [0.010, 0.006], [0.004, 0.011], [-0.02, 0.011]], CHROME, True)
             lo, hi = loop.min(0), loop.max(0)
             gx, gy = np.meshgrid(np.linspace(lo[0], hi[0], 25 if end < 0 else 9), np.linspace(lo[1], hi[1], 4), indexing="ij")
             q = S.face(end)(gx.ravel(), gy.ravel()) - [0, 0, end * depth]
@@ -540,7 +549,7 @@ def inward_of(p, n):
 
 def build_cab():
     top_y = S.cab_y(S.ROOF_AT)
-    fs = np.linspace(-0.03, S.ROOF_AT, 12)
+    fs = np.linspace(S.CAB_FOOT, S.ROOF_AT, 12)
     front, back = S.cab_side_range(fs)
     ys = S.cab_y(fs)
     zs_top = np.linspace(front[-1], back[-1], 22)[1:-1]
@@ -554,7 +563,7 @@ def build_cab():
         for w in windows:
             keep &= ~inside(m, w)
         return np.where(keep, "Cabin", "")
-    skin("cab", S.cab_side, outline, [(w, True) for w in windows] + near, right, sort, 0.055)
+    skin("cab", S.cab_side, outline, [(w, True) for w in windows] + near, right, sort, S.CAB_STEP)
     part = half["Cabin"]
     for w in windows:
         p, n = outline_on(S.cab_side, w, right)
@@ -586,7 +595,7 @@ def build_cab():
         into = inward_of(p, n)
         reveal(parts["Cabin"], p, n, 0.03, into, RUBBER)
         sweep(parts["Cabin"], p - into * 0.010, n, [[-0.002, -0.011], [0.004, -0.011], [0.008, -0.003], [0.008, 0.004], [0.003, 0.011], [-0.002, 0.011]], CHROME, True)
-        if end > 0:
+        if end > 0 and S.TRUNK_FRONT < S.END:
             # What's left of the high shelf behind the seat.
             shelf = np.linspace(-0.72, 0.72, 9)
             q = np.concatenate([np.stack([shelf, np.full(9, S.CAB_LOW + 0.012), S.cab_end(1, shelf, 0.02) - d], 1) for d in (0.02, 0.24)])
@@ -686,6 +695,36 @@ def radiator(fit, wide):
     for side_ in (-1, 1):
         block(fit, (0.120, 0.250, 0.010), np.array([0.415 * side_, 0.025, back - 0.020]), (0.075, 0.045, 0.030, 0.6), 0.004)
     disc(fit, np.array([-0.22, 0.052, back - 0.012]), [0, 0, -1], 0.044, 0.030, (0.028, 0.027, 0.026, 0.6), 18, 0.008)
+
+
+LAMP_BOWL = 4.5       # added to the glass's UV: a round lamp, for car_lamp_photo.gdshader
+
+
+def round_lamp(side_, middle, r, within):
+    """A sealed beam in a deep painted bucket, a chromed ring round the glass.
+    The bucket stays between the heights `within`."""
+    fit = parts["Fittings"]
+    x, y = middle[0] * side_, middle[1]
+    at = S.face(-1)(np.array([x]), np.array([y]))[0] + [0, 0, 0.050]
+    rings, around = np.linspace(0, 1, 7), np.linspace(0, 2 * np.pi, 32, endpoint=False)
+    a, b = np.cos(around), np.sin(around)
+    p, n, uv = [], [], []
+    for k in rings:
+        p.append(at + np.stack([a * r * k, b * r * k, np.full(32, -0.024 * (1 - k * k))], 1))
+        n.append(np.stack([a * k * 0.5, b * k * 0.5, -np.ones(32)], 1))
+        uv.append(np.stack([a * k + LAMP_BOWL, b * k], 1))
+    tri = [t for i in range(6) for j in range(32) for t in ((i * 32 + j, i * 32 + (j + 1) % 32, (i + 1) * 32 + j), (i * 32 + (j + 1) % 32, (i + 1) * 32 + (j + 1) % 32, (i + 1) * 32 + j))]
+    parts["Lamps"].add(np.concatenate(p), np.concatenate(n), tri, HEADLIGHT, np.concatenate(uv))
+    # Listed the way `sweep` wants them, whichever side this is.
+    ring = at + np.stack([a * (r + 0.004), b * (r + 0.004), np.zeros(32)], 1)
+    sweep(fit, ring, np.tile([0, 0, -1.0], (32, 1)), [[-0.03, -0.006], [0.006, -0.006], [0.013, 0.0], [0.011, 0.007], [0.003, 0.011], [-0.03, 0.011]], CHROME, True)
+    # The bucket: from the ring out to the edge of the opening.
+    rim = S.face(-1)(x + a * (r + 0.020), np.clip(y + b * (r + 0.020), *within)) + [0, 0, 0.006]
+    foot = at + np.stack([a * (r + 0.008), b * (r + 0.008), np.full(32, 0.004)], 1)
+    inward = np.stack([-a, -b, np.full(32, -0.7)], 1)
+    ribbon(fit, np.array([rim, foot]), np.array([inward, inward]), ARGENT)
+    for turn in (0.8, 2.4, 3.9, 5.5):
+        disc(fit, at + [np.cos(turn) * (r + 0.007), np.sin(turn) * (r + 0.007), -0.010], [0, 0, -1], 0.0045, 0.003, STEEL, 8, 0.001)
 
 
 def wipers(sweeps):
@@ -884,7 +923,9 @@ def bake_ao(path):
         charted &= drawn > 0.15 * real
         # Mirrored charts: bake the right side of them only.
         row = uv[:, 1] * S.SHEET
-        shared = (row < 822) | ((row > 2048) & (row < 2500) & (uv[:, 0] * S.SHEET < 1940))
+        column = uv[:, 0] * S.SHEET
+        x0, y0, x1, y1 = S.CAB_SHARED
+        shared = (row < 822) | ((row > y0) & (row < y1) & (column > x0) & (column < x1))
         left = (shared & (p[:, 0] < 0))[tri].any(1)
         baked = charted & ~left
         for chosen, label in ((baked, "baked"), (~baked, "rest")):
@@ -916,6 +957,8 @@ def finish(generator, wheels):
         parts[wing + "L"] = Part()
         parts[wing + "L"].take(half[wing], True)
     parts.update(wheels)
+    for name in [name for name, part in parts.items() if not part.count]:
+        del parts[name]  # a van has no trunk lid
     args = sys.argv[sys.argv.index("--") + 1:]
     write_glb(args[0], {k: v.arrays() for k, v in parts.items()}, generator)
     if len(args) > 1:

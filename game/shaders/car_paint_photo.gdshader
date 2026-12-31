@@ -49,6 +49,13 @@ uniform vec4 heights = vec4(0.36, 0.72, -1.5, 1.5);
 
 // Twin stripes from nose to tail, brushed on by some earlier owner.
 uniform float stripes = 0.0;
+// Below this height, in metres, the car is cream whatever its colour.
+uniform float two_tone = -9.0;
+// Where on the sheet, in texels, the sides of the cab lie (once for both sides of
+// the car), and what is drawn smaller there than the rest, by how much.
+uniform vec4 cab_sheet = vec4(0.0, 2048.0, 1940.0, 2500.0);
+uniform vec4 small_sheet = vec4(0.0);
+uniform float small_scale = 1.0;
 
 varying vec3 local_pos;
 varying vec3 local_normal;
@@ -183,8 +190,9 @@ void fragment() {
 	// Metres on the sheet. Its sides serve both sides of the car: shift one, or
 	// they'd rust alike.
 	vec2 texel = UV * 4096.0;
-	float two_sided = max(step(texel.y, 822.0), step(2048.0, texel.y) * step(texel.y, 2500.0) * step(texel.x, 1940.0));
-	vec2 metres = UV * SHEET_METRES + seed * vec2(3.17, 1.91) + two_sided * step(0.0, local_pos.x) * vec2(0.83, 0.47);
+	float two_sided = max(step(texel.y, 822.0), step(cab_sheet.x, texel.x) * step(cab_sheet.y, texel.y) * step(texel.x, cab_sheet.z) * step(texel.y, cab_sheet.w));
+	float shrunk = step(small_sheet.x, texel.x) * step(small_sheet.y, texel.y) * step(texel.x, small_sheet.z) * step(texel.y, small_sheet.w);
+	vec2 metres = UV * SHEET_METRES / mix(1.0, small_scale, shrunk) + seed * vec2(3.17, 1.91) + two_sided * step(0.0, local_pos.x) * vec2(0.83, 0.47);
 	metres = mix(metres, flat_at + seed, solid);
 	float upright = 1.0 - smoothstep(0.45, 0.8, abs(n.y));
 	float flat_top = smoothstep(0.45, 0.95, n.y);
@@ -206,6 +214,9 @@ void fragment() {
 		base = mix(base, picture.rgb, picture.a);
 	}
 #endif
+	if (local_pos.y < two_tone && painted > 0.5) {
+		base = vec3(0.60, 0.565, 0.47);
+	}
 	if (stripes > 0.5 && painted > 0.5 && (n.y > 0.35 || abs(n.z) > 0.5)) {
 		float off = abs(local_pos.x);
 		float soft = max(px, 0.0015);  // no fwidth() here: undefined where this branch begins

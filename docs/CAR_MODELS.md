@@ -144,11 +144,11 @@ A model without vertex colours is painted all over.
 
 ## The photoreal trial
 
-`-- --photoreal=car` swaps the sedan and the muscle car for modelled ones with
+`-- --photoreal=car` swaps the sedan, the muscle car and the van for modelled ones with
 scanned materials (`PhotorealCar`, `car_paint_photo.gdshader`), with a
 softer-edged cab and one of four people from MakeHuman at the wheel
 (`PhotorealDriver`). They break the budgets above on purpose: `Body` and `Cabin`
-have about 19,800 triangles in the sedan and 14,200 in the muscle car, though
+have about 14,000 to 20,000 triangles between them, though
 coarser versions for a distance come with them. What the cast gives a driver
 (hat, beard, long hair, sunglasses, cigarette) is a mesh of its own per person,
 named after them: `YoungBeerHelmet`, `OldMoustache`. The bodywork casts its
@@ -156,7 +156,7 @@ shadow through one joined shape (`CarShadow`); a part that comes loose casts its
 own again.
 
 To rebuild them, with Blender, numpy, scipy and Pillow (`AO.png` is made by the
-first command and read by the second), with `sedan` or `muscle` for STYLE:
+first command and read by the second), with `sedan`, `muscle` or `van` for STYLE:
 
 ```sh
 blender -b -P scripts/photoreal/STYLE_mesh.py -- game/assets/photoreal/STYLE.glb AO.png
@@ -171,8 +171,8 @@ To add another style, start from `muscle_shape.py` (measurements and curves) and
 `muscle_mesh.py` (face, tail and trim); the rest is in `car_mesh.py`. Keep the
 cab's size and lean from `CarBodyBuilder.STYLES`, or the cage and driver won't
 fit, copy the import settings of the sedan's files, and add a line to
-`PhotorealCar.BODIES`. The kit knows cars with a hood, a trunk and a cab between
-them; vans, wagons and hatchbacks need a tail of their own first.
+`PhotorealCar.BODIES`. `van_shape.py` shows how to do without a trunk and how to
+lay the sheet out for a longer roof.
 
 ## Licensing and look
 

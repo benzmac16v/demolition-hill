@@ -145,14 +145,16 @@ def cab(z, y):
         rust = np.maximum(rust, 0.45 * np.exp(-d / 0.02))
     gap = np.where((y > S.cab_y(0.05)) & (y < S.cab_y(0.92)), gap, 1.0)
     rust = np.maximum(rust, 0.55 * np.exp(-np.maximum(y - S.cab_y(0.03), 0) / 0.05))
-    return fold(gap) * 0.7, gap, edge, rust, np.ones_like(z)
+    pressed, dark = S.cab_details(z, y)
+    return fold(gap) * 0.7 + pressed, np.where(dark > 0.5, 0.0, gap), edge, rust, np.ones_like(z)
 
 
 def glass(end):
     def paint(x, y):
         d = to_line(x, y, S.screen(end), True)
         rust = 0.6 * np.exp(-d / 0.025)
-        return np.zeros_like(x), np.full(x.shape, 1.0), 0.3 * np.exp(-d / 0.01), rust, np.ones_like(x)
+        pressed, dark = S.end_details(end, x, y)
+        return pressed, np.where(dark > 0.5, 0.0, 1.0), 0.3 * np.exp(-d / 0.01), rust, np.ones_like(x)
     return paint
 
 
@@ -162,7 +164,8 @@ def end_face(end):
         gap = np.where(np.abs(x) < S.LID, np.abs(y - lid), np.hypot(np.abs(x) - S.LID, y - lid))
         rust = 0.4 * np.exp(-gap / 0.03) + 0.6 * np.exp(-np.maximum(y + 0.34, 0) / 0.08)
         edge = np.exp(-((gap - 0.0062) / 0.0025) ** 2) * 0.8
-        return fold(gap), gap, edge, rust, np.ones_like(x)
+        pressed, dark = S.end_details(end, x, y)
+        return fold(gap) + pressed, np.where(dark > 0.5, 0.0, gap), edge, rust, np.ones_like(x)
     return paint
 
 

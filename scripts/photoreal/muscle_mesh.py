@@ -13,7 +13,6 @@ import muscle_shape as M  # noqa: E402  (first: it changes sedan_shape)
 import sedan_shape as S  # noqa: E402
 from car_mesh import *  # noqa: E402,F403
 
-LAMP_BOWL = 4.5       # added to the glass's UV: a round lamp, for car_lamp_photo.gdshader
 DULL = (0.030, 0.030, 0.031, 0.6)
 
 
@@ -103,39 +102,12 @@ def bumpers():
         disc(parts["RearBumper"], np.array([x, 0.066, 2.548]), [0, 0, 1], 0.006, 0.003, CHROME, 8)
 
 
-def round_lamp(side_):
-    """A sealed beam in a deep painted bucket, a chromed ring round the glass."""
-    fit = parts["Fittings"]
-    x, y = M.LAMP[0] * side_, M.LAMP[1]
-    at = S.face(-1)(np.array([x]), np.array([y]))[0] + [0, 0, 0.050]
-    r = M.LAMP_RADIUS
-    rings, around = np.linspace(0, 1, 7), np.linspace(0, 2 * np.pi, 32, endpoint=False)
-    a, b = np.cos(around), np.sin(around)
-    p, n, uv = [], [], []
-    for k in rings:
-        p.append(at + np.stack([a * r * k, b * r * k, np.full(32, -0.024 * (1 - k * k))], 1))
-        n.append(np.stack([a * k * 0.5, b * k * 0.5, -np.ones(32)], 1))
-        uv.append(np.stack([a * k + LAMP_BOWL, b * k], 1))
-    tri = [t for i in range(6) for j in range(32) for t in ((i * 32 + j, i * 32 + (j + 1) % 32, (i + 1) * 32 + j), (i * 32 + (j + 1) % 32, (i + 1) * 32 + (j + 1) % 32, (i + 1) * 32 + j))]
-    parts["Lamps"].add(np.concatenate(p), np.concatenate(n), tri, HEADLIGHT, np.concatenate(uv))
-    # Listed the way `sweep` wants them, whichever side this is.
-    ring = at + np.stack([a * (r + 0.004), b * (r + 0.004), np.zeros(32)], 1)
-    sweep(fit, ring, np.tile([0, 0, -1.0], (32, 1)), [[-0.03, -0.006], [0.006, -0.006], [0.013, 0.0], [0.011, 0.007], [0.003, 0.011], [-0.03, 0.011]], CHROME, True)
-    # The bucket: from the ring out to the edge of the opening.
-    rim = S.face(-1)(x + a * (r + 0.020), np.clip(y + b * (r + 0.020), -0.070, 0.142)) + [0, 0, 0.006]
-    foot = at + np.stack([a * (r + 0.008), b * (r + 0.008), np.full(32, 0.004)], 1)
-    inward = np.stack([-a, -b, np.full(32, -0.7)], 1)
-    ribbon(fit, np.array([rim, foot]), np.array([inward, inward]), ARGENT)
-    for turn in (0.8, 2.4, 3.9, 5.5):
-        disc(fit, at + [np.cos(turn) * (r + 0.007), np.sin(turn) * (r + 0.007), -0.010], [0, 0, -1], 0.0045, 0.003, STEEL, 8, 0.001)
-
-
 def front():
     fit = parts["Fittings"]
     face = S.face(-1)
     rng = np.random.default_rng(11)
     for side_ in (-1, 1):
-        round_lamp(side_)
+        round_lamp(side_, M.LAMP, M.LAMP_RADIUS, (-0.070, 0.142))
         # Thin horizontal slats over a few uprights, knocked about in places.
         inner, outer = 0.052, 0.574
         for k, y in enumerate(np.linspace(-0.048, 0.120, 9)):

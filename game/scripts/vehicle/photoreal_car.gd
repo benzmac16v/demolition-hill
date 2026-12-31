@@ -17,11 +17,16 @@ const CAB_SHADER := preload("res://shaders/car_interior_photo.gdshader")
 ## the hood, front of the first door, between the doors, back of the last one),
 ## `heights` (foot of the cab, roof, front and rear axle), where the number goes
 ## on door and roof, the height of the bumpers, and the wheel that goes with it.
+## The van's sheet is laid out differently: `cab_sheet` is where the sides of its
+## box are and `small_sheet` where its roof is, drawn smaller than the rest.
 const BODIES := {
 	CarBodyBuilder.Style.SEDAN: {"model": "sedan", "sheets": "sheet", "joints": Vector4(-1.03, -0.926, 0.25, 1.13), "heights": Vector4(0.36, 0.72, -1.5, 1.5),
 		"door_number": -0.33, "roof_number": 0.37, "bumper": -0.215, "wheel": "WheelCover", "stripes": 0.0},
 	CarBodyBuilder.Style.MUSCLE: {"model": "muscle", "sheets": "muscle", "joints": Vector4(-0.53, -0.428, 0.90, 0.90), "heights": Vector4(0.45, 0.68, -1.475, 1.475),
 		"door_number": 0.24, "roof_number": 0.56, "bumper": -0.185, "wheel": "WheelMag", "stripes": 1.0},
+	CarBodyBuilder.Style.VAN: {"model": "van", "sheets": "van", "joints": Vector4(-1.86, -1.12, -0.19, -0.19), "heights": Vector4(0.40, 1.16, -1.6, 1.6),
+		"door_number": -0.655, "roof_number": 0.40, "bumper": -0.25, "wheel": "WheelSteel", "stripes": 0.0,
+		"two_tone": 0.0, "cab_sheet": Vector4(955, 3195, 4096, 4000), "small_sheet": Vector4(0, 2048, 1300, 2600), "small_scale": 0.4},
 }
 ## Radius of the modelled wheels; other sizes are scaled from it.
 const WHEEL_RADIUS := 0.36
@@ -65,7 +70,9 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	cabin.set_instance_shader_parameter("number", Vector4(made.roof_number, 0.0, tens, ones))
 	var half: float = p.length * 0.5
 	# [holder, mesh's node, mesh, zone, pops at, tears off at, opens to, air]
-	for lid in [["HoodPanel", "Hood", "Hood", Car.Zone.FRONT, 60.0, 16.0, 1.45, 1.0], ["TrunkPanel", "TrunkLid", "Trunk", Car.Zone.REAR, 55.0, 6.0, 1.3, 0.15]]:
+	for lid: Array in [["HoodPanel", "Hood", "Hood", Car.Zone.FRONT, 60.0, 16.0, 1.45, 1.0], ["TrunkPanel", "TrunkLid", "Trunk", Car.Zone.REAR, 55.0, 6.0, 1.3, 0.15]]:
+		if not has_mesh(lid[2], style):
+			continue  # a van has no trunk
 		var bounds := mesh_of(lid[2], style).get_aabb()
 		var hood: bool = lid[2] == "Hood"
 		var hinge := Vector3(0.0, bounds.end.y - 0.02, bounds.end.z if hood else bounds.position.z)
@@ -127,7 +134,7 @@ static func dress_wheels(car: Node3D) -> void:
 		var look: Vector2 = tire.get_instance_shader_parameter("wheel_look")
 		# Covers fly off at the first good knock, and good wheels get sold.
 		var kept: bool = look.x > 0.5 and hash(str(car.name) + wheel) % 100 >= COVERS_LOST
-		tire.mesh = mesh_of(made.wheel, style) if kept else mesh_of("WheelSteel")
+		tire.mesh = mesh_of(made.wheel, style) if kept and has_mesh(made.wheel, style) else mesh_of("WheelSteel")
 		tire.material_override = _wheel_material
 		# Modelled with its outside to the right.
 		tire.transform = Transform3D(Basis(Vector3.UP, PI if wheel.ends_with("L") else 0.0).scaled(size), Vector3.ZERO)
@@ -144,8 +151,9 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 			made.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
 		for sheet: String in ["normal", "mask"]:
 			made.set_shader_parameter("sheet_" + sheet, load("%s%s_%s.png" % [FOLDER, look.sheets, sheet]))
-		for value: String in ["joints", "heights", "stripes"]:
-			made.set_shader_parameter(value, look[value])
+		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale"]:
+			if look.has(value):
+				made.set_shader_parameter(value, look[value])
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		made.set_shader_parameter("digits", load("res://assets/textures/numbers/digits.png"))
 		if art != null:
@@ -183,10 +191,18 @@ static func cab_material() -> ShaderMaterial:
 ## They only leave out vertices, so they still fit once the metal is dented:
 ## DamageVisuals passes them on (see "lods").
 static func mesh_of(title: String, style := CarBodyBuilder.Style.SEDAN) -> ArrayMesh:
+	return _model(style)[title]
+
+
+static func has_mesh(title: String, style: int) -> bool:
+	return _model(style).has(title)
+
+
+static func _model(style: int) -> Dictionary:
 	var model: String = BODIES[style].model
 	if not _meshes.has(model):
 		_meshes[model] = meshes_in("%s%s.glb" % [FOLDER, model])
-	return _meshes[model][title]
+	return _meshes[model]
 
 
 static func meshes_in(model: String) -> Dictionary:

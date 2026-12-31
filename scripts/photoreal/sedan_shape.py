@@ -34,6 +34,9 @@ HOOD_FOLDS = (-0.375, -0.335, -0.012, 0.012, 0.335, 0.375)
 TRUNK_FOLDS = (-0.50, -0.46, 0.46, 0.50)
 BELT_ENDS = 9.0         # how far back the moulding at the foot of the cab runs
 RIBS = (-0.08, 0.90)    # pressed into the roof, from and to
+CAB_FOOT = -0.03        # how far the cab's skin runs down behind the body, as a share of its height
+CAB_STEP = 0.055        # how fine its sides are
+CAB_SHARED = (0, 2048, 1940, 2500)  # where they are on the sheet, once for both sides of the car
 SEAM = 0.0022        # half the open gap between two panels
 CAB = dict(length=2.45, z=0.25, height=0.53, front_rake=0.62, rear_rake=0.38, inset=0.15, bow=0.17, rear_bow=0.13, half=0.92)
 CAB_Y = 0.582904      # middle of the cab
@@ -345,6 +348,15 @@ def nose_openings():
 def side_details(z, v):
     """What a style has pressed into its sides: height of the metal, how dark."""
     return np.zeros_like(z), np.zeros_like(z)
+
+
+def cab_details(z, y):
+    """The same for the sides of the cab, and for nose, tail and rear window frame."""
+    return np.zeros_like(z), np.zeros_like(z)
+
+
+def end_details(end, x, y):
+    return np.zeros_like(x), np.zeros_like(x)
 
 
 def tail_openings():
