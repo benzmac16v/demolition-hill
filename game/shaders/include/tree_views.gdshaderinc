@@ -13,6 +13,7 @@ uniform float span = 1.2;
 uniform vec3 tint = vec3(1.0);
 
 #ifdef FAR_OFF
+#include "res://shaders/include/distance.gdshaderinc"
 uniform vec3 haze_color : source_color = vec3(0.5);
 uniform float haze = 0.0007;
 #endif
@@ -21,6 +22,9 @@ const float VIEWS = 16.0;
 const float COLUMNS = 4.0;
 
 varying flat vec3 leaf_tint;
+varying flat vec3 across; // the card's own right
+varying flat float mirrored; // -1 for every other tree
+varying flat float shade; // clouds over the hills
 varying flat vec2 spin; // cosine and sine of how it's planted
 varying flat float side; // which picture, and how far toward the next
 
@@ -29,12 +33,19 @@ void vertex() {
 	vec2 size = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
 	spin = normalize(vec2(MODEL_MATRIX[0].x, -MODEL_MATRIX[0].z));
 	leaf_tint = INSTANCE_CUSTOM.rgb;
+	// Seen in a mirror it's another tree.
+	mirrored = INSTANCE_CUSTOM.a < 0.5 ? -1.0 : 1.0;
+	shade = 1.0;
+#ifdef FAR_OFF
+	shade = cloud_shade(macro_noise, root.xz);
+#endif
 	// Shadows are drawn from the light, which has a direction and no place.
 	vec3 toward = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : CAMERA_POSITION_WORLD - root;
 	vec2 facing = normalize(toward.xz + vec2(1e-4, 0.0));
 	vec2 own = vec2(spin.x * facing.x - spin.y * facing.y, spin.y * facing.x + spin.x * facing.y);
 	side = fract(atan(own.x, own.y) / TAU) * VIEWS;
 	vec3 right = vec3(facing.y, 0.0, -facing.x);
+	across = right;
 	float up = VERTEX.y * span * size.y;
 	float gust = textureLod(macro_noise, root.xz * 0.01 + TIME * vec2(0.03, 0.02), 0.0).r - 0.5;
 	vec3 at = root + right * (VERTEX.x * span * size.x + gust * VERTEX.y * VERTEX.y * 0.5) + vec3(0.0, up, 0.0);
@@ -50,14 +61,15 @@ vec2 picture(vec2 uv, float number) {
 void fragment() {
 	float from = floor(side);
 	float next = smoothstep(0.35, 0.65, side - from);
-	vec2 dx = dFdx(UV) / COLUMNS;
-	vec2 dy = dFdy(UV) / COLUMNS;
-	vec2 at = picture(UV, next < 0.5 ? from : from + 1.0);
+	vec2 uv = vec2(mirrored < 0.0 ? 1.0 - UV.x : UV.x, UV.y);
+	vec2 dx = dFdx(uv) / COLUMNS;
+	vec2 dy = dFdy(uv) / COLUMNS;
+	vec2 at = picture(uv, next < 0.5 ? from : from + 1.0);
 	vec4 seen = textureGrad(look, at, dx, dy);
 	vec3 faces = textureGrad(shape, at, dx, dy).rgb;
 	if (next > 0.01 && next < 0.99) {
 		// Between two pictures: fade the one into the other.
-		vec4 other = textureGrad(look, picture(UV, next < 0.5 ? from + 1.0 : from), dx, dy);
+		vec4 other = textureGrad(look, picture(uv, next < 0.5 ? from + 1.0 : from), dx, dy);
 		float share = next < 0.5 ? next : 1.0 - next;
 		seen = vec4(mix(seen.rgb, other.rgb, share), mix(seen.a, other.a, share));
 	}
@@ -75,15 +87,20 @@ void fragment() {
 		n.xz = (1.0 - abs(n.zx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
 	}
 	n.xz = vec2(spin.x * n.x + spin.y * n.z, -spin.y * n.x + spin.x * n.z);
+	if (mirrored < 0.0) {
+		n -= 2.0 * dot(n, across) * across;
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz);
 
 	float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
 	float light = mix(0.45, 1.0, faces.b);
-	ALBEDO = seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.55, 1.0, light);
+	ALBEDO = seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25;
-	BACKLIGHT = ALBEDO * vec3(1.5, 1.6, 0.9) * green * light;
+	BACKLIGHT = ALBEDO * vec3(2.1, 2.2, 1.3) * green * light;
 	AO = light;
+	ALBEDO *= shade;
+	BACKLIGHT *= shade;
 	AO_LIGHT_AFFECT = 0.3;
 #ifdef FAR_OFF
 	float hazy = 1.0 - exp(-haze * length(VERTEX));

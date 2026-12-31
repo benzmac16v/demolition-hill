@@ -46,7 +46,7 @@ func build(track: RaceTrack, look: Dictionary, snowy: bool, plenty: bool) -> voi
 	# Where people park, and round the Ferris wheel.
 	_keep_clear = [Rect2(bounds.end.x, _middle.z - 65.0, 85.0, 135.0), Rect2(_middle.x - 34.0, bounds.position.y - 75.0, 68.0, 80.0)]
 	_build_hills(snowy, look)
-	_plant(snowy, plenty)
+	_plant(snowy, plenty, look.lamps <= 0.0)
 	_set_haze(_leafy(true), look)
 	if Photoreal.on("ground") and not snowy:
 		for material in PhotoTrees.far_materials():
@@ -119,7 +119,9 @@ func _build_hills(snowy: bool, look: Dictionary) -> void:
 
 # --- Trees ------------------------------------------------------------------------
 
-func _plant(snowy: bool, plenty: bool) -> void:
+## Swaying shadows have every lamp redraw its own each frame, so scanned trees
+## only throw them in `daylight`.
+func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	var groves := FastNoiseLite.new()
@@ -149,7 +151,7 @@ func _plant(snowy: bool, plenty: bool) -> void:
 			beds[key].append([standing(at, kind, rng), PhotoTrees.tint(rng) if scanned else foliage(kind, snowy, rng)])
 	for key: Array in beds:
 		if scanned:
-			for made in PhotoTrees.beds("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], key[0], beds[key], true, not key[1]):
+			for made in PhotoTrees.beds("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], key[0], beds[key], true, daylight and not key[1]):
 				add_child(made)
 			continue
 		add_child(bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], tree(key[0], key[1]), beds[key], true))

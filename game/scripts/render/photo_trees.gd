@@ -27,10 +27,15 @@ static func beds(title: String, kind: int, trees: Array, beyond: bool, shadows :
 	var sorted: Array[Array] = []
 	for scan in SCANS[kind]:
 		sorted.append([])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = title.hash()
 	for i in trees.size():
 		var which := i % sorted.size()
+		# Woods have saplings and giants, slim ones and wide ones.
+		var size := float(SCANS[kind][which][3]) * lerpf(0.45, 1.25, sqrt(rng.randf()))
+		var wide := size * rng.randf_range(0.85, 1.2)
 		var place: Transform3D = trees[i][0]
-		sorted[which].append([place.scaled_local(Vector3.ONE * float(SCANS[kind][which][3])), trees[i][1]])
+		sorted[which].append([place.scaled_local(Vector3(wide, size, wide)), trees[i][1]])
 	var made: Array[MultiMeshInstance3D] = []
 	for i in sorted.size():
 		if sorted[i].is_empty():
@@ -46,8 +51,10 @@ static func beds(title: String, kind: int, trees: Array, beyond: bool, shadows :
 
 
 static func tint(rng: RandomNumberGenerator) -> Color:
-	var bright := rng.randf_range(0.72, 1.15)
-	return Color(bright * rng.randf_range(0.85, 1.2), bright, bright * rng.randf_range(0.75, 1.05))
+	var bright := rng.randf_range(0.5, 1.15)
+	# From blue-green to olive; the alpha mirrors every other one.
+	var olive := rng.randf()
+	return Color(bright * lerpf(0.85, 1.35, olive), bright, bright * lerpf(1.2, 0.8, olive), float(rng.randi() % 2))
 
 
 ## One metre square, standing on its lower edge.

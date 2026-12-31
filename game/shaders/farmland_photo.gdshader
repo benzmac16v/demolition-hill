@@ -5,6 +5,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_disabled, fog_disabled;
 
+#include "res://shaders/include/distance.gdshaderinc"
+
 uniform sampler2D turf_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D worn_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 turf_mean = vec3(0.106, 0.135, 0.027);
@@ -58,6 +60,6 @@ void fragment() {
 	ALBEDO = mix(field, vec3(0.028, 0.036, 0.014) * mix(0.6, 1.6, finer), hedge * 0.85);
 	ROUGHNESS = 1.0;
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
-	ALBEDO *= 1.0 - hazy;
+	ALBEDO *= cloud_shade(macro_noise, at) * (1.0 - hazy);
 	EMISSION = haze_color * hazy;
 }
