@@ -75,6 +75,7 @@ var crowd_volume := 1.0
 
 ## Whether this copy was started by _restart_for_hdr().
 var _restarted := false
+var _hdr_told := false
 
 
 func _ready() -> void:
@@ -155,6 +156,25 @@ static func hdr_arguments(display: String, wayland_display: String, graphics_dri
 	if display == "Windows" and graphics_driver == "vulkan":
 		return ["--rendering-driver", "d3d12"]
 	return []
+
+
+## What HDR costs this player, for the menu to say once after a start.
+func hdr_news() -> String:
+	if _hdr_told:
+		return ""
+	_hdr_told = true
+	return hdr_cost(hdr, RenderingServer.get_current_rendering_driver_name(), hdr_offer() == HdrOffer.YES,
+		ray_tracing and quality == Quality.HIGH)
+
+
+## `showing` is whether the monitor is in HDR mode. Only Direct3D 12 costs
+## anything: ray tracing.
+static func hdr_cost(wanted: bool, graphics_driver: String, showing: bool, wants_rays: bool) -> String:
+	if not wanted or graphics_driver != "d3d12":
+		return ""
+	if not showing:
+		return "Your monitor isn't in HDR mode. Switch HDR on in Windows' display settings, or off in this game's settings: ray tracing doesn't work with it."
+	return "HDR is on, so ray tracing is off. You can change that in Settings." if wants_rays else ""
 
 
 func _restart_for_hdr() -> void:

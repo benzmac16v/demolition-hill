@@ -93,6 +93,7 @@ func _ready() -> void:
 	else:
 		_open(Game.open_page if _pages.has(Game.open_page) else "home")
 	Game.open_page = ""
+	_set_status(Settings.hdr_news())
 	if not Game.notice.is_empty():
 		_set_status(Game.notice)
 		Game.notice = ""

@@ -86,6 +86,32 @@ func test_hdr_arguments_after_one_restart_are_empty() -> void:
 	assert_true(SETTINGS.hdr_arguments("Windows", "", "vulkan", true).is_empty(), "would restart forever on Windows")
 
 
+func test_hdr_cost_on_a_monitor_without_hdr_says_how_to_fix_it() -> void:
+	assert_true(SETTINGS.hdr_cost(true, "d3d12", false, false).contains("isn't in HDR mode"), "lost ray tracing for nothing, untold")
+
+
+func test_hdr_cost_with_ray_tracing_wanted_says_it_is_off() -> void:
+	assert_true(SETTINGS.hdr_cost(true, "d3d12", true, true).contains("ray tracing is off"), "ray tracing gone, untold")
+
+
+func test_hdr_cost_when_nothing_is_lost_is_empty() -> void:
+	assert_true(SETTINGS.hdr_cost(true, "d3d12", true, false).is_empty(), "ray tracing wasn't wanted")
+	assert_true(SETTINGS.hdr_cost(true, "vulkan", true, true).is_empty(), "Vulkan does both")
+	assert_true(SETTINGS.hdr_cost(false, "d3d12", false, true).is_empty(), "HDR is off")
+
+
+func test_hdr_news_comes_once_a_start() -> void:
+	# Arrange
+	var settings := SETTINGS.new()
+
+	# Act
+	settings.hdr_news()
+
+	# Assert
+	assert_true(settings._hdr_told and settings.hdr_news().is_empty(), "told again after every round")
+	settings.free()
+
+
 func test_hdr_is_off_by_default_and_not_offered_without_a_screen() -> void:
 	# Arrange
 	var settings := SETTINGS.new()
