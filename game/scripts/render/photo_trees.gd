@@ -24,24 +24,36 @@ const KINDS := [
 ]
 ## Which of them stand for each Countryside.Kind.
 const SCANS := [[1, 2, 5, 4, 0, 3, 6], [2, 0, 4], [7, 9, 8, 6]]
+## Those that also come as meshes, for the trees nearest the track; in the order
+## of scripts/pack-near-trees.sh.
+const NEAR := ["broad_b", "broad_c", "broad_d", "broad_e", "fir_a"]
+const MESHES := "res://assets/models/photoreal/trees/"
+## How many of those there are at most.
+const MOST_NEAR := 48
 ## Trees are cheap here, so the hills get woods.
 const MORE := 3.0
 
+static var _meshes := {}
 static var _materials := {}
 static var _card: ArrayMesh
 
 
 ## A tree for Countryside.bed(): one of the scans for that Countryside.Kind, in
 ## a size of its own. `place` is where one of Countryside's trees would stand.
-static func pick(place: Transform3D, kind: int, rng: RandomNumberGenerator) -> Array:
-	var which: int = SCANS[kind][rng.randi() % SCANS[kind].size()]
+## `near` picks one that bed() can also build as a mesh.
+static func pick(place: Transform3D, kind: int, rng: RandomNumberGenerator, near := false) -> Array:
+	var from: Array = SCANS[kind]
+	if near:
+		from = from.filter(func(scan: int) -> bool: return KINDS[scan][0] in NEAR)
+	var which: int = from[rng.randi() % from.size()]
 	# Woods have saplings and giants, slim ones and wide ones.
-	var size := float(KINDS[which][3]) * lerpf(0.45, 1.25, sqrt(rng.randf()))
+	var size := float(KINDS[which][3]) * lerpf(0.75 if near else 0.45, 1.25, sqrt(rng.randf()))
 	var wide := size * rng.randf_range(0.85, 1.2)
 	var bright := rng.randf_range(0.5, 1.15)
 	var olive := rng.randf()  # from blue-green
-	# The shader reads the kind from the alpha, and whether it's mirrored.
-	var look := Color(bright * lerpf(0.85, 1.35, olive), bright, bright * lerpf(1.2, 0.8, olive), which * 2 + rng.randi() % 2)
+	# The shader reads the kind from the alpha, and whether it's mirrored; from
+	# 100 on a mesh takes its place near the camera.
+	var look := Color(bright * lerpf(0.85, 1.35, olive), bright, bright * lerpf(1.2, 0.8, olive), 100 + which * 2 if near else which * 2 + rng.randi() % 2)
 	return [place.scaled_local(Vector3(wide, size, wide)), look]
 
 
@@ -54,6 +66,46 @@ static func bed(title: String, trees: Array, beyond: bool, shadows := false) -> 
 	if shadows:
 		made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return made
+
+
+## The meshes that stand in for those of `trees` picked as near ones, one node
+## for each kind.
+static func meshes(title: String, trees: Array, shadows: bool) -> Array[MultiMeshInstance3D]:
+	var made: Array[MultiMeshInstance3D] = []
+	for i in NEAR.size():
+		var ours := trees.filter(func(tree: Array) -> bool: return tree[1].a >= 100.0 and KINDS[int(tree[1].a - 100.0) / 2][0] == NEAR[i])
+		if ours.is_empty():
+			continue
+		var bed := Countryside.bed("%s_%s" % [title, NEAR[i]], _mesh(NEAR[i]), ours, true)
+		bed.material_override = near_material(i)
+		if shadows:
+			bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		made.append(bed)
+	return made
+
+
+static func _mesh(tree: String) -> Mesh:
+	if not _meshes.has(tree):
+		var scene: Node = (load(MESHES + tree + ".glb") as PackedScene).instantiate()
+		_meshes[tree] = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+		scene.free()
+	return _meshes[tree]
+
+
+static func near_material(which: int) -> ShaderMaterial:
+	var key := NEAR[which] as String
+	if not _materials.has(key):
+		var made := ShaderMaterial.new()
+		made.shader = load("res://shaders/tree_near.gdshader")
+		for picture in ["look", "shape", "bark"]:
+			made.set_shader_parameter(picture, load(VIEWS + "near_%s.webp" % picture))
+		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		made.set_shader_parameter("layer", float(which))
+		for scan: Array in KINDS:
+			if scan[0] == key:
+				made.set_shader_parameter("tint", scan[2])
+		_materials[key] = made
+	return _materials[key]
 
 
 ## One metre square, standing on its lower edge.

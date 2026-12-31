@@ -20,6 +20,7 @@ uniform float haze = 0.0007;
 #endif
 
 #include "res://shaders/include/spill.gdshaderinc"
+#include "res://shaders/include/tree_near.gdshaderinc"
 
 const float VIEWS = 16.0;
 const float COLUMNS = 4.0;
@@ -27,6 +28,7 @@ const float COLUMNS = 4.0;
 varying flat vec3 leaf_tint;
 varying flat float kind;
 varying flat vec3 place;
+varying flat float here; // less than 1 while its mesh is there instead (tree_near.gdshader)
 varying flat vec3 across; // the card's own right
 varying flat float mirrored; // -1 for every other tree
 varying flat float shade; // clouds over the hills
@@ -41,6 +43,11 @@ void vertex() {
 	leaf_tint = INSTANCE_CUSTOM.rgb;
 	// Seen in a mirror it's another tree.
 	int which = int(INSTANCE_CUSTOM.a + 0.5); // twice the kind, and one more for a mirrored tree
+	here = 1.0;
+	if (which >= 100) { // a mesh of it stands in the same place
+		which -= 100;
+		here = near_tree_gone(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	}
 	mirrored = which % 2 == 1 ? -1.0 : 1.0;
 	kind = float(which / 2);
 	float span = spans[which / 2];
@@ -58,7 +65,7 @@ void vertex() {
 	float up = VERTEX.y * span * size.y;
 	float gust = textureLod(macro_noise, root.xz * 0.01 + TIME * vec2(0.03, 0.02), 0.0).r - 0.5;
 	vec3 at = root + right * (VERTEX.x * span * size.x + gust * VERTEX.y * VERTEX.y * 0.5) + vec3(0.0, up, 0.0);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
+	VERTEX = here <= 0.0 ? vec3(0.0) : (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
@@ -69,6 +76,9 @@ vec2 picture(vec2 uv, float number, float rim) {
 }
 
 void fragment() {
+	if (near_tree_dots(FRAGCOORD.xy) >= here) {
+		discard;
+	}
 	float from = floor(side);
 	float next = smoothstep(0.35, 0.65, side - from);
 	vec2 uv = vec2(mirrored < 0.0 ? 1.0 - UV.x : UV.x, UV.y);
