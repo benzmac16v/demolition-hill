@@ -24,7 +24,7 @@ extends RefCounted
 const SPECS := {
 	CarBodyBuilder.Style.SEDAN: {
 		"mass": 1900.0, "power": 1.0, "brakes": 1.0, "rear_brakes": 0.85, "body": 1.0, "firm": 1.0, "lean": 1.0,
-		"height": 0.0, "balance": -0.15, "tires": 10.0, "slip": 0.23,
+		"height": 0.0, "balance": -0.15, "tires": 10.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.98, "give": 0.045, "lock": 38.0,
 		"idle": 700.0, "redline": 5000.0, "curve": "lazy", "ratios": [2.48, 1.48, 1.0],
 		"about": "Soft and steady. No vices, no surprises.",

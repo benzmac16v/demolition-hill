@@ -80,7 +80,7 @@ you leave out follows from the car it's made from (`base`).
 | `height` | Centre of mass, metres above the sedan's | 0 | -1-1 |
 | `balance` | The same, metres behind the middle (- is nose-heavy) | -0.15 | -2-2 |
 | `tires` | How sharply it turns in | 10 | 1-60 |
-| `slip` | How far full throttle spins the wheels with driving help on | 0.23 | 0-10 |
+| `slip` | How far full throttle spins the wheels with driving help on | 0.2 | 0-10 |
 | `front_drive` | Driven wheels: 0 rear, 1 front (with a light twist-beam axle behind), 0.5 all four | 0 | 0-1 |
 | `drag` | How much air it pushes, m² | 0.98 | 0-10 |
 | `final` | Axle ratio. Higher pulls harder and tops out sooner | 2.73 | 0.5-20 |
