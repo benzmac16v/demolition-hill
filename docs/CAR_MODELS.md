@@ -163,6 +163,8 @@ How bent the metal is comes from `DamageVisuals`' mask. The paint shader makes
 creases, buckled edges and sprung paint out of it, which adds no work for the CPU
 when a car is hit.
 
+A car's `seed` decides where it has rusted and which side has caught the mud.
+
 To rebuild them, with Blender, numpy, scipy and Pillow (`AO.png` is made by the
 first command and read by the second), with `sedan`, `muscle`, `van` or `truck`
 for STYLE:

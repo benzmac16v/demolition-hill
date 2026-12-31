@@ -237,7 +237,13 @@ void fragment() {
 	float broad = noise2(metres * 0.23);
 	float mid = noise2(metres * 0.9 + 0.37);
 	float fine = noise2(metres * 3.7);
-	vec4 flake = texture(flakes, metres * 0.62);
+	// Every car has rusted in its own way: the scans lie bigger or smaller on it
+	// and either way round, and some corners of it have had it worse than others.
+	vec4 own = fract(sin(seed * vec4(12.99, 78.23, 37.72, 94.67) + 1.3) * 4375.85);
+	vec2 turned = vec2(own.x > 0.5 ? 1.0 : -1.0, 1.0) * mix(0.52, 0.76, own.y);
+	float corner = noise2(vec2(local_pos.z * 0.085 + own.z * 7.0, local_pos.y * 0.10 + local_pos.x * 0.12 + own.w * 5.0));
+	float neglect = smoothstep(0.34, 0.66, corner);
+	vec4 flake = texture(flakes, metres * turned);
 	vec4 mark = texture(marks, metres * vec2(0.55, 0.5));
 
 	// --- Paint ----------------------------------------------------------------
@@ -324,7 +330,7 @@ void fragment() {
 
 	// --- Rust -------------------------------------------------------------------
 	// The scan's own patches, grown where the car would rot and shrunk elsewhere.
-	float rot = flake.b * 0.62 + (broad - 0.5) * 0.55 + (mid - 0.5) * 0.30 + mask.a * (0.20 + 0.42 * rust_amount) + mask.b * 0.08 + rust_amount * 0.07 - 0.02;
+	float rot = flake.b * 0.62 + (broad - 0.5) * 0.55 + (mid - 0.5) * 0.30 + mask.a * (0.20 + 0.42 * rust_amount) * mix(0.45, 1.30, neglect) + (neglect - 0.5) * 0.07 + mask.b * 0.08 + rust_amount * 0.07 - 0.02;
 	rot -= ink * 0.12;
 	// A rusty panel has gone first where wet lies and the edges are thin; islands
 	// of paint hold on between. Bare steel (code 0.33) is rust all over.
@@ -362,7 +368,7 @@ void fragment() {
 		float lane = noise_flat(vec2(flat_at.x * 7.0 + seed, 0.31), px * 7.0) * 0.55 + noise_flat(vec2(flat_at.x * 23.0 - seed, 0.77), px * 23.0) * 0.45;
 		for (int i = 1; i <= 3; i++) {
 			vec2 above = metres - vec2(0.0, float(i) * 0.075 * mix(0.6, 1.3, lane));
-			float there = texture(flakes, above * 0.62).b * 0.62 + (noise2(above * 0.23) - 0.5) * 0.55 + (noise2(above * 0.9 + 0.37) - 0.5) * 0.30 + mask.a * (0.14 + 0.30 * rust_amount) + rust_amount * 0.07 - 0.02;
+			float there = texture(flakes, above * turned).b * 0.62 + (noise2(above * 0.23) - 0.5) * 0.55 + (noise2(above * 0.9 + 0.37) - 0.5) * 0.30 + mask.a * (0.14 + 0.30 * rust_amount) * mix(0.45, 1.30, neglect) + (neglect - 0.5) * 0.07 + rust_amount * 0.07 - 0.02;
 			bled = max(bled, smoothstep(ROT - 0.10, ROT + 0.02, there) * (1.0 - float(i) * 0.24));
 		}
 		bled *= smoothstep(0.40, 0.62, lane) * upright * painted * (1.0 - rust);
@@ -485,6 +491,9 @@ void fragment() {
 	float dirty = mix(0.26, 1.0, dirt_amount);
 	float thrown = clamp(road * (1.0 - smoothstep(-0.45, 0.35, local_pos.y)) * 1.1 + low * 0.35, 0.0, 1.0) * dirty;
 	// Laid on by height: the clods show first, then the hollows fill.
+	// Who drove through what: one side or end has always caught more of it.
+	float caught = noise2(vec2(local_pos.z * 0.07 + own.w * 9.0, local_pos.x * 0.14 + own.x * 3.0));
+	thrown *= mix(0.55, 1.45, smoothstep(0.32, 0.68, caught));
 	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirty * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirty - 0.58;
 	float mud = smoothstep(0.0, 0.16, cover + (mud_tex.a - 0.5) * 0.75) * (1.0 - flat_top);
 	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * dirt_amount * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
@@ -536,7 +545,7 @@ void fragment() {
 		bump += dings(metres * 1.25 + 5.1, 0.55) * 0.26 + dings(metres * vec2(2.3, 1.7) + 1.7, 0.30) * 0.22;
 		bump += (vec2(mid, fine) - 0.5) * 0.10 * sanded + facet;
 		bump += dings(metres * 3.1, 0.34 + 0.3 * wear) * 0.20 + dings(metres * 7.7 + 3.3, 0.16 + 0.2 * wear) * 0.16;
-		bump += (flake.rg * 2.0 - 1.0) * clamp(lifting * 0.8 + 0.05 + 0.5 * rust * step(rot, ROT + 0.05), 0.0, 1.0);
+		bump += (flake.rg * 2.0 - 1.0) * vec2(sign(turned.x), 1.0) * clamp(lifting * 0.8 + 0.05 + 0.5 * rust * step(rot, ROT + 0.05), 0.0, 1.0);
 		// Blisters: rust pushing the paint up before it breaks through.
 		// Too small to make out from further off.
 		if (px < 0.008) {
