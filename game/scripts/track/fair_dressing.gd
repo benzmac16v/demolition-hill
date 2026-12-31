@@ -815,11 +815,11 @@ func _build_props() -> void:
 			var kind := Countryside.Kind.CONIFER if rng.randf() < 0.3 else Countryside.Kind.BROADLEAF
 			if not beds.has(kind):
 				beds[kind] = []
-			beds[kind].append([Countryside.standing(place.origin, kind, rng), PhotoTrees.tint(rng) if Photoreal.on("ground") else Countryside.foliage(kind, false, rng)])
+			var standing := Countryside.standing(place.origin, kind, rng)
+			beds[kind].append(PhotoTrees.pick(standing, kind, rng) if Photoreal.on("ground") else [standing, Countryside.foliage(kind, false, rng)])
 		for kind: Countryside.Kind in beds:
 			if Photoreal.on("ground"):
-				for bed in PhotoTrees.beds("Props_tree%d" % kind, kind, beds[kind], false, _look.lamps <= 0.0):
-					add_child(bed)
+				add_child(PhotoTrees.bed("Props_tree%d" % kind, beds[kind], false, _look.lamps <= 0.0))
 				continue
 			add_child(Countryside.bed("Props_tree%d" % kind, Countryside.tree(kind, false), beds[kind]))
 		places.erase("tree")

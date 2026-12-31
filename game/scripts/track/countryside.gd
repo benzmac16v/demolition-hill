@@ -49,8 +49,7 @@ func build(track: RaceTrack, look: Dictionary, snowy: bool, plenty: bool) -> voi
 	_plant(snowy, plenty, look.lamps <= 0.0)
 	_set_haze(_leafy(true), look)
 	if Photoreal.on("ground") and not snowy:
-		for material in PhotoTrees.far_materials():
-			_set_haze(material, look)
+		_set_haze(PhotoTrees.material(true), look)
 
 
 ## The sky behind it all.
@@ -145,14 +144,14 @@ func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 			left -= 1
 			planted.append(at)
 			var kind := Kind.CONIFER if snowy or groves.get_noise_2d(at.x * 0.4 + 900.0, at.z * 0.4) > 0.12 else (Kind.TALL if rng.randf() < 0.2 else Kind.BROADLEAF)
-			var key := [kind, out >= FAR, int(turn / TAU * SECTORS)]
+			# Scanned trees of all kinds are drawn together.
+			var key := [0 if scanned else kind, out >= FAR, int(turn / TAU * SECTORS)]
 			if not beds.has(key):
 				beds[key] = []
-			beds[key].append([standing(at, kind, rng), PhotoTrees.tint(rng) if scanned else foliage(kind, snowy, rng)])
+			beds[key].append(PhotoTrees.pick(standing(at, kind, rng), kind, rng) if scanned else [standing(at, kind, rng), foliage(kind, snowy, rng)])
 	for key: Array in beds:
 		if scanned:
-			for made in PhotoTrees.beds("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], key[0], beds[key], true, daylight and not key[1]):
-				add_child(made)
+			add_child(PhotoTrees.bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], beds[key], true, daylight and not key[1]))
 			continue
 		add_child(bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], tree(key[0], key[1]), beds[key], true))
 

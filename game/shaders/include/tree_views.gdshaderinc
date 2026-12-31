@@ -4,13 +4,14 @@
 // each leaf faces, not light, so it's lit like anything else. They're made by
 // scripts/bake-tree-views.py. The instance colour tints it.
 
-uniform sampler2D look : source_color, filter_linear_mipmap, repeat_disable;
-uniform sampler2D shape : filter_linear_mipmap, repeat_disable;
+// One layer for each kind of tree.
+uniform sampler2DArray look : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2DArray shape : filter_linear_mipmap, repeat_disable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
-// How wide and high a picture is, in heights of the tree.
-uniform float span = 1.2;
+// How wide and high a kind's pictures are, in heights of the tree.
+uniform float spans[10];
 // Brings trees scanned in different light to one summer.
-uniform vec3 tint = vec3(1.0);
+uniform vec3 tints[10];
 
 #ifdef FAR_OFF
 #include "res://shaders/include/distance.gdshaderinc"
@@ -22,6 +23,7 @@ const float VIEWS = 16.0;
 const float COLUMNS = 4.0;
 
 varying flat vec3 leaf_tint;
+varying flat float kind;
 varying flat vec3 across; // the card's own right
 varying flat float mirrored; // -1 for every other tree
 varying flat float shade; // clouds over the hills
@@ -34,7 +36,10 @@ void vertex() {
 	spin = normalize(vec2(MODEL_MATRIX[0].x, -MODEL_MATRIX[0].z));
 	leaf_tint = INSTANCE_CUSTOM.rgb;
 	// Seen in a mirror it's another tree.
-	mirrored = INSTANCE_CUSTOM.a < 0.5 ? -1.0 : 1.0;
+	int which = int(INSTANCE_CUSTOM.a + 0.5); // twice the kind, and one more for a mirrored tree
+	mirrored = which % 2 == 1 ? -1.0 : 1.0;
+	kind = float(which / 2);
+	float span = spans[which / 2];
 	shade = 1.0;
 #ifdef FAR_OFF
 	shade = cloud_shade(macro_noise, root.xz);
@@ -65,15 +70,15 @@ void fragment() {
 	vec2 uv = vec2(mirrored < 0.0 ? 1.0 - UV.x : UV.x, UV.y);
 	vec2 dx = dFdx(uv) / COLUMNS;
 	vec2 dy = dFdy(uv) / COLUMNS;
-	vec2 texels = vec2(textureSize(look, 0));
+	vec2 texels = vec2(textureSize(look, 0).xy);
 	float level = clamp(0.5 * log2(max(dot(dx * texels, dx * texels), dot(dy * texels, dy * texels))), 0.0, 7.0);
 	float rim = min(exp2(ceil(level)) * COLUMNS / texels.x, 0.25);
 	vec2 at = picture(uv, next < 0.5 ? from : from + 1.0, rim);
-	vec4 seen = textureGrad(look, at, dx, dy);
-	vec3 faces = textureGrad(shape, at, dx, dy).rgb;
+	vec4 seen = textureGrad(look, vec3(at, kind), dx, dy);
+	vec3 faces = textureGrad(shape, vec3(at, kind), dx, dy).rgb;
 	if (next > 0.01 && next < 0.99) {
 		// Between two pictures: fade the one into the other.
-		vec4 other = textureGrad(look, picture(uv, next < 0.5 ? from + 1.0 : from, rim), dx, dy);
+		vec4 other = textureGrad(look, vec3(picture(uv, next < 0.5 ? from + 1.0 : from, rim), kind), dx, dy);
 		float share = next < 0.5 ? next : 1.0 - next;
 		seen = vec4(mix(seen.rgb, other.rgb, share), mix(seen.a, other.a, share));
 	}
@@ -97,7 +102,7 @@ void fragment() {
 	float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
 	float light = mix(0.45, 1.0, faces.b);
 	// The pictures leave out the light leaves pass on to one another.
-	ALBEDO = 1.4 * seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
+	ALBEDO = 1.4 * seen.rgb * tints[int(kind + 0.5)] * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25;
 	BACKLIGHT = ALBEDO * vec3(2.1, 2.2, 1.3) * green * light;
