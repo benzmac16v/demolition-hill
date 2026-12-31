@@ -432,7 +432,7 @@ void fragment() {
 	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
 	// Drops land ragged, not round.
 	spat += vec2(noise_flat(flat_at * 9.0, px * 9.0) - 0.5, noise_flat(flat_at.yx * 9.0 + 0.4, px * 9.0) - 0.5) * 0.045 + (mud_tex.a - 0.5) * 0.006;
-	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), drops(spat * 121.0 + 3.1, splash * 0.85)));
+	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), px < 0.010 ? drops(spat * 121.0 + 3.1, splash * 0.85) : 0.0));
 	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
 	// The scan has leaves in it: keep its light and dark, in the track's colour.
 	vec3 mud_color = mix(0.55, 1.25, smoothstep(0.02, 0.32, dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1)))) * vec3(0.262, 0.158, 0.094) * mix(1.1, 0.75, dirt_amount);
@@ -479,7 +479,10 @@ void fragment() {
 		bump += dings(metres * 3.1, 0.34 + 0.3 * wear) * 0.20 + dings(metres * 7.7 + 3.3, 0.16 + 0.2 * wear) * 0.16;
 		bump += (flake.rg * 2.0 - 1.0) * clamp(lifting * 0.8 + 0.05 + 0.5 * rust * step(rot, ROT + 0.05), 0.0, 1.0);
 		// Blisters: rust pushing the paint up before it breaks through.
-		bump -= (dings(metres * 34.0, 0.7) + dings(metres * 61.0 + 2.7, 0.6)) * 0.9 * smoothstep(ROT - 0.17, ROT - 0.03, rot) * (1.0 - rust);
+		// Too small to make out from further off.
+		if (px < 0.008) {
+			bump -= (dings(metres * 34.0, 0.7) + dings(metres * 61.0 + 2.7, 0.6)) * 0.9 * smoothstep(ROT - 0.17, ROT - 0.03, rot) * (1.0 - rust);
+		}
 	}
 	bump = mix(bump, rust_bump.rg * 2.0 - 1.0, rust * 0.75);
 	bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.9, mud * 0.85);

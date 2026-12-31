@@ -42,6 +42,9 @@ const MAPS := {"flakes": "flakes", "marks": "marks",
 ## Of a hundred wheel covers that made it to the track, how many are gone.
 const COVERS_LOST := 35
 
+## Parts ray tracing does without: nothing shows whether they're there.
+const TOO_SMALL := ["FrontBumper/Lamps", "MirrorL/PaintTrim", "Exhaust/PaintTrim"]
+
 ## Test hook: as if started with --photoreal=car.
 static var forced := false
 static var _meshes := {}     # model -> {name: ArrayMesh}
@@ -103,6 +106,9 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 		"reach": Vector3(-0.12, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 70.0, "drop_at": 35.0, "max_angle": 1.75})
 	_piece(details, "Exhaust", [_part(style, "PaintTrim", "Exhaust", kinds)], {"zone": Car.Zone.REAR, "hinge": Vector3(0.55, -0.43, half - 0.4), "reach": Vector3(0.0, 0.0, 0.4),
 		"axis": Vector3.RIGHT, "dangle_at": 62.0, "drop_at": 25.0, "max_angle": 1.0})
+	for small: Node in details.find_children("*", "MeshInstance3D", true, false):
+		if str(details.get_path_to(small)) in TOO_SMALL:
+			small.set_meta(RayScene.APART, true)
 	details.add_child(_part(style, "PaintTrim", "Fittings", kinds))
 	details.add_child(_lamps(style, "Lamps"))
 	# A little narrower than the generated car's: this one's doors are pressed in

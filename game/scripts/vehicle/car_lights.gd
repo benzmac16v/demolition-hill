@@ -65,6 +65,7 @@ func _ready() -> void:
 	_glare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glare.extra_cull_margin = 2.0
 	_glare.visibility_range_end = 160.0
+	_glare.set_meta(RayScene.APART, true)  # only a glow, not a thing
 	add_child(_glare)
 
 

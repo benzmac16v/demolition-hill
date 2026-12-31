@@ -144,6 +144,16 @@ func test_photoreal_car_styles_have_materials_of_their_own() -> void:
 	assert_true(sedan.get_shader_parameter("rust_map") == muscle.get_shader_parameter("rust_map"), "the scans are loaded twice")
 
 
+func test_photoreal_car_leaves_small_and_hidden_parts_out_of_ray_tracing() -> void:
+	var car := _car(CarBodyBuilder.Style.SEDAN)
+	await physics_frames(2)
+
+	for path in ["Wheels/FL/Spoke", "Lights/Glare", "Details/MirrorL/PaintTrim", "Details/Exhaust/PaintTrim"]:
+		assert_true(car.get_node(path).has_meta(RayScene.APART), "rays keep up with %s" % path)
+	for path in ["Body", "Details/HoodPanel/Hood", "Details/Lamps"]:
+		assert_true(not car.get_node(path).has_meta(RayScene.APART), "rays miss %s" % path)
+
+
 func test_photoreal_truck_off_keeps_the_generated_one() -> void:
 	var truck := _truck(false)
 	await physics_frames(2)

@@ -2069,6 +2069,7 @@ static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rn
 		var hub := car.get_node_or_null("Wheels/%s/Spoke" % wheel) as Node3D
 		if hub != null:
 			hub.visible = false
+			hub.set_meta(RayScene.APART, true)
 
 
 ## A tyre turned on a lathe around X: rounded shoulders and bulging
