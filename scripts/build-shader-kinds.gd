@@ -43,6 +43,13 @@ func _run() -> void:
 	var photoreal: GDScript = load("res://scripts/render/photoreal.gd")
 	var trial: bool = photoreal.on("ground")
 	if trial:
+		# Only tracks people make themselves have trees inside the fairground.
+		var trees: GDScript = load("res://scripts/render/photo_trees.gd")
+		for shadows in [true, false]:
+			var bed: GeometryInstance3D = trees.bed("Props", [trees.pick(Transform3D.IDENTITY, 0, RandomNumberGenerator.new())], false, shadows)
+			for kind in shader_kinds.kinds_of(bed):
+				kinds[JSON.stringify(kind, "", true)] = kind
+			bed.free()
 		for kind: Dictionary in shader_kinds.all(false):
 			kinds.erase(JSON.stringify(kind, "", true))
 	var lines := kinds.keys()

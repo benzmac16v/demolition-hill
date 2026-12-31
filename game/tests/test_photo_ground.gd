@@ -36,7 +36,7 @@ func test_photo_clay_with_a_wear_map_and_ruts_draws_them() -> void:
 func test_photo_asphalt_and_snow_take_every_setting_the_usual_ones_have() -> void:
 	# What the tyres feel is worked out from these, so what's drawn must be too.
 	for pair: Array in [[SurfaceMaterials.ASPHALT_SHADER, PhotoGround.asphalt().shader, ["patches", "raining"]],
-			[SurfaceMaterials.SNOW_SHADER, PhotoGround.snow_track().shader, ["rut_map", "rut_area", "ruts_from_above"]]]:
+			[SurfaceMaterials.SNOW_SHADER, PhotoGround.snow_track().shader, ["ruts"]]]:
 		var usual := _uniforms(pair[0])
 		var photo := _uniforms(pair[1])
 		for title: String in pair[2] + ["wear_map", "groove_center", "groove_width", "lap_length", "track_width", "start_line"]:
@@ -125,6 +125,8 @@ func test_photoreal_ground_folders_are_all_credited() -> void:
 ## Every uniform's whole declaration, by name.
 func _uniforms(shader: Shader) -> Dictionary:
 	var found := {}
+	if shader.code.contains("ruts.gdshaderinc"):
+		found.ruts = "the ruts as the physics has them"
 	var pattern := RegEx.create_from_string("(?m)^uniform \\w+ (\\w+)[^;]*;")
 	for line in pattern.search_all(shader.code):
 		found[line.get_string(1)] = line.get_string()

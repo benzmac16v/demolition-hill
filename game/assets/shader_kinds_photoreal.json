@@ -28,6 +28,8 @@
 {"format":"34359742471","material":{"shader":"res://shaders/ground_photo.gdshader"},"shadow":true},
 {"format":"34359742479","many":[true,false],"material":{"shader":"res://shaders/photoreal/bulb.gdshader"},"shadow":false},
 {"format":"34359742487","many":[false,false],"material":{"class":"ORMMaterial3D","normal_enabled":true,"vertex_color_use_as_albedo":true},"shadow":true},
+{"format":"34359742487","many":[false,true],"material":{"shader":"res://shaders/tree_views.gdshader"},"shadow":false},
+{"format":"34359742487","many":[false,true],"material":{"shader":"res://shaders/tree_views.gdshader"},"shadow":true},
 {"format":"34359742487","many":[false,true],"material":{"shader":"res://shaders/tree_views_far.gdshader"},"shadow":false},
 {"format":"34359742487","material":{"class":"StandardMaterial3D","emission_enabled":true},"particles":{"class":"ParticleProcessMaterial","collision_mode":1,"emission_shape":3,"particle_flag_rotate_y":true},"shadow":false},
 {"format":"34359742487","material":{"shader":"res://shaders/track_dirt_photo.gdshader"},"shadow":false},
