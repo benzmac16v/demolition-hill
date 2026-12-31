@@ -141,6 +141,8 @@ func _set_sky() -> void:
 		var grounds: Array[ShaderMaterial] = [ground, SurfaceMaterials.infield()]
 		if Photoreal.on("ground") and not _snowy():
 			grounds.append(PhotoGround.embankment())
+			# The wall's material outlives the round: no clay on it beside asphalt.
+			SurfaceMaterials.wall().set_shader_parameter("dust", PhotoGround.DRY_CLAY * 0.8 if PhotoGround.covers(_track.paving) else Vector3.ZERO)
 		for material in grounds:
 			if material.shader != null:
 				SurfaceMaterials.fog_over(material, weather == Conditions.Weather.FOG)
@@ -754,7 +756,6 @@ func _build_props() -> void:
 			beds[kind].append([Countryside.standing(place.origin, kind, rng), PhotoTrees.tint(rng) if Photoreal.on("ground") else Countryside.foliage(kind, false, rng)])
 		for kind: Countryside.Kind in beds:
 			if Photoreal.on("ground"):
-				# Swaying shadows have every lamp redraw its own each frame: only by day.
 				for bed in PhotoTrees.beds("Props_tree%d" % kind, kind, beds[kind], false, _look.lamps <= 0.0):
 					add_child(bed)
 				continue

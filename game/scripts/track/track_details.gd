@@ -131,6 +131,7 @@ func _build_scanned_clods() -> void:
 	rng.seed = 43
 	const KINDS := 4
 	const CRUMB_RANGE := 26.0
+	const AT_THE_WALL := 420  # spilled along the foot of it, on the berm
 	var material := PhotoCover.clod_material()
 	var half := _track.track_width * 0.5
 	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 20.0))
@@ -139,11 +140,13 @@ func _build_scanned_clods() -> void:
 		var center := _track.point_at(sector * (s + 0.5))
 		var big: Array[Array] = [[], [], [], []]
 		var crumbs: Array[Array] = [[], [], [], []]
-		for i in 900:
+		for i in 900 + AT_THE_WALL:
 			var crumb := i >= 260
 			var from_wall := minf(0.25 + (7.0 if crumb else 8.0) * pow(rng.randf(), 1.5 if crumb else 2.2), half)
+			if i >= 900:
+				from_wall = 0.02 + 0.5 * pow(rng.randf(), 1.6)
 			var lateral := (half - from_wall) * (1.0 if rng.randf() < 0.62 else -1.0)
-			var size := rng.randf_range(0.015, 0.04) if crumb else rng.randf_range(0.04, 0.1) * (1.6 if rng.randf() < 0.07 else 1.0)
+			var size := rng.randf_range(0.015, 0.04) * (2.0 if i >= 900 else 1.0) if crumb else rng.randf_range(0.04, 0.1) * (1.6 if rng.randf() < 0.07 else 1.0)
 			if not crumb and from_wall < 1.4 and rng.randf() < 0.16:
 				size = rng.randf_range(0.12, 0.24)  # where no wheel has broken it up
 			var along := sector * (s + rng.randf())

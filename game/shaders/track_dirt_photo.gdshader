@@ -77,6 +77,12 @@ float relief(vec2 at, float in_groove, Patch p, float lod) {
 	return h;
 }
 
+// Water between the grains makes earth darker and its colour deeper.
+vec3 soaked(vec3 dry, float damp) {
+	float grey = dot(dry, vec3(0.3, 0.6, 0.1));
+	return max(mix(vec3(grey), dry, 1.0 + damp * 0.12), vec3(0.0)) * mix(1.0, 0.45, damp);
+}
+
 void fragment() {
 	float dist = length(VERTEX);
 	float across = UV.x * track_width;
@@ -223,7 +229,7 @@ void fragment() {
 
 	// Moisture darkens it and gives it a sheen.
 	float damp = clamp(groove * wetness * mix(0.55, 1.15, macro) * mix(1.2, 0.8, height) * mix(1.25, 0.8, streak) + wet * 0.6 + raining * 0.5 + max(rut, 0.0) * 0.25, 0.0, 1.0);
-	albedo *= mix(1.0, 0.5, damp);
+	albedo = soaked(albedo, damp);
 	float roughness = mix(soil.roughness, soil.roughness * 0.62, damp);
 
 	// Rubber and compaction darken the racing lines; fresh scuffs are lighter.
@@ -236,24 +242,28 @@ void fragment() {
 
 	// Water stands in the lowest spots of the wet stretches.
 	float lie = height * 0.62 + small * 0.55 + middling * 0.25 - max(rut, 0.0) * 0.35 + max(-rut, 0.0) * 0.4;
-	float level = wet * mix(0.62, 0.76, raining) + raining * 0.12;
+	float level = wet * mix(0.62, 0.76, raining) * mix(0.8, 1.0, raining) + raining * 0.12;
 	float pooled = smoothstep(level + 0.03, level - 0.05, lie) * smoothstep(0.15, 0.5, wet + raining * 0.3);
 	float shore = smoothstep(level + 0.2, level, lie) * wet;
-	albedo *= mix(1.0, 0.68, shore);
-	roughness = mix(roughness, min(roughness, 0.34), shore);
-	albedo = mix(albedo, albedo * 0.45 + mud_tint * vec3(0.0045, 0.0036, 0.0026), pooled);
-	roughness = mix(roughness, 0.045, pooled);
+	albedo = soaked(albedo, shore * 0.55);
+	roughness = mix(roughness, min(roughness, 0.45), shore);
+	// Puddles on clay are full of it: brown from above, sky only at a slant.
+	albedo = mix(albedo, albedo * 0.35 + mud_tint * vec3(0.034, 0.0225, 0.010), pooled);
+	roughness = mix(roughness, mix(0.16, 0.05, raining), pooled);
 
 	// Start line: two rows of chalk squares, scuffed away where cars run.
 	float from_line = along - lap_length * step(0.5, UV.y);
 	if (start_line && abs(from_line) < 1.0) {
 		vec2 cell = floor(vec2(across, from_line + 1.0));
 		float white = mod(cell.x + cell.y, 2.0);
-		float kept = smoothstep(0.42, 0.68, middling * 0.45 + height * 0.7 - wear.r * 0.25 - max(rut, 0.0) * 0.3);
-		float edge = smoothstep(1.0, 0.94, abs(from_line));
-		vec3 chalk = mix(vec3(0.05, 0.04, 0.035), vec3(0.72, 0.69, 0.62), white);
-		albedo = mix(albedo, chalk, kept * edge * 0.88);
-		roughness = mix(roughness, 0.95, kept * edge);
+		// Limed by hand on the clay: it lies on the lumps, thins out where it's
+		// been driven over and takes up the wet. The dark squares are just raked.
+		float kept = smoothstep(0.5, 0.95, middling * 0.35 + small * 0.25 + height * 0.75 - wear.r * 0.35 - max(rut, 0.0) * 0.5 - muddy * 0.2);
+		float edge = smoothstep(1.0, 0.9, abs(from_line) + (small - 0.5) * 0.12);
+		vec3 chalk = mix(albedo * 0.8, mix(vec3(0.5, 0.47, 0.41), vec3(0.3, 0.27, 0.22), damp) * mix(0.75, 1.1, height), white);
+		kept *= mix(0.6, 0.85, white) * (1.0 - pooled);
+		albedo = mix(albedo, chalk, kept * edge);
+		roughness = mix(roughness, 0.95, kept * edge * white);
 	}
 
 	// The way each of them leans adds up; still water lies flat.
@@ -266,7 +276,7 @@ void fragment() {
 
 	ALBEDO = albedo * (1.0 - self_shade * 0.62 * (1.0 - pooled));
 	ROUGHNESS = clamp(roughness, 0.03, 1.0);
-	SPECULAR = mix(0.22, 0.5, max(damp * 0.7, pooled));
+	SPECULAR = mix(0.2, mix(0.34, 0.5, raining), max(damp * 0.4, pooled));
 	AO = mix(mix(0.55, 1.0, smoothstep(0.05, 0.55, height)), 1.0, pooled);
 	AO_LIGHT_AFFECT = 0.25;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
