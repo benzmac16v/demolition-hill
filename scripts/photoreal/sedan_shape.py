@@ -359,6 +359,11 @@ def end_details(end, x, y):
     return np.zeros_like(x), np.zeros_like(x)
 
 
+def own_sheet(chart):
+    """What draws a chart only this style has, or has its own way (see car_maps.py)."""
+    return None
+
+
 def tail_openings():
     right = rounded([[0.36, -0.070], [0.866, -0.070], [0.866, 0.150], [0.36, 0.150]], 0.026, 4)
     left = right.copy()

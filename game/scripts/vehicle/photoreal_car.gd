@@ -7,6 +7,8 @@
 class_name PhotorealCar
 extends RefCounted
 
+## The tow truck, which is no style of derby car: BODIES has it under this number.
+const TRUCK := -2
 const FOLDER := "res://assets/photoreal/"
 const SHADER := preload("res://shaders/car_paint_photo.gdshader")
 const LAMP_SHADER := preload("res://shaders/car_lamp_photo.gdshader")
@@ -27,6 +29,9 @@ const BODIES := {
 	CarBodyBuilder.Style.VAN: {"model": "van", "sheets": "van", "joints": Vector4(-1.86, -1.12, -0.19, -0.19), "heights": Vector4(0.40, 1.16, -1.6, 1.6),
 		"door_number": -0.655, "roof_number": 0.40, "bumper": -0.25, "wheel": "WheelSteel", "stripes": 0.0,
 		"two_tone": 0.0, "cab_sheet": Vector4(955, 3195, 4096, 4000), "small_sheet": Vector4(0, 2048, 1300, 2600), "small_scale": 0.4},
+	TRUCK: {"model": "truck", "sheets": "truck", "joints": Vector4(-1.545, -1.345, 0.150, 0.376), "heights": Vector4(0.40, 1.19, -1.75, 1.75),
+		"wheel": "WheelSteel", "stripes": 0.0,
+		"cab_sheet": Vector4(1395, 995, 2895, 1675), "small_sheet": Vector4(2525, 0, 4096, 822), "small_scale": 0.73},
 }
 ## Radius of the modelled wheels; other sizes are scaled from it.
 const WHEEL_RADIUS := 0.36
@@ -115,6 +120,23 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 		RunningGear.install(details, p, arch, absf(car.get_wheel_transform(0).origin.x), rng)
 
 
+## The tow truck. Nothing dents it and nothing comes off it, so it's a few big
+## pieces: far fewer to draw than the generated one.
+static func build_truck(car: Node3D, body: MeshInstance3D, cabin: MeshInstance3D, details: Node3D, p: Dictionary, arch: Vector4, rng: RandomNumberGenerator) -> void:
+	var clean: Array[int] = [0, 0, 0, 0, 0, 0]  # it's the organisers', and all one colour
+	for piece: Array in [[body, "Body"], [cabin, "Cabin"]]:
+		_wear(piece[0], TRUCK, piece[1], clean)
+		piece[0].transform = Transform3D.IDENTITY
+		piece[0].set_surface_override_material(0, null)
+	details.add_child(_part(TRUCK, "PaintTrim", "Fittings", clean))
+	details.add_child(_lamps(TRUCK, "Lamps"))
+	var room := p.duplicate(true)
+	room.cabin["half_width"] = float(p.cabin.half_width) - 0.06
+	room.cabin["length"] = float(p.cabin.length) - 0.08
+	room["photoreal"] = true
+	CabInterior.install(details, null, room, arch, true, rng)
+
+
 ## Modelled wheels in place of those CarBodyBuilder.dress_wheels fitted, which has
 ## also picked their colour, tyres and which of them kept their cover.
 static func dress_wheels(car: Node3D) -> void:
@@ -124,7 +146,7 @@ static func dress_wheels(car: Node3D) -> void:
 		for map: String in ["flakes", "marks", "rust_map", "mud_map", "mud_normal"]:
 			_wheel_material.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
 		_wheel_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
-	var style: int = (car as Car).body_style
+	var style: int = TRUCK if (car as Car).truck_body else (car as Car).body_style
 	var made: Dictionary = BODIES[style]
 	var size := Vector3(1.0, 1.0, 1.0) * ((car as DHVehicle).wheel_radius / WHEEL_RADIUS)
 	for wheel: String in CarBodyBuilder.WHEEL_NAMES:
