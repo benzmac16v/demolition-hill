@@ -39,6 +39,7 @@
 {"format":"34359738383","material":{"shader":"res://shaders/car_paint_lite.gdshader"},"shadow":true},
 {"format":"34359738383","material":{"shader":"res://shaders/car_trim.gdshader"},"shadow":false},
 {"format":"34359738385","material":{"shader":"res://shaders/lamp_glare.gdshader"},"shadow":false},
+{"format":"34359738391","many":[true,false],"material":{"shader":"res://shaders/grass_blades.gdshader"},"shadow":false},
 {"format":"34359738391","material":{"alpha_antialiasing_mode":1,"class":"StandardMaterial3D","cull_mode":2,"texture_filter":5,"transparency":2},"shadow":false},
 {"format":"34359738391","material":{"shader":"foggy ground"},"shadow":true},
 {"format":"34359738391","material":{"shader":"res://shaders/terrain_ground.gdshader"},"shadow":true},
