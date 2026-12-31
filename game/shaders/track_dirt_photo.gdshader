@@ -248,7 +248,8 @@ void fragment() {
 	albedo = soaked(albedo, shore * 0.55);
 	roughness = mix(roughness, min(roughness, 0.45), shore);
 	// Puddles on clay are full of it: brown from above, sky only at a slant.
-	albedo = mix(albedo, albedo * 0.35 + mud_tint * vec3(0.034, 0.0225, 0.010), pooled);
+	// Fresh rain on top clears it: darker, and more of what's above shows in it.
+	albedo = mix(albedo, albedo * mix(0.35, 0.2, raining) + mud_tint * mix(vec3(0.034, 0.0225, 0.010), vec3(0.012, 0.0088, 0.005), raining), pooled);
 	roughness = mix(roughness, mix(0.16, 0.05, raining), pooled);
 
 	// Start line: two rows of chalk squares, scuffed away where cars run.

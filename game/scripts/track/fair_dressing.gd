@@ -174,6 +174,9 @@ func _set_sky() -> void:
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_length = 160.0
 		env.volumetric_fog_ambient_inject = 0.0
+		if Photoreal.on("light") and weather == Conditions.Weather.FOG and daytime != Conditions.Daytime.NIGHT:
+			# Fog hides the sky but is lit by it, or it's black away from the lamps.
+			env.volumetric_fog_ambient_inject = 1.0
 		# Lamplit fog hides the sky as well, or it would stay black over pale ground.
 		env.volumetric_fog_sky_affect = 1.0 if weather == Conditions.Weather.FOG else 0.0
 		env.glow_enabled = true
