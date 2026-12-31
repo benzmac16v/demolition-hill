@@ -12,7 +12,11 @@ The files are only read as data. See ASSETS.md for where they come from.
 Vertices, in the seat's space (origin between the hips, facing -Z, metres):
   UV      place on the person's sheet
   COLOR   r how open to the light, g how far along with the wheel (0 shoulder,
-          1 hand), b how far along with the head, a what it is (KINDS)
+          1 hand; on hair 1 where a hat or longer hair covers it, on a beard how far out of
+          the skin, on gear which of GEAR), b how far along with the head,
+          a what it is (KINDS)
+Hair that doesn't come with the person is on a second sheet, with 1 added to U;
+a beard's UVs are in tiles of its own picture.
 """
 import json
 import math
@@ -27,7 +31,7 @@ from glb import write_glb  # noqa: E402
 BODY, SYSTEM, OUT = sys.argv[sys.argv.index("--") + 1:][:3]
 SCALE = 0.1  # MakeHuman works in decimetres
 # Alpha of the vertex colour; driver_photo.gdshader goes by it.
-KINDS = {"skin": 1.0, "shirt": 0.85, "trousers": 0.7, "eye": 0.55, "hair": 0.4, "belt": 0.25, "cap": 0.1, "metal": 0.0}
+KINDS = {"skin": 1.0, "shirt": 0.85, "trousers": 0.7, "eye": 0.55, "gear": 0.47, "hair": 0.4, "beard": 0.33, "belt": 0.25, "cap": 0.1, "metal": 0.0}
 
 # Shape (targets and weights), skin, clothes, hair and the colour of the eyes.
 PEOPLE = {
@@ -40,6 +44,43 @@ PEOPLE = {
     "Stout": {"targets": {"caucasian-male-young": 0.45, "caucasian-male-old": 0.55, "universal-male-young-averagemuscle-maxweight": 0.8},
               "skin": "middleage_caucasian_male", "suit": "male_worksuit01", "hair": "short04", "brows": "eyebrow008", "eyes": "brown"},
 }
+
+# Green of what's worn on the head: a hard hat's shell, a beer can, black plastic,
+# dark glass, a straw, cigarette paper, brass.
+GEAR = {"shell": 0.0, "can": 0.15, "plastic": 0.3, "glass": 0.45, "straw": 0.6, "paper": 0.75, "brass": 0.9}
+# Hair more than one of them wears: its place on the second sheet, and what is
+# cut off of it, in metres from between the eyes (up, and out of the face).
+LONGER = {
+    "Long": ("long01", ((0.0, 0.0, 1.0, 1.0), (0, 0, 1024, 1024)), lambda p: p[:, 1] > -0.235),
+    "Mullet": ("long01", ((0.0, 0.0, 1.0, 1.0), (0, 0, 1024, 1024)), lambda p: (p[:, 1] > -0.200) & (p[:, 2] < -0.085 - 0.25 * np.clip(p[:, 1] + 0.02, 0, 1))),
+    "Afro": ("afro01", ((0.0, 0.0, 1.0, 1.0), (1024, 0, 1024, 1024)), lambda p: p[:, 1] > -1),
+}
+WEARS = {"Young": ("Long", "Mullet"), "Old": ("Long", "Mullet"), "Dark": ("Afro",), "Stout": ("Long", "Mullet")}
+BEARD_TILE = 0.050  # metres
+BEARD_LAYERS = 6
+BEARDS = {"Moustache": 0.0075, "Horseshoe": 0.0080, "Goatee": 0.0110, "Full": 0.0140}  # length, metres
+
+
+def beard_fields(p):
+    """How thick each beard grows (0-1) at places on the head, measured from
+    between the eyes."""
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    soft = lambda inside, width=0.004: np.clip(inside / width + 0.5, 0, 1)
+    front = soft(z + 0.012, 0.01)
+    lips = np.hypot(x / 0.0255, (y + 0.0635) / 0.0095)
+    clear = soft((lips - 1.0) * 0.009, 0.003)
+    droop = 0.0535 + 0.26 * np.clip(x - 0.012, 0, 1)
+    lip = front * soft(y + droop, 0.003) * soft(-0.0465 - 0.15 * x - y + 0.004, 0.004) * soft(0.036 - x) * clear
+    lip = np.maximum(lip, front * clear * soft(0.034 - x) * soft(x - 0.0225, 0.003) * soft(y + 0.070) * soft(-0.053 - y))
+    down = front * soft(0.0385 - x) * soft(x - 0.0235) * soft(-0.055 - y) * soft(y + 0.108, 0.008)
+    below = np.where(y < -0.0635, soft((np.hypot(x / 0.029, (y + 0.0635) / 0.0145) - 1.0) * 0.012, 0.003), 1.0)
+    chin = below * soft(z + 0.030, 0.01) * soft(0.0315 - x, 0.006) * soft(-0.0795 - y, 0.004) * soft(y + 0.124, 0.006) * clear
+    # Along the jaw, from the sideburns down; the cheek above it stays bare.
+    line = np.interp(-z, [-0.035, -0.010, 0.030, 0.055, 0.070], [-0.052, -0.058, -0.046, -0.030, 0.012])
+    ear = np.maximum(soft(-z - 0.052, 0.006) * soft(y + 0.075, 0.010), soft(x - 0.066, 0.004))
+    jaw = (1 - ear) * soft(line - y, 0.009) * soft(y + 0.125, 0.010) * soft(z + 0.084, 0.008) * clear * below
+    return {"Moustache": lip, "Horseshoe": np.maximum(lip, down), "Goatee": np.maximum(np.maximum(lip, down * soft(y + 0.10)), chin), "Full": np.maximum(np.maximum(lip, jaw), chin)}
+
 
 # Where the seat puts them, in MakeHuman's directions (facing +Z, left is +X).
 WHEEL = np.array([0.0, 0.36, 0.45])
@@ -433,6 +474,43 @@ def sheet(person, path):
     save(path + "_normal.png", normal)
 
 
+def shared_hair(path):
+    """The second sheet, every head of hair made equally dark: the person's own
+    colour comes over it."""
+    colour = np.full((1024, 2048, 4), (0.2, 0.2, 0.2, 0.0), np.float32)
+    for name, patch, _ in LONGER.values():
+        folder = os.path.join(SYSTEM, "hair", name)
+        hair = load(os.path.join(folder, next(f for f in sorted(os.listdir(folder)) if f.endswith("diffuse.png"))))
+        piece = np.clip(cut(bleed(hair, hair[..., 3]), patch), 0, 1)
+        # Strands stand out more than the picture has them.
+        tone = piece[..., :3].mean(-1) + 0.01
+        piece[..., :3] *= np.clip((tone / np.maximum(blur(tone, 14), 0.01)) ** 1.8, 0.3, 2.2)[..., None]
+        light = (piece[..., :3] ** 2.2 @ [0.3, 0.59, 0.11])[piece[..., 3] > 0.5].mean()
+        piece[..., :3] *= (0.048 / light) ** (1 / 2.2)
+        x, y, w, h = patch[1]
+        colour[y:y + h, x:x + w] = piece
+    save(path, colour)
+
+
+def bristles(path, size=512):
+    """Hairs lying down the face; alpha is how far out of the skin each still is."""
+    rng = np.random.default_rng(8)
+    tall, light = np.zeros((size, size)), np.full((size, size), 0.45)
+    for _ in range(5200):
+        x, y = rng.uniform(0, size, 2)
+        long_, bend, grey = rng.uniform(45, 120), rng.normal(0, 0.30), rng.uniform(0.35, 1.0)
+        most = rng.uniform(0.45, 1.0)
+        t = np.linspace(0, 1, int(long_))
+        xs = (x + bend * long_ * t ** 1.5).astype(int) % size
+        ys = (y + long_ * t).astype(int) % size
+        for wide in (0, 1):
+            k = (xs + wide) % size
+            high = most * (1 - 0.75 * t)
+            over = high > tall[ys, k]
+            tall[ys[over], k[over]], light[ys[over], k[over]] = high[over], grey
+    save(path, np.dstack([light, light, light, tall]))
+
+
 def place_on(uv, patch):
     (u0, v0, u1, v1), (x, y, w, h) = patch
     top = np.stack([uv[:, 0], 1.0 - uv[:, 1]], 1)
@@ -627,21 +705,136 @@ class Extras:
         uv = web_place(p[:, 0] / half[0] * 0.5 + 0.5, p[:, 1] / half[1] * 0.5 + 0.5, "metal")
         self.add(p + at, grid_faces(len(rings), 24, True), uv, "metal", outward=lambda q: q - at + [0, 0, half[2]])
 
-    def cap(self, head, up, forward):
-        """A baseball cap, pulled down to just over the brows."""
+    def tube(self, points, radius, kind="gear", flag=0.0, sides=7, close=False):
+        points = np.asarray(points, float)
+        way = unit(np.gradient(points, axis=0)) if not close else unit(np.roll(points, -1, 0) - np.roll(points, 1, 0))
+        first = unit(np.cross(way, [0.31, 0.93, 0.17]))
+        other = np.cross(way, first)
+        a = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+        radius = np.broadcast_to(radius, len(points))
+        rings = points[:, None] + (first[:, None] * np.cos(a)[None, :, None] + other[:, None] * np.sin(a)[None, :, None]) * radius[:, None, None]
+        if close:
+            rings = np.concatenate([rings, rings[:1]])
+        else:  # capped
+            rings = np.concatenate([np.repeat(points[:1, None], sides, 1), rings, np.repeat(points[-1:, None], sides, 1)])
+        p = rings.reshape(-1, 3)
+        middle = np.repeat(np.concatenate([points, points[:1]]) if close else np.concatenate([points[:1], points, points[-1:]]), sides, 0)
+        self.add(p, grid_faces(len(rings), sides, True), web_place(np.full(len(p), 0.08), np.full(len(p), 0.5), "crown"), kind, np.full(len(p), flag), outward=lambda q: q - middle)
+
+    def lathe(self, at, axis, profile, flags, sides=20):
+        """Turned round an axis: rows of (radius, height)."""
+        axis = unit(axis)
+        first = unit(np.cross(axis, [0.31, 0.13, 0.93]))
+        other = np.cross(axis, first)
+        a = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+        ring = np.cos(a)[:, None] * first + np.sin(a)[:, None] * other
+        p = np.concatenate([at + ring * r + axis * h for r, h in profile])
+        middle = at + axis * np.mean([h for _, h in profile])
+        self.add(p, grid_faces(len(profile), sides, True), web_place(np.full(len(p), 0.08), np.full(len(p), 0.5), "crown"), "gear", np.repeat(flags, sides), outward=lambda q: q - middle)
+
+    def shades(self, head, r):
+        """Aviators: brass wire, dark glass bowed round the face."""
+        z = lambda x: 0.0365 - 4.6 * x * x
+        for s in (-1.0, 1.0):
+            a = np.linspace(0, 2 * math.pi, 28, endpoint=False)
+            # A drop: flat along the brow, deepest towards the cheek.
+            x = 0.0315 + 0.0255 * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.85 + 0.003 * np.clip(-np.sin(a), 0, 1)
+            y = np.where(np.sin(a) > 0, 0.0125 * np.abs(np.sin(a)) ** 0.7, -0.0275 * np.abs(np.sin(a)) ** 0.9) - 0.002
+            rim = np.stack([s * x, y, z(x)], 1)
+            rows = [np.array([0.0315 * s, -0.007, 0]) * [1, 1, 0] + (rim - [0.0315 * s, -0.007, 0]) * [f, f, 1] + [0, 0, 0.0025 * (1 - f * f)] for f in (1.0, 0.66, 0.33, 0.01)]
+            p = np.concatenate(rows) @ r.T + head
+            self.add(p, grid_faces(4, 28, True), web_place(np.full(len(p), 0.08), np.full(len(p), 0.5), "crown"), "gear", np.full(len(p), GEAR["glass"]), outward=lambda q: np.broadcast_to(r @ [0, 0, 1.0], q.shape))
+            self.tube(rim @ r.T + head, 0.0011, flag=GEAR["brass"], sides=5, close=True)
+            temple = np.array([[0.0585, 0.002, z(0.0585)], [0.070, 0.002, 0.004], [0.079, 0.000, -0.035], [0.083, -0.004, -0.085], [0.082, -0.022, -0.100]]) * [s, 1, 1]
+            self.tube(temple @ r.T + head, 0.0012, flag=GEAR["brass"], sides=5)
+        for y in (0.0095, 0.001):
+            self.tube(np.array([[-0.0105, y, 0.0355], [0, y + 0.002, 0.0385], [0.0105, y, 0.0355]]) @ r.T + head, 0.0010, flag=GEAR["brass"], sides=5)
+
+    def cigarette(self, head, r):
+        lips = np.array([-0.012, -0.0635, 0.026])
+        way = unit(np.array([-0.35, -0.22, 1.0]))
+        at = lambda d: (lips + way * d) @ r.T + head
+        self.tube([at(0), at(0.024)], 0.0040, flag=GEAR["paper"] + 0.02, sides=10)
+        self.tube([at(0.024), at(0.071)], 0.0039, flag=GEAR["paper"], sides=10)
+        self.tube([at(0.071), at(0.078)], [0.0038, 0.0028], flag=GEAR["paper"] + 0.06, sides=10)
+
+    def helmet(self, head, up, forward, lips):
+        """A hard hat with a beer can on each side and a straw from both."""
+        side, wide, deep, middle, high = self.measure(head, up, forward, 0.010)
+        wide, deep, high = wide + 0.014, deep + 0.015, high + 0.025
+        a = np.linspace(0, 2 * math.pi, 49)
+        rows = []
+        for reach, level in ((0.0, 0.028), (0.4, 0.027), (1.0, 0.0245), (1.02, 0.028), (0.4, 0.0315), (0.0, 0.033)):
+            out = 0.011 + 0.034 * np.clip((np.sin(a) - 0.35) / 0.6, 0, 1) ** 1.3
+            rows.append((1 + reach * out / wide, 1 + reach * out / deep, level))
+        crown = [(np.full(49, math.cos(i / 14 * math.pi / 2) ** 0.80 + 1e-4),) * 2 + (0.033 + (high - 0.033) * math.sin(i / 14 * math.pi / 2),) for i in range(1, 15)]
+        p = np.concatenate([head + side * (np.cos(a) * wide * kx)[:, None] + forward * (middle + np.sin(a) * deep * kz)[:, None] + up * h for kx, kz, h in rows + crown])
+        # Three ribs over the top.
+        q = p - head
+        rib = np.exp(-((np.abs(q @ side) / 0.006) ** 2)) + 0.7 * np.exp(-(((np.abs(q @ side) - 0.030) / 0.005) ** 2))
+        p = p + up * (0.006 * rib * np.clip((q @ up - 0.06) / 0.04, 0, 1))[:, None]
+        self.add(p, grid_faces(len(rows + crown), 49), web_place(np.full(len(p), 0.08), np.full(len(p), 0.5), "crown"), "gear", np.zeros(len(p)), outward=lambda k: k - head)
+        for s in (-1.0, 1.0):
+            foot = head + side * s * (wide + 0.036) + up * 0.012 + forward * (middle + 0.004)
+            can, brass = GEAR["can"], GEAR["brass"]
+            self.lathe(foot, up, [(0.001, 0.003), (0.022, 0.0), (0.026, 0.002), (0.0325, 0.012), (0.033, 0.013), (0.033, 0.104), (0.0325, 0.105), (0.027, 0.118), (0.0275, 0.121), (0.025, 0.121), (0.024, 0.117), (0.001, 0.117)], [brass] * 4 + [can] * 2 + [brass] * 6, 24)
+            for h in (0.022, 0.078):  # the cradle
+                ring = np.linspace(0, 2 * math.pi, 24, endpoint=False)
+                self.tube([foot + up * h + (side * math.cos(b) + forward * math.sin(b)) * 0.0345 for b in ring], 0.0024, flag=GEAR["plastic"], sides=5, close=True)
+                self.tube([foot + up * h - side * s * 0.034, foot + up * (h + 0.004) - side * s * 0.052], 0.0040, flag=GEAR["plastic"], sides=6)
+            corner = np.array([foot + up * 0.112, foot + up * 0.140 + forward * 0.010, foot + up * 0.142 + forward * 0.040, foot + up * 0.095 + forward * 0.100 - side * s * 0.010,
+                               foot + up * 0.020 + forward * 0.122 - side * s * 0.030, foot - up * 0.045 + forward * 0.118 - side * s * 0.062, lips + side * s * 0.020 - up * 0.010 + forward * 0.018, lips + side * s * 0.005])
+            far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(corner, axis=0), axis=1))]
+            steps = np.linspace(0, far[-1], 40)
+            straw = np.stack([np.interp(steps, far, corner[:, i]) for i in range(3)], 1)
+            for _ in range(8):
+                straw[1:-1] = (straw[:-2] + straw[1:-1] * 2 + straw[2:]) / 4
+            self.tube(straw, 0.0027, flag=GEAR["straw"], sides=6)
+
+    def stetson(self, head, up, forward):
+        """Felt, sweated through and sat on."""
+        side, wide, deep, middle, high = self.measure(head, up, forward, 0.010)
+        a = np.linspace(0, 2 * math.pi, 49)
+        rows, flag = [], []
+        brim = lambda f, lift: head + side * (np.cos(a) * (wide + 0.003 + 0.078 * f * (1 - 0.22 * np.abs(np.cos(a)) * f)))[:, None] + forward * (middle + np.sin(a) * (deep + 0.003 + 0.083 * f))[:, None] + up * (0.030 + lift + 0.052 * f * f * np.cos(a) ** 2 - 0.018 * f * np.sin(a) ** 2)[:, None]
+        for f, lift in [(0.0, -0.002), (0.35, -0.002), (0.7, -0.002), (1.0, -0.002), (1.0, 0.002), (0.7, 0.002), (0.35, 0.002), (0.0, 0.002)]:
+            rows.append(brim(f, lift))
+            flag.append(0.0)
+        for t in np.linspace(0.0, 1, 20):
+            # Straight up the sides, rolled over at the top, then down into the
+            # crease that runs along the crown; pinched in front by the fingers.
+            wall = min(t / 0.70, 1.0)
+            over = np.clip((t - 0.55) / 0.45, 0, 1)
+            shrink = (1.02 - 0.13 * wall) * (1 - over ** 1.9) + 0.002
+            front = np.clip(np.sin(a), 0, 1)
+            pinch = 1 - 0.30 * front ** 1.5 * np.clip(wall * 1.6 - 0.75, 0, 1) * (1 - over)
+            level = 0.030 + (high - 0.012) * math.sin(min(wall, 1.0) * math.pi / 2) ** 0.95 - 0.004 * over
+            dip = 0.026 * over ** 1.5 * (0.6 + 0.4 * np.abs(np.sin(a)))
+            slope = -0.012 * np.sin(a) * wall * (1 - over)  # higher behind than in front
+            rows.append(head + side * (np.cos(a) * wide * shrink * pinch)[:, None] + forward * (middle + np.sin(a) * deep * shrink)[:, None] + up * (level - dip + slope)[:, None])
+            flag.append(1.0 if t < 0.17 else 0.0)
+        p = np.concatenate(rows)
+        self.add(p, grid_faces(len(rows), 49), web_place(np.tile(np.linspace(0.05, 0.11, 49), len(rows)), np.repeat(np.linspace(0.2, 0.8, len(rows)), 49), "crown").reshape(-1, 2), "cap", np.repeat(flag, 49), outward=lambda q: q - head)
+
+    def measure(self, head, up, forward, tilt):
+        """How far the head (and hair) reaches where a hat's band sits."""
         side = np.cross(up, forward)
         out = []
         for a in np.radians(np.arange(0, 360, 10.0)):
             way = side * math.cos(a) + forward * math.sin(a)
-            base = head + up * (0.026 + 0.010 * math.sin(a))
+            base = head + up * (0.026 + tilt * math.sin(a))
             at = self.ray(base + way * 0.3, -way, 0.3)
             out.append([(at - head) @ side, (at - head) @ forward])
         out = np.array(out)
-        wide = (out[:, 0].max() - out[:, 0].min()) / 2 + 0.004
-        deep = (out[:, 1].max() - out[:, 1].min()) / 2 + 0.005
-        middle = (out[:, 1].max() + out[:, 1].min()) / 2
         top = self.ray(head + up * 0.4, -up, 0.4)
-        high = (top - head) @ up + 0.016
+        return side, (out[:, 0].max() - out[:, 0].min()) / 2 + 0.004, (out[:, 1].max() - out[:, 1].min()) / 2 + 0.005, (out[:, 1].max() + out[:, 1].min()) / 2, (top - head) @ up + 0.016
+
+    def cap(self, head, up, forward, tilt=0.012, peaked=True):
+        """A baseball cap, pulled down to just over the brows; without its peak, a
+        bandana knotted at the back."""
+        side, wide, deep, middle, high = self.measure(head, up, forward, tilt * 0.83)
+        if not peaked:
+            wide, deep, high = wide - 0.001, deep - 0.001, high - 0.011
         steps, rings = 48, 12
         a = np.arange(steps + 1) / steps * 2 * math.pi + math.pi / 2
         rows = []
@@ -651,7 +844,7 @@ class Extras:
             shrink = max(1 - lift ** 2.7, 0) ** (1 / 2.5)
             front = np.clip(np.sin(a), 0, 1)
             shrink_ = shrink * (1 + 0.05 * front ** 2 * lift * (1 - lift) * 4)
-            low = 0.022 + 0.012 * np.sin(a)  # lower at the back
+            low = 0.022 + tilt * np.sin(a)  # lower at the back
             level = low + (high - low) * lift
             rows.append(head + side * (np.cos(a) * wide * shrink_)[:, None] + forward * (middle + np.sin(a) * deep * shrink_)[:, None] + up * level[:, None])
         # Turned in at the band.
@@ -662,7 +855,17 @@ class Extras:
         # The two panels in front are another colour on some.
         flag = ((u < 1 / 6 + 0.001) | (u > 5 / 6 - 0.001)).astype(float)
         self.add(p, grid_faces(len(rows), steps + 1), web_place(u, v, "crown").reshape(-1, 2), "cap", flag, outward=lambda q: q - head)
-        crown = rows[1]
+        if not peaked:
+            knot = head + forward * (middle - deep - 0.004) + up * (0.022 - tilt)
+            self.lathe(knot, forward, [(0.001, -0.009), (0.009, -0.006), (0.011, 0.0), (0.007, 0.008)], [0.0] * 4, 10)
+            self.pieces[-1] = (*self.pieces[-1][:4], np.full(len(self.pieces[-1][4]), KINDS["cap"]), self.pieces[-1][5])
+            for s, long_ in ((-1.0, 0.085), (1.0, 0.070)):
+                t = np.linspace(0, 1, 7)[:, None]
+                spine = knot + side * s * 0.030 * t - up * long_ * t - forward * 0.010 * np.sin(t * 3)
+                broad = side * (0.006 + 0.010 * np.sin(t * 2.4)) + up * s * 0.004 * t
+                for face in (1, -1):
+                    self.add(np.concatenate([spine - broad, spine + broad]), grid_faces(2, 7), web_place(np.full(14, 0.08), np.full(14, 0.5), "crown"), "cap", np.zeros(14), outward=lambda q, face=face: np.broadcast_to(-forward * face, q.shape))
+            return
         # The peak, bent down at both sides.
         across, out_steps = 21, 8
         angles = np.linspace(-57, 57, across)
@@ -676,7 +879,7 @@ class Extras:
                 edge = 1 - 0.8 * t ** 12
                 out = reach / 0.072  # none at the corners, where it runs into the band
                 drop = -0.016 * out - 0.55 * (np.sin(b) * wide) ** 2 * out ** 0.8 / wide
-                level = 0.0235 + 0.012 * np.cos(b) + drop + lift * edge
+                level = 0.0235 + tilt * np.cos(b) + drop + lift * edge
                 peak.append(head + start + forward * reach[:, None] + up * level[:, None])
             q = np.concatenate(peak)
             uv = web_place(np.tile(np.linspace(0.02, 0.146, across), out_steps), np.repeat(np.linspace(0.1, 0.9, out_steps), across), "crown").reshape(-1, 2)
@@ -691,6 +894,56 @@ class Extras:
         return (*out, np.concatenate([q[2] + s for q, s in zip(self.pieces, shift)]))
 
 
+def halved(tri, *fields):
+    """Every triangle cut into four, for whatever is known at the corners."""
+    edges = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1)
+    unique, index = np.unique(edges, axis=0, return_inverse=True)
+    ab, bc, ca = len(fields[0]) + index.reshape(3, -1)
+    a, b, c = tri.T
+    out = np.concatenate([np.stack(t, 1) for t in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+    return (out, *(np.concatenate([f, (f[unique[:, 0]] + f[unique[:, 1]]) / 2]) for f in fields))
+
+
+def grow(body, weights, tri, groups, bones, between):
+    """Beards: layers of the face's own skin, each a little further out, that show
+    fewer and fewer hairs."""
+    rest = body * SCALE
+    local = rest - between
+    face = tri[(groups == "body")]
+    face = face[(np.abs(local[face]) < [0.1, 0.15, 0.13]).all((1, 2)) & (local[face, 2] > -0.095).all(1)]
+    # Not the inside of the mouth.
+    n_rest = normals(rest, tri[groups == "body"])
+    q, _ = bones.bend(rest, n_rest, weights)
+    n = normals(q, tri[groups == "body"])
+    down = bones.whole("head")[0] @ np.array([0, -1.0, 0.25])
+    mouth = (np.hypot(local[:, 0] / 0.0245, (local[:, 1] + 0.0635) / 0.0085) < 1) | ((local[:, 2] < 0.024 - 10 * local[:, 0] ** 2) & (np.abs(local[:, 0]) < 0.022) & (local[:, 1] < -0.045) & (local[:, 1] > -0.090) & (n_rest[:, 2] < 0.2))
+    face = face[~mouth[face].any(1)]
+    coarse = face, q, n, local
+    fine = halved(face, q, n, local)
+    out = {}
+    for name in BEARDS:
+        # A moustache's edge is finer than the face's own triangles.
+        face, q, n, local = coarse if name == "Full" else fine
+        uv = np.stack([np.arctan2(local[:, 0], local[:, 2] + 0.055) * 0.085, -local[:, 1]], 1) / BEARD_TILE
+        long_ = BEARDS[name]
+        grows = beard_fields(local)[name]
+        keep = face[(grows[face] > 0.02).any(1)]
+        used, index = np.unique(keep, return_inverse=True)
+        index = index.reshape(-1, 3)
+        p, nn, colors, uvs, faces = [], [], [], [], []
+        for layer in range(BEARD_LAYERS):
+            t = layer / (BEARD_LAYERS - 1)
+            push = unit(n[used] + down * 0.9 * t) * (0.0004 + long_ * t * (0.35 + 0.65 * grows[used]))[:, None]
+            p.append(q[used] + push)
+            nn.append(n[used])
+            # Shows where the hair is taller than this; thin growth is short.
+            colors.append(np.stack([np.full(len(used), 0.45 + 0.55 * t), 1 - (1 - 0.92 * t) * np.clip(grows[used], 0, 1), np.ones(len(used)), np.full(len(used), KINDS["beard"])], 1))
+            uvs.append(uv[used] - [0, 0.10 * t])
+            faces.append(index + layer * len(used))
+        out[name] = tuple(np.concatenate(k) for k in (p, nn, uvs, colors, faces))
+    return out
+
+
 def build(title, person, weights, base):
     rest_dm, vt, tri, uv_index, groups = base
     body = rest_dm.copy()
@@ -703,13 +956,19 @@ def build(title, person, weights, base):
     sit(bones)
     pieces = []
 
-    def add(p, w, faces, uv_faces, places, kind, layer):
+    between = ((bones.head["eye.L"] + bones.head["eye.R"]) / 2)
+
+    def add(p, w, faces, uv_faces, places, kind, layer, name_of=""):
         p = p * SCALE
         q, n = bones.bend(p, normals(p, faces), w)
         n = normals(q, faces)
         at, uv_at, index = flat_list(faces, uv_faces)
         wheel = share_of(bones, w, ("lowerarm", "wrist", "finger", "metacarpal")) + 0.5 * share_of(bones, w, ("upperarm",))
         head = 1.0 - np.clip(w[:, [i for i, b in enumerate(bones.names) if b.startswith(("spine", "clavicle", "shoulder", "root", "pelvis", "upper", "lower", "wrist", "finger", "metacarpal", "breast", "foot", "toe"))]].sum(1) + share_of(bones, w, ("neck",)) * 0.6, 0, 1)
+        if layer == "hair" and kind == KINDS["hair"] and name_of == "hair":
+            wheel = np.ones(len(p))  # their own: all of it goes under longer hair
+        elif layer not in ("solid", "hair"):
+            wheel = np.clip((p[:, 1] - between[1] - 0.030) / 0.008, 0, 1)  # goes under a hat
         pieces.append({"p": q[at], "n": n[at], "tri": index, "uv": places(uv_at), "arm": wheel[at], "head": head[at], "kind": np.broadcast_to(kind(q, p)[at] if callable(kind) else kind, len(at)), "layer": layer})
 
     fit, scales, gone = read_fit(os.path.join(SYSTEM, "clothes"), person["suit"])
@@ -723,11 +982,19 @@ def build(title, person, weights, base):
             add(body, weights, tri[chosen], uv_index[chosen], lambda k, area=area: place_on(vt[k], area), KINDS["skin"], "solid")
     print(title, "skin off the sheet:", int((skin & (patch < 0)).sum()), "of", int(skin.sum()))
 
-    def dress(folder, name, area, kind, layer, texture=None):
+    def dress(folder, name, area, kind, layer, keep=None):
         fit, scales, _ = read_fit(os.path.join(SYSTEM, folder), name)
         _, t, f, tf, _ = read_obj(os.path.join(SYSTEM, folder, name, name + ".obj"))
         at, w = hang(body, weights, fit, scales)
-        add(at, w, f, tf, lambda k: place_on(t[k], area), kind, layer)
+        if keep is not None:
+            stays = keep(at * SCALE - between)[f].all(1)
+            f, tf = f[stays], tf[stays]
+            # It hangs from the head, whatever the back is doing.
+            w = np.zeros_like(w)
+            w[:, bones.names.index("head")] = 1.0
+        aside = [1.0, 0.0] if keep is not None else [0.0, 0.0]
+        size = [1.0, 2.0] if keep is not None else [1.0, 1.0]  # the second sheet is half as high
+        add(at, w, f, tf, lambda k: place_on(t[k], area) * size + aside, kind, layer, folder)
 
     waist = 1.55  # decimetres above MakeHuman's middle
     cloth = lambda q, p: np.where(p[:, 1] > waist * SCALE, KINDS["shirt"], KINDS["trousers"])
@@ -739,6 +1006,11 @@ def build(title, person, weights, base):
     dress("eyelashes", "eyelashes01", LASH_PATCH, KINDS["hair"], "hair")
     if person["hair"]:
         dress("hair", person["hair"], HAIR_PATCH, KINDS["hair"], "hair")
+
+    for style in WEARS[title]:
+        name, area, keep = LONGER[style]
+        dress("hair", name, area, KINDS["hair"], style, keep)
+    beards = grow(body, weights, tri, groups, bones, between)
 
     solid = [q for q in pieces if q["layer"] == "solid"]
     shift = np.cumsum([0] + [len(q["p"]) for q in solid])
@@ -753,13 +1025,26 @@ def build(title, person, weights, base):
     harness = p, n, uv, np.stack([opened, 0 * kind, 0 * kind, kind], 1), faces
     hairy = [q for q in pieces if q["layer"] == "hair"]
     shift = np.cumsum([len(everything[0])] + [len(q["p"]) for q in hairy])
-    hatted = Extras(np.concatenate([everything[0]] + [q["p"] for q in hairy]), np.concatenate([everything[1]] + [q["tri"] + s for q, s in zip(hairy, shift)]))
+    head_and_hair = np.concatenate([everything[0]] + [q["p"] for q in hairy]), np.concatenate([everything[1]] + [q["tri"] + s for q, s in zip(hairy, shift)])
     r = bones.whole("head")[0]
     eyes = (bones.at("head", bones.head["eye.L"]) + bones.at("head", bones.head["eye.R"])) / 2
-    hatted.cap(eyes + r @ np.array([0, 0.0, -0.075]), r @ np.array([0, 1.0, 0]), r @ np.array([0, 0, 1.0]))
-    p, n, uv, kind, flag, faces = hatted.joined()
-    parts[title + "Cap"] = p * half, n * half, np.stack([np.ones(len(p)), flag, np.ones(len(p)), kind], 1), uv, faces
-    for layer in ("solid", "hair"):
+    crown, up, forward = eyes + r @ np.array([0, 0.0, -0.075]), r @ np.array([0, 1.0, 0]), r @ np.array([0, 0, 1.0])
+    for name, make in {
+        "Cap": lambda on: on.cap(crown, up, forward),
+        "CapBack": lambda on: on.cap(crown + up * 0.004, up, -forward, -0.004),
+        "Bandana": lambda on: on.cap(crown, up, forward, 0.014, False),
+        "Cowboy": lambda on: on.stetson(crown, up, forward),
+        "BeerHelmet": lambda on: on.helmet(crown, up, forward, eyes + r @ np.array([0, -0.0635, 0.030])),
+        "Shades": lambda on: on.shades(eyes, r),
+        "Cigarette": lambda on: on.cigarette(eyes, r),
+    }.items():
+        extras = Extras(*head_and_hair)
+        make(extras)
+        p, n, uv, kind, flag, faces = extras.joined()
+        parts[title + name] = p * half, n * half, np.stack([np.ones(len(p)), flag, np.ones(len(p)), kind], 1), uv, faces
+    for name, (p, n, uv, color, faces) in beards.items():
+        parts[title + name] = p * half, n * half, color, uv, faces
+    for layer in ("solid", "hair", *WEARS[title]):
         chosen = [q for q in pieces if q["layer"] == layer]
         shift = np.cumsum([0] + [len(q["p"]) for q in chosen])
         p, n, uv = (np.concatenate([q[k] for q in chosen]) for k in ("p", "n", "uv"))
@@ -773,7 +1058,7 @@ def build(title, person, weights, base):
         if layer == "solid":
             faces = np.concatenate([faces, harness[4] + len(p)])
             p, n, uv, color = (np.concatenate([a, b]) for a, b in zip((p, n, uv, color), harness))
-        parts[title + ("" if layer == "solid" else "Hair")] = (p * half, n * half, color, uv, faces)
+        parts[title + {"solid": "", "hair": "Hair"}.get(layer, layer)] = (p * half, n * half, color, uv, faces)
     return parts
 
 
@@ -792,6 +1077,9 @@ def main():
         parts.update(build(title, PEOPLE[title], weights, base))
         if not os.environ.get("NO_SHEETS"):
             sheet(PEOPLE[title], os.path.join(OUT, "driver_" + title.lower()))
+    if not os.environ.get("NO_SHEETS"):
+        shared_hair(os.path.join(OUT, "driver_hair.png"))
+        bristles(os.path.join(OUT, "driver_bristles.png"))
     write_glb(os.path.join(OUT, "drivers.glb"), parts, "Demo Hill driver_mesh.py")
 
 

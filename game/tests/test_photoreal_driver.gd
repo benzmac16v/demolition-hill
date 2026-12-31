@@ -50,11 +50,31 @@ func test_photoreal_driver_seated_has_hands_on_the_wheel_and_head_under_the_roof
 		assert_true(mesh.get_aabb().end.y < 0.94, "%s is %.2f m tall in the seat" % [player, mesh.get_aabb().end.y])
 
 
-func test_photoreal_driver_hat_in_the_cast_gives_a_cap() -> void:
-	for i in 40:
+func test_photoreal_driver_wears_and_smokes_what_the_cast_says() -> void:
+	for i in 60:
 		var person := _person(i)
 		var driver := PhotorealDriver.take_seat(SEAT, WHEEL, person)
-		assert_true((driver.get_child_count() == 3) == PhotorealDriver.has_cap(person), "driver %d's cap is wrong" % i)
+		var worn := driver.figures.map(func(figure): return str(figure.name).trim_prefix(PhotorealDriver.played_by(person)))
+		var hats := worn.filter(func(what): return what in PhotorealDriver.HATS.values())
+		assert_true(hats.size() == (0 if PhotorealDriver.hat_of(person) == "" else 1), "driver %d wears %s" % [i, hats])
 		if person.hat != PersonShape.Hat.NONE:
-			assert_true(PhotorealDriver.has_cap(person), "driver %d lost their hat" % i)
+			assert_true(hats == [PhotorealDriver.HATS[person.hat]], "driver %d lost their hat" % i)
+		var beards := worn.filter(func(what): return what in PhotorealDriver.BEARDS.values())
+		assert_true(beards == ([] if person.beard == PersonShape.Beard.NONE else [PhotorealDriver.BEARDS[person.beard]]), "driver %d has %s" % [i, beards])
+		assert_true(("Shades" in worn) == person.shades, "driver %d's sunglasses are wrong" % i)
+		assert_true(("Cigarette" in worn) == (person.smoke != Driver.Smoke.NONE), "driver %d's cigarette is wrong" % i)
+		assert_true((driver.get_node_or_null("Smoke") != null) == ("Cigarette" in worn), "driver %d smokes nothing" % i)
 		driver.free()
+
+
+func test_photoreal_driver_cigarette_smoke_rises_from_its_lit_end() -> void:
+	for player: String in PhotorealDriver.PEOPLE:
+		var arrays := PhotorealDriver.mesh_of(player + "Cigarette").surface_get_arrays(0)
+		var lit := Vector3.ZERO
+		var many := 0
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			if absf(arrays[Mesh.ARRAY_COLOR][i].g - 0.81) < 0.01:
+				lit += arrays[Mesh.ARRAY_VERTEX][i]
+				many += 1
+		var room := PhotorealDriver.mesh_of(player + "Cigarette").get_aabb()
+		assert_true(many > 0 and (lit / many).distance_to(Vector3(room.end.x, room.position.y, room.position.z)) < 0.015, "%s's smoke comes from elsewhere" % player)
