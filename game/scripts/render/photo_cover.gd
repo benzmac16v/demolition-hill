@@ -16,6 +16,8 @@ const WEEDS_PER_M2 := 0.35
 ## Where the real blades between the cards end, and the cards.
 const NEAR := Vector4(-2.0, -1.0, 9.0, 14.0)
 const FAR := Vector4(0.5, 2.0, 60.0, 78.0)
+## Half the cards end sooner: further off the rest cover the ground by themselves.
+const MIDDLE := Vector4(0.5, 2.0, 24.0, 38.0)
 const WEEDS := Vector4(-2.0, -1.0, 28.0, 36.0)
 ## How far outside the walls it grows.
 const BELT := 26.0
@@ -79,7 +81,7 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		var tint := Color(bright * rng.randf_range(0.9, 1.12), bright, bright * 0.9, dry)
 		var size := rng.randf_range(0.45, 1.15) * lerpf(1.1, 0.7, clampf(worn, 0.0, 1.0))
 		var place := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size, size)), at - centre)
-		_put(far, 0, place, tint)
+		_put(far, i % 2, place, tint)
 		if i < PATCH * PATCH * NEAR_PER_M2:
 			_put(near, "AB"[i % 2], place, tint)
 		if rng.randf() < WEEDS_PER_M2 / FAR_PER_M2:
@@ -87,7 +89,8 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 	for which: String in near:
 		_plant("Near" + which, model("GrassNear" + which), near[which], centre, _material("near", "grass", NEAR, 0.25, 2.2), NEAR.w)
 	for which: int in far:
-		_plant("Far", _cards(rng.randi() % 2), far[which], centre, _material("far", "grass", FAR, 0.14, 1.15), FAR.w)
+		var shown := FAR if which == 0 else MIDDLE
+		_plant("Far%d" % which, _cards(which), far[which], centre, _material("far%d" % which, "grass", shown, 0.14, 1.15), shown.w)
 	for which: String in weeds:
 		_plant("Weed" + which, model("Weed" + which), weeds[which], centre, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
 
