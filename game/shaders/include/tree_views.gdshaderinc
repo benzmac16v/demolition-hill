@@ -19,11 +19,14 @@ uniform vec3 haze_color : source_color = vec3(0.5);
 uniform float haze = 0.0007;
 #endif
 
+#include "res://shaders/include/spill.gdshaderinc"
+
 const float VIEWS = 16.0;
 const float COLUMNS = 4.0;
 
 varying flat vec3 leaf_tint;
 varying flat float kind;
+varying flat vec3 place;
 varying flat vec3 across; // the card's own right
 varying flat float mirrored; // -1 for every other tree
 varying flat float shade; // clouds over the hills
@@ -34,6 +37,7 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec2 size = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
 	spin = normalize(vec2(MODEL_MATRIX[0].x, -MODEL_MATRIX[0].z));
+	place = root;
 	leaf_tint = INSTANCE_CUSTOM.rgb;
 	// Seen in a mirror it's another tree.
 	int which = int(INSTANCE_CUSTOM.a + 0.5); // twice the kind, and one more for a mirrored tree
@@ -97,7 +101,8 @@ void fragment() {
 	if (mirrored < 0.0) {
 		n -= 2.0 * dot(n, across) * across;
 	}
-	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n), 0.0)).xyz);
+	n = normalize(n);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
 	float light = mix(0.45, 1.0, faces.b);
@@ -110,11 +115,13 @@ void fragment() {
 	ALBEDO *= shade;
 	BACKLIGHT *= shade;
 	AO_LIGHT_AFFECT = 0.3;
+	// A crown is deep: light bounces on from leaf to leaf inside it.
+	EMISSION = spilled(ALBEDO, n, place, 1.0) * 2.2;
 #ifdef FAR_OFF
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
 	ALBEDO *= 1.0 - hazy;
 	SPECULAR *= 1.0 - hazy;
 	BACKLIGHT *= 1.0 - hazy;
-	EMISSION = haze_color * hazy;
+	EMISSION = EMISSION * (1.0 - hazy) + haze_color * hazy;
 #endif
 }

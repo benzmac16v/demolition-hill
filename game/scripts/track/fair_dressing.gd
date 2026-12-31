@@ -193,6 +193,8 @@ func _set_sky() -> void:
 		sun.light_volumetric_fog_energy = 0.0
 		var toward := panorama_direction(_look.sun)
 		sun.global_basis = Basis.looking_at(-toward, Vector3.UP if absf(toward.y) < 0.99 else Vector3.FORWARD)
+		if Photoreal.on("ground"):
+			PhotoGround.spill(_track, NIGHT_SPILL if daytime == Conditions.Daytime.NIGHT else 0.0)
 		if PhotoGround.covers(_track.paving):
 			var clay := (_track.get_node("TrackSurface") as MeshInstance3D).material_override as ShaderMaterial
 			PhotoGround.light(clay, toward, 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0)
@@ -292,6 +294,7 @@ func _build_reflections() -> void:
 
 # --- Light towers ---------------------------------------------------------------
 
+const NIGHT_SPILL := 0.22
 const TOWER_SPACING := 75.0
 const MOST_LIT_TOWERS := 16
 const MOST_TOWERS := 32

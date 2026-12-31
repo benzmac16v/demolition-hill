@@ -111,6 +111,14 @@ static func _layer(material: ShaderMaterial, layer: String, scan: String, color:
 	material.set_shader_parameter(layer + "_tint", color / MEANS[scan])
 
 
+## Light from the fair and the moon on what lies beyond the lamps; `strength` 0
+## turns it off (see shaders/include/spill.gdshaderinc).
+static func spill(track: RaceTrack, strength: float) -> void:
+	var bounds := track.bounds()
+	var middle := bounds.get_center()
+	RenderingServer.global_shader_parameter_set("dh_spill", Vector4(middle.x, middle.y, bounds.size.length() * 0.5, strength))
+
+
 ## The clay's lumps throw shadows too small for the engine's own. `share` is
 ## how much of the light comes straight from the sun.
 static func light(material: ShaderMaterial, toward_sun: Vector3, share: float) -> void:

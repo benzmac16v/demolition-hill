@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_disabled, fog_disabled;
 
 #include "res://shaders/include/distance.gdshaderinc"
+#include "res://shaders/include/spill.gdshaderinc"
 
 uniform sampler2D turf_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D worn_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -61,5 +62,6 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
 	ALBEDO *= cloud_shade(macro_noise, at) * (1.0 - hazy);
-	EMISSION = haze_color * hazy;
+	vec3 up = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	EMISSION = haze_color * hazy + spilled(ALBEDO, up, world_pos, 0.3);
 }
