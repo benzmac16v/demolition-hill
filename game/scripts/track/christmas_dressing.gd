@@ -10,7 +10,11 @@ const PINE := Color(0.018, 0.05, 0.026)
 const LIGHTS: Array[Color] = [Color(1.0, 0.08, 0.05), Color(0.1, 0.9, 0.2), Color(1.0, 0.72, 0.28), Color(0.95, 0.95, 1.0)]
 const BIG_TREE := 15.0  # m tall
 const FLAKES := 5000
+const BALLS := [[0.42, 0.36], [0.31, 0.95], [0.22, 1.4]]  # a snowman's: radius, height
 const FLAKE_BOX := Vector3(26.0, 9.0, 26.0)
+
+## Whether the fair's own lamps are on: then nothing that sways throws shadows.
+var lit_by_lamps := true
 
 var _track: RaceTrack
 var _bulbs: Material
@@ -24,7 +28,8 @@ func build(track: RaceTrack, bulbs: Material, lit: bool, blizzard := false) -> v
 	_bulbs = bulbs
 	_rng.seed = 25
 	_build_big_tree(lit)
-	_build_wood()
+	if not Photoreal.on("ground"):  # there Countryside plants scanned ones
+		_build_wood()
 	_build_snowmen()
 	_build_wall_snow()
 	_build_flakes(blizzard)
@@ -39,12 +44,16 @@ func _process(_delta: float) -> void:
 
 ## A box of snow lying on something, `size` across.
 func add_slab(parent: Node3D, size: Vector3, at: Transform3D) -> void:
-	var box := BoxMesh.new()
-	box.size = size
 	var slab := MeshInstance3D.new()
 	slab.name = "Snow"
-	slab.mesh = box
-	slab.material_override = SurfaceMaterials.fresh_snow()
+	if Photoreal.on("ground"):
+		slab.mesh = PhotoChristmas.slab(size)
+		slab.material_override = PhotoGround.snow_cap(0.12)
+	else:
+		var box := BoxMesh.new()
+		box.size = size
+		slab.mesh = box
+		slab.material_override = SurfaceMaterials.fresh_snow()
 	slab.transform = at
 	parent.add_child(slab)
 
@@ -116,22 +125,31 @@ func _build_big_tree(lit: bool) -> void:
 	tree.name = "ChristmasTree"
 	tree.position = _tree_place()
 	add_child(tree)
-	var branches := MeshInstance3D.new()
-	branches.mesh = _conifer(9, 26)
-	branches.scale = Vector3.ONE * BIG_TREE
-	branches.material_override = _branches()
-	tree.add_child(branches)
+	var photo := Photoreal.on("ground")
+	if photo:
+		PhotoChristmas.grow(tree, BIG_TREE, not lit_by_lamps)
+	else:
+		var branches := MeshInstance3D.new()
+		branches.mesh = _conifer(9, 26)
+		branches.scale = Vector3.ONE * BIG_TREE
+		branches.material_override = _branches()
+		tree.add_child(branches)
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.09
-	sphere.height = 0.18
+	sphere.radius = 0.045 if photo else 0.09
+	sphere.height = sphere.radius * 2.0
 	sphere.radial_segments = 6
 	sphere.rings = 3
 	var bulbs := MultiMesh.new()
 	bulbs.transform_format = MultiMesh.TRANSFORM_3D
 	bulbs.use_colors = true
 	bulbs.mesh = sphere
-	bulbs.instance_count = 320
+	var strand := PhotoChristmas.strand(BIG_TREE) if photo else PackedVector3Array()
+	bulbs.instance_count = strand.size() if photo else 320
 	for i in bulbs.instance_count:
+		if photo:
+			bulbs.set_instance_transform(i, Transform3D(Basis.IDENTITY, strand[i]))
+			bulbs.set_instance_color(i, PhotoChristmas.LIGHTS[i % PhotoChristmas.LIGHTS.size()])
+			continue
 		# Wound round it from the bottom up.
 		var up := pow((i + 0.5) / bulbs.instance_count, 0.75)
 		var turn := i * 0.37
@@ -280,16 +298,22 @@ func _build_snowmen() -> void:
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.9
 	_add_multimesh("Snowmen", men, material)
+	if Photoreal.on("ground"):
+		men.mesh = PhotoChristmas.snowman(_snowman(false))
+		var made := get_child(-1) as MultiMeshInstance3D
+		made.material_override = null
+		men.mesh.surface_set_material(0, material)
+		men.mesh.surface_set_material(1, PhotoGround.snow_cap(0.03))
 
 
 ## About 1.7 m, facing -Z: hat, carrot, coal and stick arms.
-static func _snowman() -> ArrayMesh:
+static func _snowman(balls := true) -> ArrayMesh:
 	var parts := CarParts.new()
 	var st := parts.paint
 	var coal := Color(0.02, 0.02, 0.02)
 	var stick := Color(0.09, 0.05, 0.03)
 	var red := Color(0.45, 0.02, 0.02)
-	for ball in [[0.42, 0.36], [0.31, 0.95], [0.22, 1.4]]:
+	for ball in BALLS if balls else []:
 		_sphere(parts, Vector3(0.0, ball[1], 0.0), ball[0], SNOW)
 	for side in [-1.0, 1.0]:
 		_sphere(parts, Vector3(side * 0.08, 1.46, -0.195), 0.026, coal)
@@ -325,6 +349,9 @@ static func _rod(parts: CarParts, from: Vector3, to: Vector3, start: float, end:
 
 ## A rounded cap of snow along the top of every wall.
 func _build_wall_snow() -> void:
+	if Photoreal.on("ground"):
+		_cap_walls(PhotoChristmas.wall_cap(_track.wall_thickness), PhotoGround.snow_cap())
+		return
 	var half := _track.wall_thickness * 0.5 + 0.03
 	var profile: Array[Vector2] = []
 	for i in 7:
@@ -340,14 +367,19 @@ func _build_wall_snow() -> void:
 		for corner in [a, b, a + away, b, b + away, a + away]:
 			st.add_vertex(corner)
 	st.generate_normals()
+	_cap_walls(st.commit(), SurfaceMaterials.fresh_snow())
+
+
+## One `piece`, a metre long, on each piece of wall.
+func _cap_walls(piece: Mesh, material: Material) -> void:
 	var caps := MultiMesh.new()
 	caps.transform_format = MultiMesh.TRANSFORM_3D
-	caps.mesh = st.commit()
+	caps.mesh = piece
 	caps.instance_count = _track.wall_places.size()
 	var top := (_track.wall_height + RaceTrack.WALL_FOOTING) * 0.5
 	for i in caps.instance_count:
 		caps.set_instance_transform(i, _track.wall_places[i].translated_local(Vector3.UP * top))
-	_add_multimesh("WallSnow", caps, SurfaceMaterials.fresh_snow())
+	_add_multimesh("WallSnow", caps, material)
 
 
 ## `blizzard`: what rain turns into this cold.
@@ -397,6 +429,9 @@ func _add_multimesh(node_name: String, multimesh: MultiMesh, material: Material,
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
 	instance.multimesh = multimesh
+	if Photoreal.on("ground"):
+		# Hundreds of small things: each would cost the rays more than it shows.
+		instance.set_meta(RayScene.APART, true)
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Turns what build-near-trees.py made into the game's files: the meshes, and all
 # trees' pictures in one, which Godot imports as texture arrays.
-# usage: pack-near-trees.sh BUILT_DIR SCANS_DIR (one folder per tree; Poly Haven's downloads)
+# usage: pack-near-trees.sh BUILT_DIR SCANS_DIR [winter] (one folder per tree; Poly Haven's downloads)
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 GAME="$(cd "$(dirname "$0")/.." && pwd)/game/assets"
 PICTURES="$GAME/textures/photoreal/trees"
 MESHES="$GAME/models/photoreal/trees"
-# In the order of PhotoTrees.NEAR, with the bark of trunk and branches.
+# In the order of PhotoTrees.NEAR or WINTER_NEAR, with the bark of trunk and branches.
 TREES=(
     "broad_b island_tree_01/textures/island_tree_01_diff_2k.jpg island_tree_01/textures/island_tree_01_branches_diff_2k.jpg"
     "broad_c jacaranda_tree/textures/jacaranda_tree_trunk_diff_2k.jpg jacaranda_tree/textures/jacaranda_tree_branches_diff_2k.jpg"
@@ -15,6 +15,16 @@ TREES=(
     "broad_e island_tree_03/textures/island_tree_03_diff_2k.jpg island_tree_03/textures/island_tree_03_branches_diff_2k.jpg"
     "fir_a fir_tree_01/textures/fir_tree_01_trunk_a_diff_2k.png fir_tree_01/textures/fir_tree_01_bark_diff_2k.png"
 )
+SEASON=""
+if [ "${3:-}" = winter ]; then
+    TREES=(
+        "bare_b ${TREES[0]#* }"
+        "bare_c ${TREES[1]#* }"
+        "bare_e ${TREES[3]#* }"
+        "${TREES[4]}"
+    )
+    SEASON=winter_
+fi
 mkdir -p "$PICTURES" "$MESHES"
 looks=() shapes=() barks=()
 for tree in "${TREES[@]}"; do
@@ -24,6 +34,6 @@ for tree in "${TREES[@]}"; do
     shapes+=("$1/$name/shape.png")
     barks+=("(" "$2/$trunk" "$2/$branches" -resize "1024x1024!" +append ")")
 done
-magick "${looks[@]}" -append -define webp:alpha-quality=95 -define webp:exact=true -quality 92 "$PICTURES/near_look.webp"
-magick "${shapes[@]}" -append -alpha off -define webp:lossless=true "$PICTURES/near_shape.webp"
-magick "${barks[@]}" -append -quality 90 "$PICTURES/near_bark.webp"
+magick "${looks[@]}" -append -define webp:alpha-quality=95 -define webp:exact=true -quality 92 "$PICTURES/${SEASON}near_look.webp"
+magick "${shapes[@]}" -append -alpha off -define webp:lossless=true "$PICTURES/${SEASON}near_shape.webp"
+magick "${barks[@]}" -append -quality 90 "$PICTURES/${SEASON}near_bark.webp"

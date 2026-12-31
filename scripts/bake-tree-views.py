@@ -3,10 +3,10 @@
 photoreal ground (PhotoTrees): a real one has millions of leaves, and none of
 them is ever nearer than 60 metres.
 
-usage: blender -t 4 -b -P bake-tree-views.py -- MODEL OBJECT OUTPUT_DIR
+usage: blender -t 4 -b -P bake-tree-views.py -- MODEL OBJECT OUTPUT_DIR [bare]
 
 MODEL is Poly Haven's .gltf or .blend; OBJECT the tree in it, or "-" for the
-first. Writes, each four by four views of 512 pixels:
+first; "bare" takes its leaves off. Writes, each four by four views of 512 pixels:
   look.png    colour and coverage
   shape.png   the way it faces in tree space (octahedral, in red and green) and
               how much light gets in there (blue)
@@ -23,12 +23,14 @@ sys.path.insert(0, str(Path(__file__).parent))
 import scanned_tree
 
 VIEWS, COLUMNS, SIZE = 16, 4, 512
-model, wanted, output = sys.argv[sys.argv.index("--") + 1:]
+model, wanted, output, *bare = sys.argv[sys.argv.index("--") + 1:]
 output = Path(output)
 output.mkdir(parents=True, exist_ok=True)
 
 scene_tree = scanned_tree.open_tree(model, wanted)
 at_home = scanned_tree.frame(scene_tree)
+if bare:  # after measuring it, so it's as big as it is in leaf
+    scanned_tree.undress(scene_tree)
 low, middle, reach, tall, side, core = (at_home[k] for k in ("low", "middle", "reach", "tall", "side", "core"))
 eye = scanned_tree.set_up_pictures(SIZE, tall * 0.14)
 eye.data.ortho_scale = side

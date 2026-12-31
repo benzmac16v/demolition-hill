@@ -105,6 +105,59 @@ func test_photo_trees_picked_for_every_kind_have_pictures() -> void:
 			assert_true(which < pictures.get_layers(), "no picture of tree %d" % which)
 
 
+func test_photo_trees_in_december_are_bare_or_firs() -> void:
+	PhotoTrees.set_winter(true)
+	var rng := RandomNumberGenerator.new()
+	var pictures: TextureLayered = PhotoTrees.material(true).get_shader_parameter("look")
+	for kind in PhotoTrees.scans().size():
+		for i in 40:
+			var which := int(PhotoTrees.pick(Transform3D.IDENTITY, kind, rng)[1].a) / 2
+			var needles: bool = (PhotoTrees.kinds()[which][0] as String).begins_with("fir")
+			assert_true(needles == (which >= PhotoTrees.NEEDLES), "%s is lit as the wrong sort" % PhotoTrees.kinds()[which][0])
+			assert_true(needles == (kind == Countryside.Kind.CONIFER), "%s stands for kind %d" % [PhotoTrees.kinds()[which][0], kind])
+			assert_true(which < pictures.get_layers(), "no picture of tree %d" % which)
+	PhotoTrees.set_winter(false)
+	assert_true(PhotoTrees.material(true).get_shader_parameter("snow") == 0.0, "snow on the trees in summer")
+
+
+func test_christmas_lights_hang_all_over_the_tree_and_on_it() -> void:
+	var bulbs := PhotoChristmas.strand(15.0)
+	var highest := 0.0
+	for bulb in bulbs:
+		highest = maxf(highest, bulb.y)
+		assert_true(bulb.y > 0.0 and Vector2(bulb.x, bulb.z).length() < 15.0 * 0.32, "a bulb in the air at %s" % bulb)
+	assert_true(highest > 13.0, "nothing above %.1f m" % highest)
+	for i in bulbs.size() - 1:
+		assert_true(bulbs[i].distance_to(bulbs[i + 1]) < 1.0, "a gap of %.2f m in the string" % bulbs[i].distance_to(bulbs[i + 1]))
+
+
+func test_snow_slab_stays_within_its_roof() -> void:
+	var size := Vector3(4.3, 0.16, 3.2)
+	var box := PhotoChristmas.slab(size).get_aabb()
+	assert_true(box.size.x <= size.x + 0.01 and box.size.z <= size.z + 0.01, "sticks out: %s" % box)
+	assert_true(box.position.y >= -size.y, "hangs below the roof: %s" % box)
+
+
+func test_tall_grass_grows_by_walls_and_not_everywhere() -> void:
+	var tall := 0
+	for i in 400:
+		var flat := Vector2(i % 20, i / 20) * 9.0
+		assert_true(PhotoCover.unmown(flat, 0.3) > 0.0, "mown right up to the wall at %s" % flat)
+		if PhotoCover.unmown(flat, 30.0) > 0.3:
+			tall += 1
+	assert_true(tall > 8 and tall < 200, "tall grass in %d of 400 places" % tall)
+
+
+func test_fields_on_the_hills_have_edges_for_hedges() -> void:
+	var by_edge := 0
+	for i in 2000:
+		var away := PhotoGround.hedge_at(Vector2(i * 7.3, i * 3.1))
+		assert_true(away >= 0.0 and away <= 52.5, "%.1f m from the edge of a field" % away)
+		if away < 5.0:
+			by_edge += 1
+	assert_true(by_edge > 100 and by_edge < 700, "%d of 2000 places at an edge" % by_edge)
+
+
 func test_photo_ground_in_thick_fog_has_the_engines_fog() -> void:
 	var field := PhotoGround.infield()
 	SurfaceMaterials.fog_over(field, true)
@@ -112,13 +165,18 @@ func test_photo_ground_in_thick_fog_has_the_engines_fog() -> void:
 	SurfaceMaterials.fog_over(field, false)
 	assert_true(thick.code.contains("#define THICK_FOG"), "its own haze in thick fog")
 	assert_true(field.shader.resource_path == PhotoGround.GROUND_SHADER, "still in thick fog after it cleared")
+	var snow := PhotoGround.snowfield(0.25)
+	SurfaceMaterials.fog_over(snow, true)
+	assert_true(snow.shader == PhotoGround.foggy_ground(PhotoGround.SNOWFIELD_SHADER), "snow in thick fog has something else's shader")
+	SurfaceMaterials.fog_over(snow, false)
+	assert_true(snow.shader.resource_path == PhotoGround.SNOWFIELD_SHADER, "snow still in thick fog after it cleared")
 
 
 func test_photoreal_ground_folders_are_all_credited() -> void:
 	var credits := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../ASSETS.md"))
 	for scan: String in PhotoGround.MEANS:
 		assert_true(credits.contains(scan), "%s isn't in ASSETS.md" % scan)
-	for scan: Array in PhotoTrees.KINDS:
+	for scan: Array in PhotoTrees.KINDS + PhotoTrees.WINTER_KINDS:
 		assert_true(credits.contains(scan[0]), "%s isn't in ASSETS.md" % scan[0])
 
 

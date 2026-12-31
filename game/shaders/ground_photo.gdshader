@@ -86,8 +86,22 @@ void fragment() {
 	vec3 albedo = soil.albedo * mix(0.72, 1.25, macro) * mix(0.85, 1.15, small);
 	// Some of the grass has gone to straw, some is lusher.
 	albedo *= mix(vec3(1.0), mix(vec3(0.9, 0.98, 0.85), vec3(1.4, 1.12, 0.85), smoothstep(0.3, 0.7, middling * 0.6 + small * 0.4)), 1.0 - bare);
+	// As PhotoCover has the tufts on it: lush and yellow patches, and on the
+	// infield the stripes of a mower.
+	float lush = smoothstep(0.36, 0.64, texture(macro_noise, at * 0.021 + vec2(0.6, 0.3)).r);
+	vec3 growth = mix(vec3(1.16, 1.06, 0.9), vec3(0.72, 0.84, 0.8), lush);
+	if (use_edge_mask) {
+		float way = at.y + (texture(macro_noise, at * 0.006).r - 0.5) * 9.0;
+		growth *= mix(0.9, 1.08, smoothstep(-0.25, 0.25, sin(way * TAU / 5.2)));
+	}
+	albedo *= mix(growth, vec3(1.0), bare);
 	float roughness = mix(0.75, 1.0, soil.roughness);
-	vec2 slope = soil.slope;
+	// Tussocks: beyond the tufts themselves they're only light and shade.
+	float step_by = max(0.25, (length(dx) + length(dy)) * 0.7);
+	float tussock = texture(macro_noise, at * 0.24).r;
+	vec2 rise = vec2(texture(macro_noise, (at + vec2(step_by, 0.0)) * 0.24).r, texture(macro_noise, (at + vec2(0.0, step_by)) * 0.24).r) - tussock;
+	albedo *= mix(mix(0.68, 1.2, smoothstep(0.3, 0.7, tussock)), 1.0, bare);
+	vec2 slope = soil.slope + rise / step_by * 0.5 * (1.0 - bare);
 	if (dh_wet > 0.0) {
 		// Soaked, with puddles in the hollows of what's bare.
 		float lie = soil.height * 0.35 + small * 0.55 + middling * 0.4;

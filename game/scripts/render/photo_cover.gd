@@ -25,6 +25,11 @@ const FAR := Vector4(0.5, 2.0, 50.0, 80.0)
 ## Half the cards end sooner: further off the rest cover the ground by themselves.
 const MIDDLE := Vector4(0.5, 2.0, 20.0, 40.0)
 const WEEDS := Vector4(-2.0, -1.0, 24.0, 36.0)
+## Where nobody mows: tall tufts gone to seed, which give a field its height
+## from far off. In larger pieces, as they're few.
+const ROUGH := Vector4(-2.0, -1.0, 115.0, 160.0)
+const ROUGH_PER_M2 := 1.1
+const ROUGH_PATCH := 64.0
 ## How far outside the walls it grows, and from where on it gets sparse.
 const BELT := 46.0
 const BELT_THINS := 14.0
@@ -37,12 +42,18 @@ const CARDS := [
 	[Rect2(0.238, 0.89, 0.262, 0.095), 0.38],
 	[Rect2(0.575, 0.862, 0.225, 0.13), 0.3],
 ]
+## The scan's stalks with seeds on them, in the same way.
+const STALKS := [
+	[Rect2(0.938, 0.225, 0.058, 0.33), 0.11],
+	[Rect2(0.925, 0.01, 0.062, 0.245), 0.14],
+	[Rect2(0.515, 0.31, 0.063, 0.29), 0.12],
+]
 
 static var _models := {}
 
 var _materials := {}
 var _snowy := false
-var _noise: Image = SurfaceMaterials.macro_noise_image()
+var _rough := {}  # by which piece of ROUGH_PATCH metres
 
 
 static func model(title: String) -> Mesh:
@@ -66,6 +77,11 @@ func build(track: RaceTrack, snowy := false) -> void:
 	for column in columns:
 		for row in rows:
 			_grow(track, bounds.position + Vector2(column, row) * PATCH, rng)
+	for piece: Vector2i in _rough:
+		var centre := Vector3(piece.x + 0.5, 0.0, piece.y + 0.5) * ROUGH_PATCH
+		_plant("Rough", _tall_tuft(), _rough[piece].map(func(plant: Array) -> Array: return [plant[0].translated(-centre), plant[1]]),
+			centre, _material("rough", "grass", ROUGH, 0.5, 0.72), ROUGH.w)
+	_rough.clear()
 
 
 func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> void:
@@ -87,7 +103,7 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		var worn := root.w
 		if rng.randf() > 1.0 - smoothstep(0.3, 0.95, worn):
 			continue
-		if _snowy and rng.randf() > lerpf(0.01, 0.1, smoothstep(0.45, 0.75, _noise_at(Vector2(at.x, at.z) * 0.05))):
+		if _snowy and rng.randf() > lerpf(0.01, 0.1, smoothstep(0.45, 0.75, SurfaceMaterials.macro_at(Vector2(at.x, at.z) * 0.05))):
 			continue
 		var dry := 1.0 if _snowy else clampf(worn * 1.1 + rng.randf_range(-0.12, 0.16), 0.0, 1.0)
 		var bright := rng.randf_range(0.88, 1.1)
@@ -95,6 +111,20 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 			bright *= 0.62  # last summer's, wet through
 		var tint := Color(bright * rng.randf_range(0.9, 1.12), bright, bright * (1.3 if _snowy else 0.9), dry)
 		var size := rng.randf_range(0.45, 1.15) * lerpf(1.1, 0.7, clampf(worn, 0.0, 1.0))
+		if not _snowy:
+			var flat := Vector2(at.x, at.z)
+			# In tussocks, lusher here and yellower there.
+			size *= lerpf(0.5, 1.5, smoothstep(0.3, 0.7, SurfaceMaterials.macro_at(flat * 0.24)))
+			var lush := smoothstep(0.36, 0.64, SurfaceMaterials.macro_at(flat * 0.021 + Vector2(0.6, 0.3)))
+			tint *= Color(lerpf(1.16, 0.78, lush), lerpf(1.06, 0.88, lush), lerpf(0.9, 0.85, lush), 1.0)
+			tint *= mown(at, track)
+			if rng.randf() < ROUGH_PER_M2 / FAR_PER_M2 * unmown(flat, absf(track.track_coords(at).y) - reach):
+				var piece := Vector2i(floori(at.x / ROUGH_PATCH), floori(at.z / ROUGH_PATCH))
+				if not _rough.has(piece):
+					_rough[piece] = []
+				var high := rng.randf_range(0.55, 1.25)
+				_rough[piece].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(high, high, high)), at),
+					Color(tint.r, tint.g, tint.b, clampf(dry + rng.randf_range(0.1, 0.65), 0.0, 1.0))])
 		var place := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size, size)), at - centre)
 		if _snowy:
 			near.append([place, tint])
@@ -105,9 +135,9 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		if rng.randf() < WEEDS_PER_M2 / FAR_PER_M2 and not _snowy:
 			weeds.append([place, Color(bright, bright, bright, 0.0)])
 	var range_near := NEAR_IN_SNOW if _snowy else NEAR
-	_plant("Near", model("GrassNear"), near, centre, _material("near", "grass", range_near, 0.25, 2.2), range_near.w)
-	_plant("Far", _cards(0), far, centre, _material("far", "grass", FAR, 0.14, 1.15), FAR.w)
-	_plant("Middle", _cards(1), middle, centre, _material("middle", "grass", MIDDLE, 0.14, 1.15), MIDDLE.w)
+	_plant("Near", model("GrassNear"), near, centre, _material("near", "grass", range_near, 0.25, 2.2 if _snowy else 1.7), range_near.w)
+	_plant("Far", _cards(0), far, centre, _material("far", "grass", FAR, 0.14, 0.88), FAR.w)
+	_plant("Middle", _cards(1), middle, centre, _material("middle", "grass", MIDDLE, 0.14, 0.88), MIDDLE.w)
 	_plant("Weeds", model("Weed"), weeds, centre, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
 
 
@@ -131,21 +161,34 @@ func rooted(track: RaceTrack, at: Vector3, rng: RandomNumberGenerator) -> Vector
 	return Vector4(at.x, ground.y, at.z, wear_at(at, 0.24 if ground.y > 0.03 else 0.62))
 
 
+## How likely tall grass stands at `flat`: along the walls, `beyond` metres from
+## them, where a mower can't get, and in patches further off.
+static func unmown(flat: Vector2, beyond: float) -> float:
+	var patchy := smoothstep(0.52, 0.66, SurfaceMaterials.macro_at(flat * 0.0135 + Vector2(0.15, 0.45)))
+	var ragged := SurfaceMaterials.macro_at(flat * 0.11)
+	return clampf(patchy * smoothstep(0.3, 0.6, ragged) + smoothstep(1.3, 0.35, beyond) * (0.35 + ragged), 0.0, 1.0)
+
+
+## The stripes a mower leaves on the infield, going up and down it; the same as
+## in ground_photo.gdshader.
+static func mown(at: Vector3, track: RaceTrack) -> Color:
+	if track.infield_depth(at) < 0.0:
+		return Color.WHITE
+	var way := at.z + (SurfaceMaterials.macro_at(Vector2(at.x, at.z) * 0.006) - 0.5) * 9.0
+	var shade := lerpf(0.9, 1.08, smoothstep(-0.25, 0.25, sin(way * TAU / 5.2)))
+	return Color(shade, shade, shade, 1.0)
+
+
 ## The same sums as ground_photo.gdshader, so the grass thins out where the
 ## ground under it is worn. `worn` is the material's.
 func wear_at(at: Vector3, worn: float) -> float:
 	var flat := Vector2(at.x, at.z)
-	var macro := _noise_at(flat * 0.009)
-	var middling := _noise_at(flat * 0.037 + Vector2(0.5, 0.2))
-	var small := _noise_at(flat * 0.15 + Vector2(0.2, 0.9))
-	var path := _noise_at(flat * 0.0045 + Vector2(0.7, 0.1))
+	var macro := SurfaceMaterials.macro_at(flat * 0.009)
+	var middling := SurfaceMaterials.macro_at(flat * 0.037 + Vector2(0.5, 0.2))
+	var small := SurfaceMaterials.macro_at(flat * 0.15 + Vector2(0.2, 0.9))
+	var path := SurfaceMaterials.macro_at(flat * 0.0045 + Vector2(0.7, 0.1))
 	var trampled := smoothstep(0.035, 0.008, absf(path - 0.5)) * 0.42
 	return worn + trampled + (macro - 0.5) * 1.1 + (middling - 0.5) * 0.7 + (small - 0.5) * 0.35
-
-
-func _noise_at(uv: Vector2) -> float:
-	var size := _noise.get_size()
-	return _noise.get_pixel(posmod(int(floorf(uv.x * size.x)), size.x), posmod(int(floorf(uv.y * size.y)), size.y)).r
 
 
 func _plant(title: String, mesh: Mesh, plants: Array, centre: Vector3, material: Material, range_end: float) -> void:
@@ -203,14 +246,39 @@ static func _cards(which: int) -> Mesh:
 			var turn := rng.randf() * TAU
 			var wide: float = card[1] * rng.randf_range(0.8, 1.15)
 			for side in 2:
-				var across := Vector3.RIGHT.rotated(Vector3.UP, turn + side * PI * 0.5) * wide * 0.5
-				var high := Vector3.UP * wide * on.size.y / on.size.x
-				for corner: Vector2 in [Vector2(-1, 0), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, 0), Vector2(1, 1), Vector2(1, 0)]:
-					st.set_normal(Vector3.UP)
-					st.set_uv(Vector2(on.position.x + on.size.x * (corner.x * 0.5 + 0.5), on.end.y - on.size.y * corner.y))
-					st.add_vertex(root + across * corner.x + high * corner.y)
+				_stand(st, on, root, Vector3.RIGHT.rotated(Vector3.UP, turn + side * PI * 0.5) * wide * 0.5, Vector3.UP * wide * on.size.y / on.size.x)
 		_models[key] = st.commit()
 	return _models[key]
+
+
+## Tall grass: stretched clumps with stalks standing out of them.
+static func _tall_tuft() -> Mesh:
+	if not _models.has("tuft"):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 7:
+			var stalk := i >= 5
+			var card: Array = STALKS[i % STALKS.size()] if stalk else CARDS[i % CARDS.size()]
+			var on: Rect2 = card[0]
+			var root := Vector3(sqrt(rng.randf()) * 0.42, -0.01, 0.0).rotated(Vector3.UP, rng.randf() * TAU)
+			var turn := rng.randf() * TAU
+			var wide: float = card[1] * rng.randf_range(0.85, 1.2) * (1.0 if stalk else 1.35)
+			var tall := wide * on.size.y / on.size.x * (1.0 if stalk else 1.7)
+			var lean := Vector3(rng.randf_range(-0.2, 0.2), 0.0, rng.randf_range(-0.2, 0.2)) if stalk else Vector3.ZERO
+			for side in 2:
+				_stand(st, on, root, Vector3.RIGHT.rotated(Vector3.UP, turn + side * PI * 0.5) * wide * 0.5, Vector3.UP * tall + lean)
+		_models["tuft"] = st.commit()
+	return _models["tuft"]
+
+
+## A card at `root`, `across` its half width, with the piece `on` of the picture.
+static func _stand(st: SurfaceTool, on: Rect2, root: Vector3, across: Vector3, high: Vector3) -> void:
+	for corner: Vector2 in [Vector2(-1, 0), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, 0), Vector2(1, 1), Vector2(1, 0)]:
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(on.position.x + on.size.x * (corner.x * 0.5 + 0.5), on.end.y - on.size.y * corner.y))
+		st.add_vertex(root + across * corner.x + high * corner.y)
 
 
 ## Lumps of the same clay as the track's.

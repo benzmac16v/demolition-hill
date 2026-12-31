@@ -12,6 +12,10 @@ uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform float spans[10];
 // Brings trees scanned in different light to one summer.
 uniform vec3 tints[10];
+// 1 in December. Conifers catch far more of it than bare twigs do.
+uniform float snow = 0.0;
+// The first kind that has needles, of those with snow on them.
+uniform float needles_from = 100.0;
 
 #ifdef FAR_OFF
 #include "res://shaders/include/distance.gdshaderinc"
@@ -87,6 +91,14 @@ void fragment() {
 	vec2 texels = vec2(textureSize(look, 0).xy);
 	float level = clamp(0.5 * log2(max(dot(dx * texels, dx * texels), dot(dy * texels, dy * texels))), 0.0, 7.0);
 	float rim = min(exp2(ceil(level)) * COLUMNS / texels.x, 0.25);
+	bool needles = kind > needles_from - 0.5;
+	bool bare = snow > 0.0 && !needles;
+	if (bare) {
+		// Bare twigs melt into a solid crown in the mipmaps that would suit them:
+		// these are finer, for the anti-aliasing to deal with.
+		dx *= 0.3;
+		dy *= 0.3;
+	}
 	vec2 at = picture(uv, next < 0.5 ? from : from + 1.0, rim);
 	vec4 seen = textureGrad(look, vec3(at, kind), dx, dy);
 	vec3 faces = textureGrad(shape, vec3(at, kind), dx, dy).rgb;
@@ -97,7 +109,7 @@ void fragment() {
 		seen = vec4(mix(seen.rgb, other.rgb, share), mix(seen.a, other.a, share));
 	}
 	// The far mipmaps average in the gaps between the leaves.
-	ALPHA = clamp(seen.a * (1.0 + level * 0.25), 0.0, 1.0);
+	ALPHA = clamp(seen.a * (1.0 + (bare ? max(level - 1.7, 0.0) * 0.12 : level * 0.25)), 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = at * texels;
@@ -117,16 +129,22 @@ void fragment() {
 	float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
 	float light = mix(0.45, 1.0, faces.b);
 	// The pictures leave out the light leaves pass on to one another.
-	ALBEDO = 1.4 * seen.rgb * tints[int(kind + 0.5)] * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
+	ALBEDO = 0.95 * seen.rgb * tints[int(kind + 0.5)] * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25;
-	BACKLIGHT = ALBEDO * vec3(2.1, 2.2, 1.3) * green * light;
+	BACKLIGHT = ALBEDO * vec3(1.15, 1.35, 0.6) * green * light;
+	if (snow > 0.0) {
+		float lumps = texture(macro_noise, uv * vec2(1.7, 2.3) + place.xz * 0.13).r;
+		float lies = snow_on(snow, n.y, lumps, faces.b, needles);
+		ALBEDO = mix(ALBEDO, TREE_SNOW * mix(0.65, 1.0, light), lies);
+		BACKLIGHT *= 1.0 - lies;
+	}
 	AO = light;
 	ALBEDO *= shade;
 	BACKLIGHT *= shade;
 	AO_LIGHT_AFFECT = 0.3;
 	// A crown is deep: light bounces on from leaf to leaf inside it.
-	EMISSION = spilled(ALBEDO, n, place, 1.0) * 2.2;
+	EMISSION = spilled(ALBEDO, n, place, 1.0) * 2.8;
 #ifdef FAR_OFF
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
 	ALBEDO *= 1.0 - hazy;

@@ -16,6 +16,7 @@ const TEXTURES := ["GradientTexture1D", "CurveTexture", "CurveXYZTexture", "Imag
 const BULBS := "bulbs"
 const FOGGY_GROUND := "foggy ground"
 const FOGGY_PHOTO_GROUND := "foggy photo ground"
+const FOGGY_SNOWFIELD := "snowfield in thick fog"
 const CUSTOM := [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]
 
 
@@ -72,6 +73,8 @@ static func _look_of(material: Material) -> Dictionary:
 					path = FOGGY_GROUND
 				var made when made == PhotoGround.foggy_ground():
 					path = FOGGY_PHOTO_GROUND
+				var made when made == PhotoGround.foggy_ground(PhotoGround.SNOWFIELD_SHADER):
+					path = FOGGY_SNOWFIELD
 				_:
 					path = BULBS
 		return {"shader": path}
@@ -99,6 +102,8 @@ static func material_of(look: Dictionary) -> Material:
 				made.shader = SurfaceMaterials.foggy_ground()
 			FOGGY_PHOTO_GROUND:
 				made.shader = PhotoGround.foggy_ground()
+			FOGGY_SNOWFIELD:
+				made.shader = PhotoGround.foggy_ground(PhotoGround.SNOWFIELD_SHADER)
 			_:
 				made.shader = load(look.shader) as Shader
 		return made

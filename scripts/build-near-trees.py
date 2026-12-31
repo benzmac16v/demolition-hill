@@ -3,9 +3,10 @@
 trunk and limbs with far fewer triangles, and for its millions of leaves
 pictures of clumps of them, hung where the scan has leaves.
 
-usage: blender -t 4 -b -P build-near-trees.py -- MODEL OBJECT OUTPUT_DIR
+usage: blender -t 4 -b -P build-near-trees.py -- MODEL OBJECT OUTPUT_DIR [bare] [CLUMPS]
 
-MODEL and OBJECT are as for bake-tree-views.py. Writes:
+MODEL, OBJECT and bare are as for bake-tree-views.py; a bare tree has clumps of
+twigs for its leaves. CLUMPS is how many to hang, 420 if left out. Writes:
   mesh.glb    one metre tall, standing where the tree in the pictures stands.
               UV2 is what a triangle is (0 leaves, 1 trunk, 2 branches) and how
               much light gets there.
@@ -27,7 +28,9 @@ import scanned_tree
 
 COLUMNS, ROWS, SIZE = 4, 2, 512
 CLUMPS, TRUNK_FACES, BRANCH_FACES = 420, 2600, 2600
-model, wanted, output = sys.argv[sys.argv.index("--") + 1:]
+model, wanted, output, *more = sys.argv[sys.argv.index("--") + 1:]
+bare = "bare" in more
+CLUMPS = next((int(word) for word in more if word.isdigit()), CLUMPS)
 output = Path(output)
 output.mkdir(parents=True, exist_ok=True)
 chance = random.Random(4)
@@ -56,15 +59,11 @@ wears = np.empty(len(data.loop_triangles), np.int32)
 data.loop_triangles.foreach_get("material_index", wears)
 
 
-def sort_of(name: str) -> int:
-    name = name.lower()
-    if any(word in name for word in ("leaves", "leaf", "needle", "twig")):
-        return 0
-    return 2 if "branch" in name or "bark" in name else 1
-
-
 names = [m.name if m else "" for m in data.materials]
-sorts = np.array([sort_of(n) for n in names])[wears]
+sorts = np.array([scanned_tree.sort_of(n) for n in names])[wears]
+if bare:
+    kept = sorts != 0
+    triangles, uvs, wears, sorts = triangles[kept], uvs[kept], wears[kept], sorts[kept]
 
 # What hangs together: each leaf and each branch is a piece of its own.
 piece = np.arange(len(points))
@@ -81,7 +80,8 @@ for axis in range(3):
     centre[:, axis] = np.bincount(piece, corners[:, :, axis].mean(1)) / np.bincount(piece)
 first = np.unique(piece, return_index=True)[1]
 sort_of_piece = sorts[first]
-leaves = centre[sort_of_piece == 0]
+# Where there's something to hang: the leaves, or in winter the twigs.
+leaves = centre[sort_of_piece == (2 if bare else 0)]
 
 
 def mesh_of(faces, title: str):

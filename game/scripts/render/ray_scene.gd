@@ -12,7 +12,7 @@ extends Node
 ## Shaders that open holes where the vertex colour is clear.
 const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite", "car_paint_photo"]
 ## Shaders whose vertex colours are a code for something else, not a colour.
-const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "carpaint", "track_dirt_photo", "ground_photo", "driver_photo", "car_tire_photo", "track_asphalt_photo", "track_snow_photo"]
+const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "carpaint", "track_dirt_photo", "ground_photo", "driver_photo", "car_tire_photo", "track_asphalt_photo", "track_snow_photo", "snowfield_photo", "snow_cap_photo"]
 ## Marks the detailed one of two figures; rays make do with the other.
 const FINER := &"finer"
 ## Set on scenery too far off to throw light on anything here, or get any.
@@ -21,7 +21,7 @@ const APART := &"apart"
 ## The photoreal trial's people are only in their seats once their shader has
 ## bent them, and its fence is blended, so what's behind it fills the pixel.
 const LEFT_OUT := ["cigarette_smoke", "grass_blades", "person", "person_far", "contact", "ruts", "chain_link", "grass_photo", "tree_views", "driver_photo_hair", "car_shadow", "tree_near"]
-const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "driver_photo": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22), "carpaint": Color(0.22, 0.21, 0.2), "track_dirt_photo": Color(0.24, 0.17, 0.115), "ground_photo": Color(0.12, 0.11, 0.05), "car_tire_photo": Color(0.035, 0.033, 0.03), "track_asphalt_photo": Color(0.12, 0.114, 0.107), "track_snow_photo": Color(0.45, 0.45, 0.46)}
+const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "driver_photo": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22), "carpaint": Color(0.22, 0.21, 0.2), "track_dirt_photo": Color(0.24, 0.17, 0.115), "ground_photo": Color(0.12, 0.11, 0.05), "car_tire_photo": Color(0.035, 0.033, 0.03), "track_asphalt_photo": Color(0.12, 0.114, 0.107), "track_snow_photo": Color(0.45, 0.45, 0.46), "snowfield_photo": Color(0.6, 0.63, 0.68), "snow_cap_photo": Color(0.6, 0.63, 0.68)}
 const MAIN_TEXTURE := {"track_dirt": "groove_albedo", "track_asphalt": "a_albedo", "track_snow": "packed_albedo", "terrain_ground": "a_albedo",
 	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex", "wall": "albedo_tex"}
 const TINT := {"track_dirt": "clay_tint", "track_asphalt": "tint", "terrain_ground": "tint", "wall_concrete": "tint"}

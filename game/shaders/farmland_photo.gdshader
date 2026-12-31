@@ -15,6 +15,8 @@ uniform vec3 worn_mean = vec3(0.131, 0.098, 0.038);
 uniform sampler2D macro_noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 haze_color : source_color = vec3(0.5);
 uniform float haze = 0.0007;
+// 1 in December: all but the hedges and some stubble lies under it.
+uniform float snow = 0.0;
 
 varying vec3 world_pos;
 
@@ -33,7 +35,7 @@ void fragment() {
 	float finer = texture(macro_noise, at * 0.05 + 0.3).r;
 	vec2 bent = mat2(vec2(0.94, 0.34), vec2(-0.34, 0.94)) * at + (vec2(broad, texture(macro_noise, at * 0.0013 + 0.4).r) - 0.5) * 130.0;
 	vec2 scaled = bent / vec2(165.0, 105.0);
-	scaled.x += hash(vec2(floor(scaled.y), 3.0)) * 0.8;
+	scaled.x += fract(floor(scaled.y) * 0.618034) * 0.8; // as in PhotoGround.hedge_at
 	vec2 cell = floor(scaled);
 	vec2 edge = min(fract(scaled), 1.0 - fract(scaled)) * vec2(165.0, 105.0);
 	float pick = hash(cell);
@@ -59,9 +61,20 @@ void fragment() {
 	float wide = fwidth(edge.x) + fwidth(edge.y);
 	float hedge = 1.0 - smoothstep(1.5, 3.5 + wide, min(edge.x, edge.y) + (fine - 0.5) * 7.0 + (finer - 0.5) * 4.0);
 	ALBEDO = mix(field, vec3(0.028, 0.036, 0.014) * mix(0.6, 1.6, finer), hedge * 0.85);
+	vec3 up = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	if (snow > 0.0) {
+		// Ploughed land and stubble show through in rows; the wind has swept the
+		// tops, and the drifts are in the lee of the hedges.
+		float rows = texture(macro_noise, vec2(across * 0.09, 0.7)).r;
+		float shows = (pick < 0.62 ? 0.1 : 0.36) * smoothstep(0.25, 0.8, rows * 0.55 + finer * 0.35 + fine * 0.35);
+		shows += smoothstep(0.55, 0.8, broad * 0.5 + fine * 0.5) * 0.2;
+		vec3 white = vec3(0.62, 0.66, 0.72) * mix(0.86, 1.06, fine) * mix(0.93, 1.04, finer);
+		vec3 bushes = mix(vec3(0.075, 0.066, 0.056), white, 0.14 + 0.35 * finer);
+		ALBEDO = mix(mix(white, field * vec3(1.25, 1.0, 0.8), clamp(shows, 0.0, 0.7)), bushes, hedge * 0.9);
+	}
 	ROUGHNESS = 1.0;
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
 	ALBEDO *= cloud_shade(macro_noise, at) * (1.0 - hazy);
-	vec3 up = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	EMISSION = haze_color * hazy + spilled(ALBEDO, up, world_pos, 0.3);
+	// Against the night sky a hill in moonlight is more than an outline.
+	EMISSION = haze_color * hazy + spilled(ALBEDO, up, world_pos, 0.3) + ALBEDO * vec3(0.45, 0.6, 0.85) * (0.3 + 0.7 * up.y) * dh_spill.w * (1.0 - snow * 0.6);
 }

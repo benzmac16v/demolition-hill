@@ -7,6 +7,25 @@ import bpy
 import numpy as np
 
 
+def sort_of(material: str) -> int:
+    """What wears it: 0 leaves, 1 the trunk, 2 branches."""
+    material = material.lower()
+    if any(word in material for word in ("leaves", "leaf", "needle", "twig")):
+        return 0
+    return 2 if "branch" in material or "bark" in material else 1
+
+
+def undress(tree) -> None:
+    """Winter: takes the leaves off."""
+    import bmesh
+    leafy = [i for i, slot in enumerate(tree.material_slots) if slot.material and sort_of(slot.material.name) == 0]
+    shape = bmesh.new()
+    shape.from_mesh(tree.data)
+    bmesh.ops.delete(shape, geom=[f for f in shape.faces if f.material_index in leafy], context="FACES")
+    shape.to_mesh(tree.data)
+    shape.free()
+
+
 def open_tree(model: str, wanted: str):
     """The tree alone in the scene. `wanted` is its object, "-" for the first."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
