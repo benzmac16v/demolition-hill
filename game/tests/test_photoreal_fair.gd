@@ -253,3 +253,9 @@ func test_back_lots_lit_only_at_night_and_without_shadows() -> void:
 		var lights := fair.find_children("*", "Light3D", true, false)
 		assert_true(lights.is_empty() == (lamps == 0.0), "%d lamps burning at %.0f" % [lights.size(), lamps])
 		assert_true(lights.all(func(light: Light3D) -> bool: return not light.shadow_enabled), "a back-lot lamp casts shadows")
+
+
+func test_roof_bays_side_by_side_age_apart() -> void:
+	for title: String in ["roofing", "primer"]:
+		var material := PhotorealFair.surface(title) as ShaderMaterial
+		assert_true(material.get_shader_parameter("chipped") > 0.0, "every bay's %s wears the same" % title)

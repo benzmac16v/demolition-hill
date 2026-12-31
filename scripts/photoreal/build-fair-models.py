@@ -271,7 +271,8 @@ def roof_bay():
 
 def press_box():
     """The announcer's box on the roof over the middle of the stand, with horns, flags and a name board."""
-    y, z = 7.98, 1.4
+    # Clear of the ribs, or its walls would show from below.
+    y, z = 8.0, 1.4
     w, h, d = 5.4, 2.3, 2.6
     sill, head = 0.95, 1.95
     boxy = lambda x0, x1, y0, y1, zz: box((x1 - x0, y1 - y0, 0.06), ((x0 + x1) / 2, y + (y0 + y1) / 2, zz), "boards", bevel=0.006, cut=0.7, dirt=0.2)

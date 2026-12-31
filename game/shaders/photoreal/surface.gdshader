@@ -43,10 +43,16 @@ uniform float ribs = 0.0;
 // Lowest and highest the ribbed sheet goes in its model.
 uniform vec2 rib_levels = vec2(0.0);
 
+// Old steel out of doors: coats of paint flaking off each other, rust creeping
+// up from the ground, and leaks through a roof.
+uniform float chipped : hint_range(0.0, 1.0) = 0.0;
+
 varying vec3 world_pos;
 varying vec3 world_up;
 varying vec3 local_pos;
 varying float lateral;
+// Copies of a model stand side by side, but no two have aged alike.
+varying flat vec2 elsewhere;
 
 void vertex() {
 	if (ribs > 0.0) {
@@ -58,6 +64,7 @@ void vertex() {
 	}
 	local_pos = VERTEX;
 	lateral = VERTEX.x;
+	elsewhere = fract(sin(floor(MODEL_MATRIX[3].xz * 2.0 + 0.5) * vec2(12.99, 78.23)) * 437.6) * step(0.001, chipped);
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_up = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
@@ -76,7 +83,7 @@ void fragment() {
 		worn = mix(worn, vec4(0.86, 0.3, 0.2, 1.0), smoothed);
 		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, sign(world_up.y), 0.0, 0.0)).xyz, smoothed));
 	}
-	vec2 at = UV;
+	vec2 at = UV + elsewhere * 5.0;
 	vec2 uv = vec2(at.x, -at.y) / tile;
 	vec3 scan = texture(albedo_tex, uv).rgb;
 	vec3 orm = texture(orm_tex, uv).rgb;
@@ -127,6 +134,46 @@ void fragment() {
 		float lap = smoothstep(0.05, 0.0, abs(fract(local_pos.x / sheets) - 0.02) * sheets);
 		float screws = smoothstep(0.09, 0.0, abs(fract(local_pos.z / 1.12 + 0.08) - 0.5) * 1.12) * mid;
 		albedo = mix(albedo, rusty, clamp(lap * 0.55 * mid * 1.6 + screws * 0.8, 0.0, 0.85) * (1.0 - smoothed));
+	}
+
+	if (chipped > 0.0) {
+		float level = abs(world_up.y);
+		bool under = sheets > 0.0 && world_up.y < 0.0;
+		// Flakes with a hard edge: an older coat first, then rust.
+		float flaking = noise_at(at * 1.7 + 0.13) * 0.55 + noise_at(at * 7.3) * 0.3 + broad * 0.35 + worn.g * 0.12;
+		float older = smoothstep(0.735, 0.75, flaking) * (1.0 - smoothed);
+		float through = smoothstep(0.79, 0.81, flaking) * (1.0 - smoothed);
+		albedo = mix(albedo, sheets > 0.0 ? vec3(0.3, 0.3, 0.29) * (0.7 + 0.5 * fine) : vec3(0.1, 0.13, 0.1) * (0.8 + 0.4 * mid), older * chipped);
+		albedo = mix(albedo, rusty, through * chipped);
+		rough = mix(rough, 0.8, max(older, through) * chipped);
+		if (sheets > 0.0) {
+			// Now and then a sheet was replaced, and never painted.
+			float number = floor(local_pos.x / sheets);
+			float mended = step(0.93, fract(sin(number * 7.31 + dot(elsewhere, vec2(31.7, 57.1))) * 917.3));
+			albedo = mix(albedo, vec3(0.34, 0.35, 0.35) * mix(0.55, 1.05, mid), mended * (1.0 - bare) * chipped);
+		}
+		if (under) {
+			// Where it leaked: brown within, a darker tide mark round it, and
+			// a run down the slope of the sheet.
+			float leak = noise_at(world_pos.xz * 0.23 + 0.4) * 0.6 + noise_at(world_pos.xz * 0.9) * 0.3 + fine * 0.12;
+			float inside = smoothstep(0.56, 0.64, leak);
+			float rim = inside * (1.0 - smoothstep(0.64, 0.71, leak));
+			float drip = smoothstep(0.6, 0.8, noise_at(vec2(world_pos.x * 1.9, world_pos.z * 0.11)));
+			albedo = mix(albedo, albedo * vec3(0.7, 0.52, 0.36), clamp(inside * 0.7 + drip * 0.45, 0.0, 1.0) * chipped);
+			albedo = mix(albedo, vec3(0.05, 0.028, 0.016), rim * 0.65 * chipped);
+			// Decades of dust and exhaust hang in the corners.
+			albedo *= mix(1.0, mix(0.6, 1.0, worn.r), chipped);
+		} else if (sheets == 0.0) {
+			// Wet feet: rust climbs a post from its plate, blistering as it goes.
+			float foot = smoothstep(0.75, 0.05, local_pos.y + (mid - 0.5) * 0.7 + (fine - 0.5) * 0.3) * (1.0 - level * 0.5);
+			albedo = mix(albedo, rusty * mix(0.7, 1.25, fine), foot * 0.9 * chipped);
+			rough = mix(rough, 0.92, foot * chipped);
+			metallic *= 1.0 - foot * chipped;
+			// Rubbed pale and greasy where people lean and hold on.
+			float hands = smoothstep(0.7, 0.35, abs(local_pos.y - 1.45)) * smoothstep(0.4, 0.62, mid) * (1.0 - level);
+			albedo = mix(albedo, albedo * 1.5 + 0.012, hands * 0.4 * chipped);
+			rough = mix(rough, 0.34, hands * 0.6 * chipped);
+		}
 	}
 
 	// Clay, thickest where it was thrown or carried.
