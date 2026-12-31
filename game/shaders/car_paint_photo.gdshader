@@ -354,7 +354,7 @@ void fragment() {
 	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), drops(spat * 121.0 + 3.1, splash * 0.85)));
 	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
 	// The scan has leaves in it: keep its light and dark, not their green.
-	vec3 mud_color = mix(vec3(dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.18, 0.98, 0.78), mud_tex.rgb, 0.2) * vec3(0.60, 0.49, 0.39) * mix(1.1, 0.75, dirt_amount);
+	vec3 mud_color = mix(vec3(dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.18, 0.98, 0.78), mud_tex.rgb, 0.2) * vec3(0.70, 0.475, 0.325) * mix(1.1, 0.75, dirt_amount);
 	// Dry film: settles on the flats, sticks low on the sides, wiped thin on edges.
 	float film = (0.10 + dirty * 0.85) * (low * 0.70 + flat_top * 0.38 + 0.10) * mix(0.45, 1.25, fine * 0.5 + mark.a * 0.5) * (1.0 - mask.b * 0.6);
 	// Thick in some places and brushed off in others, and on the sides drawn
@@ -366,7 +366,7 @@ void fragment() {
 	float recess = clamp(mask.g * 0.8 + (1.0 - mask.r) * 0.9, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
 	film = clamp(film + recess * (0.12 + 0.55 * dirt_amount) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
 	film *= mix(1.0, 0.7, chrome) * (1.0 - 0.55 * rust);
-	albedo = mix(albedo, vec3(0.235, 0.172, 0.118), film);
+	albedo = mix(albedo, vec3(0.255, 0.168, 0.106), film);
 	albedo = mix(albedo, mud_color, mud);
 	albedo = mix(albedo, albedo * 0.35 + vec3(0.022), scuff);
 	albedo = mix(albedo, vec3(0.44, 0.44, 0.46), gouged);

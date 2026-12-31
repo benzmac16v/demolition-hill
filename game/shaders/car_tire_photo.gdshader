@@ -50,8 +50,8 @@ void fragment() {
 	vec4 mud_tex = texture(mud_map, metres * 2.0);
 	vec4 mud_bump = texture(mud_normal, metres * 2.0);
 	float clod = mud_tex.a;
-	vec3 clay = mix(vec3(dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.18, 0.98, 0.78), mud_tex.rgb, 0.2) * vec3(0.60, 0.49, 0.39);
-	const vec3 DUST = vec3(0.215, 0.158, 0.108);
+	vec3 clay = mix(vec3(dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.18, 0.98, 0.78), mud_tex.rgb, 0.2) * vec3(0.70, 0.475, 0.325);
+	const vec3 DUST = vec3(0.235, 0.154, 0.097);
 	vec2 bump = vec2(0.0);
 	float mud;
 	float film;
@@ -119,7 +119,7 @@ void fragment() {
 			METALLIC = 0.0;
 			ROUGHNESS = 0.8;
 		}
-		film = clamp((0.12 + dirt_amount * 0.9) * mix(0.25, 0.8, fine) * mix(1.25, 0.75, open), 0.0, 0.85);
+		film = clamp((0.22 + dirt_amount * 0.9) * mix(0.35, 0.9, fine) * mix(1.25, 0.75, open), 0.0, 0.85);
 		mud = smoothstep(0.0, 0.2, dirt_amount * (0.55 + (1.0 - open) * 0.7) + (broad - 0.5) * 0.9 - 0.52 + (clod - 0.5) * 0.5);
 		AO = open;
 	}

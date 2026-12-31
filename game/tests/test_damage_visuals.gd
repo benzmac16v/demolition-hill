@@ -278,3 +278,23 @@ func test_car_that_arrives_damaged_looks_it_at_once() -> void:
 	assert_true(at_once != whole, "it still looks new")
 	assert_true(_vertices(car, "Body") == at_once, "dents turned up later")
 	car.free()
+
+
+func test_fallen_part_keeps_its_shape_when_the_car_is_dented_again() -> void:
+	# Arrange: a bumper on the track, and the car's own put back.
+	var car := _damaged_car()
+	var loose: LooseParts = car.get_node("LooseParts")
+	var piece: Dictionary = loose._pieces.filter(func(p): return p.node.name == "FrontBumper")[0]
+	loose._enter(piece, LooseParts.State.GONE)
+	var fallen := piece.debris.get_child(0) as MeshInstance3D
+	var before: PackedVector3Array = fallen.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	loose._enter(piece, LooseParts.State.ATTACHED)
+
+	# Act
+	await _ram_front(car, 1)
+
+	# Assert
+	var own := piece.node.get_node(str(fallen.name)) as MeshInstance3D
+	assert_true(own.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] != before, "the bumper put back didn't bend")
+	assert_true(fallen.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == before, "the one on the track bent with it")
+	piece.debris.free()
