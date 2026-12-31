@@ -53,9 +53,10 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
-vec2 picture(vec2 uv, float number) {
+// `rim`: how near its edge the picture next to it starts to blend in.
+vec2 picture(vec2 uv, float number, float rim) {
 	number = mod(number, VIEWS);
-	return (clamp(uv, 0.004, 0.996) + vec2(mod(number, COLUMNS), floor(number / COLUMNS))) / COLUMNS;
+	return (clamp(uv, rim, 1.0 - rim) + vec2(mod(number, COLUMNS), floor(number / COLUMNS))) / COLUMNS;
 }
 
 void fragment() {
@@ -64,18 +65,19 @@ void fragment() {
 	vec2 uv = vec2(mirrored < 0.0 ? 1.0 - UV.x : UV.x, UV.y);
 	vec2 dx = dFdx(uv) / COLUMNS;
 	vec2 dy = dFdy(uv) / COLUMNS;
-	vec2 at = picture(uv, next < 0.5 ? from : from + 1.0);
+	vec2 texels = vec2(textureSize(look, 0));
+	float level = clamp(0.5 * log2(max(dot(dx * texels, dx * texels), dot(dy * texels, dy * texels))), 0.0, 7.0);
+	float rim = min(exp2(ceil(level)) * COLUMNS / texels.x, 0.25);
+	vec2 at = picture(uv, next < 0.5 ? from : from + 1.0, rim);
 	vec4 seen = textureGrad(look, at, dx, dy);
 	vec3 faces = textureGrad(shape, at, dx, dy).rgb;
 	if (next > 0.01 && next < 0.99) {
 		// Between two pictures: fade the one into the other.
-		vec4 other = textureGrad(look, picture(uv, next < 0.5 ? from + 1.0 : from), dx, dy);
+		vec4 other = textureGrad(look, picture(uv, next < 0.5 ? from + 1.0 : from, rim), dx, dy);
 		float share = next < 0.5 ? next : 1.0 - next;
 		seen = vec4(mix(seen.rgb, other.rgb, share), mix(seen.a, other.a, share));
 	}
 	// The far mipmaps average in the gaps between the leaves.
-	vec2 texels = vec2(textureSize(look, 0));
-	float level = clamp(0.5 * log2(max(dot(dx * texels, dx * texels), dot(dy * texels, dy * texels))), 0.0, 7.0);
 	ALPHA = clamp(seen.a * (1.0 + level * 0.25), 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
@@ -94,7 +96,8 @@ void fragment() {
 
 	float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
 	float light = mix(0.45, 1.0, faces.b);
-	ALBEDO = seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
+	// The pictures leave out the light leaves pass on to one another.
+	ALBEDO = 1.4 * seen.rgb * tint * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25;
 	BACKLIGHT = ALBEDO * vec3(2.1, 2.2, 1.3) * green * light;

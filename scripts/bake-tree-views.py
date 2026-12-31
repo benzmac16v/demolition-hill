@@ -45,6 +45,24 @@ for layer in bpy.context.view_layer.layer_collection.children:
     layer.collection.hide_render = False
 bpy.context.view_layer.update()
 
+# The .gltf leaves out the leaves' outlines, which are pictures of their own: put
+# X_alpha_2k.png, if there is one, beside X_diff_2k.jpg.
+for material in (slot.material for slot in tree.material_slots if slot.material and slot.material.use_nodes):
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    shader = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+    source = next((n for n in nodes if n.type == "TEX_IMAGE" and n.image and "_diff_" in Path(n.image.filepath).name), None)
+    if shader is None or source is None:
+        continue
+    diffuse = Path(bpy.path.abspath(source.image.filepath))
+    outline = diffuse.with_name(diffuse.name.replace("_diff_", "_alpha_")).with_suffix(".png")
+    if model.endswith(".blend") or not outline.exists():
+        continue
+    mask = nodes.new("ShaderNodeTexImage")
+    mask.image = bpy.data.images.load(str(outline))
+    mask.image.colorspace_settings.name = "Non-Color"
+    links.new(mask.outputs["Color"], shader.inputs["Alpha"])
+    print("outline for", material.name)
+
 world = tree.matrix_world
 points = np.empty(len(tree.data.vertices) * 3, np.float32)
 tree.data.vertices.foreach_get("co", points)
