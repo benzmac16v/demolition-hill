@@ -86,13 +86,60 @@ func test_seated_crowd_swaps_detail_without_gaps() -> void:
 		seats.append(Transform3D(Basis.IDENTITY, Vector3(i * 0.6, 1.0, 0.0)))
 		along.append(i * 0.6)
 	PhotorealFair.seat_crowd(root, seats, along)
+	# Near and middle distance are people, far off they're flat pictures.
 	var levels := [0, 0, 0]
 	for node: MultiMeshInstance3D in root.get_children():
-		var level := int(String(node.name).get_slice("_", 2))
+		if node.name.begins_with("Contact"):
+			continue
+		var level := 2 if node.name.begins_with("Far") else int(String(node.name).get_slice("_", 2))
 		levels[level] += node.multimesh.instance_count
 		var begins: float = 0.0 if level == 0 else PhotorealFair.CROWD_RANGES[level - 1]
 		assert_true(node.visibility_range_begin == begins, "%s starts at %s" % [node.name, node.visibility_range_begin])
 	assert_true(levels[0] > 40 and levels[0] == levels[1] and levels[1] == levels[2], "people come and go with distance: %s" % [levels])
+
+
+func test_someone_else_beside_overalls_wears_something_else() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var overalls := PhotorealFair.OUTFITS.find(1)
+	var same := 0
+	for i in 200:
+		var other := PhotorealFair._someone_else(rng, [{"person": overalls, "dye": 0, "at": Vector3.ZERO}])
+		if other == overalls:
+			same += 1
+	assert_true(same == 0, "%d of 200 sit next to their double" % same)
+
+
+func test_back_lots_on_every_layout_stay_off_the_track() -> void:
+	for layout in 4:
+		PhotorealFair.forced = true
+		var track := RaceTrack.new()
+		track.layout = layout
+		spawn(track)
+		PhotorealFair.forced = null
+		var fair := Node3D.new()
+		spawn(fair)
+		var beyond := track.track_width * 0.5 + 8.0
+		PhotorealFairground.back_lots(fair, track, beyond, func(at: Vector3) -> bool:
+			var coords := track.track_coords(at)
+			return absf(coords.y) > beyond and track.is_clear(at, coords.x, 8.0))
+		assert_true(fair.get_child_count() > 3, "nothing behind the fence of layout %d" % layout)
+		# The tracks worn in the grass, whose shape can be read back.
+		var ruts := fair.get_node("BackTracks") as MeshInstance3D
+		var points: PackedVector3Array = ruts.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var nearest := INF
+		for i in range(0, points.size(), 6):
+			nearest = minf(nearest, absf(track.track_coords(points[i]).y))
+		assert_true(nearest > track.track_width * 0.5 + 1.0, "layout %d: wheel tracks %.1f m from the middle of the race" % [layout, nearest])
+		track.free()
+
+
+func test_back_lots_without_room_build_nothing() -> void:
+	var track := _track(true)
+	var fair := Node3D.new()
+	spawn(fair)
+	PhotorealFairground.back_lots(fair, track, 14.0, func(_at: Vector3) -> bool: return false)
+	assert_true(fair.get_child_count() == 0, "%d things where there's no room" % fair.get_child_count())
 
 
 func test_gondolas_turned_a_quarter_stay_upright() -> void:

@@ -121,6 +121,15 @@ const SURFACES := {
 	"canvas_b": {"scan": "dirty_concrete", "tint": Color(0.6, 0.57, 0.5), "painted": 1.0, "wooden": 1.0, "bump": 0.3, "gloss": 0.05, "wear": 0.0, "dirt": 0.5},
 	"tent_red": {"scan": "dirty_concrete", "tint": Color(0.36, 0.035, 0.028), "painted": 1.0, "wooden": 1.0, "bump": 0.25, "gloss": 0.05, "wear": 0.0, "dirt": 0.45, "stains": 0.45},
 	"tent_white": {"scan": "dirty_concrete", "tint": Color(0.62, 0.59, 0.52), "painted": 1.0, "wooden": 1.0, "bump": 0.25, "gloss": 0.05, "wear": 0.0, "dirt": 0.6, "stains": 0.6},
+	"toilet": {"scan": "dirty_concrete", "tint": Color(0.035, 0.12, 0.2), "painted": 1.0, "wooden": 1.0, "bump": 0.15, "gloss": 0.35, "wear": 0.0, "dirt": 0.6},
+	"toilet_door": {"scan": "dirty_concrete", "tint": Color(0.05, 0.16, 0.25), "painted": 1.0, "wooden": 1.0, "bump": 0.15, "gloss": 0.35, "wear": 0.0, "dirt": 0.6},
+	"toilet_roof": {"scan": "dirty_concrete", "tint": Color(0.58, 0.57, 0.52), "painted": 1.0, "wooden": 1.0, "bump": 0.1, "gloss": 0.35, "wear": 0.0, "dirt": 0.5},
+	"tote": {"scan": "dirty_concrete", "tint": Color(0.5, 0.53, 0.5), "painted": 1.0, "wooden": 1.0, "bump": 0.05, "gloss": 0.5, "wear": 0.0, "dirt": 0.4},
+	"trailer_skin": {"scan": "rusty_metal_04", "tint": Color(0.56, 0.55, 0.51), "painted": 1.0, "gloss": 0.55, "wear": 0.1, "dirt": 0.6},
+	"trailer_stripe": {"scan": "rusty_metal_04", "tint": Color(0.3, 0.04, 0.03), "painted": 1.0, "gloss": 0.45, "wear": 0.25, "dirt": 0.5},
+	"barn_red": {"scan": "weathered_planks", "tint": Color(0.25, 0.045, 0.03), "painted": 0.8, "wooden": 1.0, "gloss": 0.1, "wear": 0.5, "dirt": 0.5},
+	"barn_tin": {"scan": "corrugated_iron", "bump": 0.3, "tint": Color(0.75, 0.75, 0.74), "metal": 0.5, "wear": 0.4, "dirt": 0.5, "stains": 0.7},
+	"cone": {"scan": "dirty_concrete", "tint": Color(0.62, 0.13, 0.02), "painted": 1.0, "wooden": 1.0, "bump": 0.1, "gloss": 0.2, "wear": 0.0, "dirt": 0.6},
 	"wheel_white": {"scan": "rusty_metal_04", "tint": Color(0.6, 0.6, 0.58), "painted": 1.0, "gloss": 0.5, "wear": 0.25, "dirt": 0.4},
 	"wheel_red": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.035, 0.03), "painted": 1.0, "gloss": 0.5, "wear": 0.3, "dirt": 0.5},
 	"gondola": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.035, 0.03), "painted": 1.0, "gloss": 0.65, "wear": 0.2, "dirt": 0.4},
@@ -279,9 +288,17 @@ const CROWD_FOLDER := FOLDER + "people/"
 ## The stand is seated in stretches this long, and each swaps to simpler
 ## people as it gets further off than these.
 const CROWD_SECTION := 7.0
-const CROWD_RANGES := [18.0, 48.0]
+const CROWD_RANGES := [16.0, 36.0]
+const FAR_SHADER := preload("res://shaders/photoreal/person_far.gdshader")
+const CONTACT_SHADER := preload("res://shaders/photoreal/contact.gdshader")
+## Metres of the picture of one person; it reaches from under their feet to
+## their hands in the air.
+const FAR_CARD := Vector2(1.48, 2.4)
 ## The seat a person is built on is this far above the step.
 const SEAT := 0.46
+
+## Who has white hair in their picture, which most of their doubles don't.
+const GREY_HEADS := [4, 7, 9]
 
 static var _people: Array[Dictionary] = []
 
@@ -299,6 +316,8 @@ static func people() -> Array[Dictionary]:
 		material.set_shader_parameter("detail_tex", load(CROWD_FOLDER + "person_%d_detail.webp" % i))
 		material.set_shader_parameter("motions", motions)
 		material.set_shader_parameter("person", float(i))
+		material.set_shader_parameter("grey_hair", float(i in GREY_HEADS))
+		material.set_shader_parameter("overalls", float(OUTFITS[i] == 1))
 		material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		var neck: Array = crowd.people[i].neck
 		material.set_shader_parameter("neck", Vector3(neck[0], neck[1], neck[2]))
@@ -333,34 +352,133 @@ static func _motions(crowd: Dictionary) -> ImageTexture:
 static func set_excitement(amount: float) -> void:
 	for one in _people:
 		(one.material as ShaderMaterial).set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
+	if _far != null:
+		_far.set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
+
+
+## What each person wears that you'd notice twice: 0 a T-shirt, 1 overalls,
+## 2 a plaid shirt, 3 a sweater, 4 a jacket.
+const OUTFITS := [0, 0, 0, 0, 2, 0, 0, 1, 0, 3, 4, 0, 2, 0]
+## How often each outfit turns up.
+const OUTFIT_SHARES := [1.0, 0.3, 0.55, 0.4, 0.8]
 
 
 ## Fills most of the seats. `seats`: a transform for every place on a bench,
-## facing the track; `along`: how far down the stand each is, metres.
+## facing the track; `along`: how far down the stand each is, metres, row by row.
 static func seat_crowd(root: Node3D, seats: Array[Transform3D], along: PackedFloat32Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
-	var cast := people()
 	var places := {}
-	var last := -1
+	var seated: Array[Dictionary] = []
+	var contacts: Array = []
+	var gap := 0
 	for i in seats.size():
-		if rng.randf() > 0.84:
+		if i > 0 and along[i] < along[i - 1]:
+			gap = 0
+		# People come in twos and threes and leave room between.
+		if gap > 0:
+			gap -= 1
 			continue
-		var person := rng.randi_range(0, cast.size() - 1)
-		if person == last:  # no twins side by side
-			person = (person + rng.randi_range(1, cast.size() - 1)) % cast.size()
-		last = person
-		var size := rng.randf_range(0.92, 1.05)
-		var girth := size * rng.randf_range(0.95, 1.1)
+		if rng.randf() < 0.13:
+			gap = rng.randi_range(0, 3)
+			continue
+		var near := seated.filter(func(one: Dictionary) -> bool: return seats[i].origin.distance_to(one.at) < 2.7)
+		var person := _someone_else(rng, near)
+		var dye := rng.randi_range(0, DYES.size() - 1)
+		for tries in 4:
+			if not near.any(func(one: Dictionary) -> bool: return one.dye == dye):
+				break
+			dye = rng.randi_range(0, DYES.size() - 1)
+		seated.append({"at": seats[i].origin, "person": person, "dye": dye})
+		if seated.size() > 260:  # two rows are all that's near
+			seated.pop_front()
+		var size := rng.randf_range(0.9, 1.07)
+		var girth := size * rng.randf_range(0.93, 1.13)
 		var at := seats[i]
 		# Sized from the feet, which stay on the step.
 		at.origin += Vector3.UP * SEAT * (size - 1.0)
 		at.basis = at.basis.scaled_local(Vector3(girth, size, girth))
-		var dye: Color = DYES[rng.randi_range(0, DYES.size() - 1)] * rng.randf_range(0.8, 1.15)
-		places.get_or_add(Vector2i(int(along[i] / CROWD_SECTION), person), []).append([at, Color(dye, rng.randf_range(0.001, 1.0))])
+		var who := Color(DYES[dye] * rng.randf_range(0.8, 1.15), rng.randf_range(0.001, 0.999))
+		places.get_or_add(Vector2i(int(along[i] / CROWD_SECTION), person), []).append([at, who])
+		contacts.append([seats[i], who])
 	_draw_people(root, "Crowd", places)
+	_draw_far_crowd(root, places)
+	if not contacts.is_empty():
+		root.add_child(_contact_shade(contacts))
 
 
+## Someone neither the same nor dressed the same as those `near`, if it can.
+static func _someone_else(rng: RandomNumberGenerator, near: Array) -> int:
+	var best := 0
+	var least := INF
+	for tries in 12:
+		var person := rng.randi_range(0, OUTFITS.size() - 1)
+		if rng.randf() > OUTFIT_SHARES[OUTFITS[person]]:
+			continue
+		var clashes := 0.0
+		for one: Dictionary in near:
+			if one.person == person:
+				clashes += 2.0
+			elif OUTFITS[person] > 0 and OUTFITS[one.person] == OUTFITS[person]:
+				clashes += 1.0
+		if clashes < least:
+			least = clashes
+			best = person
+		if least == 0.0:
+			break
+	return best
+
+
+## The dark under people who sit and round their feet, which no lamp's or
+## screen's shadows are fine enough for.
+static func _contact_shade(contacts: Array) -> MultiMeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for patch: Array in [[Vector3(0.0, 0.006, 0.02), Vector2(0.3, 0.2)], [Vector3(0.0, 0.008 - SEAT, -0.42), Vector2(0.27, 0.2)]]:
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			st.set_uv(corner)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(patch[0] + Vector3(corner.x * patch[1].x, 0.0, corner.y * patch[1].y))
+	var node := _people_mesh(st.commit(), contacts)
+	node.name = "Contact_0_0"
+	var material := ShaderMaterial.new()
+	material.shader = CONTACT_SHADER
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+## Past the last range the stand is flat pictures of the same people, a draw
+## for each stretch (scripts/photoreal/bake-crowd-views.gd).
+static func _draw_far_crowd(root: Node3D, places: Dictionary) -> void:
+	var stretches := {}
+	for key: Vector2i in places:
+		for one: Array in places[key]:
+			# Whole numbers: which person. The rest: who they are.
+			var who: Color = one[1]
+			who.a += key.y
+			stretches.get_or_add(key.x, []).append([one[0], who])
+	var card := QuadMesh.new()
+	card.size = FAR_CARD
+	for stretch: int in stretches:
+		var node := _people_mesh(card, stretches[stretch])
+		node.name = "Far%d_0_3" % stretch
+		node.material_override = far_material()
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_begin = CROWD_RANGES[1]
+		root.add_child(node)
+
+
+static func far_material() -> ShaderMaterial:
+	if _far == null:
+		_far = ShaderMaterial.new()
+		_far.shader = FAR_SHADER
+		_far.set_shader_parameter("views", load(CROWD_FOLDER + "far.webp"))
+		_far.set_shader_parameter("leans", load(CROWD_FOLDER + "far_detail.webp"))
+	return _far
+
+
+static var _far: ShaderMaterial
 static var _still_person: Shader
 
 const DYES := [Color(0.05, 0.08, 0.17), Color(0.02, 0.02, 0.024), Color(0.13, 0.13, 0.14), Color(0.55, 0.54, 0.5), Color(0.62, 0.61, 0.58),
@@ -429,7 +547,8 @@ static func _draw_people(root: Node3D, prefix: String, places: Dictionary) -> vo
 	var cast := people()
 	for key: Vector2i in places:
 		var here: Array = places[key]
-		for level in 3:
+		# The stand has pictures for the last; people about the stalls don't.
+		for level in (2 if prefix == "Crowd" else 3):
 			var node := _people_mesh(cast[key.y].meshes[level], here)
 			node.name = "%s%d_%d_%d" % [prefix, key.x, key.y, level]
 			node.material_override = cast[key.y].material

@@ -69,7 +69,7 @@ Used only with `--photoreal=fair`. Scans were repacked by
 | `game/assets/photoreal/fair/textures/stalls.jpg` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/signs/signs.jpg` | This project | Drawn by `scripts/build-signs.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/models/` | This project | Made by `scripts/photoreal/build-fair-models.py` | CC-BY-SA 4.0 |
-| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, clothes, hair and skins below, put together by `scripts/photoreal/build-crowd.py` and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped) | CC0 1.0 |
+| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, clothes, hair and skins below, put together by `scripts/photoreal/build-crowd.py` and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped). `far.webp` and `far_detail.webp` are pictures of them, taken by `bake-crowd-views.gd` and `pack-crowd-views.py` | CC0 1.0 |
 
 What the people wear and are made of, all CC0 from the asset packs on the
 [MakeHuman community site](https://static.makehumancommunity.org/assets/assetpacks.html):
