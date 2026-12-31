@@ -49,7 +49,9 @@ void fragment() {
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_texture, SCREEN_UV).r, 1.0);
 	float room = at.z - behind.z / behind.w;
 	ALBEDO = COLOR.rgb;
-	ALPHA = one.a * COLOR.a * smoothstep(0.0, 1.0, room) * smoothstep(0.6, 3.0, -at.z);
+	// Thin right to the edge, so one puff alone has no outline.
+	float round_off = 1.0 - smoothstep(0.25, 0.95, length(UV - 0.5) * 2.0);
+	ALPHA = one.a * one.a * round_off * COLOR.a * smoothstep(0.0, 1.0, room) * smoothstep(0.6, 3.0, -at.z);
 	NORMAL = normalize(mix((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, vec3(0.0, 0.0, 1.0), 0.4));
 	AO = dot(one.rgb + two, vec3(1.0 / 6.0));
 	ROUGHNESS = 1.0;

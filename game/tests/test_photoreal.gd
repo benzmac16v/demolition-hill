@@ -22,7 +22,7 @@ func test_photoreal_light_every_daytime_has_a_look_and_its_sky_exists() -> void:
 
 func test_photoreal_dust_color_keeps_smoke_grey_and_makes_dirt_pale() -> void:
 	var smoke := PhotoDust.color_of(CarEffects.SMOKE_COLOR)
-	assert_true(is_equal_approx(smoke.r, CarEffects.SMOKE_COLOR.r) and smoke.a > CarEffects.SMOKE_COLOR.a, "smoke changed colour")
+	assert_true(is_equal_approx(smoke.r, CarEffects.SMOKE_COLOR.r) and smoke.a < CarEffects.SMOKE_COLOR.a, "smoke changed colour or got thicker")
 	assert_true(PhotoDust.color_of(CarEffects.DUST_COLOR) == PhotoDust.CLAY, "dirt dust isn't clay")
 
 

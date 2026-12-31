@@ -10,7 +10,7 @@ const SPATTER := preload("res://shaders/photoreal/spatter.gdshader")
 ## Damp clay gives off a little where it has dried on top.
 const OFF_PACKED_CLAY := 0.4
 ## Dry clay as fine as flour is paler than the ground it came from.
-const CLAY := Color(0.4, 0.3, 0.215, 0.34)
+const CLAY := Color(0.4, 0.3, 0.215, 0.15)
 
 static var _material: ShaderMaterial
 
@@ -26,12 +26,12 @@ static func material() -> ShaderMaterial:
 
 ## The same kinds of haze as CarEffects has; its pictures are fainter.
 static func color_of(plain: Color) -> Color:
-	return CLAY if plain == CarEffects.DUST_COLOR else Color(plain, plain.a * 1.3)
+	return CLAY if plain == CarEffects.DUST_COLOR else Color(plain, plain.a * 0.8)
 
 
 ## Hangs about longer than the plain dust, and spreads further as it thins.
 static func billow(particles: GPUParticles3D, density: float) -> void:
-	particles.amount = maxi(4, int(64 * density))
+	particles.amount = maxi(4, int(96 * density))
 	particles.lifetime = 3.6
 	particles.visibility_aabb = AABB(Vector3(-22, -4, -22), Vector3(44, 16, 44))
 	var process := particles.process_material as ParticleProcessMaterial
@@ -41,8 +41,8 @@ static func billow(particles: GPUParticles3D, density: float) -> void:
 	process.anim_speed_min = 1.0
 	process.anim_speed_max = 1.0
 	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.25))
-	grow.add_point(Vector2(0.25, 0.8))
+	grow.add_point(Vector2(0.0, 0.45))
+	grow.add_point(Vector2(0.25, 1.0))
 	grow.add_point(Vector2(1.0, 1.9))
 	grow.max_value = 2.0
 	var grow_texture := CurveTexture.new()
