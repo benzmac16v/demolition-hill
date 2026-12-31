@@ -15,6 +15,8 @@ uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D motions : filter_linear, repeat_disable;
 uniform float person = 0.0;
 uniform vec3 neck;
+// Metres to pull the skin in, for a shadow that mustn't fall on its owner.
+uniform float slimmer = 0.0;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform float excitement : hint_range(0.0, 1.0) = 0.0;
 
@@ -109,6 +111,7 @@ void vertex() {
 		NORMAL = turned * NORMAL;
 		TANGENT = turned * TANGENT;
 	}
+	VERTEX -= NORMAL * slimmer;
 	// Knees and laps are down between the rows; the back rows are deep under
 	// the roof. The seat is the origin.
 	float low = smoothstep(-0.5, 0.65, VERTEX.y);
@@ -134,7 +137,8 @@ void fragment() {
 		// Half of them came in something other than blue jeans.
 		float denim = smoothstep(0.004, 0.03, albedo.b - albedo.r);
 		float other = pick(who.a, 9.0);
-		float grey = dot(albedo, vec3(0.3, 0.55, 0.15));
+		// Jeans fade in patches; other cloth hardly does.
+		float grey = mix(dot(albedo, vec3(0.3, 0.55, 0.15)), 0.06, 0.6);
 		vec3 cut = other < 0.62 ? vec3(0.42) : (other < 0.8 ? vec3(1.75, 1.35, 0.85) : vec3(0.95, 0.95, 0.7));
 		albedo = mix(albedo, grey * cut, denim * step(0.42, other));
 	}

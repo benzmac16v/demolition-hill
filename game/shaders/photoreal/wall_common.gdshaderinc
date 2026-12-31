@@ -79,10 +79,10 @@ void dirty_wall(inout Wall w, vec2 at, float shade, float top) {
 	w.roughness = mix(w.roughness, 0.6, rubber);
 	// Paint left behind by whoever hit it: a few colours, thin and broken.
 	float smear = smoothstep(0.62, 0.7, wall_noise(vec2(at.x * 0.06 + 0.5, at.y * 0.9)))
-		* smoothstep(0.5, 0.62, wall_noise(vec2(at.x * 0.22, at.y * 16.0 + 0.3))) * exp(-pow((at.y - 0.62) / 0.16, 2.0)) * step(0.35, w.height + grain * 0.4);
+		* smoothstep(0.5, 0.62, wall_noise(vec2(at.x * 0.22, at.y * 6.0 + 0.3)) * 0.75 + scratches * 0.2) * exp(-pow((at.y - 0.62) / 0.16, 2.0)) * step(0.35, w.height + grain * 0.4);
 	float whose = fract(floor(at.x / 11.0) * 0.618);
-	vec3 paint = whose < 0.3 ? vec3(0.33, 0.03, 0.02) : (whose < 0.55 ? vec3(0.62, 0.6, 0.55) : (whose < 0.8 ? vec3(0.03, 0.08, 0.24) : vec3(0.5, 0.3, 0.02)));
-	w.albedo = mix(w.albedo, paint, smear * 0.8);
+	vec3 paint = whose < 0.3 ? vec3(0.33, 0.03, 0.02) : (whose < 0.55 ? vec3(0.62, 0.6, 0.55) : (whose < 0.8 ? vec3(0.06, 0.09, 0.17) : vec3(0.5, 0.3, 0.02)));
+	w.albedo = mix(w.albedo, paint, smear * mix(0.25, 0.8, fine));
 
 	// Clay: caked on along the foot, thinning to spatter and then dust. The
 	// clay's own relief breaks up its edge.
@@ -96,6 +96,8 @@ void dirty_wall(inout Wall w, vec2 at, float shade, float top) {
 	float mud = clamp(max(cake, spatter * 0.85), 0.0, 1.0);
 	float dust = up_wall * (0.22 + 0.5 * smoothstep(0.35, 0.65, mid)) * (0.6 + 0.4 * (1.0 - w.height));
 	vec3 clay = texture(mud_albedo, at * 0.55).rgb * vec3(0.98, 0.9, 0.8);
+	// It greys as it dries on the wall; at full colour it reads as rust.
+	clay = mix(vec3(dot(clay, vec3(0.3, 0.6, 0.1))), clay, 0.62) * vec3(1.04, 0.97, 0.88);
 	// Thin edges have dried paler.
 	vec3 dried = clay * 1.45 + vec3(0.02, 0.012, 0.006);
 	w.albedo = mix(w.albedo, w.albedo * 0.55 + vec3(0.21, 0.125, 0.072) * 0.5, dust * 0.7);

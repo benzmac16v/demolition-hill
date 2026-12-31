@@ -7,6 +7,8 @@ class_name PhotorealFairground
 extends RefCounted
 
 const CHAIN_LINK := preload("res://shaders/photoreal/chain_link.gdshader")
+## Things that never stop moving.
+const MOVING := &"photoreal_moving"
 const BULB := preload("res://shaders/photoreal/bulb.gdshader")
 const FLAG := preload("res://shaders/photoreal/flag.gdshader")
 const STAND_BAY := 3.0
@@ -45,6 +47,7 @@ static func grandstand(root: Node3D, place: Transform3D, length: float) -> void:
 	for x: float in [-4.75, 4.75]:
 		var flag := PhotorealFair.instance("pennant", place.translated_local(Vector3(x, 12.15, -0.85)))
 		flag.material_override = flying
+		flag.add_to_group(MOVING)
 		root.add_child(flag)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
@@ -159,7 +162,9 @@ static func booth(root: Node3D, which: int, color: Color, lamps: float) -> void:
 ## The gondolas, for hang_gondolas to move.
 static func ferris_wheel(stand: Node3D, turning: Node3D) -> Array[MultiMeshInstance3D]:
 	stand.add_child(PhotorealFair.instance("wheel_frame"))
-	turning.add_child(PhotorealFair.instance("wheel"))
+	var spokes := PhotorealFair.instance("wheel")
+	spokes.add_to_group(MOVING)
+	turning.add_child(spokes)
 	var gondolas: Array[MultiMeshInstance3D] = []
 	for paint: Color in GONDOLA_PAINTS:
 		var mesh := PhotorealFair.model("gondola").duplicate() as ArrayMesh
@@ -172,6 +177,9 @@ static func ferris_wheel(stand: Node3D, turning: Node3D) -> Array[MultiMeshInsta
 		var some := many("Gondolas%d" % gondolas.size(), mesh, places)
 		some.position = turning.position
 		some.custom_aabb = AABB(Vector3(-18.0, -20.0, -2.0), Vector3(36.0, 38.0, 4.0))
+		some.add_to_group(MOVING)
+		# Placed every frame, not every physics tick.
+		some.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		stand.add_child(some)
 		gondolas.append(some)
 	hang_gondolas(gondolas, turning.rotation.z)
@@ -223,6 +231,14 @@ const ROUND_A_STALL := [
 const ROUND_A_TOWER := [["utility_box_01", 1.0, 0.7, 180.0], ["barrel_01", -1.0, 0.8, 40.0], ["barrel_03", -1.5, 0.3, 130.0]]
 
 
+## A lamp keeps its shadow map until something casting into it moves. The
+## wheel and the flags always do, and had every lamp redraw every frame.
+static func still_lamp_shadows(fair: Node) -> void:
+	for node: GeometryInstance3D in fair.find_children("*", "GeometryInstance3D", true, false):
+		if node.is_in_group(MOVING):
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 ## Who's waiting or eating round a stall: [x, z, degrees they face].
 const ROUND_THE_COUNTER := [[-0.5, -2.9, 180.0], [0.25, -3.5, 170.0], [0.9, -4.3, 195.0], [-1.7, -3.7, 120.0], [-2.5, -3.9, -75.0], [4.3, -3.6, 200.0], [6.9, -0.4, 100.0]]
 
@@ -242,10 +258,18 @@ static func fairgoers(fair: Node3D, stalls: Array[Transform3D], free: Callable) 
 		PhotorealFair.stand_people(fair, spots)
 
 
-## Marquees either side of the wheel, `center` its foot.
-static func tents(fair: Node3D, center: Vector3, lamps: float) -> void:
+const TENT_CORNERS: Array[Vector3] = [Vector3.ZERO, Vector3(-9, 0, -6.5), Vector3(9, 0, -6.5), Vector3(9, 0, 6.5), Vector3(-9, 0, 6.5)]
+
+
+## Marquees either side of the wheel, `center` its foot. `free` says whether a
+## spot on the ground is clear of the track and the stand.
+static func tents(fair: Node3D, center: Vector3, lamps: float, free: Callable) -> void:
 	for place: Array in [[-31.0, 3.0, 12.0], [29.0, -5.0, -20.0], [47.0, 8.0, 35.0], [-52.0, -8.0, 0.0]]:
-		var tent := PhotorealFair.instance("tent", Transform3D(Basis(Vector3.UP, deg_to_rad(place[2])), center + Vector3(place[0], 0.0, place[1])))
+		var at := Transform3D(Basis(Vector3.UP, deg_to_rad(place[2])), center + Vector3(place[0], 0.0, place[1]))
+		# Out to the stakes: layouts differ in how near the wheel the track runs.
+		if not TENT_CORNERS.all(func(corner: Vector3) -> bool: return free.call(at * corner)):
+			continue
+		var tent := PhotorealFair.instance("tent", at)
 		_replace(tent, "tent_lamp", _lamp(Color(1.0, 0.72, 0.4), 6.0 * lamps))
 		fair.add_child(tent)
 

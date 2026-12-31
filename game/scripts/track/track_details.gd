@@ -101,7 +101,7 @@ func _build_clods() -> void:
 		# Drawn at a tenth of its size: grain as coarse as the ground's.
 		material = material.duplicate()
 		material.uv1_scale = Vector3.ONE * 0.2
-		material.albedo_color = Color(0.74, 0.53, 0.38)
+		material.albedo_color = Color(0.6, 0.49, 0.4)
 		# Dry clay; the ground's own shine comes from the damp in it.
 		material.roughness_texture = null
 		material.roughness = 1.0
