@@ -139,7 +139,7 @@ void fragment() {
 	float crack = (1.0 - smoothstep(0.0011, 0.0024 + per_dot, crack_field)) * smoothstep(0.45, 0.6, detail) * min(1.0, 0.002 / max(per_dot, 1e-5));
 	float tar = clamp(max(max(seam, joint) * 0.85, crack) + mended * (1.0 - smoothstep(0.03, 0.07, mend.x)) * 0.8, 0.0, 1.0);
 	albedo = mix(albedo, vec3(0.017, 0.016, 0.016), tar * 0.85);
-	roughness = mix(roughness, 0.8, tar); // old and dusty: any shinier and it glares like chalk
+	roughness = mix(roughness, 0.8, tar);
 
 	// Oil and coolant from what broke down here.
 	float spilt = smoothstep(0.7, 0.78, noise_at(vec2(across * 0.09, along * 0.05) + 0.63) + (small - 0.5) * 0.16);
@@ -166,7 +166,7 @@ void fragment() {
 	float by_wall = max(smoothstep(0.84, 1.0, UV.x) * COLOR.r, smoothstep(0.1, 0.0, UV.x) * COLOR.g);
 	float dust = clamp(by_wall * 1.35 - soil.height * 0.35 + (small - 0.5) * 0.7 + (detail - 0.5) * 0.4, 0.0, 1.0) * smoothstep(0.0, 0.3, by_wall);
 	dust = max(dust, (1.0 - groove) * smoothstep(0.5, 0.75, macro) * (1.0 - soil.height) * 0.4);
-	dust *= 1.0 - wear.r * 0.7;
+	dust *= (1.0 - wear.r * 0.7) * (1.0 - tar * 0.8);
 	albedo = mix(albedo, vec3(0.2, 0.155, 0.11) * mix(0.75, 1.15, small), dust * 0.78);
 	roughness = mix(roughness, 1.0, dust);
 
@@ -194,7 +194,8 @@ void fragment() {
 
 	ALBEDO = albedo;
 	ROUGHNESS = clamp(roughness, 0.05, 1.0);
-	SPECULAR = mix(0.4, 0.6, pooled);
+	// Dusty tar at a slant to the sun is paler than the paving, like chalk.
+	SPECULAR = mix(mix(0.4, 0.15, tar), 0.6, pooled);
 	AO = mix(mix(0.7, 1.0, smoothstep(0.05, 0.5, soil.height)), 1.0, pooled);
 	AO_LIGHT_AFFECT = 0.25;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
