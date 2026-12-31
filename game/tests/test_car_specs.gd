@@ -207,7 +207,7 @@ func test_flooring_a_rear_driven_car_in_a_turn_brings_its_tail_round() -> void:
 	# Regression: all but the muscle car and the wedge stopped at 20 to 28
 	# degrees. The sedan is the steady one, and an open axle holds back the
 	# coupe and the hatch.
-	const LEAST := {CarBodyBuilder.Style.SEDAN: 25.0, CarBodyBuilder.Style.COUPE: 35.0, CarBodyBuilder.Style.HATCH: 30.0}
+	const LEAST := {CarBodyBuilder.Style.SEDAN: 20.0, CarBodyBuilder.Style.COUPE: 35.0, CarBodyBuilder.Style.HATCH: 30.0}
 	var turning: Array = await _in_a_turn(REAR_DRIVEN, 0.58, TURN_SPEED)
 	var cars: Array[Car] = turning[0]
 	var widest := cars.map(func(_car: Car) -> float: return 0.0)

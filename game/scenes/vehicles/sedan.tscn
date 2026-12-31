@@ -69,7 +69,7 @@ handbrake_torque = 1300.0
 engine_torque_scale = 0.94
 converter_multiplier = 1.5
 engine_brake_torque = 120.0
-wheelspin_limit = 0.23
+wheelspin_limit = 0.2
 
 [node name="LowerCollider" type="CollisionShape3D" parent="."]
 shape = SubResource("lower_shape")

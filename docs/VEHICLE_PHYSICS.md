@@ -293,7 +293,7 @@ godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground
 
 | Car | Weight | Wheelbase | Gears × axle | Redline | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 54% | rear | 9.4 s | 17.3 s at 84 mph | 151 ft | 0.73 g | 4.5°/g | 4.3°/g |
+| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 54% | rear | 9.4 s | 17.3 s at 84 mph | 151 ft | 0.73 g | 4.8°/g | 4.2°/g |
 | Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 5,200 | 55% | rear | 8.8 s | 16.9 s at 88 mph | 150 ft | 0.76 g | 4.4°/g | 3.6°/g |
 | Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 50% | rear | 9.8 s | 17.5 s at 82 mph | 154 ft | 0.75 g | 5.7°/g | 4.3°/g |
 | Hatch | 1100 kg | 2.40 m | 4 × 3.20 | 5,700 | 53% | rear | 12.0 s | 18.7 s at 75 mph | 143 ft | 0.79 g | 3.2°/g | 4.4°/g |
@@ -356,7 +356,7 @@ On dry clay, driving help on, at 85% of what each car can corner at and
 | Wedge, fleet, cruiser | 68-80° (were 25-39°) | nothing |
 | Wagon | 52° (was 20°) | nothing |
 | Coupe, hatch | 45° and 35° (were 30° and 26°) | 23% and 47% |
-| Sedan | 28° (was 25°) | 28% |
+| Sedan | 25°, as before | 28% |
 | Van | 14° (was 12°) | 36% |
 | Econobox, compact, minivan, midsize | stays in line: 23-24% wider | 26-44% |
 | SUV | stays in line: 20% wider | 33% |
