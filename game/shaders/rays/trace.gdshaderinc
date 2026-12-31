@@ -218,7 +218,7 @@ void main() {
 		// That's the thing's average. A pixel in the shade shows how much of the
 		// sky it really gives back; taking away more would leave it blue-black.
 		vec3 most = texelFetch(screen, pixel, 0).rgb / max(open_sky(n) * frame.sky.y, vec3(1e-3));
-		surface.rgb = mix(min(surface.rgb, most), surface.rgb, surface.a);
+		surface.rgb *= mix(min(luminance(most) / max(luminance(surface.rgb), 1e-3), 1.0), 1.0, surface.a);
 
 		vec3 from = at + n * (0.012 + far * 0.0008);
 		mat3 around = basis_round(n);
