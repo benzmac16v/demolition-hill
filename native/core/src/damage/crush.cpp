@@ -294,10 +294,14 @@ void pack_damage_mask(const Float3* normals, const Float3* original_normals, con
                       std::size_t count, double bend_scale, std::uint8_t* rgba) {
     const double inv = 1.0 / std::max(1e-3, bend_scale);
     for (std::size_t i = 0; i < count; ++i) {
-        const V n = normalized(to_v(normals[i]), V{0.0, 1.0, 0.0});
-        const V o = normalized(to_v(original_normals[i]), V{0.0, 1.0, 0.0});
-        const double angle = std::acos(std::clamp(dot(n, o), -1.0, 1.0));
-        const double bend = std::clamp(angle * inv, 0.0, 1.0);
+        // Most of a car is untouched by any one hit: don't work out its angle.
+        double bend = 0.0;
+        if (normals[i].x != original_normals[i].x || normals[i].y != original_normals[i].y ||
+            normals[i].z != original_normals[i].z) {
+            const V n = normalized(to_v(normals[i]), V{0.0, 1.0, 0.0});
+            const V o = normalized(to_v(original_normals[i]), V{0.0, 1.0, 0.0});
+            bend = std::clamp(std::acos(std::clamp(dot(n, o), -1.0, 1.0)) * inv, 0.0, 1.0);
+        }
         const double wear = scrape != nullptr ? std::clamp(static_cast<double>(scrape[i]), 0.0, 1.0) : 0.0;
         rgba[i * 4] = static_cast<std::uint8_t>(std::lround(bend * 255.0));
         rgba[i * 4 + 1] = static_cast<std::uint8_t>(std::lround(wear * 255.0));

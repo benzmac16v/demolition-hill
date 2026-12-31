@@ -22,3 +22,9 @@ add_library(dh_core STATIC
 target_include_directories(dh_core PUBLIC include)
 target_compile_options(dh_core PRIVATE ${DH_WARNINGS})
 set_target_properties(dh_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# A pile-up crushes tens of thousands of vertices while everyone watches, and
+# unoptimised that takes four times as long: enough to miss frames in a
+# development build that a release never misses.
+if(NOT MSVC)
+    set_source_files_properties(src/damage/crush.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+endif()
