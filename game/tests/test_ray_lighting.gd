@@ -175,3 +175,65 @@ func test_sun_data_points_at_the_sun_and_carries_its_brightness() -> void:
 	assert_almost(data[4], 4.0, "brightness", 1e-4)
 	sun.visible = false
 	assert_almost(RayLighting.sun_data(sun)[4], 0.0, "a hidden sun gives no light", 1e-4)
+
+
+func test_ray_scene_still_scenery_waits_its_turn_and_moving_things_do_not() -> void:
+	# Arrange
+	var scene := RayScene.new()
+	var post := MeshInstance3D.new()
+	var door := MeshInstance3D.new()
+	spawn(post)
+	spawn(door)
+	_thing(scene, post).still = true
+	_thing(scene, door)
+	scene.follow_all()
+
+	# Act: both go at once.
+	post.visible = false
+	door.visible = false
+	var post_left := -1
+	for frame in RayScene.STILL_TURNS:
+		scene.follow_all(true)
+		assert_true(not scene._things[1].shown, "the door is still there on frame %d" % frame)
+		if post_left < 0 and not scene._things[0].shown:
+			post_left = frame
+
+	# Assert
+	assert_true(post_left >= 0, "scenery hidden for good was never noticed")
+	scene.free()
+
+
+func test_ray_scene_scenery_that_moves_is_followed_every_frame() -> void:
+	# Arrange
+	var scene := RayScene.new()
+	var wheel := MeshInstance3D.new()
+	spawn(wheel)
+	var thing := _thing(scene, wheel)
+	thing.still = true
+	scene.follow_all()
+	assert_true(thing.still, "nothing has moved yet")
+
+	# Act
+	wheel.position = Vector3(0.0, 1.0, 0.0)
+	wheel.reset_physics_interpolation()
+	scene.follow_all()
+
+	# Assert
+	assert_true(not thing.still, "moved, but still taken for scenery")
+	scene.free()
+
+
+func test_is_mobile_car_parts_are_and_walls_are_not() -> void:
+	# Arrange
+	var car := RigidBody3D.new()
+	var wall := StaticBody3D.new()
+	var bumper := Node3D.new()
+	var sign_post := Node3D.new()
+	car.add_child(bumper)
+	wall.add_child(sign_post)
+
+	# Assert
+	assert_true(RayScene.is_mobile(bumper), "a car's bumper goes where the car goes")
+	assert_true(not RayScene.is_mobile(sign_post), "a wall stays put")
+	car.free()
+	wall.free()

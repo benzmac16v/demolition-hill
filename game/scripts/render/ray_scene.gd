@@ -20,7 +20,7 @@ const APART := &"apart"
 ## Not worth a ray: too small, too many.
 ## The photoreal trial's people are only in their seats once their shader has
 ## bent them, and its fence is blended, so what's behind it fills the pixel.
-const LEFT_OUT := ["cigarette_smoke", "grass_blades", "person", "chain_link", "grass_photo", "tree_views"]
+const LEFT_OUT := ["cigarette_smoke", "grass_blades", "person", "person_far", "contact", "ruts", "chain_link", "grass_photo", "tree_views"]
 const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "driver_photo": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22), "carpaint": Color(0.22, 0.21, 0.2), "track_dirt_photo": Color(0.24, 0.17, 0.115), "ground_photo": Color(0.12, 0.11, 0.05), "car_tire_photo": Color(0.035, 0.033, 0.03)}
 const MAIN_TEXTURE := {"track_dirt": "groove_albedo", "track_asphalt": "a_albedo", "track_snow": "packed_albedo", "terrain_ground": "a_albedo",
 	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex", "wall": "albedo_tex"}
@@ -34,6 +34,8 @@ const TRIANGLE_BYTES := 8
 const THING_BYTES := 32
 ## Room for what turns up later (parts knocked off).
 const SPARE_THINGS := 512
+## Frames within which each piece of still scenery gets its look over.
+const STILL_TURNS := 16
 const SPARE_TRIANGLES := 200000
 
 ## One surface of one mesh on the card.
@@ -56,6 +58,8 @@ class Thing:
 	var at := Transform3D()
 	var shown := false
 	var mask := SOLID
+	var still := false     # scenery that has never moved
+	var followed := false  # whether `at` is a place it has been shown at
 
 var root: Node
 ## What rays can hit this frame. Only what's shown: the card refuses the whole
@@ -78,6 +82,8 @@ var _thing_room := 0
 var _copy_count := 0
 var _copy_room := 0
 var _changed := false
+var _removed := false
+var _turn := 0
 var _averages := {}
 # The engine wants every object to name a hit shader, though rays traced from
 # a compute shader never run one: a pipeline that only exists to provide it.
@@ -111,11 +117,13 @@ func setup(scene_root: Node) -> void:
 	_triangles = PackedByteArray()
 	_thing_data = PackedByteArray()
 	get_tree().node_added.connect(_on_node_added)
+	get_tree().node_removed.connect(_on_node_removed)
 
 
 func _exit_tree() -> void:
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
+		get_tree().node_removed.disconnect(_on_node_removed)
 
 
 func _notification(what: int) -> void:
@@ -178,12 +186,19 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(node) and node.is_inside_tree():
 			_add(node)
 	_pending.clear()
-	follow_all()
+	follow_all(not _removed)
+	_removed = false
 
 
-func follow_all() -> void:
+## Brings the rays' scene up to date. Scenery that has never moved is most of
+## it: with `take_turns`, each piece is only looked at every STILL_TURNS frames.
+func follow_all(take_turns := false) -> void:
 	var gone := false
-	for thing in _things:
+	_turn = (_turn + 1) % STILL_TURNS
+	for i in _things.size():
+		var thing := _things[i]
+		if take_turns and thing.still and i % STILL_TURNS != _turn:
+			continue
 		_follow(thing)
 		gone = gone or not is_instance_valid(thing.node)
 	if gone:
@@ -200,6 +215,23 @@ func _on_node_added(node: Node) -> void:
 	# Wait for whoever added it to finish dressing it up.
 	if node is GeometryInstance3D and root.is_ancestor_of(node):
 		_pending.append(node)
+
+
+## What's gone must leave the scene at once: the card refuses all of it over
+## one missing shape.
+func _on_node_removed(node: Node) -> void:
+	if node is GeometryInstance3D:
+		_removed = true
+
+
+## Whether a node can go anywhere, as cars and their parts do.
+static func is_mobile(node: Node) -> bool:
+	var above := node
+	while above != null:
+		if above is PhysicsBody3D and (not above is StaticBody3D or above is AnimatableBody3D):
+			return true
+		above = above.get_parent()
+	return false
 
 
 func _find(node: Node) -> void:
@@ -241,6 +273,7 @@ func _add(node: GeometryInstance3D) -> void:
 		thing.shape = shape
 		thing.copies = copies
 		thing.mask = mask
+		thing.still = not is_mobile(node)
 		for i in copies.size():
 			var instance := RDAccelerationStructureInstance.new()
 			instance.id = _thing_count
@@ -428,9 +461,12 @@ func _follow(thing: Thing) -> void:
 	if visible:
 		var at := node.get_global_transform_interpolated()
 		if at != thing.at or not thing.shown:
+			if thing.followed and at != thing.at:
+				thing.still = false
 			thing.at = at
 			for i in thing.placed.size():
 				thing.placed[i].transform = at * thing.copies[i]
+	thing.followed = thing.followed or visible
 	if visible != thing.shown:
 		thing.shown = visible
 		_changed = true

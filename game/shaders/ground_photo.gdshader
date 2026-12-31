@@ -8,6 +8,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/scanned_ground.gdshaderinc"
 #include "res://shaders/include/weather.gdshaderinc"
+#include "res://shaders/include/spill.gdshaderinc"
 
 uniform sampler2D turf_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -100,6 +101,7 @@ void fragment() {
 	}
 	vec3 normal = normalize(normalize(world_normal) - vec3(slope.x, 0.0, slope.y));
 	ALBEDO = albedo;
+	EMISSION = spilled(albedo, normal, world_pos, 0.3);
 	ROUGHNESS = roughness;
 	SPECULAR = mix(0.2, 0.5, dh_wet * bare);
 	AO = mix(0.5, 1.0, smoothstep(0.05, 0.6, soil.height));

@@ -61,17 +61,23 @@ func test_photo_grass_has_no_bodies_to_hit() -> void:
 	assert_true(cover.find_children("*", "CollisionObject3D", true, false).is_empty(), "cars would hit the grass")
 
 
-func test_photo_trees_sorted_into_beds_are_all_planted() -> void:
+func test_photo_grass_over_the_oval_takes_few_nodes() -> void:
+	var track: RaceTrack = spawn(RaceTrack.new())
+	var cover: PhotoCover = spawn(PhotoCover.new())
+	cover.build(track)
+	# Each is looked at for the camera and for every lamp, in every frame.
+	assert_true(cover.get_child_count() < 250, "%d nodes of grass" % cover.get_child_count())
+
+
+func test_photo_trees_picked_for_every_kind_have_pictures() -> void:
 	var rng := RandomNumberGenerator.new()
+	var pictures: TextureLayered = PhotoTrees.material(true).get_shader_parameter("look")
 	for kind in PhotoTrees.SCANS.size():
-		var trees := []
-		for i in 10:
-			trees.append([Transform3D(Basis(), Vector3(i, 0, 0)), PhotoTrees.tint(rng)])
-		var planted := 0
-		for bed in PhotoTrees.beds("Trees", kind, trees, false):
-			spawn(bed)
-			planted += bed.multimesh.instance_count
-		assert_true(planted == 10, "%d of 10 trees of kind %d" % [planted, kind])
+		for i in 40:
+			var tree: Array = PhotoTrees.pick(Transform3D.IDENTITY, kind, rng)
+			var which := int(tree[1].a) / 2
+			assert_true(which in PhotoTrees.SCANS[kind], "a tree of kind %d looks like %d" % [kind, which])
+			assert_true(which < pictures.get_layers(), "no picture of tree %d" % which)
 
 
 func test_photo_ground_in_thick_fog_has_the_engines_fog() -> void:
@@ -87,9 +93,8 @@ func test_photoreal_ground_folders_are_all_credited() -> void:
 	var credits := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../ASSETS.md"))
 	for scan: String in PhotoGround.MEANS:
 		assert_true(credits.contains(scan), "%s isn't in ASSETS.md" % scan)
-	for kind: Array in PhotoTrees.SCANS:
-		for scan: Array in kind:
-			assert_true(credits.contains(scan[0]), "%s isn't in ASSETS.md" % scan[0])
+	for scan: Array in PhotoTrees.KINDS:
+		assert_true(credits.contains(scan[0]), "%s isn't in ASSETS.md" % scan[0])
 
 
 ## Every uniform's whole declaration, by name.

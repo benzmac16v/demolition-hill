@@ -14,11 +14,14 @@ uniform float tall = 0.2;
 // The scan's single blades are darker than its clumps.
 uniform float bright = 1.0;
 
+#include "res://shaders/include/spill.gdshaderinc"
+
 global uniform float dh_wet;
 
 varying float up;
 varying float dry;
 varying vec3 tint;
+varying flat vec3 place;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -32,6 +35,7 @@ void vertex() {
 	VERTEX.xz += vec2(gust, gust * 0.6) * up * up * 0.09;
 	// Mostly lit like the ground it stands on, so the field reads as one.
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.8));
+	place = root;
 	dry = COLOR.a;
 	tint = COLOR.rgb;
 }
@@ -50,6 +54,7 @@ void fragment() {
 	ROUGHNESS = mix(0.85, 0.5, dh_wet);
 	SPECULAR = 0.1;
 	BACKLIGHT = ALBEDO * 0.6;
+	EMISSION = spilled(ALBEDO, vec3(0.0, 1.0, 0.0), place, 1.0);
 	AO = mix(0.7, 1.0, up);
 	AO_LIGHT_AFFECT = 0.5;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;

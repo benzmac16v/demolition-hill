@@ -645,6 +645,251 @@ def tent():
     finish(OUT / "tent.glb", ao=1.2, least={"tent_white": 0.45, "tent_red": 0.45})
 
 
+# --- Behind the fence ---
+
+def toilet():
+    """A portable toilet: moulded panels, a domed roof, a vent and a skid."""
+    w, d, h = 1.12, 1.2, 2.1
+    for x in (-w / 2 + 0.1, w / 2 - 0.1):
+        box((0.1, 0.12, d + 0.06), (x, 0.06, 0), "planks", dirt=0.9)
+    box((w, 0.05, d), (0, 0.145, 0), "toilet", bevel=0.01, dirt=0.9)
+    low = lambda p: max(0.12, 0.95 - p.y * 0.9)
+    for x in (-1, 1):
+        box((0.03, h, d - 0.06), (x * (w / 2 - 0.03), 0.17 + h / 2, 0), "toilet", bevel=0.004, cut=0.5, dirt=low)
+        for k in range(4):  # moulded ribs
+            box((0.03, h - 0.3, 0.07), (x * (w / 2 - 0.012), 0.17 + h / 2, -0.4 + k * 0.265), "toilet", bevel=0.012, cut=0.6, dirt=low)
+        for k in range(5):  # louvres
+            box((0.012, 0.02, 0.5), (x * (w / 2 + 0.004), 2.0 + k * 0.04, 0), "underside", bevel=0.0)
+    box((w - 0.06, h, 0.03), (0, 0.17 + h / 2, d / 2 - 0.03), "toilet", bevel=0.004, cut=0.5, dirt=low)
+    for x in (-w / 2 + 0.05, w / 2 - 0.05):
+        for z in (-d / 2 + 0.05, d / 2 - 0.05):
+            box((0.1, h, 0.1), (x, 0.17 + h / 2, z), "toilet", bevel=0.02, cut=0.6, dirt=low)
+    # The door, a hand's width in from the corners, with its latch and sign.
+    box((w - 0.24, h - 0.12, 0.035), (0, 0.17 + h / 2, -d / 2 + 0.04), "toilet_door", bevel=0.008, cut=0.5, dirt=low)
+    for y in (0.62, 1.38):
+        box((w - 0.42, 0.6, 0.014), (0, y, -d / 2 + 0.017), "toilet_door", bevel=0.006, cut=0.4, dirt=low)
+    box((0.1, 0.14, 0.04), (w / 2 - 0.22, 1.05, -d / 2 + 0.01), "underside", bevel=0.006)
+    box((0.045, 0.03, 0.012), (w / 2 - 0.22, 1.08, -d / 2 - 0.014), "red_lens", bevel=0.002)
+    box((0.2, 0.2, 0.006), (0, 1.88, -d / 2 + 0.018), "goods_white", bevel=0.001)
+    for y in (0.5, 1.2, 1.95):
+        tube((-w / 2 + 0.12, y - 0.06, -d / 2 + 0.015), (-w / 2 + 0.12, y + 0.06, -d / 2 + 0.015), 0.014, "steel", sides=8)
+    # Roof that lets the light in.
+    bm = bmesh.new()
+    rows = []
+    for t, y in ((1.04, 2.27), (1.03, 2.33), (0.9, 2.42), (0.6, 2.47), (0.0, 2.48)):
+        rows.append([bm.verts.new((sx * w / 2 * t, y, sz * d / 2 * t)) for sx, sz in ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0))])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(8):
+            j = (i + 1) % 8
+            bm.faces.new((a[j], a[i], b[i], b[j]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
+    bm.normal_update()
+    add(bm, "toilet_roof", smooth=True, dirt=0.35)
+    tube((0.38, 2.3, 0.45), (0.38, 2.72, 0.45), 0.055, "toilet_roof", sides=14)
+    finish(OUT / "toilet.glb", ao=0.7, least={"toilet_door": 0.6, "toilet": 0.6})
+
+
+def barn():
+    """The livestock barn: 20 by 11 m, boarded, a tin roof with a raised ridge and big doors in the end walls."""
+    l, w, eave, peak = 20.0, 11.0, 3.6, 6.6
+    low = lambda p: max(0.1, 0.9 - p.y * 0.6)
+    slope = math.hypot(w / 2, peak - eave)
+    # Side walls in boards a hand and a half wide, no two quite alike.
+    count = int(l / 0.25)
+    for x in (-1, 1):
+        for k in range(count):
+            z = -l / 2 + (k + 0.5) * l / count
+            if k % 16 in (7, 8, 9, 10):  # a window with its shutter up
+                box((0.03, 1.15, l / count - 0.012), (x * w / 2, 0.58, z), "barn_red", bevel=0.0, dirt=low)
+                box((0.03, eave - 2.25, l / count - 0.012), (x * w / 2, (eave + 2.25) / 2, z), "barn_red", bevel=0.0, dirt=0.1)
+                continue
+            box((0.03 + 0.012 * (k * 7 % 3), eave - 0.05 * (k * 5 % 2), l / count - 0.012), (x * w / 2, eave / 2, z), "barn_red", bevel=0.0, cut=1.2, dirt=low)
+        for g in range(5):
+            z = -l / 2 + (g * 16 + 9) * l / count
+            box((0.06, 0.09, 1.1), (x * (w / 2 + 0.01), 1.17, z), "goods_white", bevel=0.004)
+            box((0.06, 0.09, 1.1), (x * (w / 2 + 0.01), 2.23, z), "goods_white", bevel=0.004)
+    # End walls, open in the middle, and the frame that shows inside.
+    across = int(w / 0.25)
+    for z in (-1, 1):
+        for k in range(across):
+            x = -w / 2 + (k + 0.5) * w / across
+            top = eave + (peak - eave) * (1 - abs(x) / (w / 2)) - 0.05
+            foot = 3.3 if abs(x) < 1.9 else 0.0
+            box((w / across - 0.012, top - foot, 0.03 + 0.012 * (k * 7 % 3)), (x, (top + foot) / 2, z * l / 2), "barn_red", bevel=0.0, cut=1.2, dirt=low)
+        for x in (-1.95, 1.95):
+            box((0.14, 3.4, 0.08), (x, 1.7, z * (l / 2 + 0.02)), "goods_white", bevel=0.005, dirt=0.3)
+        box((4.04, 0.16, 0.08), (0, 3.38, z * (l / 2 + 0.02)), "goods_white", bevel=0.005, dirt=0.2)
+        # The doors stand open against the wall.
+        for x in (-3.0, 3.0):
+            box((1.9, 3.2, 0.05), (x, 1.68, z * (l / 2 + 0.07)), "barn_red", bevel=0.006, cut=0.9, dirt=low)
+            bar((x - 0.85, 0.2, z * (l / 2 + 0.11)), (x + 0.85, 3.1, z * (l / 2 + 0.11)), 0.12, 0.03, "goods_white", dirt=0.3)
+    for k in range(6):
+        z = -l / 2 + 0.3 + k * (l - 0.6) / 5
+        for x in (-w / 2 + 0.12, -2.4, 2.4, w / 2 - 0.12):
+            box((0.16, eave + (peak - eave) * (1 - abs(x) / (w / 2)) - 0.1, 0.16), (x, (eave + (peak - eave) * (1 - abs(x) / (w / 2)) - 0.1) / 2, z), "planks", bevel=0.006, cut=1.5, dirt=low)
+        bar((-w / 2, eave - 0.06, z), (w / 2, eave - 0.06, z), 0.1, 0.2, "planks")
+    # Tin roof, both faces, rusting from its laps.
+    for x in (-1, 1):
+        for up in (1, -1):
+            bm = bmesh.new()
+            rows = []
+            for k in range(6):
+                t = k / 5 * 1.07
+                rows.append([bm.verts.new((x * w / 2 * t, peak - (peak - eave) * t + (0.03 if up > 0 else 0.0), -l / 2 - 0.4 + (l + 0.8) * j / 20)) for j in range(21)])
+            for a, b in zip(rows, rows[1:]):
+                for j in range(20):
+                    face = (a[j], a[j + 1], b[j + 1], b[j])
+                    bm.faces.new(face if (x > 0) == (up > 0) else face[::-1])
+            bm.normal_update()
+            if (bm.faces[:][0].normal.y > 0) != (up > 0):
+                bmesh.ops.reverse_faces(bm, faces=bm.faces)
+                bm.normal_update()
+
+            def fall(bm, layer):
+                for face in bm.faces:
+                    for loop in face.loops:
+                        loop[layer].uv = (loop.vert.co.z, abs(loop.vert.co.x) * slope / (w / 2))
+            add(bm, "barn_tin", uv=fall, dirt=0.3)
+        for k in range(28):  # standing seams
+            z = -l / 2 - 0.35 + k * (l + 0.7) / 27
+            bar((x * 0.05, peak + 0.045, z), (x * w / 2 * 1.07, peak - (peak - eave) * 1.07 + 0.045, z), 0.03, 0.035, "barn_tin", bevel=0.0, dirt=0.3)
+    # Raised ridge that lets the heat out.
+    box((1.3, 0.5, l * 0.6), (0, peak + 0.12, 0), "barn_red", bevel=0.0, cut=1.5)
+    for x in (-1, 1):
+        box((1.0, 0.04, l * 0.6 + 0.5), (x * 0.45, peak + 0.52, 0), "barn_tin", turn=(0, 0, -x * 24), bevel=0.0, cut=1.5, dirt=0.3)
+    box((l * 0 + w - 0.4, 0.02, l - 0.4), (0, 0.012, 0), "straw", bevel=0.0, cut=1.5, dirt=0.6)
+    finish(OUT / "barn.glb", ao=2.5, least={"barn_red": 0.55, "barn_tin": 0.6})
+
+
+def road_wheel(x, y, z, r=0.36, wide=0.2):
+    side = 1 if x > 0 else -1
+    tube((x - wide / 2, y, z), (x + wide / 2, y, z), r, "rubber", sides=28, dirt=0.6)
+    tube((x + side * (wide / 2 - 0.02), y, z), (x + side * (wide / 2 + 0.004), y, z), r * 0.6, "wheel_white", radius2=r * 0.56, sides=24, dirt=0.4)
+    tube((x + side * wide / 2, y, z), (x + side * (wide / 2 + 0.035), y, z), 0.05, "steel", sides=12)
+    bolts([((x + side * (wide / 2 + 0.008), y + 0.1 * math.sin(math.tau * k / 5), z + 0.1 * math.cos(math.tau * k / 5)), (side, 0, 0)) for k in range(5)], size=0.014)
+
+
+def box_trailer():
+    """An enclosed race trailer, 6 m on two axles, its tongue toward -Z."""
+    w, h, l, floor = 2.3, 2.15, 6.0, 0.52
+    front, back = -l / 2, l / 2
+    low = lambda p: max(0.1, 1.05 - (p.y - floor) * 1.3)
+    # Skin in sheets, riveted to posts.
+    for x in (-1, 1):
+        for k in range(5):
+            z = front + (k + 0.5) * l / 5
+            box((0.02, h - 0.1, l / 5 - 0.006), (x * w / 2, floor + h / 2, z), "trailer_skin", bevel=0.002, cut=0.6, dirt=low)
+            for y in range(12):
+                box((0.008, 0.014, 0.014), (x * (w / 2 + 0.012), floor + 0.12 + y * (h - 0.24) / 11, z - l / 10 + 0.03), "aluminium", bevel=0.004)
+        box((0.04, 0.09, l + 0.04), (x * (w / 2), floor + h, 0), "aluminium", bevel=0.01, cut=1.0, dirt=0.3)
+        box((0.045, 0.14, l + 0.04), (x * (w / 2), floor + 0.03, 0), "aluminium", bevel=0.008, cut=1.0, dirt=0.9)
+        box((0.02, 0.18, l), (x * (w / 2 + 0.004), floor + 0.72, 0), "trailer_stripe", bevel=0.002, cut=0.6, dirt=0.4)
+        for z in (front + 0.1, 0.0, back - 0.1):
+            box((0.02, 0.05, 0.1), (x * (w / 2 + 0.015), floor + 0.04, z), "amber" if z < back - 0.2 else "red_lens", bevel=0.004)
+        # Mudguard over the pair.
+        for k in range(8):
+            a0, a1 = math.pi * k / 8, math.pi * (k + 1) / 8
+            p = lambda a: (x * (w / 2 + 0.12), 0.42 + 0.44 * math.sin(a), 0.35 - 0.86 * math.cos(a))
+            bar(p(a0), p(a1), 0.26, 0.012, "aluminium", bevel=0.002, dirt=0.7)
+        for z in (-0.06, 0.76):
+            road_wheel(x * (w / 2 + 0.11), 0.36, z)
+    for z in (-0.06, 0.76):
+        bar((-w / 2, 0.36, z), (w / 2, 0.36, z), 0.07, 0.07, "steel")
+    # Rounded roof, slightly crowned.
+    bm = bmesh.new()
+    line = [(-w / 2, 0.0), (-w / 2 + 0.05, 0.05), (-w / 4, 0.09), (0, 0.105), (w / 4, 0.09), (w / 2 - 0.05, 0.05), (w / 2, 0.0)]
+    rows = [[bm.verts.new((x, floor + h + y, z)) for x, y in line] for z in (front, front / 2, 0, back / 2, back)]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(len(line) - 1):
+            bm.faces.new((a[i], b[i], b[i + 1], a[i + 1]))
+    bm.normal_update()
+    add(bm, "trailer_skin", smooth=True, dirt=0.45)
+    box((0.36, 0.09, 0.36), (0, floor + h + 0.13, -1.2), "toilet_roof", bevel=0.02)
+    # Nose, tread plate below; ramp door behind with its bars and hinges.
+    box((w, h, 0.03), (0, floor + h / 2, front), "trailer_skin", bevel=0.006, cut=0.6, dirt=low)
+    box((w - 0.02, 0.62, 0.012), (0, floor + 0.33, front - 0.02), "aluminium", bevel=0.002, cut=0.6, dirt=0.8)
+    box((w - 0.12, h - 0.12, 0.04), (0, floor + h / 2, back + 0.01), "trailer_skin", bevel=0.01, cut=0.6, dirt=low)
+    for x in (-0.75, 0.75):
+        tube((x, floor + 0.05, back + 0.05), (x, floor + h - 0.08, back + 0.05), 0.014, "galv", sides=8)
+        box((0.1, 0.04, 0.05), (x, floor + 1.0, back + 0.06), "galv")
+    for x in (-w / 2 + 0.08, w / 2 - 0.08):
+        box((0.1, 0.16, 0.03), (x, floor + 0.2, back + 0.035), "red_lens", bevel=0.006)
+    # Side door with a step.
+    box((0.02, 1.8, 0.78), (w / 2 + 0.014, floor + 1.02, -2.1), "trailer_skin", bevel=0.012, cut=0.6, dirt=low)
+    box((0.03, 0.05, 0.14), (w / 2 + 0.035, floor + 1.0, -1.8), "steel")
+    box((0.3, 0.03, 0.6), (w / 2 + 0.18, 0.3, -2.1), "galv", dirt=0.9)
+    # Tongue, coupler and jack.
+    for x in (-0.62, 0.62):
+        bar((x, floor - 0.06, front + 0.2), (0, floor - 0.06, front - 1.25), 0.09, 0.06, "steel", dirt=0.7)
+    box((0.1, 0.09, 0.26), (0, floor - 0.02, front - 1.34), "steel")
+    tube((0, 0.05, front - 0.95), (0, floor + 0.36, front - 0.95), 0.028, "galv", sides=10)
+    box((0.2, 0.02, 0.2), (0, 0.02, front - 0.95), "steel", dirt=1.0)
+    box((w - 0.1, 0.08, l - 0.1), (0, floor - 0.06, 0), "underside", bevel=0.0, cut=1.2, dirt=0.8)
+    finish(OUT / "box_trailer.glb", ao=1.0, least={"trailer_skin": 0.7, "trailer_stripe": 0.7})
+
+
+def barrier():
+    """A steel crowd barrier, 2.3 m."""
+    w, r = 1.12, 0.018
+    corners = [(-w, 0.24), (-w, 1.0), (-w + 0.1, 1.1), (w - 0.1, 1.1), (w, 1.0), (w, 0.24), (-w, 0.24)]
+    for a, b in zip(corners, corners[1:]):
+        tube((*a, 0), (*b, 0), r, "galv", sides=8, dirt=0.3)
+    for k in range(1, 18):
+        x = -w + k * 2 * w / 18
+        tube((x, 0.24, 0), (x, 1.1, 0), 0.007, "galv", sides=5, caps=False, dirt=0.3)
+    for x in (-0.75, 0.75):
+        bar((x, 0.02, -0.3), (x, 0.02, 0.3), 0.04, 0.012, "galv", dirt=1.0)
+        tube((x, 0.02, -0.24), (x, 0.24, 0), 0.014, "galv", sides=6)
+        tube((x, 0.02, 0.24), (x, 0.24, 0), 0.014, "galv", sides=6)
+    finish(OUT / "barrier.glb", ao=0.3)
+
+
+def spool():
+    """A cable drum lying on its side, some cable left on it."""
+    for y in (0.03, 0.63):
+        for k in range(6):
+            x = -0.5 + k * 0.2
+            half = math.sqrt(max(0.02, 0.6 ** 2 - x * x))
+            box((0.192, 0.045, half * 2), (x, y, 0), "planks", bevel=0.005, cut=0.5, dirt=0.4)
+        for z in (-0.25, 0.25):
+            box((1.0, 0.035, 0.12), (0, y + (0.04 if y < 0.3 else -0.04), z), "planks", bevel=0.004, dirt=0.3)
+    tube((0, 0.08, 0), (0, 0.6, 0), 0.24, "planks", sides=16)
+    for k in range(9):
+        ring((0, 0.12 + k * 0.03, 0), 0.33 - 0.02 * (k % 2), 0.017, "rubber", axis="Y", around=28, sides=5)
+    finish(OUT / "spool.glb", ao=0.5)
+
+
+def tote():
+    """A thousand litres of water in a cage on a pallet."""
+    for x in (-0.42, 0.0, 0.42):
+        box((0.14, 0.1, 1.0), (x, 0.06, 0), "planks", dirt=0.9)
+    box((1.18, 0.03, 0.98), (0, 0.125, 0), "galv", dirt=0.6)
+    box((1.08, 0.94, 0.9), (0, 0.63, 0), "tote", bevel=0.07, segments=3, cut=0.4, dirt=lambda p: max(0.1, 0.8 - p.y))
+    tube((0, 1.1, 0), (0, 1.15, 0), 0.1, "goods_red", sides=16)
+    for y in (0.2, 0.44, 0.68, 0.92, 1.08):
+        for a, b in (((-0.58, -0.48), (0.58, -0.48)), ((0.58, -0.48), (0.58, 0.48)), ((0.58, 0.48), (-0.58, 0.48)), ((-0.58, 0.48), (-0.58, -0.48))):
+            tube((a[0], y, a[1]), (b[0], y, b[1]), 0.009, "galv", sides=6, caps=False)
+    for k in range(7):
+        x = -0.58 + k * 1.16 / 6
+        for z in (-0.49, 0.49):
+            tube((x, 0.14, z), (x, 1.09, z), 0.009, "galv", sides=6, caps=False)
+    for k in range(1, 6):
+        z = -0.48 + k * 0.16
+        for x in (-0.59, 0.59):
+            tube((x, 0.14, z), (x, 1.09, z), 0.009, "galv", sides=6, caps=False)
+    tube((0, 0.2, -0.44), (0, 0.2, -0.56), 0.035, "underside", sides=10)
+    finish(OUT / "tote.glb", ao=0.5, least={"tote": 0.6})
+
+
+def cone():
+    """A traffic cone with a pale band, run over at least once."""
+    box((0.36, 0.03, 0.36), (0, 0.016, 0), "underside", bevel=0.01, dirt=0.9)
+    tube((0, 0.03, 0), (0.005, 0.3, 0), 0.125, "cone", radius2=0.075, sides=20, dirt=0.6)
+    tube((0.005, 0.3, 0), (0.01, 0.44, 0.0), 0.075, "goods_white", radius2=0.051, sides=20, dirt=0.4)
+    tube((0.01, 0.44, 0), (0.02, 0.68, 0.01), 0.051, "cone", radius2=0.018, sides=20, dirt=0.3)
+    finish(OUT / "cone.glb", ao=0.2)
+
+
 # --- Ferris wheel -----------------------------------------------------------
 
 def wheel():
@@ -990,7 +1235,7 @@ def litter():
 
 MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
                                                                          "booth", "wheel", "wheel_frame", "gondola", "bale", "sedan", "wagon", "pickup",
-                                                                         "clod", "litter", "press_box", "pennant", "tent"}}
+                                                                         "clod", "litter", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "tote", "cone", "barn"}}
 
 if __name__ == "__main__":
     given = sys.argv[sys.argv.index("--") + 1:]

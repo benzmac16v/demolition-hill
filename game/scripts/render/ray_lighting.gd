@@ -15,7 +15,7 @@ const WIRE_METAL := 0.15
 const WIRE_BACKLIGHT := Color(0.3, 0.3, 0.3)
 const CONTEXT := &"DHRays"
 const MAX_LIGHTS := 32
-const FRAME_BYTES := (16 + 16 + 4 + 4 + 4 + 4 + 4 + MAX_LIGHTS * 12) * 4
+const FRAME_BYTES := (16 + 16 + 4 + 4 + 4 + 4 + 4 + 4 + MAX_LIGHTS * 12) * 4
 const SMOOTH_STEPS := [1, 2, 4]
 const LIGHT_USAGE := RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 
@@ -33,6 +33,7 @@ var _frame_buffer: RID
 var _sky: RID
 var _sky_energy := 1.0
 var _ambient := 1.0
+var _ground := Vector4.ZERO
 var _fog := 0.0
 var _lamps: Array[SpotLight3D] = []
 var _lamp_data := PackedFloat32Array()
@@ -67,6 +68,9 @@ static func attach(root: Node, world: WorldEnvironment) -> RayLighting:
 	if panorama != null:
 		effect._sky = RenderingServer.texture_get_rd_texture(panorama.get_rid())
 		effect._sky_energy = sky.get_shader_parameter("energy") * env.background_energy_multiplier
+		var ground = sky.get_shader_parameter("ground")
+		if ground is Vector4:
+			effect._ground = ground
 	effect._ambient = env.ambient_light_energy
 	effect._fog = env.fog_density if env.fog_enabled else 0.0
 	effect._find_lamps(root)
@@ -238,6 +242,7 @@ func _write_frame(view: RenderSceneData) -> void:
 	data.append_array([projection.z.z, projection.w.z, float(_frame % 65536), float(_lamps.size())])
 	data.append_array([_sky_energy if _sky.is_valid() else 0.0, _ambient, _fog, 0.0])
 	data.append_array(_sun_data)
+	data.append_array([_ground.x, _ground.y, _ground.z, _ground.w])
 	data.append_array(_lamp_data)
 	_device.buffer_update(_frame_buffer, 0, FRAME_BYTES, data.to_byte_array())
 

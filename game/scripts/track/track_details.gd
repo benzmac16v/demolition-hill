@@ -139,7 +139,6 @@ func _build_scanned_clods() -> void:
 	# Its own chances, so everything else lies where it always does.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 43
-	const KINDS := 4
 	const CRUMB_RANGE := 26.0
 	const AT_THE_WALL := 420  # spilled along the foot of it, on the berm
 	var material := PhotoCover.clod_material()
@@ -148,8 +147,8 @@ func _build_scanned_clods() -> void:
 	var sector := _track.lap_length() / sectors
 	for s in sectors:
 		var center := _track.point_at(sector * (s + 0.5))
-		var big: Array[Array] = [[], [], [], []]
-		var crumbs: Array[Array] = [[], [], [], []]
+		var big := []
+		var crumbs := []
 		for i in 900 + AT_THE_WALL:
 			var crumb := i >= 260
 			var from_wall := minf(0.25 + (7.0 if crumb else 8.0) * pow(rng.randf(), 1.5 if crumb else 2.2), half)
@@ -165,15 +164,16 @@ func _build_scanned_clods() -> void:
 			var place := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))).scaled(Vector3.ONE * size),
 				_track.point_at(along, lateral) - center + Vector3.UP * (size * 0.12 + maxf(0.0, 0.16 - from_wall * 0.14)))
 			var shade := rng.randf_range(0.6, 1.1) * lerpf(0.7, 1.0, clampf(1.0 - from_wall / 5.0, 0.0, 1.0))
-			(crumbs if crumb else big)[i % KINDS].append([place, Color(shade, shade, shade)])
-		for kind in KINDS:
-			var mesh := PhotoCover.model("Clod" + "ABCD"[kind])
-			for lot: Array in [["Clods", big[kind], CLOD_RANGE], ["Crumbs", crumbs[kind], CRUMB_RANGE]]:
-				if lot[1].is_empty():
-					continue
-				var clods := _add_multimesh("%s%d_%d" % [lot[0], s, kind], PhotoCover.tinted(mesh, lot[1]), material)
-				clods.position = center
-				clods.visibility_range_end = lot[2] + sector * 0.5
+			(crumbs if crumb else big).append([place, Color(shade, shade, shade)])
+		# One shape for each lot: turned every way and in every size nobody can
+		# tell, and each node costs the processor whether it's in sight or not.
+		for lot: Array in [["Clods", big, CLOD_RANGE, 0], ["Crumbs", crumbs, CRUMB_RANGE, 2]]:
+			if lot[1].is_empty():
+				continue
+			var mesh := PhotoCover.model("Clod" + "ABCD"[(s + lot[3]) % 4])
+			var clods := _add_multimesh("%s%d" % [lot[0], s], PhotoCover.tinted(mesh, lot[1]), material)
+			clods.position = center
+			clods.visibility_range_end = lot[2] + sector * 0.5
 
 
 ## A torn lump of clay about a metre across: hard edges, no two sides alike.

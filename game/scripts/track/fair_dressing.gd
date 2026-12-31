@@ -122,6 +122,9 @@ func _set_sky() -> void:
 		var sky := Sky.new()
 		sky.sky_material = Countryside.sky(panorama, _look.sky_energy, _look.lowered)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
+		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("brightest", 8.0)
 		env.sky = sky
 		env.background_mode = Environment.BG_SKY
 		# Image-based ambient and reflections from the real sky.
@@ -193,9 +196,22 @@ func _set_sky() -> void:
 		sun.light_volumetric_fog_energy = 0.0
 		var toward := panorama_direction(_look.sun)
 		sun.global_basis = Basis.looking_at(-toward, Vector3.UP if absf(toward.y) < 0.99 else Vector3.FORWARD)
+		if Photoreal.on("ground"):
+			PhotoGround.spill(_track, NIGHT_SPILL if daytime == Conditions.Daytime.NIGHT else 0.0)
 		if PhotoGround.covers(_track.paving):
 			var clay := (_track.get_node("TrackSurface") as MeshInstance3D).material_override as ShaderMaterial
 			PhotoGround.light(clay, toward, 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0)
+
+
+## What the sunlit ground round the track throws back up. Shadows, ruts and
+## wet patches keep it to GROUND_SHARE of what bare flat ground would. (Not a
+## Color: Godot would take it for sRGB on its way to the shader.)
+func _ground_light() -> Vector4:
+	const GROUND_SHARE := 0.6
+	var bare: Color = {RaceTrack.Paving.SNOW: Color(0.75, 0.77, 0.8), RaceTrack.Paving.PAVED: Color(0.12, 0.12, 0.12)}.get(_track.paving, Color(0.24, 0.17, 0.115))
+	var height := maxf(panorama_direction(_look.sun).y, 0.0)
+	var light: Color = (_look.sun_color as Color).srgb_to_linear() * _look.sun_energy * height * GROUND_SHARE
+	return Vector4(bare.r * light.r, bare.g * light.g, bare.b * light.b, 0.0 if daytime == Conditions.Daytime.NIGHT else 1.0)
 
 
 ## The string lights, wheel and stand lamps at `level` when they're lit; in
@@ -292,6 +308,7 @@ func _build_reflections() -> void:
 
 # --- Light towers ---------------------------------------------------------------
 
+const NIGHT_SPILL := 0.22
 const TOWER_SPACING := 75.0
 const MOST_LIT_TOWERS := 16
 const MOST_TOWERS := 32
@@ -815,11 +832,11 @@ func _build_props() -> void:
 			var kind := Countryside.Kind.CONIFER if rng.randf() < 0.3 else Countryside.Kind.BROADLEAF
 			if not beds.has(kind):
 				beds[kind] = []
-			beds[kind].append([Countryside.standing(place.origin, kind, rng), PhotoTrees.tint(rng) if Photoreal.on("ground") else Countryside.foliage(kind, false, rng)])
+			var standing := Countryside.standing(place.origin, kind, rng)
+			beds[kind].append(PhotoTrees.pick(standing, kind, rng) if Photoreal.on("ground") else [standing, Countryside.foliage(kind, false, rng)])
 		for kind: Countryside.Kind in beds:
 			if Photoreal.on("ground"):
-				for bed in PhotoTrees.beds("Props_tree%d" % kind, kind, beds[kind], false, _look.lamps <= 0.0):
-					add_child(bed)
+				add_child(PhotoTrees.bed("Props_tree%d" % kind, beds[kind], false, _look.lamps <= 0.0))
 				continue
 			add_child(Countryside.bed("Props_tree%d" % kind, Countryside.tree(kind, false), beds[kind]))
 		places.erase("tree")
@@ -932,9 +949,29 @@ func _build_clutter() -> void:
 	var free := func(at: Vector3) -> bool:
 		var coords := _track.track_coords(at)
 		return absf(coords.y) > _track.track_width * 0.5 + 2.2 and _track.is_clear(at, coords.x, 2.5) and not _in_stand(at)
-	PhotorealFairground.clutter(self, stalls, towers, free)
-	PhotorealFairground.fairgoers(self, stalls, free)
+	var ground := func(at: Vector3) -> float:
+		var coords := _track.track_coords(at)
+		return maxf(0.0, _track.point_at(coords.x, coords.y).y)
+	PhotorealFairground.clutter(self, stalls, towers, free, ground)
+	PhotorealFairground.fairgoers(self, stalls, free, ground)
 	PhotorealFairground.tents(self, (get_node("FerrisWheel") as Node3D).position, _look.lamps, free)
+	# Keep clear of the wheel, the stalls and the spectators' cars as well.
+	var taken: Array[Vector3] = [(get_node("FerrisWheel") as Node3D).position]
+	for i in 5:
+		taken.append(taken[0] + Vector3((i - 2) * 24.0, 0.0, 0.0))
+	for stall in stalls:
+		taken.append(stall.origin)
+	for tower in towers:
+		taken.append(tower.origin)
+	for child in get_children():
+		if child is MultiMeshInstance3D and (child.name.begins_with("ParkedCars") or child.name.begins_with("CoveredCars")):
+			for i in child.multimesh.instance_count:
+				taken.append(child.multimesh.get_instance_transform(i).origin)
+	var beyond := _track.track_width * 0.5 + maxf(1.5, RaceTrack.embankment_width(_track.track_width, deg_to_rad(_track.banking_degrees())))
+	PhotorealFairground.back_lots(self, _track, beyond, func(at: Vector3) -> bool:
+		var coords := _track.track_coords(at)
+		return absf(coords.y) > beyond + 0.3 and _track.is_clear(at, coords.x, beyond - _track.track_width * 0.5 + 0.3) and not _in_stand(at) \
+			and taken.all(func(other: Vector3) -> bool: return at.distance_to(other) > 4.5))
 	if _look.lamps > 0.0:
 		PhotorealFairground.still_lamp_shadows(self)
 

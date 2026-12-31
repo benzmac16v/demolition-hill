@@ -78,12 +78,10 @@ def tuft(title: str, seed: int, plants: list, spread: float):
 
 kept = []
 grass = {n.replace("grass_medium_01_", "").replace("_LOD0", ""): o for n, o in load("grass_medium_01").items()}
-kept.append(tuft("GrassNearA", 1, [(grass["tall_a"], 80, 1), (grass["small_a"], 130, 3), (grass["mid_c"], 200, 1), (grass["tiny_a"], 26, 9)], 0.42))
-kept.append(tuft("GrassNearB", 2, [(grass["mid_b"], 170, 2), (grass["tall_c"], 80, 1), (grass["small_b"], 120, 2), (grass["tiny_c"], 20, 9)], 0.42))
+kept.append(tuft("GrassNear", 1, [(grass["tall_a"], 60, 1), (grass["small_a"], 80, 1), (grass["small_b"], 80, 1), (grass["mid_b"], 110, 1), (grass["tiny_a"], 20, 6)], 0.4))
 
 dandelion = load("dandelion_01")
-kept.append(join([cut(dandelion["dandelion_01_c_LOD0"], 500)], "WeedA"))
-kept.append(join([cut(dandelion["dandelion_01_e_LOD0"], 350)], "WeedB"))
+kept.append(join([cut(dandelion["dandelion_01_e_LOD0"], 300)], "Weed"))
 
 for letter, title in zip("abde", "ABCD"):
     stones = [o for o in bpy.data.objects if o.name == "namaqualand_stones_01_" + letter]

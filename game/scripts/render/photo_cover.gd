@@ -1,26 +1,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What lies on the ground in the photoreal trial: tufts of scanned grass and
 # weeds over the infield and outside the walls, and clods on the clay. All
-# MultiMeshes in small patches that only draw near the camera. The meshes are
-# made by scripts/build-ground-cover.py.
+# MultiMeshes that only draw near the camera; the shader does the fading, plant
+# by plant, so the pieces can be large: the processor looks at every node for
+# the camera and for each lamp. The meshes are made by
+# scripts/build-ground-cover.py.
 class_name PhotoCover
 extends Node3D
 
 const MODELS := "res://assets/models/photoreal/ground_cover.glb"
 const PLANTS := "res://assets/textures/photoreal/plants/"
 const SHADER := "res://shaders/grass_photo.gdshader"
-const PATCH := 10.0  # metres
-const NEAR_PER_M2 := 4.0
+const PATCH := 32.0  # metres
 const FAR_PER_M2 := 15.0
 const WEEDS_PER_M2 := 0.35
-## Where the real blades between the cards end, and the cards.
+## Real blades between the cards, where a camera can get close: along the walls.
+const NEAR_PER_M2 := 2.5
+const NEAR_STRIP := 11.0
+## Metres from the camera where each grows in and shrinks away.
 const NEAR := Vector4(-2.0, -1.0, 9.0, 14.0)
-const FAR := Vector4(0.5, 2.0, 60.0, 78.0)
+const FAR := Vector4(0.5, 2.0, 50.0, 80.0)
 ## Half the cards end sooner: further off the rest cover the ground by themselves.
-const MIDDLE := Vector4(0.5, 2.0, 24.0, 38.0)
-const WEEDS := Vector4(-2.0, -1.0, 28.0, 36.0)
-## How far outside the walls it grows.
-const BELT := 26.0
+const MIDDLE := Vector4(0.5, 2.0, 20.0, 40.0)
+const WEEDS := Vector4(-2.0, -1.0, 24.0, 36.0)
+## How far outside the walls it grows, and from where on it gets sparse.
+const BELT := 46.0
+const BELT_THINS := 14.0
 ## The clumps photographed on the grass scan: x, y, width, height of each in
 ## the texture, and how wide it is in metres.
 const CARDS := [
@@ -64,9 +69,10 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 	var here := absf(track.track_coords(centre).y)
 	if here > reach + BELT + PATCH and track.infield_depth(centre) < 0.0:
 		return
-	var near := {}
-	var far := {}
-	var weeds := {}
+	var near := []
+	var far := []
+	var middle := []
+	var weeds := []
 	for i in int(PATCH * PATCH * FAR_PER_M2):
 		var at := Vector3(corner.x + rng.randf() * PATCH, 0.0, corner.y + rng.randf() * PATCH)
 		var root := rooted(track, at, rng)
@@ -81,18 +87,15 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		var tint := Color(bright * rng.randf_range(0.9, 1.12), bright, bright * 0.9, dry)
 		var size := rng.randf_range(0.45, 1.15) * lerpf(1.1, 0.7, clampf(worn, 0.0, 1.0))
 		var place := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size, size)), at - centre)
-		_put(far, i % 2, place, tint)
-		if i < PATCH * PATCH * NEAR_PER_M2:
-			_put(near, "AB"[i % 2], place, tint)
+		(far if i % 2 == 0 else middle).append([place, tint])
+		if rng.randf() < NEAR_PER_M2 / FAR_PER_M2 and absf(track.track_coords(at).y) < reach + NEAR_STRIP:
+			near.append([place, tint])
 		if rng.randf() < WEEDS_PER_M2 / FAR_PER_M2:
-			_put(weeds, "AB"[i % 2], place, Color(bright, bright, bright, 0.0))
-	for which: String in near:
-		_plant("Near" + which, model("GrassNear" + which), near[which], centre, _material("near", "grass", NEAR, 0.25, 2.2), NEAR.w)
-	for which: int in far:
-		var shown := FAR if which == 0 else MIDDLE
-		_plant("Far%d" % which, _cards(which), far[which], centre, _material("far%d" % which, "grass", shown, 0.14, 1.15), shown.w)
-	for which: String in weeds:
-		_plant("Weed" + which, model("Weed" + which), weeds[which], centre, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
+			weeds.append([place, Color(bright, bright, bright, 0.0)])
+	_plant("Near", model("GrassNear"), near, centre, _material("near", "grass", NEAR, 0.25, 2.2), NEAR.w)
+	_plant("Far", _cards(0), far, centre, _material("far", "grass", FAR, 0.14, 1.15), FAR.w)
+	_plant("Middle", _cards(1), middle, centre, _material("middle", "grass", MIDDLE, 0.14, 1.15), MIDDLE.w)
+	_plant("Weeds", model("Weed"), weeds, centre, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
 
 
 ## Where a plant at `at` stands, and in w how worn the ground is there; w is
@@ -107,8 +110,8 @@ func rooted(track: RaceTrack, at: Vector3, rng: RandomNumberGenerator) -> Vector
 	if inside >= 0.0:
 		var edge := smoothstep(0.82, 1.0, 1.0 - clampf(inside / 40.0, 0.0, 1.0)) * 0.75
 		return Vector4(at.x, 0.02, at.z, wear_at(at, PhotoGround.INFIELD_WORN) + edge)
-	if beyond > BELT * rng.randf_range(0.75, 1.0):
-		return NOWHERE
+	if rng.randf() < smoothstep(BELT_THINS, BELT, beyond):
+		return NOWHERE  # ever sparser, so there's no line where it ends
 	var ground := track.point_at(coords.x, coords.y)
 	if Vector2(ground.x - at.x, ground.z - at.z).length() > 0.5:
 		return NOWHERE  # nearer to another stretch of the lap
@@ -132,20 +135,16 @@ func _noise_at(uv: Vector2) -> float:
 	return _noise.get_pixel(posmod(int(floorf(uv.x * size.x)), size.x), posmod(int(floorf(uv.y * size.y)), size.y)).r
 
 
-static func _put(sorts: Dictionary, which: Variant, place: Transform3D, tint: Color) -> void:
-	if not sorts.has(which):
-		sorts[which] = []
-	sorts[which].append([place, tint])
-
-
 func _plant(title: String, mesh: Mesh, plants: Array, centre: Vector3, material: Material, range_end: float) -> void:
+	if plants.is_empty():
+		return
 	var instance := MultiMeshInstance3D.new()
 	instance.name = title
 	instance.multimesh = tinted(mesh, plants)
 	instance.material_override = material
 	instance.position = centre
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	instance.visibility_range_end = range_end + PATCH * 0.75
+	instance.visibility_range_end = range_end + PATCH * 0.71  # it's measured from the middle
 	add_child(instance, true)
 
 

@@ -35,6 +35,10 @@ uniform float tracks : hint_range(0.0, 1.0) = 0.0;
 uniform float stains : hint_range(0.0, 1.0) = 0.0;
 // Metres to a sheet of roofing; each has faded its own way.
 uniform float sheets = 0.0;
+// Metres from rib to rib of a level roof.
+uniform float ribs = 0.0;
+// Lowest and highest the ribbed sheet goes in its model.
+uniform vec2 rib_levels = vec2(0.0);
 
 varying vec3 world_pos;
 varying vec3 world_up;
@@ -42,6 +46,13 @@ varying vec3 local_pos;
 varying float lateral;
 
 void vertex() {
+	if (ribs > 0.0) {
+		// The ribs' depth beats against the pixels too, in every shadow worked
+		// out from the screen. Flat far off, and just outside the sheet the
+		// rays know, or that would shade it.
+		float far = distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+		VERTEX.y = mix(VERTEX.y, NORMAL.y > 0.0 ? rib_levels.y : rib_levels.x, smoothstep(9.0, 20.0, far));
+	}
 	local_pos = VERTEX;
 	lateral = VERTEX.x;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -53,6 +64,15 @@ float noise_at(vec2 at) {
 }
 
 void fragment() {
+	vec4 worn = COLOR;
+	float smoothed = 0.0;
+	if (ribs > 0.0) {
+		// Ribs finer than a few pixels beat against them in rings. Far off
+		// they're a level sheet, as bright as ribs are on average.
+		smoothed = smoothstep(0.1, 0.32, fwidth(local_pos.x) / ribs);
+		worn = mix(worn, vec4(0.86, 0.3, 0.2, 1.0), smoothed);
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, sign(world_up.y), 0.0, 0.0)).xyz, smoothed));
+	}
 	vec2 at = UV;
 	vec2 uv = vec2(at.x, -at.y) / tile;
 	vec3 scan = texture(albedo_tex, uv).rgb;
@@ -66,13 +86,13 @@ void fragment() {
 	vec2 lean = (texture(normal_tex, uv).rg * 2.0 - 1.0) * bump * mix(1.0, mix(0.25, 0.9, wooden), painted);
 
 	// Corners first, then in from there; steel shines through before it rusts.
-	float gone = COLOR.g * 0.22 + broad * 0.35 + mid * 0.45 + fine * 0.28 + (1.0 - orm.r) * 0.2;
+	float gone = worn.g * 0.22 + broad * 0.35 + mid * 0.45 + fine * 0.28 + (1.0 - orm.r) * 0.2;
 	float bare = smoothstep(1.02 - wear * 0.5, 1.1 - wear * 0.5, gone);
 	float pitted = dot(texture(rust_albedo, uv * tile * 0.5).rgb, vec3(0.33));
 	vec3 rusty = mix(vec3(0.045, 0.02, 0.012), vec3(0.3, 0.125, 0.05), smoothstep(0.02, 0.3, pitted) * 0.7 + fine * 0.3);
 	rusty = mix(rusty, scan * 0.9, wooden);
 	albedo = mix(albedo, rusty, bare * max(painted, metal));
-	float shine = bare * smoothstep(0.55, 0.65, fine) * COLOR.g * (1.0 - wooden);
+	float shine = bare * smoothstep(0.55, 0.65, fine) * worn.g * (1.0 - wooden);
 	albedo = mix(albedo, vec3(0.42, 0.4, 0.38), shine * 0.6 * painted);
 	metallic = mix(metallic, shine * 0.8, bare);
 	rough = mix(rough, mix(0.86, 0.4, shine), bare * max(painted, metal));
@@ -103,16 +123,16 @@ void fragment() {
 		// Laps rust first, and so do the lines of screws.
 		float lap = smoothstep(0.05, 0.0, abs(fract(local_pos.x / sheets) - 0.02) * sheets);
 		float screws = smoothstep(0.09, 0.0, abs(fract(local_pos.z / 1.12 + 0.08) - 0.5) * 1.12) * mid;
-		albedo = mix(albedo, rusty, clamp(lap * 0.55 * mid * 1.6 + screws * 0.8, 0.0, 0.85));
+		albedo = mix(albedo, rusty, clamp(lap * 0.55 * mid * 1.6 + screws * 0.8, 0.0, 0.85) * (1.0 - smoothed));
 	}
 
 	// Clay, thickest where it was thrown or carried.
 	float relief = 1.0 - orm.r;
-	float lie = COLOR.b * dirt * 0.95 + (mid - 0.5) * 0.8 + (fine - 0.5) * 0.5 + (broad - 0.5) * 0.6 + relief * 0.25;
+	float lie = worn.b * dirt * 0.95 + (mid - 0.5) * 0.8 + (fine - 0.5) * 0.5 + (broad - 0.5) * 0.6 + relief * 0.25;
 	float lane = tracks * exp(-pow((abs(lateral) - 0.78) / 0.25, 2.0));
 	lie += lane * 0.55 - tracks * 0.06;
 	float mud = smoothstep(0.52, 0.86, lie);
-	float dust = clamp(COLOR.b * dirt, 0.0, 1.0) * (0.35 + 0.35 * mid);
+	float dust = clamp(worn.b * dirt, 0.0, 1.0) * (0.35 + 0.35 * mid);
 	vec3 clay = texture(mud_albedo, at * 0.5).rgb * vec3(0.98, 0.9, 0.8);
 	// Rolled flat in bars by the tread.
 	float bars = smoothstep(0.35, 0.6, abs(fract(local_pos.z * 9.0 + abs(lateral) * 3.0) - 0.5) * 2.0);
@@ -127,8 +147,8 @@ void fragment() {
 	ROUGHNESS = clamp(rough * mix(1.0, 0.5, dh_wet), 0.06, 1.0);
 	METALLIC = metallic;
 	SPECULAR = 0.4;
-	AO = mix(0.25, 1.0, COLOR.r) * mix(1.0, orm.r, 0.7);
+	AO = mix(0.25, 1.0, worn.r) * mix(1.0, orm.r, 0.7);
 	AO_LIGHT_AFFECT = 0.35;
-	NORMAL_MAP = vec3(lean * 0.5 + 0.5, 1.0);
+	NORMAL_MAP = vec3(lean * (1.0 - smoothed) * 0.5 + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 1.0;
 }
