@@ -21,6 +21,8 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Frame {
 	vec4 lens;     // projection: x scale, y scale, x shift, y shift
 	vec4 depth;    // projection: z scale, z shift; frame number; light count
 	vec4 sky;      // panorama brightness, ambient multiplier, fog density
+	vec4 sun;      // xyz towards the sun or moon, w how wide it is (tangent)
+	vec4 sunlight; // rgb brightness
 	Light lights[MAX_LIGHTS];
 } frame;
 
