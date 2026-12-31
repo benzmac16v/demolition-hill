@@ -22,7 +22,8 @@ const float MIRROR_REACH = 160.0;
 const float BOUNCE_REACH = 14.0;
 const float MIRROR_CAP = 24.0; // stray bright rays would sparkle
 const float BOUNCE_CAP = 6.0;
-const float SKY_CAP = 0.5;
+const float SKY_CAP = 2.5; // times the sky's energy: 0.5 at night
+const float SUN_REACH = 120.0; // the grandstand is the tallest thing about
 
 const uint SOLID = 0x01; // as in ray_scene.gd
 
@@ -38,7 +39,18 @@ vec3 sky_light(vec3 dir) {
 	vec2 uv = vec2(atan(dir.x, -dir.z) / (2.0 * PI), acos(clamp(dir.y, -1.0, 1.0)) / PI);
 	// The moon in the picture is far brighter than anything a stray ray should
 	// add or take away; the scene has a light of its own for it.
-	return min(textureLod(sky_panorama, vec2(fract(uv.x), uv.y), 0.0).rgb * frame.sky.x, vec3(SKY_CAP));
+	// All channels alike, or a bright blue sky would leave blue behind.
+	vec3 light = textureLod(sky_panorama, vec2(fract(uv.x), uv.y), 0.0).rgb;
+	return light * min(1.0, SKY_CAP / max(max(light.r, max(light.g, light.b)), 1e-4)) * frame.sky.x;
+}
+
+// Roughly the sky's light on a surface facing `n`: a few directions, weighed
+// as a matt surface does.
+vec3 open_sky(vec3 n) {
+	vec3 side = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+	vec3 up = cross(side, n);
+	vec3 light = sky_light(n) + sky_light(normalize(n + side)) + sky_light(normalize(n - side));
+	return (light + sky_light(normalize(n + up)) + sky_light(normalize(n - up))) * 0.2;
 }
 
 vec3 unfold(uint bits) {
@@ -72,9 +84,18 @@ vec3 lamp_light(int i, vec3 at, vec3 normal) {
 	return lamp.color.rgb * fall * (1.0 - off) * max(dot(normal, dir), 0.0);
 }
 
-// Direct light at a point: one lamp, picked by how much each would give, and
-// one shadow ray to it. Averages out to all of them.
-vec3 lit(vec3 at, vec3 normal) {
+// Sunlight or moonlight at a point, through one shadow ray.
+vec3 sunlit(vec3 at, vec3 normal) {
+	float facing = dot(normal, frame.sun.xyz);
+	if (facing <= 0.0 || luminance(frame.sunlight.rgb) <= 0.0 || blocked(at + normal * 0.03, frame.sun.xyz, SUN_REACH)) {
+		return vec3(0.0);
+	}
+	return frame.sunlight.rgb * facing;
+}
+
+// Lamplight at a point: one lamp, picked by how much each would give, and one
+// shadow ray to it. Averages out to all of them.
+vec3 lamplit(vec3 at, vec3 normal) {
 	int lamps = int(frame.depth.w);
 	float total = 0.0;
 	float picked_weight = 0.0;
@@ -134,7 +155,7 @@ vec3 look(vec3 from, vec3 dir, float reach, out bool found) {
 	}
 	vec4 paint = unpackUnorm4x8(triangle.y);
 	vec3 color = thing.surface.rgb * paint.rgb;
-	return thing.glow.rgb * paint.rgb * paint.a + color * (lit(at, normal) + sky_light(normal) * frame.sky.y);
+	return thing.glow.rgb * paint.rgb * paint.a + color * (sunlit(at, normal) + lamplit(at, normal) + sky_light(normal) * frame.sky.y);
 }
 
 // A microfacet that a surface this rough could show to `v` (GGX, visible
@@ -193,6 +214,10 @@ void main() {
 			vec4 paint = unpackUnorm4x8(triangles[first + rayQueryGetIntersectionPrimitiveIndexEXT(q, true)].y);
 			surface = vec4(thing.surface.rgb * paint.rgb, thing.surface.w);
 		}
+		// That's the thing's average. A pixel in the shade shows how much of the
+		// sky it really gives back; taking away more would leave it blue-black.
+		vec3 most = texelFetch(screen, pixel, 0).rgb / max(open_sky(n) * frame.sky.y, vec3(1e-3));
+		surface.rgb = mix(min(surface.rgb, most), surface.rgb, surface.a);
 
 		vec3 from = at + n * (0.012 + far * 0.0008);
 		mat3 around = basis_round(n);
