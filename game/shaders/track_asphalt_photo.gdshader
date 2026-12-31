@@ -139,7 +139,7 @@ void fragment() {
 	float crack = (1.0 - smoothstep(0.0011, 0.0024 + per_dot, crack_field)) * smoothstep(0.45, 0.6, detail) * min(1.0, 0.002 / max(per_dot, 1e-5));
 	float tar = clamp(max(max(seam, joint) * 0.85, crack) + mended * (1.0 - smoothstep(0.03, 0.07, mend.x)) * 0.8, 0.0, 1.0);
 	albedo = mix(albedo, vec3(0.017, 0.016, 0.016), tar * 0.85);
-	roughness = mix(roughness, 0.42, tar * 0.7);
+	roughness = mix(roughness, 0.8, tar); // old and dusty: any shinier and it glares like chalk
 
 	// Oil and coolant from what broke down here.
 	float spilt = smoothstep(0.7, 0.78, noise_at(vec2(across * 0.09, along * 0.05) + 0.63) + (small - 0.5) * 0.16);
