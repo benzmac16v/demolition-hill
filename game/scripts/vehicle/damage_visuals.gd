@@ -9,6 +9,8 @@ extends Node3D
 ## A panel took a new shape.
 signal reshaped
 
+## How far from the camera (m) smoke is at full strength.
+const CLEAR_OF_SMOKE := 8.0
 const ZONE_FRONT := 0
 const ZONE_REAR := 1
 const ZONE_LEFT := 2
@@ -402,7 +404,7 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	# Thins out instead of vanishing, and sets off with the car: puffs left
 	# where they came out hang in a row like beads.
 	process.color_ramp = CarEffects.fade(Color.WHITE)
-	process.inherit_velocity_ratio = 0.35
+	process.inherit_velocity_ratio = 0.2
 	process.damping_min = 0.6
 	process.damping_max = 1.2
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
@@ -419,7 +421,12 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	process.angle_max = 180.0
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.1, 1.1)
-	quad.material = CarEffects.puff_material()
+	var puff := CarEffects.puff_material()
+	# Thin round the camera, or a driver looking over the hood sees only smoke.
+	puff.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	puff.distance_fade_min_distance = 1.0
+	puff.distance_fade_max_distance = CLEAR_OF_SMOKE
+	quad.material = puff
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.draw_pass_1 = quad
 	add_child(particles)
