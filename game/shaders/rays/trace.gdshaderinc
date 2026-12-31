@@ -44,6 +44,15 @@ vec3 sky_light(vec3 dir) {
 	return light * min(1.0, SKY_CAP / max(max(light.r, max(light.g, light.b)), 1e-4)) * frame.sky.x;
 }
 
+// Roughly the sky's light on a surface facing `n`: a few directions, weighed
+// as a matt surface does.
+vec3 open_sky(vec3 n) {
+	vec3 side = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+	vec3 up = cross(side, n);
+	vec3 light = sky_light(n) + sky_light(normalize(n + side)) + sky_light(normalize(n - side));
+	return (light + sky_light(normalize(n + up)) + sky_light(normalize(n - up))) * 0.2;
+}
+
 vec3 unfold(uint bits) {
 	vec2 f = unpackSnorm2x16(bits);
 	vec3 n = vec3(f, 1.0 - abs(f.x) - abs(f.y));
@@ -205,6 +214,10 @@ void main() {
 			vec4 paint = unpackUnorm4x8(triangles[first + rayQueryGetIntersectionPrimitiveIndexEXT(q, true)].y);
 			surface = vec4(thing.surface.rgb * paint.rgb, thing.surface.w);
 		}
+		// That's the thing's average. A pixel in the shade shows how much of the
+		// sky it really gives back; taking away more would leave it blue-black.
+		vec3 most = texelFetch(screen, pixel, 0).rgb / max(open_sky(n) * frame.sky.y, vec3(1e-3));
+		surface.rgb = mix(min(surface.rgb, most), surface.rgb, surface.a);
 
 		vec3 from = at + n * (0.012 + far * 0.0008);
 		mat3 around = basis_round(n);
