@@ -33,9 +33,14 @@ void main() {
 	float facing = max(dot(unpack_normal(packed), -normalize(at)), 0.02);
 	vec3 shine = mirrored(mix(vec3(0.04), made_of.rgb, made_of.a), roughness, facing) * mirror_share(roughness);
 	vec3 light = texelFetch(mirror, pixel, 0).rgb * shine;
-	light += texelFetch(bounce, pixel, 0).rgb * made_of.rgb * (1.0 - made_of.a);
-	light *= exp(-length(at) * frame.sky.z);
 	vec4 color = imageLoad(screen, pixel);
+	vec3 thrown = texelFetch(bounce, pixel, 0).rgb * (1.0 - made_of.a);
+	light += max(thrown, vec3(0.0)) * made_of.rgb;
+	// Sky that doesn't get here goes in the colour the pixel shows, not the
+	// thing's average: grey primer on a red car would lose its red and turn green.
+	// What it shows has the sky's own hue in it already.
+	light += luminance(min(thrown, vec3(0.0))) * color.rgb * (luminance(made_of.rgb) / max(luminance(color.rgb), 1e-4));
+	light *= exp(-length(at) * frame.sky.z);
 	if (show.x == 1) {
 		color.rgb = max(texelFetch(mirror, pixel, 0).rgb, vec3(0.0));
 	} else if (show.x == 2) {
@@ -45,7 +50,10 @@ void main() {
 	} else if (show.x == 3) {
 		color.rgb = made_of.rgb;
 	} else {
-		color.rgb = max(color.rgb + light, color.rgb * 0.15);
+		// Never quite black, and all channels alike, so it keeps its hue.
+		vec3 part = max(-light, vec3(0.0)) / max(color.rgb, vec3(1e-4));
+		float most = max(part.r, max(part.g, part.b));
+		color.rgb += light * min(0.85 / max(most, 1e-4), 1.0);
 	}
 	imageStore(screen, pixel, color);
 }
