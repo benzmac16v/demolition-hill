@@ -9,10 +9,20 @@ const VIEWS := "res://assets/textures/photoreal/trees/"
 ## For each Countryside.Kind: the scans, how wide a picture is for the height
 ## of the tree (printed by scripts/bake-tree-views.py), what brings its
 ## leaves to one summer, and how it compares in height with Countryside's own.
+const BROAD_A := ["broad_a", 1.405, Vector3(0.84, 0.78, 0.71), 0.9]
+const BROAD_B := ["broad_b", 1.064, Vector3(0.74, 0.92, 0.92), 1.1]
+const BROAD_C := ["broad_c", 1.316, Vector3(0.66, 0.75, 0.9), 1.0]
+const BROAD_D := ["broad_d", 1.91, Vector3(0.73, 0.92, 0.88), 0.8]
+const BROAD_E := ["broad_e", 1.588, Vector3(0.67, 0.85, 0.76), 0.95]
+const BUSH_A := ["bush_a", 2.032, Vector3(0.62, 0.78, 0.62), 0.3]
+const BUSH_B := ["bush_b", 1.449, Vector3(0.62, 0.78, 0.65), 0.35]
+const FIR_A := ["fir_a", 1.02, Vector3(0.62, 0.74, 0.85), 1.5]
+const FIR_B := ["fir_b", 1.02, Vector3(0.62, 0.74, 0.85), 1.35]
+const FIR_C := ["fir_c", 1.02, Vector3(0.52, 0.66, 0.62), 1.0]
 const SCANS := [
-	[["broad_b", 1.064, Vector3(0.82, 0.95, 1.1), 1.0], ["broad_c", 1.316, Vector3(1.25, 1.4, 1.3), 1.0], ["broad_a", 1.405, Vector3(0.95, 0.9, 0.8), 1.0]],
-	[["broad_c", 1.316, Vector3(1.25, 1.4, 1.3), 1.0], ["broad_a", 1.405, Vector3(0.95, 0.9, 0.8), 1.0]],
-	[["fir_a", 1.02, Vector3(0.62, 0.74, 0.85), 1.5], ["fir_c", 1.02, Vector3(0.62, 0.74, 0.85), 1.0], ["fir_b", 1.02, Vector3(0.62, 0.74, 0.85), 1.35]],
+	[BROAD_B, BROAD_C, BUSH_A, BROAD_E, BROAD_A, BROAD_D, BUSH_B],
+	[BROAD_C, BROAD_A, BROAD_E],
+	[FIR_A, FIR_C, FIR_B, BUSH_B],
 ]
 ## Trees are cheap here, so the hills get woods.
 const MORE := 3.0
