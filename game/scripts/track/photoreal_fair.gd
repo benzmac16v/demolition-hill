@@ -113,7 +113,7 @@ const SURFACES := {
 	"galv": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(0.95, 0.95, 0.94), "metal": 0.7, "wear": 0.05, "dirt": 0.5},
 	"concrete": {"scan": "dirty_concrete", "tile": 2.6, "tint": Color(0.86, 0.83, 0.78), "wear": 0.0, "dirt": 0.45, "stains": 1.0},
 	"aluminium": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(0.8, 0.8, 0.81), "metal": 0.75, "wear": 0.0, "dirt": 0.35},
-	"roofing": {"scan": "rusty_metal_04", "tint": Color(0.27, 0.05, 0.035), "painted": 1.0, "gloss": 0.35, "wear": 0.42, "dirt": 0.3, "stains": 0.75, "sheets": 1.0},
+	"roofing": {"scan": "rusty_metal_04", "tint": Color(0.27, 0.05, 0.035), "painted": 1.0, "gloss": 0.35, "wear": 0.42, "dirt": 0.3, "stains": 0.75, "sheets": 1.0, "ribs": 0.25, "rib_levels": Vector2(7.958, 7.994)},
 	"primer": {"scan": "rusty_metal_04", "tint": Color(0.2, 0.21, 0.21), "painted": 1.0, "gloss": 0.3, "wear": 0.36, "dirt": 0.4},
 	"fascia": {"scan": "rusty_metal_04", "tint": Color(0.56, 0.54, 0.48), "painted": 1.0, "gloss": 0.35, "wear": 0.3, "dirt": 0.5},
 	"boards": {"scan": "weathered_planks", "tint": Color(0.72, 0.68, 0.58), "painted": 0.82, "wooden": 1.0, "gloss": 0.2, "wear": 0.3, "dirt": 0.6},
