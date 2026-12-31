@@ -82,9 +82,9 @@ func _ready() -> void:
 			if instance is CabInterior:
 				entry.give = (instance as CabInterior).give()
 			_meshes.append(entry)
-	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 24, 2.2)
+	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 48, 2.6)
 	_smoke_material = _smoke.process_material
-	_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 16, 1.0)
+	_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 32, 1.2)
 	_car.impacted.connect(_on_impacted)
 	_car.destroyed.connect(_refresh_effects)
 
@@ -389,6 +389,7 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	particles.emitting = false
 	particles.local_coords = false
 	particles.position = hood_point
+	particles.visibility_aabb = AABB(Vector3(-14, -3, -14), Vector3(28, 12, 28))
 	var process := ParticleProcessMaterial.new()
 	process.direction = Vector3.UP
 	process.spread = 25.0
@@ -398,6 +399,14 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	process.scale_min = 0.6
 	process.scale_max = 1.4
 	process.color = color
+	# Thins out instead of vanishing, and sets off with the car: puffs left
+	# where they came out hang in a row like beads.
+	process.color_ramp = CarEffects.fade(Color.WHITE)
+	process.inherit_velocity_ratio = 0.35
+	process.damping_min = 0.6
+	process.damping_max = 1.2
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = 0.2
 	particles.process_material = process
 	# Lit, soft puffs that billow as they rise.
 	var grow := Curve.new()
