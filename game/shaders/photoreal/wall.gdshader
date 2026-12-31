@@ -12,15 +12,16 @@ uniform float footing = 0.35;
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float above;
-// 0 in the middle of a panel, 1 at its ends.
-varying float panel_end;
+// Along the panel, -1 to 1 from end to end. (Its only corners are at the
+// ends, so distances from them have to be taken per pixel.)
+varying float along;
 varying flat float shade;
 
 void vertex() {
 	above = VERTEX.y + (top + footing) * 0.5 - footing;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	panel_end = abs(VERTEX.z) * 2.0;
+	along = VERTEX.z * 2.0;
 	shade = fract(sin(float(INSTANCE_ID) * 12.9898 + 4.1) * 43758.5453);
 }
 
@@ -31,7 +32,7 @@ void fragment() {
 	vec3 upward = flat_top ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
 	vec2 at = vec2(dot(world_pos, tangent), flat_top ? -world_pos.z : above);
 	Wall w = bare_wall(at, shade);
-	float reach = (1.0 - panel_end) * 1.5;  // metres to the joint, near enough
+	float reach = max(1.0 - abs(along), 0.0) * 1.5;  // metres to the joint, near enough
 	if (flat_top) {
 		// Dust settles there, and lichen.
 		float lie = wall_noise(at * 0.35);
