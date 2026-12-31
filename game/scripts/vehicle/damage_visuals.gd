@@ -6,6 +6,8 @@
 class_name DamageVisuals
 extends Node3D
 
+## How far from the camera (m) smoke is at full strength.
+const CLEAR_OF_SMOKE := 8.0
 const ZONE_FRONT := 0
 const ZONE_REAR := 1
 const ZONE_LEFT := 2
@@ -79,9 +81,9 @@ func _ready() -> void:
 			if instance is CabInterior:
 				entry.give = (instance as CabInterior).give()
 			_meshes.append(entry)
-	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 24, 2.2)
+	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 48, 2.6)
 	_smoke_material = _smoke.process_material
-	_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 16, 1.0)
+	_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 32, 1.2)
 	_car.impacted.connect(_on_impacted)
 	_car.destroyed.connect(_refresh_effects)
 
@@ -381,6 +383,7 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	particles.emitting = false
 	particles.local_coords = false
 	particles.position = hood_point
+	particles.visibility_aabb = AABB(Vector3(-14, -3, -14), Vector3(28, 12, 28))
 	var process := ParticleProcessMaterial.new()
 	process.direction = Vector3.UP
 	process.spread = 25.0
@@ -390,6 +393,14 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	process.scale_min = 0.6
 	process.scale_max = 1.4
 	process.color = color
+	# Thins out instead of vanishing, and sets off with the car: puffs left
+	# where they came out hang in a row like beads.
+	process.color_ramp = CarEffects.fade(Color.WHITE)
+	process.inherit_velocity_ratio = 0.2
+	process.damping_min = 0.6
+	process.damping_max = 1.2
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = 0.2
 	particles.process_material = process
 	# Lit, soft puffs that billow as they rise.
 	var grow := Curve.new()
@@ -402,7 +413,12 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 	process.angle_max = 180.0
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.1, 1.1)
-	quad.material = CarEffects.puff_material()
+	var puff := CarEffects.puff_material()
+	# Thin round the camera, or a driver looking over the hood sees only smoke.
+	puff.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	puff.distance_fade_min_distance = 1.0
+	puff.distance_fade_max_distance = CLEAR_OF_SMOKE
+	quad.material = puff
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.draw_pass_1 = quad
 	add_child(particles)
