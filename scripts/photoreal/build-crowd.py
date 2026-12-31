@@ -22,19 +22,23 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import drape  # noqa: E402
+
 addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
 from bl_ext.user_default.mpfb.services.humanservice import HumanService  # noqa: E402
 
 # Rectangles in the texture, as fractions: x, y (from the top), width, height.
-HEAD, BODY, CLOTHES, LOWER, SHOES, HAIR, EYES, BROWS, HAT, BEARD = range(10)
+HEAD, BODY, CLOTHES, LOWER, SHOES, HAIR, EYES, BROWS, HAT, BEARD, HANDS = range(11)
 RECTS = {
     CLOTHES: (0.0, 0.0, 0.5, 0.5), HEAD: (0.5, 0.0, 0.25, 0.5), BODY: (0.75, 0.0, 0.25, 0.25), LOWER: (0.0, 0.5, 0.25, 0.25), SHOES: (0.25, 0.5, 0.25, 0.25),
     HAIR: (0.5, 0.5, 0.5, 0.5), EYES: (0.75, 0.25, 0.125, 0.125), BROWS: (0.875, 0.25, 0.125, 0.125), BEARD: (0.75, 0.375, 0.125, 0.125),
-    HAT: (0.875, 0.375, 0.125, 0.125),
+    HAT: (0.875, 0.375, 0.125, 0.125), HANDS: (0.0, 0.75, 0.5, 0.25),
 }
-# Where MakeHuman's skins have the head, and the insides nobody will see:
+# Where MakeHuman's skins have the head and hands, and the insides nobody will see:
 # u and v from, u and v to.
 HEAD_SKIN = (0.632, 0.142, 1.0, 0.826)
+HANDS_SKIN = (0.355, 0.004, 0.765, 0.205)
 INSIDES = [(0.75, 0.0, 0.93, 0.142), (0.0, 0.54, 0.158, 0.64), (0.25, 0.16, 0.44, 0.365)]
 SYS = "sys/clothes/"
 WHITE, BLACK, ASIAN = {"caucasian": 1.0, "african": 0.0, "asian": 0.0}, {"caucasian": 0.0, "african": 1.0, "asian": 0.0}, {"caucasian": 0.0, "african": 0.0, "asian": 1.0}
@@ -70,8 +74,8 @@ FRAMES = 32
 CLIPS = ["sit", "sit_clap", "stand", "stand_cheer", "stand_clap", "sit_back", "sit_talk", "stand_hips"]
 SEAT_TO_FLOOR = 0.46
 # Triangles for each part near, a little way off and far away.
-DETAIL = {HEAD: (1900, 560, 150), BODY: (1300, 300, 90), CLOTHES: (2700, 800, 230), LOWER: (900, 280, 90), SHOES: (420, 130, 40),
-          HAIR: (1100, 420, 110), EYES: (120, 40, 0), BROWS: (60, 30, 0), HAT: (700, 220, 70), BEARD: (96, 48, 20)}
+DETAIL = {HEAD: (1900, 560, 150), BODY: (900, 260, 90), CLOTHES: (2700, 800, 230), LOWER: (900, 280, 90), SHOES: (420, 130, 40),
+          HAIR: (1100, 420, 110), EYES: (120, 40, 0), BROWS: (60, 30, 0), HAT: (700, 220, 70), BEARD: (96, 48, 20), HANDS: (1100, 260, 60)}
 
 
 def to_game(p):
@@ -515,6 +519,14 @@ def build(root, out, number, one):
     parts.append({"points": skin_part["points"], "weights": skin_part["weights"], "rect": HEAD,
                   "triangles": [(t, [tuple((np.array(u) - low) / (high - low)) for u in uv]) for t, uv in face]})
 
+    # And so do the hands, or a finger would be three dots wide.
+    low, high = np.array(HANDS_SKIN[:2]), np.array(HANDS_SKIN[2:])
+    hands = [(t, uv) for t, uv in skin_part["triangles"] if within(uv, HANDS_SKIN)]
+    skin_part["triangles"] = [(t, uv) for t, uv in skin_part["triangles"] if not within(uv, HANDS_SKIN)]
+    pictures[HANDS] = {"albedo": pictures[BODY]["albedo"], "crop": HANDS_SKIN}
+    parts.append({"points": skin_part["points"], "weights": skin_part["weights"], "rect": HANDS,
+                  "triangles": [(t, [tuple((np.array(u) - low) / (high - low)) for u in uv]) for t, uv in hands]})
+
     if one.get("hat"):
         head = skin_part["points"][np.unique([c for t, _ in face for c in t])]
         hat, brim = cap(head, one["hat"])
@@ -556,6 +568,8 @@ def build(root, out, number, one):
 
     matrices = motions([tuple(j) for j in joints], [tuple(e) for e in ends], one["idle"])
     meshes = lods(parts)
+    # Knitwear and coats are cut looser than what's under a pair of braces.
+    drape.hang(meshes[0], meshes[1:], matrices[CLIPS.index("sit"), 0], one.get("spare", 0.08), out / f"person_{number}")
     bpy.ops.object.select_all(action="DESELECT")
     for mesh in meshes:
         mesh.select_set(True)

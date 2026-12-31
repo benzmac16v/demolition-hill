@@ -255,6 +255,16 @@ func test_back_lots_lit_only_at_night_and_without_shadows() -> void:
 		assert_true(lights.all(func(light: Light3D) -> bool: return not light.shadow_enabled), "a back-lot lamp casts shadows")
 
 
+func test_people_hands_have_their_own_corner_of_the_texture() -> void:
+	for one in PhotorealFair.people():
+		var arrays := (one.meshes[0] as Mesh).surface_get_arrays(0)
+		var at: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var hands := 0
+		for uv in at:
+			hands += int(uv.x < 0.5 and uv.y > 0.75)
+		assert_true(hands > 300, "only %d corners of someone's hands where the shader takes them for skin" % hands)
+
+
 func test_roof_bays_side_by_side_age_apart() -> void:
 	for title: String in ["roofing", "primer"]:
 		var material := PhotorealFair.surface(title) as ShaderMaterial

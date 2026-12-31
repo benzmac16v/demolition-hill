@@ -5,7 +5,7 @@
 Usage: paint-crowd.py <work folder of build-crowd.py> <game/assets/photoreal/fair/people>
 
 Writes person_N.webp (colour, and see-through hair), person_N_detail.webp
-(R, G = which way the cloth leans, B = where a shirt or hat takes a dye,
+(R, G = which way the cloth leans, folds and all, B = where a shirt or hat takes a dye,
 A = roughness), copies the meshes and gathers the motions in crowd.json.
 Printed logos on the source clothes are painted out.
 """
@@ -19,8 +19,8 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 SIZE, DETAIL = 2048, 1024
-HEAD, BODY, CLOTHES, LOWER, SHOES, HAIR, EYES, BROWS, HAT, BEARD = range(10)
-ROUGH = {HEAD: 0.52, BODY: 0.58, CLOTHES: 0.92, LOWER: 0.92, SHOES: 0.5, HAIR: 0.6, EYES: 0.12, BROWS: 0.8, HAT: 0.9, BEARD: 0.45}
+HEAD, BODY, CLOTHES, LOWER, SHOES, HAIR, EYES, BROWS, HAT, BEARD, HANDS = range(11)
+ROUGH = {HEAD: 0.52, BODY: 0.58, CLOTHES: 0.92, LOWER: 0.92, SHOES: 0.5, HAIR: 0.6, EYES: 0.12, BROWS: 0.8, HAT: 0.9, BEARD: 0.45, HANDS: 0.58}
 # x and y from, to, of what's printed on them, as shares of the picture.
 LOGOS = {
     "male_casualsuit04": [(0.48, 0.06, 0.65, 0.25)], "male_casualsuit02": [(0.48, 0.07, 0.65, 0.25)],
@@ -118,6 +118,27 @@ def creases(size, seed):
     return np.dstack([-dx, dy]) * 9.0, total ** 0.7
 
 
+def blurred(picture, by):
+    return np.asarray(Image.fromarray((picture.clip(0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(by))) / 255.0
+
+
+def hung(work, number):
+    """The folds drape.py found, as (lean, how light it is in them), over the
+    whole layout. Where two layers met there's only noise: that's calmed, and
+    so is the shade an arm throws on a side it won't always lie against."""
+    lean = np.asarray(Image.open(work / f"person_{number}_folds.png").convert("RGB")) / 255.0
+    shade = np.asarray(Image.open(work / f"person_{number}_shade.png").convert("L")) / 255.0
+    steep = blurred(np.hypot(lean[..., 0] - 0.5, lean[..., 1] - 0.5) * 1.6, 5)
+    calm = np.clip((steep - 0.22) / 0.2, 0, 1)[..., None]
+    push = (lean[..., :2] - 0.5) * (1.0 - 0.85 * calm)
+    # Creases are darker than what's round them, whatever that is, and what
+    # leans from its surroundings lies in or beside one.
+    small = blurred(shade, 1.5) - blurred(shade, 14)
+    ridge = blurred(np.clip(0.5 + (np.gradient(push[..., 0], axis=1) - np.gradient(push[..., 1], axis=0)) * 1.6, 0, 1), 1.2)
+    light = np.clip(1.0 + small * 0.5 * (1.0 - calm[..., 0]) + (ridge - 0.5) * 0.8 * (1.0 - calm[..., 0]), 0.62, 1.15)
+    return push, light
+
+
 def hat(kind, size):
     w, h = size
     y, x = np.mgrid[0:h, 0:w]
@@ -148,7 +169,8 @@ def cup(size):
     return rgb
 
 
-def paint(info, path):
+def paint(info, path, work, number):
+    push, folds = hung(work, number)
     sheet = np.zeros((SIZE, SIZE, 4))
     sheet[..., :3], sheet[..., 3] = 0.4, 1.0
     detail = np.zeros((DETAIL, DETAIL, 4))
@@ -162,7 +184,7 @@ def paint(info, path):
             rgb, mask = hat(given["hat"], size)
         elif part == BEARD:
             rgb = cup(size)
-        elif part == HEAD:
+        elif part in (HEAD, HANDS):
             u0, v0, u1, v1 = given["crop"]
             whole = Image.open(given["albedo"]).convert("RGB")
             wide, high = whole.size
@@ -183,7 +205,7 @@ def paint(info, path):
                     shade = rgb @ np.array([0.3, 0.59, 0.11])
                     shade = (shade / max(np.median(shade[solid]), 0.02)) ** 0.7
                     rgb = np.array(info["tone"]) * shade[..., None]
-        if part in (HEAD, BODY):
+        if part in (HEAD, BODY, HANDS):
             # The sources are lit for a studio; this is what skin reflects.
             luma = rgb @ np.array([0.3, 0.59, 0.11])
             rgb = (luma[..., None] + (rgb - luma[..., None]) * 1.05) * np.array([0.84, 0.82, 0.82])
@@ -194,17 +216,18 @@ def paint(info, path):
         lean = np.zeros((small[3], small[2], 2)) + 0.5
         if given.get("normal"):
             lean = np.asarray(picture(given["normal"], (small[2], small[3]), "RGB"))[..., :2] / 255.0
-        elif part in (HEAD, BODY):
+        elif part in (HEAD, BODY, HANDS):
             # Pores and creases from the photograph itself.
             luma = np.asarray(Image.fromarray((rgb.clip(0, 1) @ np.array([0.3, 0.6, 0.1]) * 255).astype(np.uint8)).resize((small[2], small[3]), Image.LANCZOS)) / 255.0
             dy, dx = np.gradient(luma)
             lean = np.dstack([0.5 - dx * 2.2, 0.5 + dy * 2.2]).clip(0.2, 0.8)
         if part in (CLOTHES, LOWER):
-            # The source clothes are smooth where real ones crease.
-            push, shade = creases(small[2:], part)
-            lean = (lean + push).clip(0.05, 0.95)
-            deep = np.asarray(Image.fromarray((shade * 255).astype(np.uint8)).resize(size, Image.BICUBIC)) / 255.0
-            sheet[area][..., :3] *= (0.72 + 0.38 * deep)[..., None]
+            # The source clothes are smooth where real ones crease: big folds
+            # as the cloth hangs, small ones from being worn.
+            worn, shade = creases(small[2:], part)
+            lean = (lean + push[there] * 1.15 + worn * 0.35).clip(0.04, 0.96)
+            deep = np.asarray(Image.fromarray(((folds[there] * (0.86 + 0.18 * shade) / 1.3).clip(0, 1) * 255).astype(np.uint8)).resize(size, Image.BICUBIC)) / 255.0 * 1.3
+            sheet[area][..., :3] *= deep[..., None]
         dye = np.asarray(Image.fromarray((np.asarray(mask, dtype=np.float64) * 255).astype(np.uint8)).resize((small[2], small[3]))) / 255.0
         detail[there] = np.dstack([lean, dye, np.full(dye.shape, ROUGH[part])])
     colour = Image.fromarray((sheet.clip(0, 1) * 255).astype(np.uint8), "RGBA")
@@ -251,7 +274,7 @@ def main():
     crowd = {"people": []}
     infos = [json.loads((work / f"person_{n}.json").read_text()) for n in range(len(list(work.glob("person_*.json"))))]
     with multiprocessing.Pool(5) as pool:
-        pool.starmap(paint, [(info, out / f"person_{n}.webp") for n, info in enumerate(infos)])
+        pool.starmap(paint, [(info, out / f"person_{n}.webp", work, n) for n, info in enumerate(infos)])
     for number, info in enumerate(infos):
         for name in (f"person_{number}.webp", f"person_{number}_detail.webp"):
             (out / (name + ".import")).write_text(IMPORT)
