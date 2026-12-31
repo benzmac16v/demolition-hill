@@ -910,8 +910,11 @@ func _with_soft_ends(rings: Array, tips: Array) -> Array:
 	var out := []
 	for end in [0, rings.size() - 1]:
 		var ring: Array = rings[end]
-		var away: Vector3 = (ring[0] - rings[1 if end == 0 else end - 1][0]).normalized()
-		var radius := minf(minf(ring[1].length(), ring[2].length()) * 0.45, 0.022)
+		var beside: Array = rings[1 if end == 0 else end - 1]
+		# Some are drawn in at the end already.
+		var tapered: bool = ring[1].length() < beside[1].length() * 0.98 or ring[2].length() < beside[2].length() * 0.8
+		var away: Vector3 = (ring[0] - beside[0]).normalized()
+		var radius := minf(minf(ring[1].length(), ring[2].length()) * 0.45, 0.004 if tapered else 0.022)
 		var corner := []
 		for turn: float in [0.0, 0.35, 0.7, 0.92]:
 			var shrunk := radius * (1.0 - sqrt(1.0 - turn * turn))

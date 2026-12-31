@@ -84,6 +84,10 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	room.cabin["length"] = float(p.cabin.length) - 0.10  # and the dash behind the pillars
 	room["photoreal"] = true
 	CabInterior.install(details, null, room, arch, false, rng)
+	# The bar the harness bolts to, and the rest of the cage.
+	var cage := CarParts.new()
+	CarBodyBuilder._add_cage(cage, room, arch, rng)
+	cage.commit(details)
 	if arch.w > 0.0:
 		RunningGear.install(details, p, arch, absf(car.get_wheel_transform(0).origin.x), rng)
 
