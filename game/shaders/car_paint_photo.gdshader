@@ -156,10 +156,47 @@ float filled(vec2 p, float share) {
 	return step(h.x, share) * clamp(1.0 - length(off) / size, 0.0, 1.0);
 }
 
+// Crumpled sheet metal: flat facets that meet in sharp folds. Which way the
+// facet at `p` leans (xy), and how far off the nearest fold is, in cells (z).
+vec3 crumple(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 at = p - cell;
+	vec2 to_own = vec2(0.0);
+	vec2 own = vec2(0.0);
+	float best = 9.0;
+	for (int i = 0; i < 9; i++) {
+		vec2 next = vec2(float(i % 3), float(i / 3)) - 1.0;
+		vec2 to = next + fract(sin(vec2(dot(cell + next, vec2(127.1, 311.7)), dot(cell + next, vec2(269.5, 183.3)))) * 43758.5) - at;
+		float d = dot(to, to);
+		if (d < best) {
+			best = d;
+			to_own = to;
+			own = cell + next;
+		}
+	}
+	float fold = 9.0;
+	for (int i = 0; i < 9; i++) {
+		vec2 next = vec2(float(i % 3), float(i / 3)) - 1.0;
+		vec2 to = next + fract(sin(vec2(dot(cell + next, vec2(127.1, 311.7)), dot(cell + next, vec2(269.5, 183.3)))) * 43758.5) - at;
+		vec2 across = to - to_own;
+		if (dot(across, across) > 0.0001) {
+			fold = min(fold, dot(0.5 * (to + to_own), normalize(across)));
+		}
+	}
+	return vec3(fract(sin(vec2(dot(own, vec2(41.3, 97.1)), dot(own, vec2(73.9, 21.7)))) * 9371.3) * 2.0 - 1.0, fold);
+}
+
 void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
 	damage_mask = CUSTOM0.xy;
+	if (CUSTOM0.x > 0.1 && COLOR.a > 0.9) {
+		// Bent metal buckles, most plainly at a panel's edge. Only outwards: the
+		// car's shadow is cast by a shape that doesn't know (CarShadow), and no
+		// further than the trim stands proud, or it'd bury the door handles.
+		float buckle = textureLod(macro_noise, UV * 9.0 + seed * 0.31, 0.0).r;
+		VERTEX += NORMAL * CUSTOM0.x * smoothstep(0.42, 0.72, buckle) * 0.012;
+	}
 	twist_body(VERTEX, NORMAL, tear_zone.zw);
 }
 
@@ -348,15 +385,36 @@ void fragment() {
 	}
 	float crazed = 0.0;
 	float flaked = 0.0;
+	vec2 facet = vec2(0.0);
+	float valley = 0.0;
 	if (dent > 0.15) {
 		float line_w = 0.006 + 0.016 * dent;
 		crazed = (1.0 - smoothstep(line_w * 0.4, line_w, abs(noise2(metres * 5.1) - 0.5))) * smoothstep(0.15, 0.6, dent);
-		flaked = smoothstep(0.60, 0.63, mark.r * 0.6 + flake.b * 0.25 + (dent - 0.45) * 0.5) * step(0.4, dent);
+		flaked = smoothstep(0.60, 0.63, mark.r * 0.6 + flake.b * 0.25 + (dent - 0.45) * 0.22) * step(0.4, dent);
+		// Folds, with the paint sprung off along them; smaller ones between where
+		// it's bent double.
+		float bent = smoothstep(0.12, 0.60, dent);
+		vec2 on = metres + (vec2(mid, fine) - 0.5) * 0.05;
+		vec3 big = crumple(on * vec2(4.2, 5.6));
+		facet = big.xy * 0.52 * bent;
+		float fold = big.z / 4.9;
+		if (dent > 0.40) {
+			vec3 small = crumple(on * vec2(11.0, 13.0) + 3.7);
+			float tight = smoothstep(0.40, 0.85, dent);
+			facet += small.xy * 0.36 * tight;
+			fold = min(fold, small.z / 12.0 + 0.012 * (1.0 - tight));
+		}
+		float sprung = (mark.r * 0.45 + flake.b * 0.35 + mid * 0.35 - 0.44) * 0.036 * bent;
+		float soft = max(px, 0.0008);
+		flaked = max(flaked, (1.0 - smoothstep(sprung - soft, sprung + soft, fold)) * smoothstep(0.0, 0.004, sprung));
+		valley = (1.0 - smoothstep(0.001, 0.006 + soft, fold)) * bent * step(0.0, facet.x + facet.y);
 	}
 	gouged *= 1.0 - black;
 	scuff *= 1.0 - black;
 	crazed *= painted;
 	flaked *= painted;
+	valley *= painted;
+	facet *= painted;
 	float scratch = mark.g * smoothstep(0.15, 0.6, mid) * (0.35 + 0.65 * smoothstep(0.0, 0.3, wear)) * painted * (1.0 - rust);
 	float steel = max(max(torn_edge, gouged), max(chip, flaked * 0.8));
 
@@ -370,7 +428,8 @@ void fragment() {
 	albedo = mix(albedo, albedo * 1.3 + 0.03, scratch * 0.6);
 	albedo = mix(albedo, albedo * 0.25, crazed * 0.8);
 	albedo = mix(albedo, vec3(0.36, 0.36, 0.37), chip * 0.85);
-	albedo = mix(albedo, vec3(0.33, 0.33, 0.33), flaked);
+	albedo *= 1.0 - 0.55 * valley;
+	albedo = mix(albedo, vec3(0.33, 0.33, 0.33) * mix(0.7, 1.35, mark.a), flaked);
 	albedo = mix(albedo, vec3(0.56), torn_edge);
 	albedo = mix(albedo, rust_color, rust);
 	float roughness = mix(0.27, 0.80, chalk);
@@ -475,7 +534,7 @@ void fragment() {
 		bump += slow * 0.30;
 		// Knocks from other years, half beaten out again.
 		bump += dings(metres * 1.25 + 5.1, 0.55) * 0.26 + dings(metres * vec2(2.3, 1.7) + 1.7, 0.30) * 0.22;
-		bump += (vec2(mid, fine) - 0.5) * 0.10 * sanded;
+		bump += (vec2(mid, fine) - 0.5) * 0.10 * sanded + facet;
 		bump += dings(metres * 3.1, 0.34 + 0.3 * wear) * 0.20 + dings(metres * 7.7 + 3.3, 0.16 + 0.2 * wear) * 0.16;
 		bump += (flake.rg * 2.0 - 1.0) * clamp(lifting * 0.8 + 0.05 + 0.5 * rust * step(rot, ROT + 0.05), 0.0, 1.0);
 		// Blisters: rust pushing the paint up before it breaks through.

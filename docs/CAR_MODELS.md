@@ -159,6 +159,10 @@ own again.
 The tow truck (`PhotorealCar.TRUCK`) never dents or sheds parts, so its metal is
 two meshes and its trim one.
 
+How bent the metal is comes from `DamageVisuals`' mask. The paint shader makes
+creases, buckled edges and sprung paint out of it, which adds no work for the CPU
+when a car is hit.
+
 To rebuild them, with Blender, numpy, scipy and Pillow (`AO.png` is made by the
 first command and read by the second), with `sedan`, `muscle`, `van` or `truck`
 for STYLE:
