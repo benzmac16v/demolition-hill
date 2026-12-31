@@ -5,7 +5,7 @@
 Dust: a small cloud is made as a block of densities that billows and thins out
 over 16 pictures. For each, how much light gets to what's seen of it from each
 of six directions is worked out, so the game can light it from anywhere.
-Mud: four bursts of droplets with their relief.
+Mud: four bursts of droplets with their relief. Snow: the same of clumps and grains.
 
 Usage: build-dust.py OUTPUT_FOLDER      (needs numpy and Pillow)
 """
@@ -106,6 +106,40 @@ def spatter() -> np.ndarray:
     return np.clip(sheet * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
+def snow() -> np.ndarray:
+    """As spatter(), but dry: a few crumbling clumps, hundreds of grains, and
+    the finest between them only as a thin veil."""
+    rng = np.random.default_rng(9)
+    sheet = np.zeros((CELL * 2, CELL * 2, 4), np.float32)
+    at = (np.arange(CELL) + 0.5) / CELL * 2.0 - 1.0
+    away = np.hypot(at[None, :], at[:, None])
+    for cell in range(4):
+        height = np.zeros((CELL, CELL), np.float32)
+        shade = np.full((CELL, CELL), 0.8, np.float32)
+        for _ in range(1500):
+            radius = min(0.55 * rng.pareto(2.1) + 0.55, 6.0)
+            cx, cy = (rng.normal(0.0, 0.17, 2) + 0.5) * CELL
+            reach = int(radius * 1.6) + 2
+            if not (16 < cx < CELL - 16 and 16 < cy < CELL - 16):
+                continue
+            box = (slice(int(cy) - reach, int(cy) + reach + 1), slice(int(cx) - reach, int(cx) + reach + 1))
+            dy, dx = np.mgrid[box] + 0.5
+            dx, dy = dx - cx, dy - cy
+            angle = np.arctan2(dy, dx)
+            ragged = 1.0 + 0.22 * np.sin(angle * 3.0 + rng.uniform(0, 6)) + 0.16 * np.sin(angle * 7.0 + rng.uniform(0, 6))
+            lump = np.sqrt(np.clip(1.0 - (np.hypot(dx, dy) / (radius * ragged)) ** 2, 0.0, 1.0)) * radius
+            shade[box] = np.where(lump > height[box], rng.uniform(0.65, 1.0), shade[box])
+            height[box] = np.maximum(height[box], lump)
+        slope_y, slope_x = np.gradient(height)
+        normal = np.stack([-slope_x, slope_y, np.full_like(slope_x, 0.9)], 2)
+        normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+        soft = np.asarray(Image.fromarray(rng.random((14, 14)).astype(np.float32)).resize((CELL, CELL), Image.BICUBIC))
+        veil = 0.42 * np.clip(1.0 - away * 1.15, 0.0, 1.0) ** 1.5 * np.clip(soft * 1.6 - 0.2, 0.0, 1.0)
+        place = (slice(cell // 2 * CELL, (cell // 2 + 1) * CELL), slice(cell % 2 * CELL, (cell % 2 + 1) * CELL))
+        sheet[place] = np.dstack([normal[..., 0] * 0.5 + 0.5, normal[..., 1] * 0.5 + 0.5, shade, np.maximum(np.clip(height, 0.0, 1.0), veil)])
+    return np.clip(sheet * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
 def main() -> None:
     if len(sys.argv) != 2 or not Path(sys.argv[1]).is_dir():
         sys.exit(__doc__)
@@ -114,6 +148,7 @@ def main() -> None:
     Image.fromarray(first, "RGBA").save(folder / "dust_right_left_up_cover.png")
     Image.fromarray(second, "RGB").save(folder / "dust_down_front_back.png")
     Image.fromarray(spatter(), "RGBA").save(folder / "spatter.png")
+    Image.fromarray(snow(), "RGBA").save(folder / "snow.png")
 
 
 if __name__ == "__main__":

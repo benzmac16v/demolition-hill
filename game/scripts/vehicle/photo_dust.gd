@@ -9,6 +9,8 @@ const DUST := preload("res://shaders/photoreal/dust.gdshader")
 const SPATTER := preload("res://shaders/photoreal/spatter.gdshader")
 ## Damp clay gives off a little where it has dried on top.
 const OFF_PACKED_CLAY := 0.4
+## As white as what it came off, or it looks like dirt in the air.
+const POWDER := Color(0.93, 0.97, 1.0, 0.14)
 ## Dry clay as fine as flour is paler than the ground it came from.
 const CLAY := Color(0.4, 0.3, 0.215, 0.15)
 
@@ -26,6 +28,8 @@ static func material() -> ShaderMaterial:
 
 ## The same kinds of haze as CarEffects has; its pictures are fainter.
 static func color_of(plain: Color) -> Color:
+	if plain == CarEffects.SNOW_COLOR:
+		return POWDER
 	return CLAY if plain == CarEffects.DUST_COLOR else Color(plain, plain.a * 0.8)
 
 
@@ -50,12 +54,14 @@ static func billow(particles: GPUParticles3D, density: float) -> void:
 	process.scale_curve = grow_texture
 
 
-static func spatter() -> QuadMesh:
+static func spatter(snow := false) -> QuadMesh:
 	var mesh := QuadMesh.new()
-	mesh.size = Vector2(0.62, 0.62)
+	mesh.size = Vector2.ONE * (1.15 if snow else 0.62)
 	var look := ShaderMaterial.new()
 	look.shader = SPATTER
-	look.set_shader_parameter("sheet", load(FOLDER + "spatter.png"))
+	look.set_shader_parameter("sheet", load(FOLDER + ("snow.png" if snow else "spatter.png")))
+	if snow:
+		look.set_shader_parameter("roughness", 0.95)
 	mesh.material = look
 	return mesh
 

@@ -28,10 +28,11 @@ const SPRAY_COLOR := Color(0.62, 0.66, 0.72, 0.2)
 const SNOW_COLOR := Color(0.8, 0.86, 0.95, 0.42)
 ## Snow is ice: most of it flies in clumps and grains and drops straight back.
 ## This much of it is fine enough to hang, and not for long.
-const HANGING_SNOW := 0.35
+const HANGING_SNOW := 0.2
 const SNOW_LIFETIME := 1.1
 const SNOW_SINKS := Vector3(0.0, -1.8, 0.0)
 const SNOW_SHADES := [Color(0.62, 0.68, 0.76), Color(0.92, 0.95, 1.0)]
+const BIGGEST_CLOD := 2.3
 const CLOD_SHADES := [Color(0.02, 0.011, 0.006), Color(0.075, 0.04, 0.022)]
 const SPATTER_SHADES := [Color(0.055, 0.033, 0.021, 1.0), Color(0.13, 0.08, 0.052, 0.95)]
 
@@ -42,6 +43,7 @@ static var _clod_mesh: ArrayMesh
 static var _shard_mesh: ArrayMesh
 static var _spatter_mesh: QuadMesh
 static var _spatter_texture: Texture2D
+static var _snow_mesh: QuadMesh
 
 ## Scales particle counts (Settings lowers it on the Deck preset).
 static var density := 1.0
@@ -181,8 +183,12 @@ func _process(delta: float) -> void:
 ## Snow or mud off the tyres from now on.
 func _throw_snow(snow: bool) -> void:
 	_throws_snow = snow
+	# Snow crumbles: no lumps as big as clay's.
+	(_clods.process_material as ParticleProcessMaterial).scale_max = 1.5 if snow else BIGGEST_CLOD
 	(_clods.process_material as ParticleProcessMaterial).color_initial_ramp = _between(SNOW_SHADES if snow else CLOD_SHADES)
 	(_spatter.process_material as ParticleProcessMaterial).color_initial_ramp = _between(SNOW_SHADES if snow else SPATTER_SHADES)
+	if Photoreal.on("dust"):
+		_spatter.draw_pass_1 = _snow_draw_mesh() if snow else _spatter_draw_mesh()
 	_dust.lifetime = SNOW_LIFETIME if snow else _dust_lifetime
 	(_dust.process_material as ParticleProcessMaterial).gravity = SNOW_SINKS if snow else _dust_lift
 
@@ -376,7 +382,7 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 	process.angle_max = 180.0
 	if mesh == _clod_mesh:
 		process.scale_min = 0.3
-		process.scale_max = 2.3
+		process.scale_max = BIGGEST_CLOD
 		process.color_initial_ramp = _between(CLOD_SHADES)
 		process.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
 		particles.collision_base_size = 0.02
@@ -452,6 +458,12 @@ static func _spatter_draw_mesh() -> QuadMesh:
 		material.proximity_fade_distance = 0.15
 		_spatter_mesh.material = material
 	return _spatter_mesh
+
+
+static func _snow_draw_mesh() -> QuadMesh:
+	if _snow_mesh == null:
+		_snow_mesh = PhotoDust.spatter(true)
+	return _snow_mesh
 
 
 static func spatter_texture() -> Texture2D:

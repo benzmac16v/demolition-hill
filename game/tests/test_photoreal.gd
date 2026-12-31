@@ -29,4 +29,5 @@ func test_photoreal_dust_color_keeps_smoke_grey_and_makes_dirt_pale() -> void:
 func test_photoreal_dust_meshes_have_their_pictures() -> void:
 	assert_true(PhotoDust.material().get_shader_parameter("right_left_up_cover") != null, "dust has no picture")
 	assert_true((PhotoDust.spatter().material as ShaderMaterial).get_shader_parameter("sheet") != null, "mud has no picture")
+	assert_true((PhotoDust.spatter(true).material as ShaderMaterial).get_shader_parameter("sheet") != null, "snow has no picture")
 	assert_true(PhotoDust.clod().get_aabb().size.length() < 0.2, "a clod is as big as a brick")
