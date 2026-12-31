@@ -14,6 +14,7 @@ static var _dirt: ImageTexture
 
 var _world: WorldEnvironment
 var _blur: MotionBlur
+var _lens: ShaderMaterial
 
 
 func _init(world: WorldEnvironment) -> void:
@@ -30,6 +31,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _lens != null:
+		_lens.set_shader_parameter("linear_light", get_viewport().use_hdr_2d)  # can be switched in a round
 	if _blur != null:
 		_blur.frame_seconds = delta
 
@@ -39,9 +42,9 @@ func _add_lens() -> void:
 	glass.name = "Lens"
 	glass.set_anchors_preset(Control.PRESET_FULL_RECT)
 	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var material := ShaderMaterial.new()
-	material.shader = LENS_SHADER
-	glass.material = material
+	_lens = ShaderMaterial.new()
+	_lens.shader = LENS_SHADER
+	glass.material = _lens
 	add_child(glass)
 	var env := _world.environment
 	if env == null or not env.glow_enabled:

@@ -64,16 +64,52 @@ func test_environment_effects_follow_the_preset() -> void:
 	settings.free()
 
 
-func test_needs_wayland_only_for_an_x11_window_on_a_wayland_desktop() -> void:
-	assert_true(SETTINGS.needs_wayland(true, "X11", "wayland-0", ""), "HDR can't work without the restart")
-	assert_true(not SETTINGS.needs_wayland(false, "X11", "wayland-0", ""), "restarted with HDR off")
-	assert_true(not SETTINGS.needs_wayland(true, "X11", "", ""), "restarted without a Wayland desktop")
-	assert_true(not SETTINGS.needs_wayland(true, "Wayland", "wayland-0", ""), "restarted from Wayland")
-	assert_true(not SETTINGS.needs_wayland(true, "Windows", "", ""), "restarted on Windows")
+func test_hdr_arguments_x11_window_on_a_wayland_desktop_asks_for_wayland() -> void:
+	assert_true(SETTINGS.hdr_arguments("X11", "wayland-0", "vulkan", false) == PackedStringArray(["--display-driver", "wayland"]),
+		"HDR can't work without the restart")
 
 
-func test_needs_wayland_gives_up_after_one_restart() -> void:
-	assert_true(not SETTINGS.needs_wayland(true, "X11", "wayland-0", "1"), "would restart forever")
+func test_hdr_arguments_vulkan_on_windows_asks_for_direct3d() -> void:
+	assert_true(SETTINGS.hdr_arguments("Windows", "", "vulkan", false) == PackedStringArray(["--rendering-driver", "d3d12"]),
+		"HDR can't work without the restart")
+
+
+func test_hdr_arguments_where_a_restart_changes_nothing_are_empty() -> void:
+	assert_true(SETTINGS.hdr_arguments("X11", "", "vulkan", false).is_empty(), "restarted without a Wayland desktop")
+	assert_true(SETTINGS.hdr_arguments("Wayland", "wayland-0", "vulkan", false).is_empty(), "restarted from Wayland")
+	assert_true(SETTINGS.hdr_arguments("Windows", "", "d3d12", false).is_empty(), "restarted from Direct3D 12")
+	assert_true(SETTINGS.hdr_arguments("Windows", "", "opengl3", false).is_empty(), "restarted without Vulkan or Direct3D 12")
+
+
+func test_hdr_arguments_after_one_restart_are_empty() -> void:
+	assert_true(SETTINGS.hdr_arguments("X11", "wayland-0", "vulkan", true).is_empty(), "would restart forever on Linux")
+	assert_true(SETTINGS.hdr_arguments("Windows", "", "vulkan", true).is_empty(), "would restart forever on Windows")
+
+
+func test_hdr_cost_on_a_monitor_without_hdr_says_how_to_fix_it() -> void:
+	assert_true(SETTINGS.hdr_cost(true, "d3d12", false, false).contains("isn't in HDR mode"), "lost ray tracing for nothing, untold")
+
+
+func test_hdr_cost_with_ray_tracing_wanted_says_it_is_off() -> void:
+	assert_true(SETTINGS.hdr_cost(true, "d3d12", true, true).contains("ray tracing is off"), "ray tracing gone, untold")
+
+
+func test_hdr_cost_when_nothing_is_lost_is_empty() -> void:
+	assert_true(SETTINGS.hdr_cost(true, "d3d12", true, false).is_empty(), "ray tracing wasn't wanted")
+	assert_true(SETTINGS.hdr_cost(true, "vulkan", true, true).is_empty(), "Vulkan does both")
+	assert_true(SETTINGS.hdr_cost(false, "d3d12", false, true).is_empty(), "HDR is off")
+
+
+func test_hdr_news_comes_once_a_start() -> void:
+	# Arrange
+	var settings := SETTINGS.new()
+
+	# Act
+	settings.hdr_news()
+
+	# Assert
+	assert_true(settings._hdr_told and settings.hdr_news().is_empty(), "told again after every round")
+	settings.free()
 
 
 func test_hdr_is_off_by_default_and_not_offered_without_a_screen() -> void:

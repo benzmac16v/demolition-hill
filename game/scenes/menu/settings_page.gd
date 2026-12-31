@@ -31,7 +31,8 @@ func _init() -> void:
 	rays.button_pressed = Settings.ray_tracing
 	rays.disabled = Settings.quality != Settings.Quality.HIGH or not RayLighting.is_supported()
 	rays.tooltip_text = "Real reflections and bounced light. Needs High quality." if RayLighting.is_supported() \
-		else "Your graphics card or its driver can't do this."
+		else ("Not together with HDR on Windows. Switch HDR off and open the game again." if RenderingServer.get_current_rendering_driver_name() == "d3d12" \
+		else "Your graphics card or its driver can't do this.")
 	rays.toggled.connect(func(on):
 		Settings.ray_tracing = on
 		_apply())
@@ -96,7 +97,8 @@ func _init() -> void:
 		Settings.hdr = on
 		_apply()
 		if on and offer == Settings.HdrOffer.AFTER_RESTART:
-			note.emit("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings."))
+			var trade := " Ray tracing is off while HDR is on." if OS.get_name() == "Windows" else ""
+			note.emit("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings." + trade))
 	toggles.add_child(hdr)
 	add_child(toggles)
 	var camera := HBoxContainer.new()

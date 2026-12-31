@@ -15,7 +15,7 @@ const CONTROL_DEFAULTS := {"look_speed": 110.0, "camera_shake": 0.6, "vibration"
 	"steering_deadzone": 0.15, "steering_curve": 1.0, "gyro_degrees": 35.0}
 const CONTROL_RANGES := {"look_speed": [30.0, 360.0], "camera_shake": [0.0, 1.0], "vibration": [0.0, 1.0],
 	"steering_deadzone": [0.0, 0.5], "steering_curve": [1.0, 2.5], "engine_vibration": [0.0, 1.0], "gyro_degrees": [15.0, 70.0]}
-## Set for the copy of the game that _restart_on_wayland() starts.
+## Set for the copy of the game that _restart_for_hdr() starts.
 const RESTARTED := "DEMO_HILL_RESTARTED"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
 ## master limiter steps in.
@@ -73,12 +73,19 @@ var effects_volume := 1.0
 var crowd_volume := 1.0
 
 
+## Whether this copy was started by _restart_for_hdr().
+var _restarted := false
+var _hdr_told := false
+
+
 func _ready() -> void:
 	ThemeDB.fallback_font = FairTheme.BOLD  # everything outside the menu too
 	_build_buses()
 	_load()
-	if needs_wayland(hdr, DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"), OS.get_environment(RESTARTED)):
-		_restart_on_wayland()
+	_restarted = not OS.get_environment(RESTARTED).is_empty()
+	OS.unset_environment(RESTARTED)  # or the copy an update starts would have it too
+	if hdr and not _hdr_arguments().is_empty():
+		_restart_for_hdr()
 		return
 	apply()
 	apply_controls()
@@ -126,23 +133,53 @@ enum HdrOffer { NO, AFTER_RESTART, YES }
 
 
 func hdr_offer() -> HdrOffer:
-	if DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT):
-		return HdrOffer.YES if DisplayServer.window_is_hdr_output_supported() else HdrOffer.NO
-	if needs_wayland(true, DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"), OS.get_environment(RESTARTED)):
-		return HdrOffer.AFTER_RESTART
-	return HdrOffer.NO
+	if DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT) and DisplayServer.window_is_hdr_output_supported():
+		return HdrOffer.YES
+	return HdrOffer.NO if _hdr_arguments().is_empty() else HdrOffer.AFTER_RESTART
 
 
-## On Linux only Wayland windows can be HDR, and Godot opens X11 ones unless
-## told otherwise at launch. `restarted` stops a second try when Wayland
-## didn't work out.
-static func needs_wayland(wanted: bool, display_driver: String, wayland_display: String, restarted: String) -> bool:
-	return wanted and display_driver == "X11" and not wayland_display.is_empty() and restarted.is_empty()
+func _hdr_arguments() -> PackedStringArray:
+	return hdr_arguments(DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"),
+		RenderingServer.get_current_rendering_driver_name(), _restarted)
 
 
-func _restart_on_wayland() -> void:
+## What the game has to be started with before it can be HDR; empty if it is
+## already, or never can be. On Linux only Wayland windows can, and Godot opens
+## X11 ones unless told otherwise. On Windows only Direct3D 12 can, and it
+## can't trace rays, so the game starts on Vulkan. `restarted` stops a second
+## try when the first didn't work out.
+static func hdr_arguments(display: String, wayland_display: String, graphics_driver: String, restarted: bool) -> PackedStringArray:
+	if restarted:
+		return []
+	if display == "X11" and not wayland_display.is_empty():
+		return ["--display-driver", "wayland"]
+	if display == "Windows" and graphics_driver == "vulkan":
+		return ["--rendering-driver", "d3d12"]
+	return []
+
+
+## What HDR costs this player, for the menu to say once after a start.
+func hdr_news() -> String:
+	if _hdr_told:
+		return ""
+	_hdr_told = true
+	return hdr_cost(hdr, RenderingServer.get_current_rendering_driver_name(), hdr_offer() == HdrOffer.YES,
+		ray_tracing and quality == Quality.HIGH)
+
+
+## `showing` is whether the monitor is in HDR mode. Only Direct3D 12 costs
+## anything: ray tracing.
+static func hdr_cost(wanted: bool, graphics_driver: String, showing: bool, wants_rays: bool) -> String:
+	if not wanted or graphics_driver != "d3d12":
+		return ""
+	if not showing:
+		return "Your monitor isn't in HDR mode. Switch HDR on in Windows' display settings, or off in this game's settings: ray tracing doesn't work with it."
+	return "HDR is on, so ray tracing is off. You can change that in Settings." if wants_rays else ""
+
+
+func _restart_for_hdr() -> void:
 	OS.set_environment(RESTARTED, "1")
-	var arguments := PackedStringArray(["--display-driver", "wayland"])
+	var arguments := _hdr_arguments()
 	if OS.has_feature("editor"):  # run from source: the engine keeps --path to itself
 		arguments.append_array(["--path", ProjectSettings.globalize_path("res://")])
 	arguments.append_array(OS.get_cmdline_args())
@@ -168,7 +205,8 @@ func apply() -> void:
 	# The engine drops back to a normal picture by itself while the monitor
 	# isn't in HDR mode, and follows it when that changes.
 	viewport.use_hdr_2d = hdr
-	get_window().hdr_output_requested = hdr and DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT)
+	get_window().hdr_output_requested = hdr and DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT) \
+		and _hdr_arguments().is_empty()  # else not before the restart
 	print_verbose("Display: %s, HDR %s" % [DisplayServer.get_name(), "asked for" if hdr else "off"])
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if render_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)

@@ -44,6 +44,26 @@ func test_lens_can_be_switched_off() -> void:
 	Settings.lens_effects = before
 
 
+func test_lens_follows_the_picture_into_hdr_and_back() -> void:
+	# Arrange
+	var before: bool = Settings.lens_effects
+	Settings.lens_effects = true
+	var effects := CameraEffects.new(_world())
+	spawn(effects)
+	var view := effects.get_viewport()
+	var was := view.use_hdr_2d
+	var lens: ShaderMaterial = effects.get_node("Lens").material
+	for on in [true, false]:
+		# Act
+		view.use_hdr_2d = on
+		effects._process(0.01)
+
+		# Assert
+		assert_true(lens.get_shader_parameter("linear_light") == on, "HDR %s" % on)
+	view.use_hdr_2d = was
+	Settings.lens_effects = before
+
+
 func test_blur_shader_compiles_wherever_there_is_a_graphics_card() -> void:
 	if RenderingServer.get_rendering_device() == null:
 		return  # headless
