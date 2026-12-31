@@ -527,6 +527,9 @@ static func _tyre_mesh() -> TorusMesh:
 
 ## Fills most of the seats, with a few people on their feet.
 func _seat_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first: float, stand_length: float, tiers: int) -> void:
+	if PhotorealFair.on():
+		_seat_photoreal_crowd(root, mid, out, along, first, stand_length, tiers)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	# Night-out clothes: denim, black, greys, whites, reds, olive, tan.
@@ -567,6 +570,21 @@ func _seat_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first
 				node.visibility_range_begin = CROWD_NEAR
 	if not smokers.is_empty():
 		_seat_people("CrowdSmoke", Driver.wisp(), smokers, Driver.smoke_material(), root).visibility_range_end = CROWD_NEAR * 2.0
+
+
+func _seat_photoreal_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first: float, stand_length: float, tiers: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 98
+	var per_row := int(stand_length / 0.62)
+	var seats: Array[Transform3D] = []
+	var down_the_stand := PackedFloat32Array()
+	for tier in tiers:
+		for s in per_row:
+			var offset := (s + rng.randf_range(0.4, 0.6)) * stand_length / per_row
+			var at := mid + out * (first + tier * 1.2 + 0.27) + along * (offset - stand_length * 0.5) + Vector3.UP * (_seat_height(tier) + PhotorealFair.SEAT)
+			seats.append(Transform3D(Basis.looking_at(-out, Vector3.UP) * Basis(Vector3.UP, rng.randf_range(-0.22, 0.22)), at))
+			down_the_stand.append(offset)
+	PhotorealFair.seat_crowd(root, seats, down_the_stand)
 
 
 func _seat_people(node_name: String, mesh: Mesh, seats: Array, material: Material, root: Node3D) -> MultiMeshInstance3D:

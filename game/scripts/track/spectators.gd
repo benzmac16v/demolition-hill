@@ -47,6 +47,7 @@ static func material() -> ShaderMaterial:
 ## 0-1: how much of the crowd is on its feet with its arms up.
 static func set_excitement(amount: float) -> void:
 	material().set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
+	PhotorealFair.set_excitement(amount)
 
 
 ## Turns every head to `at`; `rush`, 0-1, is how fast things are going there.

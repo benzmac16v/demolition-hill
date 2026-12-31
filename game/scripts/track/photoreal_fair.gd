@@ -187,3 +187,116 @@ static func dress_trailer(trailer: Trailer) -> void:
 		var part := instance(title)
 		part.name = "Photoreal" + title.to_pascal_case()
 		trailer.add_child(part)
+
+
+# --- The crowd --------------------------------------------------------------
+
+const PERSON_SHADER := preload("res://shaders/photoreal/person.gdshader")
+const CROWD_FOLDER := FOLDER + "people/"
+## The stand is seated in stretches this long, and each swaps to simpler
+## people as it gets further off than these.
+const CROWD_SECTION := 7.0
+const CROWD_RANGES := [13.0, 36.0]
+## The seat a person is built on is this far above the step.
+const SEAT := 0.46
+
+static var _people: Array[Dictionary] = []
+
+
+## [{"meshes": near to far, "material"}], built once from the assets.
+static func people() -> Array[Dictionary]:
+	if not _people.is_empty():
+		return _people
+	var crowd: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CROWD_FOLDER + "crowd.json"))
+	var motions := _motions(crowd)
+	for i in crowd.people.size():
+		var material := ShaderMaterial.new()
+		material.shader = PERSON_SHADER
+		material.set_shader_parameter("albedo_tex", load(CROWD_FOLDER + "person_%d.webp" % i))
+		material.set_shader_parameter("detail_tex", load(CROWD_FOLDER + "person_%d_detail.webp" % i))
+		material.set_shader_parameter("motions", motions)
+		material.set_shader_parameter("person", float(i))
+		var neck: Array = crowd.people[i].neck
+		material.set_shader_parameter("neck", Vector3(neck[0], neck[1], neck[2]))
+		var scene := (load(CROWD_FOLDER + "person_%d.glb" % i) as PackedScene).instantiate()
+		var meshes: Array[Mesh] = []
+		for level in 3:
+			meshes.append((scene.find_child("lod%d" % level, true, false) as MeshInstance3D).mesh)
+		scene.free()
+		_people.append({"meshes": meshes, "material": material})
+	return _people
+
+
+## Every bone in every frame of every motion, for the shader: three texels a
+## bone, a row a frame, with each motion's first frame again after its last so
+## the card can blend from one to the next.
+static func _motions(crowd: Dictionary) -> ImageTexture:
+	var row := int(crowd.bones) * 48
+	var frames := int(crowd.frames)
+	var bytes := PackedByteArray()
+	for person: Dictionary in crowd.people:
+		var all := Marshalls.base64_to_raw(person.matrices)
+		for clip in crowd.clips.size():
+			var from: int = clip * frames * row
+			bytes.append_array(all.slice(from, from + frames * row))
+			bytes.append_array(all.slice(from, from + row))
+	var image := Image.create_from_data(int(crowd.bones) * 3, bytes.size() / row, false, Image.FORMAT_RGBAF, bytes)
+	image.convert(Image.FORMAT_RGBAH)  # half the size, and still under a millimetre
+	return ImageTexture.create_from_image(image)
+
+
+## 0-1, as Spectators.set_excitement.
+static func set_excitement(amount: float) -> void:
+	for one in _people:
+		(one.material as ShaderMaterial).set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
+
+
+## Fills most of the seats. `seats`: a transform for every place on a bench,
+## facing the track; `along`: how far down the stand each is, metres.
+static func seat_crowd(root: Node3D, seats: Array[Transform3D], along: PackedFloat32Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var dyes := [Color(0.05, 0.08, 0.17), Color(0.02, 0.02, 0.024), Color(0.13, 0.13, 0.14), Color(0.55, 0.54, 0.5), Color(0.62, 0.61, 0.58),
+		Color(0.27, 0.025, 0.02), Color(0.07, 0.09, 0.04), Color(0.26, 0.19, 0.11), Color(0.06, 0.13, 0.24), Color(0.36, 0.23, 0.05),
+		Color(0.3, 0.32, 0.36), Color(0.36, 0.12, 0.05), Color(0.04, 0.16, 0.14), Color(0.42, 0.2, 0.24)]
+	var cast := people()
+	var places := {}
+	var last := -1
+	for i in seats.size():
+		if rng.randf() > 0.84:
+			continue
+		var person := rng.randi_range(0, cast.size() - 1)
+		if person == last:  # no twins side by side
+			person = (person + rng.randi_range(1, cast.size() - 1)) % cast.size()
+		last = person
+		var size := rng.randf_range(0.95, 1.04)
+		var at := seats[i]
+		# Sized from the feet, which stay on the step.
+		at.origin += Vector3.UP * SEAT * (size - 1.0)
+		at.basis = at.basis.scaled(Vector3.ONE * size)
+		var dye: Color = dyes[rng.randi_range(0, dyes.size() - 1)] * rng.randf_range(0.8, 1.15)
+		places.get_or_add(Vector2i(int(along[i] / CROWD_SECTION), person), []).append([at, Color(dye, rng.randf_range(0.001, 1.0))])
+	for key: Vector2i in places:
+		var here: Array = places[key]
+		var box := AABB(here[0][0].origin, Vector3.ZERO)
+		for seat: Array in here:
+			box = box.expand(seat[0].origin)
+		for level in 3:
+			var people := MultiMesh.new()
+			people.transform_format = MultiMesh.TRANSFORM_3D
+			people.use_custom_data = true
+			people.mesh = cast[key.y].meshes[level]
+			people.instance_count = here.size()
+			for i in here.size():
+				people.set_instance_transform(i, here[i][0])
+				people.set_instance_custom_data(i, here[i][1])
+			var node := MultiMeshInstance3D.new()
+			node.name = "Crowd%d_%d_%d" % [key.x, key.y, level]
+			node.multimesh = people
+			node.material_override = cast[key.y].material
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# The bones move them out of the box the engine works out.
+			node.custom_aabb = box.grow(1.6)
+			node.visibility_range_begin = CROWD_RANGES[level - 1] if level > 0 else 0.0
+			node.visibility_range_end = CROWD_RANGES[level] if level < 2 else 0.0
+			root.add_child(node)

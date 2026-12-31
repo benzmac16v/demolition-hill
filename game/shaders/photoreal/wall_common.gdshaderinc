@@ -48,7 +48,7 @@ Wall bare_wall(vec2 at, float shade) {
 	vec2 worn = texture(worn_normal, uv2).rg * 2.0 - 1.0;
 	w.bump = mix(cast, worn * 1.3, w.broken);
 	w.roughness = mix(orm.g, 0.94, w.broken);
-	w.ao = mix(orm.r, 0.9, w.broken);
+	w.ao = mix(mix(1.0, orm.r, 0.5), 0.95, w.broken);
 	w.specular = 0.35;
 	w.height = orm.b;
 	return w;
@@ -105,7 +105,7 @@ void dirty_wall(inout Wall w, vec2 at, float shade, float top) {
 	w.roughness = mix(w.roughness, 0.93, max(mud, dust * 0.6));
 	w.specular = mix(w.specular, 0.25, mud);
 	// Little light gets in where the wall meets the ground.
-	w.ao *= mix(0.55, 1.0, smoothstep(-0.02, 0.28, at.y));
+	w.ao *= mix(0.7, 1.0, smoothstep(-0.02, 0.2, at.y));
 
 	// Rain soaks in from the foot and runs down.
 	float wet = dh_wet * mix(0.75, 1.0, runs);

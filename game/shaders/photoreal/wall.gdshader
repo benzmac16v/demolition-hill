@@ -54,6 +54,6 @@ void fragment() {
 	ROUGHNESS = w.roughness;
 	SPECULAR = w.specular;
 	AO = w.ao;
-	AO_LIGHT_AFFECT = 0.35;
+	AO_LIGHT_AFFECT = 0.2;
 	NORMAL = normalize((VIEW_MATRIX * vec4(facing + tangent * w.bump.x + upward * w.bump.y, 0.0)).xyz);
 }
