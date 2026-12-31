@@ -266,6 +266,8 @@ func _apply_next() -> bool:
 
 func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 	var arrays: Array
+	# Coarser versions for a distance, if the mesh was made with any.
+	var lods: Dictionary = instance.mesh.get_meta("lods", {})
 	if instance.mesh is ArrayMesh:
 		# Already dense (built by CarBodyBuilder); keeps its vertex colours.
 		arrays = (instance.mesh as ArrayMesh).surface_get_arrays(0)
@@ -278,7 +280,7 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 		dense.subdivide_depth = 14
 		arrays = dense.surface_get_arrays(0)
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 	instance.mesh = mesh
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
@@ -294,10 +296,11 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 		wear.resize(vertices.size())
 		arrays[Mesh.ARRAY_CUSTOM0] = DHCrush.damage_mask(reference_normals, reference_normals, wear, BEND_SCALE)
 		mesh.clear_surfaces()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, MASK_FORMAT)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, MASK_FORMAT)
 	return {
 		"instance": instance,
 		"mesh": mesh,
+		"lods": lods,
 		"arrays": arrays,
 		"original": vertices.duplicate(),
 		"original_normals": reference_normals,
@@ -348,7 +351,7 @@ func _rebuild(entry: Dictionary, bent := true) -> void:
 	var instance := entry.instance as MeshInstance3D
 	var material := instance.material_override
 	mesh.clear_surfaces()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], entry.lods, flags)
 	instance.material_override = material
 
 

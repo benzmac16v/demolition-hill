@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The photoreal trial's bodywork (PhotorealCar): paint, chrome, rubber, rust and
+// mud from scanned maps, in one material so a whole car needs no other for its
+// metal. It takes the same per-car values as car_paint.gdshader, so colour,
+// number, rust, mud, dents and scrapes come from the same code.
+//
+// Vertex alpha says what a surface is: 1 paint, 0.8 chrome, 0.6 plastic or
+// rubber (rgb its colour), 0.33 bare rust, 0 flat black. UVs lie on the car's
+// own sheet (scripts/photoreal/sedan_shape.py), which is 5.5 m across, so they
+// give metres for the tiling maps too: those stay put when the metal bends.
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+
+#include "res://shaders/include/weather.gdshaderinc"
+#include "res://shaders/include/body_twist.gdshaderinc"
+
+uniform sampler2D sheet_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D sheet_mask : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D flakes : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rust_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rust_normal : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_normal : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D digits : filter_linear_mipmap, repeat_disable, hint_default_black;
+// A paint job (PaintSheet), laid over the paint.
+uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_transparent;
+
+instance uniform vec3 paint : source_color = vec3(0.6, 0.1, 0.08);
+instance uniform float rust_amount = 0.3;
+instance uniform float dirt_amount = 0.3;
+instance uniform float wear = 0.0;
+instance uniform float seed = 0.0;
+instance uniform vec4 tear_zone = vec4(-99.0, 99.0, 0.0, 0.0);
+instance uniform vec4 number = vec4(0.0, 0.0, -1.0, -1.0);
+instance uniform vec4 art_place = vec4(0.0);
+// What the nose, front wings and doors are made of; z and w of `panel` are the
+// hood and the rear quarters. As in car_paint.
+instance uniform vec4 side_panels = vec4(0.0);
+instance uniform vec4 panel = vec4(0.0);
+
+const float SHEET_METRES = 5.5;
+const float DOOR_FRONT = -0.926;
+const float DOOR_MIDDLE = 0.25;
+const float ROOF_FROM = 0.72;
+
+varying vec3 local_pos;
+varying vec3 local_normal;
+varying vec2 damage_mask;
+
+float noise2(vec2 p) {
+	return texture(macro_noise, p).r;
+}
+
+vec2 flat_on(vec3 p, vec3 n) {
+	n = abs(n);
+	return n.x > n.y && n.x > n.z ? p.zy : (n.y > n.z ? p.zx : p.xy);
+}
+
+vec4 job_color(vec3 p, vec3 n) {
+	float along = p.z / (2.0 * art_place.x) + 0.5;
+	float up = clamp((art_place.z - p.y) / (art_place.z - art_place.y), 0.004, 0.996);
+	float across = clamp(p.x / (floor(art_place.w) * 0.02) + 0.5, 0.004, 0.996);
+	bool is_side = abs(n.x) > 0.55;
+	vec2 side = vec2(along, (up + (p.x > 0.0 ? 1.0 : 0.0)) * 0.31);
+	vec2 top = vec2(along, 0.62 + across * 0.38);
+	vec2 dx = is_side ? vec2(dFdx(along), dFdx(up) * 0.31) : vec2(dFdx(along), dFdx(across) * 0.38);
+	vec2 dy = is_side ? vec2(dFdy(along), dFdy(up) * 0.31) : vec2(dFdy(along), dFdy(across) * 0.38);
+	return textureGrad(art, clamp(is_side ? side : top, vec2(0.001), vec2(0.999)), dx, dy);
+}
+
+// Junkyard panels: 0 the car's own paint, 1 grey primer, 2 rusted through, 3
+// sun-faded. Which one this is, from where it is on the car.
+float panel_kind(vec3 p, vec3 n) {
+	if (p.y > 0.36) {
+		return 0.0;  // the cab is always the car's own
+	}
+	if (n.y > 0.6 && abs(p.x) < 0.8 && p.z < -1.03) {
+		return panel.z;
+	}
+	if (n.z < -0.8) {
+		return side_panels.x;
+	}
+	if (p.z < DOOR_FRONT) {
+		return side_panels.y;
+	}
+	if (p.z < DOOR_MIDDLE) {
+		return side_panels.z;
+	}
+	return p.z < 1.13 ? side_panels.w : panel.w;
+}
+
+float number_field(vec2 at, vec2 size) {
+	float figures = number.z < 0.0 ? 1.0 : 2.0;
+	vec2 cell = vec2(at.x / size.x + figures * 0.5, 0.5 - at.y / size.y);
+	if (cell.x < 0.0 || cell.x > figures || cell.y < 0.0 || cell.y > 1.0) {
+		return 0.0;
+	}
+	float digit = figures > 1.5 && cell.x < 1.0 ? number.z : number.w;
+	return textureLod(digits, vec2((digit + clamp(fract(cell.x), 0.02, 0.98)) / 10.0, cell.y), 0.0).r;
+}
+
+// Round drops, one per cell, for `share` of the cells.
+float drops(vec2 p, float share) {
+	vec2 cell = floor(p);
+	vec3 h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9))) + seed) * 43758.5);
+	float size = mix(0.10, 0.40, h.z * h.z);
+	vec2 off = fract(p) - mix(vec2(size), vec2(1.0 - size), h.xy);
+	return step(fract(h.x * 7.7 + h.y), share) * smoothstep(size, size * 0.6, length(off));
+}
+
+void vertex() {
+	local_pos = VERTEX;
+	local_normal = NORMAL;
+	damage_mask = CUSTOM0.xy;
+	twist_body(VERTEX, NORMAL, tear_zone.zw);
+}
+
+void fragment() {
+	vec3 n = normalize(local_normal);
+	float code = COLOR.a;
+	float solid = 1.0 - step(0.9, code);              // anything but paint
+	float chrome = step(0.7, code) * solid;
+	float plastic = step(0.5, code) * solid * (1.0 - chrome);
+	float black = 1.0 - step(0.15, code);
+	float painted = 1.0 - solid;
+	vec4 mask = mix(texture(sheet_mask, UV), vec4(1.0, 0.0, 0.0, 0.25), solid);
+
+	// Torn metal: the worst-bent skin rips open in jagged holes.
+	float dent = damage_mask.x;
+	vec2 flat_at = flat_on(local_pos, n);
+	float torn_edge = 0.0;
+	if (dent > 0.86 && painted > 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
+		float rip = noise2(flat_at * 1.4 + seed) * 0.8 + noise2(flat_at * 9.0) * 0.2;
+		float reach = mix(0.25, 0.45, smoothstep(0.86, 1.0, dent));
+		if (rip < reach) {
+			discard;
+		}
+		torn_edge = 1.0 - smoothstep(0.0, 0.035, rip - reach);
+	}
+
+	// Metres on the sheet. Its sides serve both sides of the car: shift one, or
+	// they'd rust alike.
+	vec2 texel = UV * 4096.0;
+	float two_sided = max(step(texel.y, 822.0), step(2048.0, texel.y) * step(texel.y, 2500.0) * step(texel.x, 1940.0));
+	vec2 metres = UV * SHEET_METRES + seed * vec2(3.17, 1.91) + two_sided * step(0.0, local_pos.x) * vec2(0.83, 0.47);
+	metres = mix(metres, flat_at + seed, solid);
+	float upright = 1.0 - smoothstep(0.45, 0.8, abs(n.y));
+	float flat_top = smoothstep(0.45, 0.95, n.y);
+
+	float broad = noise2(metres * 0.23);
+	float mid = noise2(metres * 0.9 + 0.37);
+	float fine = noise2(metres * 3.7);
+	vec4 flake = texture(flakes, metres * 0.62);
+	vec4 mark = texture(marks, metres * vec2(0.55, 0.5));
+
+	// --- Paint ----------------------------------------------------------------
+	float kind = painted > 0.5 ? panel_kind(local_pos, n) : 0.0;
+	float primer = step(0.5, kind) * step(kind, 1.5);
+	float rusted_out = step(1.5, kind) * step(kind, 2.5) + step(0.15, code) * step(code, 0.5);
+	vec3 base = paint;
+#ifndef NO_ART
+	if (art_place.x > 0.0) {
+		vec4 picture = job_color(local_pos, n);
+		base = mix(base, picture.rgb, picture.a);
+	}
+#endif
+	// Decades of sun: enamel turns to chalk, worst on the flats, in soft clouds
+	// that keep a little shine where water stood or a hand polished.
+	float faded = step(2.5, kind);
+	float chalk = clamp(flat_top * 0.75 + smoothstep(0.35, 0.7, broad * 0.6 + mid * 0.4) * mix(0.32, 0.6, flat_top) + faded * 0.35 - 0.2 + (mark.a - 0.5) * 0.35, 0.0, 1.0);
+	float grey = dot(base, vec3(0.3, 0.59, 0.11));
+	base = mix(base, vec3(grey) * vec3(1.05, 1.0, 0.92), 0.14);
+	base = mix(base, mix(vec3(grey), base, 0.68) * 1.10 + 0.028, chalk * 0.85);
+	base *= mix(0.86, 1.10, broad * 0.7 + mid * 0.3);
+	// Lap-by-lap grime that has worked into the finish.
+	float grime = smoothstep(0.45, 0.95, flake.a) * (0.35 + 0.4 * upright);
+	base *= 1.0 - 0.28 * grime;
+	// Primer went on from a can: thin at the edges of the panel, in passes, and
+	// it has weathered in blotches since.
+	float coats = 0.62 + 0.55 * noise2(metres * vec2(0.35, 1.6) + 0.2) + 0.25 * (mid - 0.5) - 0.40 * mask.b - 0.22 * smoothstep(0.55, 0.75, mark.a);
+	vec3 grey_coat = mix(vec3(0.155, 0.155, 0.158), vec3(0.235, 0.232, 0.225), broad) * mix(0.82, 1.12, mark.a) * (1.0 - 0.3 * grime);
+	primer *= smoothstep(0.42, 0.66, coats);
+	base = mix(base, grey_coat, primer * 0.97);
+
+	// --- The number, brushed on by hand -----------------------------------------
+	float ink = 0.0;
+	if (number.w >= 0.0 && painted > 0.5) {
+		float field = 0.0;
+		if (n.y > 0.45 && local_pos.y > ROOF_FROM) {
+			field = number_field(vec2(local_pos.x, number.x - local_pos.z), vec2(0.36, 0.54));
+		} else if (abs(n.x) > 0.4 && local_pos.y < ROOF_FROM) {
+			field = number_field(vec2((number.x - local_pos.z) * sign(local_pos.x), local_pos.y - number.y), vec2(0.25, 0.375));
+		}
+		field += (fine - 0.5) * 0.045;
+		float soft = max(fwidth(field), 0.01);
+		float outline = smoothstep(0.32 - soft, 0.32 + soft, field);
+		float figure = smoothstep(0.47 - soft, 0.47 + soft, field);
+		float light = step(0.4, dot(paint, vec3(0.3, 0.6, 0.1)));
+		vec3 cream = vec3(0.74, 0.71, 0.63) * mix(0.82, 1.02, mid) * (1.0 - 0.25 * grime);
+		vec3 dark = vec3(0.022);
+		base = mix(base, mix(mix(dark, cream, light), mix(cream, dark, light), figure), outline * 0.97);
+		ink = outline;
+	}
+
+	// --- Rust -------------------------------------------------------------------
+	// The scan's own patches, grown where the car would rot and shrunk elsewhere.
+	float rot = flake.b * 0.62 + (broad - 0.5) * 0.55 + (mid - 0.5) * 0.30 + mask.a * (0.20 + 0.42 * rust_amount) + mask.b * 0.08 + rust_amount * 0.07 - 0.02;
+	rot -= ink * 0.12;
+	// A rusty panel has gone first where wet lies and the edges are thin; islands
+	// of paint hold on between. Bare steel (code 0.33) is rust all over.
+	float bare = step(0.15, code) * step(code, 0.5);
+	rot += clamp(rusted_out, 0.0, 1.0) * (0.06 + 0.10 * flat_top + 0.10 * smoothstep(0.35, 0.65, broad) + 0.10 * mask.a);
+	rot += primer * (0.10 * mask.b + 0.05 * mask.a);
+	// Pits: the border of a patch breaks up into specks.
+	float pit = texture(rust_map, metres * 2.6).a;
+	rot += (pit - 0.5) * 0.13 + (fine - 0.5) * 0.06;
+	rot = mix(rot, 1.0, bare);
+	float edge_px = max(fwidth(rot), 0.004);
+	const float ROT = 0.62;
+	float rust = smoothstep(ROT - edge_px, ROT + edge_px, rot) * painted;
+	float lifting = smoothstep(ROT - 0.055, ROT, rot) * (1.0 - rust) * painted;
+	// Rust stains the paint well beyond itself, ochre fading out.
+	float halo = smoothstep(ROT - 0.30, ROT - 0.02, rot) * (1.0 - rust) * painted;
+	vec4 rust_tex = texture(rust_map, metres * 1.1);
+	vec4 rust_bump = texture(rust_normal, metres * 1.1);
+	// Old rust is browner than the scan's.
+	vec3 rust_color = mix(vec3(dot(rust_tex.rgb, vec3(0.35, 0.55, 0.1))) * vec3(1.25, 0.95, 0.75), rust_tex.rgb, 0.62) * 0.66 * mix(vec3(0.62, 0.56, 0.54), vec3(1.0, 0.92, 0.85), smoothstep(ROT, ROT + 0.2, rot));
+	// Seen from afar the scan evens out: older, darker rust in blotches, black
+	// in the pits, and a dark line where the paint is about to go.
+	rust_color *= mix(0.45, 1.25, smoothstep(0.30, 0.70, noise2(metres * 1.7 + 0.6) * 0.55 + pit * 0.45));
+	rust_color = mix(rust_color * 0.45, rust_color, smoothstep(ROT, ROT + 0.035, rot));
+	// Fresh chips along the folds, still grey.
+	float chip = smoothstep(0.60, 0.64, mark.r * 0.55 + mask.b * 0.34 + (fine - 0.5) * 0.25 + wear * 0.10) * painted * (1.0 - rust);
+
+	// --- Damage -----------------------------------------------------------------
+	float rubbed = damage_mask.y;
+	float gouged = 0.0;
+	float scuff = 0.0;
+	if (rubbed > 0.01) {
+		vec2 along = abs(n.y) > 0.7 ? local_pos.zx : (abs(n.x) > abs(n.z) ? local_pos.zy : local_pos.xy);
+		float lines = noise2(vec2(along.x * 0.35 + seed, along.y * 23.0));
+		float lines2 = noise2(vec2(along.x * 0.9 - seed, along.y * 61.0));
+		float chatter = noise2(vec2(along.x * 2.7 - seed, along.y * 3.0));
+		float streaks = (lines * 0.6 + lines2 * 0.4) * (0.75 + 0.5 * chatter);
+		gouged = smoothstep(0.95 - rubbed * 0.55, 1.0 - rubbed * 0.55, streaks + rubbed * 0.2);
+		scuff = smoothstep(0.05, 0.4, rubbed) * (1.0 - gouged) * (0.5 + 0.4 * lines);
+	}
+	float crazed = 0.0;
+	float flaked = 0.0;
+	if (dent > 0.15) {
+		float line_w = 0.006 + 0.016 * dent;
+		crazed = (1.0 - smoothstep(line_w * 0.4, line_w, abs(noise2(metres * 5.1) - 0.5))) * smoothstep(0.15, 0.6, dent);
+		flaked = smoothstep(0.60, 0.63, mark.r * 0.6 + flake.b * 0.25 + (dent - 0.45) * 0.5) * step(0.4, dent);
+	}
+	gouged *= 1.0 - black;
+	scuff *= 1.0 - black;
+	crazed *= painted;
+	flaked *= painted;
+	float scratch = mark.g * smoothstep(0.15, 0.6, mid) * (0.35 + 0.65 * smoothstep(0.0, 0.3, wear)) * painted * (1.0 - rust);
+	float steel = max(max(torn_edge, gouged), max(chip, flaked * 0.8));
+
+	vec3 albedo = base;
+	albedo = mix(albedo, albedo * 0.45 + vec3(0.150, 0.062, 0.014) * mix(0.6, 1.1, fine), pow(halo, 1.5) * 0.85);
+	albedo = mix(albedo, albedo * 0.55 + vec3(0.055, 0.024, 0.008), lifting * 0.7);
+	// Rust bleeding down from the seams and patches, and plain dirty rain.
+	float runs = mark.b * upright * painted;
+	albedo = mix(albedo, albedo * 0.6 + vec3(0.085, 0.036, 0.010) * rust_amount, runs * (0.30 + 0.6 * mask.a * rust_amount + 0.5 * halo));
+	albedo = mix(albedo, albedo * 1.3 + 0.03, scratch * 0.6);
+	albedo = mix(albedo, albedo * 0.25, crazed * 0.8);
+	albedo = mix(albedo, vec3(0.36, 0.36, 0.37), chip * 0.85);
+	albedo = mix(albedo, vec3(0.33, 0.33, 0.33), flaked);
+	albedo = mix(albedo, vec3(0.56), torn_edge);
+	albedo = mix(albedo, rust_color, rust);
+	float roughness = mix(0.27, 0.80, chalk);
+	roughness = mix(roughness, 0.72, primer);
+	roughness += (mark.a - 0.5) * 0.18 + grime * 0.12;
+	roughness = mix(roughness, 0.74, max(runs * 0.4, max(lifting, halo * 0.6)));
+	roughness = mix(roughness, 0.40, steel);
+	roughness = mix(roughness, mix(0.72, 1.0, rust_bump.b), rust);
+	float metal = steel * 0.75;
+	float coat = (1.0 - chalk) * (1.0 - primer) * (1.0 - rust) * (1.0 - lifting) * (1.0 - halo * 0.7) * (1.0 - steel) * (1.0 - runs * 0.6) * (1.0 - min(1.0, dent * 1.3)) * painted;
+
+	// --- What isn't paint ---------------------------------------------------------
+	if (solid > 0.5) {
+		float pits = smoothstep(0.66, 0.72, flake.b * 0.55 + broad * 0.32 + fine * 0.22 + rust_amount * 0.05);
+		float bloom = smoothstep(0.50, 0.68, flake.b * 0.55 + broad * 0.32 + fine * 0.22);
+		vec3 bright = mix(vec3(0.70, 0.71, 0.73), vec3(0.42, 0.40, 0.37), bloom * 0.8);
+		vec3 dull = COLOR.rgb * mix(0.75, 1.5, mid) + 0.012 * flat_top;
+		albedo = mix(dull, mix(bright, rust_color * 0.7, pits), chrome) * (1.0 - black * 0.96);
+		roughness = mix(mix(0.58, 0.82, mid), mix(0.05 + 0.14 * mark.a + 0.24 * bloom, 0.9, pits), chrome);
+		metal = chrome * (1.0 - pits);
+		rust = pits * chrome;
+		if (black > 0.5) {
+			albedo = vec3(0.008);
+			roughness = 0.95;
+		}
+		coat = 0.0;
+	}
+	// Dirt no wash reaches, in the gaps.
+	float slot = smoothstep(0.35, 1.0, mask.g);
+	albedo *= 1.0 - 0.55 * smoothstep(0.1, 0.7, mask.g) * (0.5 + 0.5 * fine);
+	albedo *= 1.0 - 0.85 * smoothstep(0.93, 1.0, mask.g);
+	roughness = mix(roughness, 0.9, slot * 0.8);
+
+	// --- Dust and mud ---------------------------------------------------------------
+	vec4 mud_tex = texture(mud_map, metres * 1.45);
+	vec4 mud_bump = texture(mud_normal, metres * 1.45);
+	float low = 1.0 - smoothstep(-0.50, 0.30, local_pos.y);
+	// Thrown off the back of each tyre: a fan of streaks from where it leaves the
+	// ground, thickest behind the wheel, thinning up and back.
+	float road = 0.0;
+	float fan = 0.0;
+	for (int i = 0; i < 2; i++) {
+		vec2 from = vec2(local_pos.z - (i == 0 ? -1.5 : 1.5) - 0.20, local_pos.y + 0.66);
+		float behind = from.x - 0.14;
+		float near = exp(-max(behind, 0.0) * 1.25) * smoothstep(-0.75, 0.0, behind);
+		if (near > road) {
+			road = near;
+			fan = noise2(vec2(atan(from.y, from.x) * 2.3 + seed, length(from) * 0.35)) - 0.5;
+		}
+	}
+	fan *= upright * smoothstep(0.1, 0.5, road);
+	float thrown = clamp(road * (1.0 - smoothstep(-0.45, 0.35, local_pos.y)) * 1.1 + low * 0.35, 0.0, 1.0) * dirt_amount;
+	// Laid on by height: the clods show first, then the hollows fill.
+	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirt_amount * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirt_amount - 0.58;
+	float mud = smoothstep(0.0, 0.16, cover + (mud_tex.a - 0.5) * 0.75) * (1.0 - flat_top);
+	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.06 * dirt_amount * (1.0 - smoothstep(0.0, 1.0, local_pos.y)), 0.0, 1.0);
+	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
+	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), drops(spat * 121.0 + 3.1, splash * 0.85)));
+	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
+	// The scan has leaves in it: keep its light and dark, not their green.
+	vec3 mud_color = mix(vec3(dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.18, 0.98, 0.78), mud_tex.rgb, 0.2) * vec3(0.60, 0.49, 0.39) * mix(1.1, 0.75, dirt_amount);
+	// Dry film: settles on the flats, sticks low on the sides, wiped thin on edges.
+	float film = (0.10 + dirt_amount * 0.95) * (low * 0.62 + flat_top * 0.34 + 0.06) * mix(0.45, 1.25, fine * 0.5 + mark.a * 0.5) * (1.0 - mask.b * 0.6);
+	// It gathers in the gaps, along the folds and under whatever overhangs.
+	float recess = clamp(mask.g * 0.8 + (1.0 - mask.r) * 0.9, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
+	film = clamp(film + recess * (0.12 + 0.55 * dirt_amount) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
+	film *= mix(1.0, 0.7, chrome) * (1.0 - 0.55 * rust);
+	albedo = mix(albedo, vec3(0.235, 0.172, 0.118), film);
+	albedo = mix(albedo, mud_color, mud);
+	albedo = mix(albedo, albedo * 0.35 + vec3(0.022), scuff);
+	albedo = mix(albedo, vec3(0.44, 0.44, 0.46), gouged);
+	mud *= 1.0 - max(gouged, scuff);
+	film *= 1.0 - gouged;
+	roughness = mix(roughness, 0.93, film * 0.95);
+	roughness = mix(roughness, mix(0.95, 0.62, dirt_amount), mud);
+	roughness = mix(roughness, 0.8, scuff);
+	metal *= (1.0 - mud) * (1.0 - film * 0.9);
+	coat *= (1.0 - mud) * (1.0 - film * 1.25) * (1.0 - scuff);
+
+	// Rain fills the grain of old paint and darkens what soaks it up.
+	albedo *= 1.0 - dh_wet * 0.35 * max(max(rust, mud), max(primer, max(chalk * 0.7, film)));
+	roughness = mix(roughness, 0.10 + roughness * 0.3, dh_wet * (1.0 - black));
+
+	// --- Bumps ------------------------------------------------------------------------
+	vec2 bump = vec2(0.0);
+	if (painted > 0.5) {
+		bump = texture(sheet_normal, UV).rg * 2.0 - 1.0;
+		// Never quite flat: years of leaning, slamming and hammering out.
+		vec2 e = vec2(0.03, 0.0);
+		vec2 wave = vec2(noise2((metres + e.xy) * 0.42) - noise2((metres - e.xy) * 0.42), noise2((metres + e.yx) * 0.42) - noise2((metres - e.yx) * 0.42));
+		bump += wave * 0.10 * (1.0 + 2.0 * wear);
+		bump += (flake.rg * 2.0 - 1.0) * clamp(lifting * 0.8 + 0.05 + 0.5 * rust * step(rot, ROT + 0.05), 0.0, 1.0);
+	}
+	bump = mix(bump, rust_bump.rg * 2.0 - 1.0, rust * 0.75);
+	bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.9, mud * 0.85);
+	NORMAL_MAP = vec3(clamp(bump, vec2(-0.95), vec2(0.95)) * 0.5 + 0.5, 1.0);
+
+	ALBEDO = albedo;
+	ROUGHNESS = clamp(roughness, 0.04, 1.0);
+	METALLIC = metal;
+	SPECULAR = mix(0.5, 0.25, max(max(chalk * painted, film), mud));
+	CLEARCOAT = clamp(coat, 0.0, 1.0);
+	CLEARCOAT_ROUGHNESS = clamp(0.02 + 0.13 * mark.a * mark.a + 0.22 * chalk + 0.10 * grime, 0.0, 1.0);
+	AO = mask.r;
+	AO_LIGHT_AFFECT = 0.45;
+	if (!FRONT_FACING) {
+		// The back of the panel: old primer, seam sealer and grime.
+		ALBEDO = mix(vec3(0.060, 0.057, 0.052), rust_color * 0.35, smoothstep(0.45, 0.6, mid)) * (1.0 - black * 0.9);
+		ROUGHNESS = 0.95;
+		SPECULAR = 0.15;
+		METALLIC = 0.0;
+		CLEARCOAT = 0.0;
+	}
+}
