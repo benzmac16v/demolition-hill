@@ -33,6 +33,31 @@ func test_photo_clay_with_a_wear_map_and_ruts_draws_them() -> void:
 	assert_true(clay.get_shader_parameter("rut_map") == track.ruts.texture and track.ruts.texture != null, "no ruts")
 
 
+func test_photo_asphalt_and_snow_take_every_setting_the_usual_ones_have() -> void:
+	# What the tyres feel is worked out from these, so what's drawn must be too.
+	for pair: Array in [[SurfaceMaterials.ASPHALT_SHADER, PhotoGround.asphalt().shader, ["patches", "raining"]],
+			[SurfaceMaterials.SNOW_SHADER, PhotoGround.snow_track().shader, ["ruts"]]]:
+		var usual := _uniforms(pair[0])
+		var photo := _uniforms(pair[1])
+		for title: String in pair[2] + ["wear_map", "groove_center", "groove_width", "lap_length", "track_width", "start_line"]:
+			assert_true(usual.has(title), "the usual one has no %s any more" % title)
+			assert_true(photo.get(title, "") == usual.get(title, ""), "%s: '%s' instead of '%s'" % [title, photo.get(title, ""), usual.get(title, "")])
+
+
+func test_near_trees_have_a_mesh_and_pictures_in_the_same_place() -> void:
+	var rng := RandomNumberGenerator.new()
+	var trees := []
+	for i in 30:
+		trees.append(PhotoTrees.pick(Transform3D(Basis.IDENTITY, Vector3(i, 0, 0)), i % PhotoTrees.SCANS.size(), rng, true))
+	var standing := 0
+	for bed in PhotoTrees.meshes("Near", trees, false):
+		standing += bed.multimesh.instance_count
+		bed.free()
+	assert_true(standing == trees.size(), "%d meshes for %d near trees" % [standing, trees.size()])
+	var far := [PhotoTrees.pick(Transform3D.IDENTITY, 0, rng)]
+	assert_true(PhotoTrees.meshes("Far", far, false).is_empty(), "a far tree has a mesh too")
+
+
 func test_photo_grass_on_every_layout_keeps_off_the_track() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
@@ -100,6 +125,8 @@ func test_photoreal_ground_folders_are_all_credited() -> void:
 ## Every uniform's whole declaration, by name.
 func _uniforms(shader: Shader) -> Dictionary:
 	var found := {}
+	if shader.code.contains("ruts.gdshaderinc"):
+		found.ruts = "the ruts as the physics has them"
 	var pattern := RegEx.create_from_string("(?m)^uniform \\w+ (\\w+)[^;]*;")
 	for line in pattern.search_all(shader.code):
 		found[line.get_string(1)] = line.get_string()

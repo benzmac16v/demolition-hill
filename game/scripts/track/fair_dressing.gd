@@ -270,11 +270,11 @@ func _build_infield() -> void:
 					# UV.x: 1 at the track's edge, where the grass wears away.
 					st.set_uv(Vector2(1.0 - clampf(depths[k] / 40.0, 0.0, 1.0), 0.0))
 					st.add_vertex(corners[k])
-	if PhotoGround.covers(_track.paving) and _light_budget() >= 16:
+	if Photoreal.on("ground") and _light_budget() >= 16:
 		var cover := PhotoCover.new()
 		cover.name = "Grass"
 		add_child(cover)
-		cover.build(_track)
+		cover.build(_track, _snowy())
 	if not any:
 		return  # an arena has no infield
 	st.generate_tangents()

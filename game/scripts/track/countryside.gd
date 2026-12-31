@@ -15,6 +15,8 @@ const SKY := preload("res://shaders/lowered_sky.gdshader")
 const HILLS_FROM := 95.0
 const HILLS_TO := 1500.0
 const GROVES_FROM := 38.0
+## Trees less far out than this can be told from pictures (PhotoTrees).
+const NEAR_TREES := 80.0
 ## Beyond this a tree is a few dozen pixels: far ones have fewer sprays.
 const FAR := 190.0
 const SECTORS := 12  # what's behind the camera isn't drawn
@@ -127,6 +129,7 @@ func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 	groves.seed = 5
 	groves.frequency = 0.011
 	var beds := {}
+	var near := []  # scanned trees that get a mesh as well
 	var scanned := Photoreal.on("ground") and not snowy
 	# Groves near by (the snow level has its own wood there), then the hills.
 	for stretch: Array in [[GROVES_FROM, FAR, 0 if snowy else (420 if plenty else 260), 0.08], [FAR, 800.0, 2400 if plenty else 1100, 0.26]]:
@@ -148,7 +151,15 @@ func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 			var key := [0 if scanned else kind, out >= FAR, int(turn / TAU * SECTORS)]
 			if not beds.has(key):
 				beds[key] = []
-			beds[key].append(PhotoTrees.pick(standing(at, kind, rng), kind, rng) if scanned else [standing(at, kind, rng), foliage(kind, snowy, rng)])
+			if not scanned:
+				beds[key].append([standing(at, kind, rng), foliage(kind, snowy, rng)])
+				continue
+			var close := plenty and out < NEAR_TREES and near.size() < PhotoTrees.MOST_NEAR
+			beds[key].append(PhotoTrees.pick(standing(at, kind, rng), kind, rng, close))
+			if close:
+				near.append(beds[key].back())
+	for bed in PhotoTrees.meshes("Trees_near", near, daylight):
+		add_child(bed)
 	for key: Array in beds:
 		if scanned:
 			add_child(PhotoTrees.bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], beds[key], true, daylight and not key[1]))

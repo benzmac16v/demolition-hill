@@ -92,6 +92,8 @@ static func soak(material: ShaderMaterial, paving: int) -> void:
 
 ## Paved oval, with its own wear map like the clay one.
 static func asphalt(wear_map: Texture2D = null) -> ShaderMaterial:
+	if Photoreal.on("ground"):
+		return PhotoGround.asphalt(wear_map)
 	var material := ShaderMaterial.new()
 	material.shader = ASPHALT_SHADER
 	_layer(material, "a_", "asphalt031")
@@ -103,6 +105,8 @@ static func asphalt(wear_map: Texture2D = null) -> ShaderMaterial:
 
 ## The same track under snow.
 static func snow_track(wear_map: Texture2D = null) -> ShaderMaterial:
+	if Photoreal.on("ground"):
+		return PhotoGround.snow_track(wear_map)
 	var material := ShaderMaterial.new()
 	material.shader = SNOW_SHADER
 	_layer(material, "packed_", "snow006")

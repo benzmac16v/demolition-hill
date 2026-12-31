@@ -118,15 +118,20 @@ and stones cut down by `scripts/build-ground-cover.py` and
 | `game/assets/textures/photoreal/brown_mud_02/` | Rob Tuytel | [Poly Haven: Brown Mud 02](https://polyhaven.com/a/brown_mud_02) | CC0 1.0 |
 | `game/assets/textures/photoreal/brown_mud_03/` | Rob Tuytel | [Poly Haven: Brown Mud 03](https://polyhaven.com/a/brown_mud_03) | CC0 1.0 |
 | `game/assets/textures/photoreal/brown_mud_dry/` | Rob Tuytel | [Poly Haven: Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) | CC0 1.0 |
+| `game/assets/textures/photoreal/asphalt_04/` | Sergej Majboroda, Jenelle van Heerden | [Poly Haven: Asphalt 04](https://polyhaven.com/a/asphalt_04) | CC0 1.0 |
+| `game/assets/textures/photoreal/asphalt_02/` | Rob Tuytel | [Poly Haven: Asphalt 02](https://polyhaven.com/a/asphalt_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/asphalt_track/` | Dimitrios Savva | [Poly Haven: Asphalt Track](https://polyhaven.com/a/asphalt_track) | CC0 1.0 |
+| `game/assets/textures/photoreal/snow_02/` | Rob Tuytel | [Poly Haven: Snow 02](https://polyhaven.com/a/snow_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/snow_03/` | Rob Tuytel | [Poly Haven: Snow 03](https://polyhaven.com/a/snow_03) | CC0 1.0 |
 | `game/assets/textures/photoreal/grass_ground/` | Charlotte Baglioni | [Poly Haven: Grass Ground](https://polyhaven.com/a/grass_ground) | CC0 1.0 |
 | `game/assets/textures/photoreal/gravel_ground_01/` | Rob Tuytel | [Poly Haven: Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01) | CC0 1.0 |
 | `game/assets/textures/photoreal/trees/` (broad_a) | Rico Cilliers | [Poly Haven: Tree Small 02](https://polyhaven.com/a/tree_small_02) | CC0 1.0 |
-| `game/assets/textures/photoreal/trees/` (broad_b) | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 01](https://polyhaven.com/a/island_tree_01) | CC0 1.0 |
-| `game/assets/textures/photoreal/trees/` (broad_c) | Rob Tuytel, Rico Cilliers | [Poly Haven: Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | CC0 1.0 |
-| `game/assets/textures/photoreal/trees/` (broad_d) | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 02](https://polyhaven.com/a/island_tree_02) | CC0 1.0 |
-| `game/assets/textures/photoreal/trees/` (broad_e) | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 03](https://polyhaven.com/a/island_tree_03) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_b, and in the near_ files) and `game/assets/models/photoreal/trees/broad_b.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 01](https://polyhaven.com/a/island_tree_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_c, and in the near_ files) and `game/assets/models/photoreal/trees/broad_c.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_d, and in the near_ files) and `game/assets/models/photoreal/trees/broad_d.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 02](https://polyhaven.com/a/island_tree_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_e, and in the near_ files) and `game/assets/models/photoreal/trees/broad_e.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 03](https://polyhaven.com/a/island_tree_03) | CC0 1.0 |
 | `game/assets/textures/photoreal/trees/` (bush_a, bush_b) | James Ray Cock, Jenelle van Heerden | [Poly Haven: Searsia Burchellii](https://polyhaven.com/a/searsia_burchellii) | CC0 1.0 |
-| `game/assets/textures/photoreal/trees/` (fir_a, fir_b) | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (fir_a, fir_b, and in the near_ files) and `game/assets/models/photoreal/trees/fir_a.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | CC0 1.0 |
 | `game/assets/textures/photoreal/trees/` (fir_c) | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | CC0 1.0 |
 | `game/assets/textures/photoreal/plants/grass.webp` and the grass in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | CC0 1.0 |
 | `game/assets/textures/photoreal/plants/dandelion.webp` and the weeds in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Dandelion 01](https://polyhaven.com/a/dandelion_01) | CC0 1.0 |

@@ -19,6 +19,8 @@ const NEAR_PER_M2 := 2.5
 const NEAR_STRIP := 11.0
 ## Metres from the camera where each grows in and shrinks away.
 const NEAR := Vector4(-2.0, -1.0, 9.0, 14.0)
+## Stalks in snow are few, and pictures of whole clumps look like clods there.
+const NEAR_IN_SNOW := Vector4(-2.0, -1.0, 28.0, 45.0)
 const FAR := Vector4(0.5, 2.0, 50.0, 80.0)
 ## Half the cards end sooner: further off the rest cover the ground by themselves.
 const MIDDLE := Vector4(0.5, 2.0, 20.0, 40.0)
@@ -39,6 +41,7 @@ const CARDS := [
 static var _models := {}
 
 var _materials := {}
+var _snowy := false
 var _noise: Image = SurfaceMaterials.macro_noise_image()
 
 
@@ -52,7 +55,9 @@ static func model(title: String) -> Mesh:
 
 
 ## The infield and the ground outside the walls.
-func build(track: RaceTrack) -> void:
+## In snow only dry tufts here and there stick out.
+func build(track: RaceTrack, snowy := false) -> void:
+	_snowy = snowy
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var bounds := track.bounds().grow(track.track_width * 0.5 + BELT)
@@ -82,17 +87,25 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		var worn := root.w
 		if rng.randf() > 1.0 - smoothstep(0.3, 0.95, worn):
 			continue
-		var dry := clampf(worn * 1.1 + rng.randf_range(-0.12, 0.16), 0.0, 1.0)
+		if _snowy and rng.randf() > lerpf(0.01, 0.1, smoothstep(0.45, 0.75, _noise_at(Vector2(at.x, at.z) * 0.05))):
+			continue
+		var dry := 1.0 if _snowy else clampf(worn * 1.1 + rng.randf_range(-0.12, 0.16), 0.0, 1.0)
 		var bright := rng.randf_range(0.88, 1.1)
-		var tint := Color(bright * rng.randf_range(0.9, 1.12), bright, bright * 0.9, dry)
+		if _snowy:
+			bright *= 0.62  # last summer's, wet through
+		var tint := Color(bright * rng.randf_range(0.9, 1.12), bright, bright * (1.3 if _snowy else 0.9), dry)
 		var size := rng.randf_range(0.45, 1.15) * lerpf(1.1, 0.7, clampf(worn, 0.0, 1.0))
 		var place := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size, size)), at - centre)
+		if _snowy:
+			near.append([place, tint])
+			continue
 		(far if i % 2 == 0 else middle).append([place, tint])
 		if rng.randf() < NEAR_PER_M2 / FAR_PER_M2 and absf(track.track_coords(at).y) < reach + NEAR_STRIP:
 			near.append([place, tint])
-		if rng.randf() < WEEDS_PER_M2 / FAR_PER_M2:
+		if rng.randf() < WEEDS_PER_M2 / FAR_PER_M2 and not _snowy:
 			weeds.append([place, Color(bright, bright, bright, 0.0)])
-	_plant("Near", model("GrassNear"), near, centre, _material("near", "grass", NEAR, 0.25, 2.2), NEAR.w)
+	var range_near := NEAR_IN_SNOW if _snowy else NEAR
+	_plant("Near", model("GrassNear"), near, centre, _material("near", "grass", range_near, 0.25, 2.2), range_near.w)
 	_plant("Far", _cards(0), far, centre, _material("far", "grass", FAR, 0.14, 1.15), FAR.w)
 	_plant("Middle", _cards(1), middle, centre, _material("middle", "grass", MIDDLE, 0.14, 1.15), MIDDLE.w)
 	_plant("Weeds", model("Weed"), weeds, centre, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
