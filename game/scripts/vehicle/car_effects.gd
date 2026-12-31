@@ -25,7 +25,7 @@ const DUST_COLOR := Color(0.36, 0.27, 0.2, 0.17)
 const SMOKE_COLOR := Color(0.78, 0.78, 0.8, 0.32)
 const PUFF_BACKLIGHT := Color(0.75, 0.75, 0.75)
 const SPRAY_COLOR := Color(0.62, 0.66, 0.72, 0.2)
-const SNOW_COLOR := Color(0.8, 0.86, 0.95, 0.42)
+const SNOW_COLOR := Color(0.84, 0.94, 1.0, 0.14)
 ## Snow is ice: most of it flies in clumps and grains and drops straight back.
 ## This much of it is fine enough to hang, and not for long.
 const HANGING_SNOW := 0.2
