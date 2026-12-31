@@ -203,11 +203,12 @@ def bead(a, b, mat="steel", size=0.007):
     tube(a, b, size, mat, sides=5, caps=False)
 
 
-def finish(path, ao=1.5, samples=24, bake=True, least=None):
+def finish(path, ao=1.5, samples=24, bake=True, least=None, stuff=None):
     """Joins the parts, bakes how much light reaches each corner, and exports.
 
     `least`: light a material always gets, for boards laid edge to edge, whose
-    corners all touch a neighbour and would bake black.
+    corners all touch a neighbour and would bake black. `stuff`: material names
+    to make one surface of, with their place in the list in the colours' alpha.
     """
     bpy.ops.object.select_all(action="DESELECT")
     for thing in parts:
@@ -234,6 +235,27 @@ def finish(path, ao=1.5, samples=24, bake=True, least=None):
         bpy.ops.object.bake(type="AO")
         colors = mesh.color_attributes["Color"].data
         light = [colors[i].color[0] for i in range(len(mesh.loops))]
+    if stuff:
+        # Slivers left by cutting shapes out bake unevenly; even them out.
+        sums = {}
+        for face in mesh.polygons:
+            for i in face.loop_indices:
+                total = sums.setdefault((mesh.loops[i].vertex_index, face.material_index), [0.0, 0])
+                total[0] += light[i]
+                total[1] += 1
+        level = {key: total / count for key, (total, count) in sums.items()}
+        for _ in range(2):
+            around = {}
+            for face in mesh.polygons:
+                mean = sum(level[(v, face.material_index)] for v in face.vertices) / len(face.vertices)
+                for v in face.vertices:
+                    total = around.setdefault((v, face.material_index), [0.0, 0.0])
+                    total[0] += mean * face.area
+                    total[1] += face.area
+            level = {key: 0.4 * level[key] + 0.6 * total / area if area > 0 else level[key] for key, (total, area) in around.items()}
+        for face in mesh.polygons:
+            for i in face.loop_indices:
+                light[i] = level[(mesh.loops[i].vertex_index, face.material_index)]
     for face in mesh.polygons if least else ():
         floor = least.get(mesh.materials[face.material_index].name, 0.0)
         for i in face.loop_indices:
@@ -242,6 +264,19 @@ def finish(path, ao=1.5, samples=24, bake=True, least=None):
     colors = mesh.color_attributes["Color"].data
     for loop in mesh.loops:
         colors[loop.index].color = (light[loop.index], edge[loop.vertex_index].value, dirt[loop.vertex_index].value, 1.0)
+    if stuff:
+        for face in mesh.polygons:
+            name = mesh.materials[face.material_index].name
+            for i in face.loop_indices if name in stuff else ():
+                colors[i].color[3] = (stuff.index(name) + 0.5) / 16.0
+        whole = [m.name in stuff for m in mesh.materials]
+        glass = [m.name for m in mesh.materials if m.name not in stuff]
+        chosen = [0 if whole[face.material_index] else 1 + glass.index(mesh.materials[face.material_index].name) for face in mesh.polygons]
+        mesh.materials.clear()
+        for name in ["parked_car_far" if pathlib.Path(path).stem.endswith("_far") else "parked_car", *["parked_" + g for g in glass]]:
+            mesh.materials.append(material(name))
+        for face, at in zip(mesh.polygons, chosen):
+            face.material_index = at
     mesh.attributes.remove(mesh.attributes["edge"])
     mesh.attributes.remove(mesh.attributes["dirt"])
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, export_apply=True,

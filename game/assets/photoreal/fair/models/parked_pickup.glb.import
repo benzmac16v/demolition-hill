@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://7ty53xsuufkp"
-path="res://.godot/imported/sedan.glb-e928f88c2f4b869ac789603f86c84f54.scn"
+uid="uid://c7ll2aq0kl844"
+path="res://.godot/imported/parked_pickup.glb-7d0459cea2623941a5773290c1d7194f.scn"
 
 [deps]
 
-source_file="res://assets/photoreal/fair/models/sedan.glb"
-dest_files=["res://.godot/imported/sedan.glb-e928f88c2f4b869ac789603f86c84f54.scn"]
+source_file="res://assets/photoreal/fair/models/parked_pickup.glb"
+dest_files=["res://.godot/imported/parked_pickup.glb-7d0459cea2623941a5773290c1d7194f.scn"]
 
 [params]
 

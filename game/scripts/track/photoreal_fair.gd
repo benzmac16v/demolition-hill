@@ -100,7 +100,11 @@ static func signs(tall: float) -> ShaderMaterial:
 
 # --- Models and what they're made of ----------------------------------------
 
-const CAR_PAINT := preload("res://shaders/photoreal/carpaint.gdshader")
+const PARKED := {
+	"parked_car": preload("res://shaders/photoreal/parked_car_near.gdshader"),
+	"parked_car_far": preload("res://shaders/photoreal/parked_car_far.gdshader"),
+	"parked_glass": preload("res://shaders/photoreal/parked_glass.gdshader"),
+}
 const SURFACE_SHADER := preload("res://shaders/photoreal/surface.gdshader")
 ## Materials by the name they have in the models. `scan` is a folder of
 ## textures, `tile` how many metres it covers; the rest are the shader's.
@@ -113,8 +117,8 @@ const SURFACES := {
 	"galv": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(0.95, 0.95, 0.94), "metal": 0.7, "wear": 0.05, "dirt": 0.5},
 	"concrete": {"scan": "dirty_concrete", "tile": 2.6, "tint": Color(0.86, 0.83, 0.78), "wear": 0.0, "dirt": 0.45, "stains": 1.0},
 	"aluminium": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(0.8, 0.8, 0.81), "metal": 0.75, "wear": 0.0, "dirt": 0.35},
-	"roofing": {"scan": "rusty_metal_04", "tint": Color(0.27, 0.05, 0.035), "painted": 1.0, "gloss": 0.35, "wear": 0.42, "dirt": 0.3, "stains": 0.75, "sheets": 1.0, "ribs": 0.25, "rib_levels": Vector2(7.958, 7.994)},
-	"primer": {"scan": "rusty_metal_04", "tint": Color(0.2, 0.21, 0.21), "painted": 1.0, "gloss": 0.3, "wear": 0.36, "dirt": 0.4},
+	"roofing": {"scan": "rusty_metal_04", "tint": Color(0.27, 0.05, 0.035), "painted": 1.0, "gloss": 0.35, "wear": 0.42, "dirt": 0.3, "stains": 0.75, "sheets": 1.0, "chipped": 1.0, "ribs": 0.25, "rib_levels": Vector2(7.958, 7.994)},
+	"primer": {"scan": "rusty_metal_04", "tint": Color(0.2, 0.21, 0.21), "painted": 1.0, "gloss": 0.3, "wear": 0.36, "dirt": 0.4, "chipped": 1.0},
 	"fascia": {"scan": "rusty_metal_04", "tint": Color(0.56, 0.54, 0.48), "painted": 1.0, "gloss": 0.35, "wear": 0.3, "dirt": 0.5},
 	"boards": {"scan": "weathered_planks", "tint": Color(0.72, 0.68, 0.58), "painted": 0.82, "wooden": 1.0, "gloss": 0.2, "wear": 0.3, "dirt": 0.6},
 	"lining": {"scan": "rusty_metal_04", "tint": Color(0.62, 0.58, 0.5), "painted": 1.0, "gloss": 0.4, "wear": 0.0, "dirt": 0.2},
@@ -147,9 +151,6 @@ const GLASS := {
 	"amber": [Color(0.75, 0.28, 0.02), 0.8],
 	"red_lens": [Color(0.5, 0.02, 0.015), 0.8],
 	"tape": [Color(0.62, 0.05, 0.04), 0.0],
-	"tail_lamp": [Color(0.32, 0.012, 0.01), 0.0],
-	"car_lamp": [Color(0.75, 0.77, 0.78), 0.0],
-	"car_glass": [Color(0.012, 0.014, 0.015), 0.0],
 	"lining_glass": [Color(0.03, 0.035, 0.04), 0.0],
 	# These get what they show from PhotorealFairground.
 	"lamp": [Color(0.6, 0.6, 0.6), 0.0],
@@ -196,7 +197,7 @@ static func surface(title: String) -> Material:
 
 
 ## What stands out in the open and keeps its snow.
-const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote"]
+const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote", "parked_car", "parked_car_far", "parked_glass"]
 
 
 ## Dresses the crowd, the tents and the trailers for the snow track, or back
@@ -217,9 +218,9 @@ static func painted(title: String, color: Color) -> ShaderMaterial:
 
 
 static func _surface(title: String) -> Material:
-	if title == "carpaint":
+	if PARKED.has(title):
 		var paint := ShaderMaterial.new()
-		paint.shader = CAR_PAINT
+		paint.shader = PARKED[title]
 		paint.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		return paint
 	if THREADS.has(title):

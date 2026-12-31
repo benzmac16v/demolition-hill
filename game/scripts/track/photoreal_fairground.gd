@@ -200,24 +200,72 @@ static func gondola_at(i: int, angle: float) -> Transform3D:
 
 # --- Parked cars ------------------------------------------------------------
 
-const CARS := ["sedan", "wagon", "pickup"]
+## The spectators' cars, by how often each turns up.
+const CARS := {"saloon": 0.36, "estate": 0.2, "hatch": 0.26, "pickup": 0.18}
+## Metres from the player's camera at which a car swaps to its simple version.
+## As parked_swap.gdshaderinc.
+const CAR_SWAP := 34.0
+## Close cars are drawn in groups no wider than this, to leave out the rest.
+const CAR_GROUP := 20.0
+## What was on the road by the early nineties: whites, silvers and greys,
+## then dark blues, reds and greens, browns, and the odd one that stands out.
+const CAR_PAINTS: Array[Color] = [
+	Color(0.55, 0.54, 0.5), Color(0.5, 0.49, 0.46), Color(0.42, 0.39, 0.32), Color(0.27, 0.275, 0.28), Color(0.2, 0.205, 0.21), Color(0.09, 0.093, 0.097), Color(0.03, 0.031, 0.034),
+	Color(0.017, 0.026, 0.055), Color(0.035, 0.055, 0.09), Color(0.09, 0.11, 0.125), Color(0.07, 0.011, 0.011), Color(0.125, 0.018, 0.015), Color(0.017, 0.033, 0.024),
+	Color(0.055, 0.062, 0.045), Color(0.055, 0.037, 0.025), Color(0.17, 0.135, 0.09), Color(0.028, 0.06, 0.066)]
 
 
-## `spots` as FairDressing hands them out, a list for each of three kinds.
-static func parking(fair: Node3D, spots: Array, paints: Array, rng: RandomNumberGenerator) -> void:
+static func parking(fair: Node3D, spots: Array, rng: RandomNumberGenerator) -> void:
 	var covered: Array[Transform3D] = []
-	for k in CARS.size():
-		var places: Array[Transform3D] = []
-		for spot: Transform3D in spots[k]:
-			if rng.randf() < 0.05:
+	var cars: Array[Array] = []
+	for row: Array in spots:
+		for spot: Transform3D in row:
+			if rng.randf() < 0.04:
 				covered.append(spot)  # somebody's pride and joy
 			else:
-				places.append(spot)
-		var cars := many("ParkedCars%d" % k, PhotorealFair.model(CARS[k]), places, true)
-		for i in places.size():
-			cars.multimesh.set_instance_custom_data(i, Color(paints[rng.randi_range(0, paints.size() - 1)], rng.randf()))
-		fair.add_child(cars)
+				cars.append([any_car(rng), spot, CAR_PAINTS[rng.randi_range(0, CAR_PAINTS.size() - 1)]])
+	park(fair, "ParkedCars", cars, rng)
 	fair.add_child(many("CoveredCars", PhotorealFair.prop("covered_car"), covered))
+
+
+static func any_car(rng: RandomNumberGenerator) -> String:
+	var left := rng.randf()
+	for kind: String in CARS:
+		left -= CARS[kind]
+		if left < 0.0:
+			return kind
+	return "saloon"
+
+
+## `cars`: [kind, where, paint] each. All of a kind are drawn at once in their
+## simple version; the shaders leave out the ones that are close, which their
+## group's full version draws.
+static func park(fair: Node3D, title: String, cars: Array[Array], rng: RandomNumberGenerator) -> void:
+	var kinds := {}
+	var groups := {}
+	for car: Array in cars:
+		var it := [car[1], Color(car[2] * rng.randf_range(0.85, 1.1), rng.randf_range(0.001, 0.999))]
+		var at: Vector3 = car[1].origin
+		kinds.get_or_add(car[0], []).append(it)
+		groups.get_or_add([car[0], floori(at.x / CAR_GROUP), floori(at.z / CAR_GROUP)], []).append(it)
+	for kind: String in kinds:
+		var far := _cars("%s_%s_far" % [title, kind], "parked_%s_far" % kind, kinds[kind])
+		far.visibility_range_end = 320.0
+		fair.add_child(far)
+	for key: Array in groups:
+		var near := _cars("%s_%s_%d_%d" % [title, key[0], key[1], key[2]], "parked_" + key[0], groups[key])
+		# Until the last of them has swapped.
+		near.visibility_range_end = CAR_SWAP + near.get_aabb().size.length() * 0.5
+		fair.add_child(near)
+
+
+static func _cars(node_name: String, model: String, cars: Array) -> MultiMeshInstance3D:
+	var places: Array[Transform3D] = []
+	places.assign(cars.map(func(car: Array) -> Transform3D: return car[0]))
+	var node := many(node_name, PhotorealFair.model(model), places, true)
+	for i in cars.size():
+		node.multimesh.set_instance_custom_data(i, cars[i][1])
+	return node
 
 
 # --- Odds and ends ----------------------------------------------------------
@@ -298,27 +346,35 @@ static func clutter(fair: Node3D, stalls: Array[Transform3D], towers: Array[Tran
 
 # --- Behind the outer fence -------------------------------------------------
 
-## What stands together out there: [thing, x, z, degrees], the track toward -Z.
-## "folk" are people, "car" one of the fair's own pickups.
+## What stands together out there: [thing, x, z, degrees, height], the track
+## toward -Z. "folk" are people, "car" one of the fair's own; "?" before a name
+## means it isn't always there.
 const LOTS := {
-	"pit": [["box_trailer", -3.0, 2.0, 84.0], ["car", 3.6, 2.2, 262.0], ["old_tyre", -1.0, -0.7, 0.0], ["old_tyre", -1.05, -0.68, 40.0, 0.2], ["old_tyre", -0.2, -1.0, 10.0],
-		["barrel_01", -5.8, -0.4, 30.0], ["plastic_monobloc_chair_01", 0.9, -1.2, 160.0], ["plastic_monobloc_chair_01", 1.9, -0.9, 205.0], ["wooden_crate_02", -2.4, -0.5, 12.0],
-		["portable_generator", -4.6, -0.5, 88.0], ["trashbag", 6.6, 0.2, 0.0], ["cone", 6.9, -1.8, 0.0], ["folk", 0.2, -1.9, 200.0], ["folk", 1.3, -2.4, 20.0]],
-	"toilets": [["toilet", -3.0, 0.0, 2.0], ["toilet", -1.6, 0.05, -1.0], ["toilet", -0.2, 0.0, 1.0], ["toilet", 1.2, 0.08, -3.0], ["toilet", 2.6, 0.0, 2.0],
-		["metal_trash_can", 4.0, -0.6, 0.0], ["trashbag", 4.6, -0.2, 40.0], ["barrier", -5.2, -1.4, 85.0], ["barrier", 5.6, -1.6, 97.0], ["folk", -1.3, -2.0, 175.0], ["folk", 1.0, -3.0, 190.0], ["folk", 1.7, -3.6, 150.0]],
-	"works": [["car", -4.0, 1.6, 78.0], ["spool", 0.2, 0.4, 0.0], ["spool", 1.5, 0.9, 70.0], ["tote", 3.4, 0.2, 5.0], ["tote", 4.8, 0.4, -4.0], ["portable_generator", 2.0, -1.3, 100.0],
-		["barrel_03", 6.2, 0.2, 0.0], ["barrel_01", 6.9, 0.5, 70.0], ["wooden_crate_02", -0.9, -0.9, 30.0], ["utility_box_01", 0.2, -1.6, 180.0], ["cone", -7.2, -0.6, 0.0], ["cone", -6.9, 2.8, 0.0], ["folk", -0.6, -2.3, 120.0]],
-	"cars": [["car", -4.2, 0.8, 8.0], ["car", -1.2, 1.2, -4.0], ["box_trailer", 3.6, 2.6, 3.0], ["barrier", -4.0, -3.4, 2.0], ["barrier", -1.7, -3.45, -2.0], ["barrier", 0.6, -3.4, 3.0], ["barrel_03", 6.3, -1.0, 0.0], ["trashbag", 6.2, -0.2, 10.0]],
+	"pit": [["box_trailer", -3.0, 2.0, 84.0], ["car", 3.6, 2.2, 262.0], ["old_tyre", -1.0, -0.7, 0.0], ["?old_tyre", -1.05, -0.68, 40.0, 0.2], ["old_tyre", -0.2, -1.0, 10.0],
+		["?barrel_01", -5.8, -0.4, 30.0], ["plastic_monobloc_chair_01", 0.9, -1.2, 160.0], ["?plastic_monobloc_chair_01", 1.9, -0.9, 205.0], ["?wooden_crate_02", -2.4, -0.5, 12.0],
+		["portable_generator", -4.6, -0.5, 88.0], ["?trashbag", 6.6, 0.2, 0.0], ["?cone", 6.9, -1.8, 0.0], ["folk", 0.2, -1.9, 200.0], ["?folk", 1.3, -2.4, 20.0], ["lot_lamp", -0.9, 0.35, 10.0]],
+	"spares": [["car", -4.4, 1.9, 96.0], ["stock_rack", 0.4, 1.6, 4.0], ["stock_rack", 2.7, 1.8, -8.0], ["old_tyre", -0.9, -0.2, 0.0], ["old_tyre", -0.85, -0.25, 70.0, 0.2], ["?old_tyre", -0.9, -0.2, 20.0, 0.4], ["old_tyre", 4.6, 0.3, 0.0],
+		["?old_tyre", 4.65, 0.28, 0.0, 0.2], ["barrel_03", 5.8, 1.2, 60.0], ["?barrel_01", 6.4, 0.7, 10.0], ["wooden_picnic_table", 1.4, -1.9, 82.0], ["folk", 0.1, -0.6, 170.0], ["?folk", 3.0, -0.4, 215.0], ["lot_lamp", 4.0, 2.4, 0.0]],
+	"toilets": [["toilet", -3.0, 0.0, 2.0], ["toilet", -1.6, 0.05, -1.0], ["toilet", -0.2, 0.0, 1.0], ["toilet", 1.2, 0.08, -3.0], ["?toilet", 2.6, 0.0, 2.0],
+		["metal_trash_can", 4.0, -0.6, 0.0], ["?trashbag", 4.6, -0.2, 40.0], ["barrier", -5.2, -1.4, 85.0], ["?barrier", 5.6, -1.6, 97.0], ["folk", -1.3, -2.0, 175.0], ["?folk", 1.0, -3.0, 190.0], ["?folk", 1.7, -3.6, 150.0], ["lot_lamp", 3.6, 0.5, 20.0]],
+	"works": [["car", -4.0, 1.6, 78.0], ["spool", 0.2, 0.4, 0.0], ["?spool", 1.5, 0.9, 70.0], ["tote", 3.4, 0.2, 5.0], ["?tote", 4.8, 0.4, -4.0], ["portable_generator", 2.0, -1.3, 100.0],
+		["barrel_03", 6.2, 0.2, 0.0], ["?barrel_01", 6.9, 0.5, 70.0], ["wooden_crate_02", -0.9, -0.9, 30.0], ["?utility_box_01", 0.2, -1.6, 180.0], ["cone", -7.2, -0.6, 0.0], ["?cone", -6.9, 2.8, 0.0], ["folk", -0.6, -2.3, 120.0], ["lot_lamp", 2.6, 1.3, -15.0]],
+	"cars": [["car", -4.2, 0.8, 8.0], ["car", -1.2, 1.2, -4.0], ["box_trailer", 3.6, 2.6, 3.0], ["barrier", -4.0, -3.4, 2.0], ["?barrier", -1.7, -3.45, -2.0], ["barrier", 0.6, -3.4, 3.0], ["?barrel_03", 6.3, -1.0, 0.0], ["?trashbag", 6.2, -0.2, 10.0]],
+	"hay": [["bale", -2.6, 0.6, 88.0, 0.24], ["bale", -2.6, 1.15, 91.0, 0.24], ["bale", -2.55, 0.9, 86.0, 0.72], ["bale", -1.4, 0.7, 84.0, 0.24], ["?bale", -1.4, 1.2, 95.0, 0.24], ["bale", 0.3, -0.9, 20.0, 0.24], ["?bale", 1.6, -1.5, -35.0, 0.24],
+		["car", 4.2, 1.5, 200.0], ["tote", -5.0, 0.8, 12.0], ["barrier", -4.6, -2.6, 8.0], ["barrier", -2.3, -2.5, -5.0], ["?barrier", -0.2, -2.9, 25.0], ["wooden_crate_02", 1.3, 0.8, 40.0], ["folk", 1.0, -0.4, 185.0], ["?folk", -0.7, -0.6, 140.0]],
+	"camp": [["box_trailer", 2.8, 2.4, 268.0], ["car", -4.4, 2.0, 100.0], ["wooden_picnic_table", -0.6, -1.0, 74.0], ["plastic_monobloc_chair_01", 1.6, -0.9, 140.0], ["plastic_monobloc_chair_01", 2.4, -1.4, 190.0], ["?plastic_monobloc_chair_01", 1.3, -2.1, 60.0],
+		["barrel_03", 5.0, -0.6, 0.0], ["metal_trash_can", -2.4, -0.2, 0.0], ["?trashbag", -2.9, 0.1, 80.0], ["folk", 0.6, -1.9, 210.0], ["folk", -1.6, -1.7, 130.0], ["?folk", 3.4, -1.2, 165.0], ["lot_lamp", 0.4, 0.5, -20.0]],
+	"stored": [["covered_car", -4.0, 1.4, 14.0], ["?covered_car", -1.1, 1.7, 8.0], ["car", 2.2, 1.2, 188.0], ["wooden_crate_02", 4.8, 0.2, 10.0], ["?wooden_crate_02", 4.9, 0.9, 62.0], ["?wooden_crate_02", 4.8, 0.25, 33.0, 0.462], ["spool", 6.2, 1.2, 20.0], ["old_tyre", 0.4, -1.2, 0.0], ["?barrier", -5.6, -2.0, 80.0]],
 }
 ## Which of them, going round the outside, with room between.
-const ROUND_THE_BACK := ["pit", "toilets", "cars", "pit", "", "works", "cars", "pit", "toilets", "", "works", "cars"]
+const ROUND_THE_BACK := ["pit", "toilets", "cars", "camp", "", "works", "hay", "spares", "stored", "toilets", "", "camp", "works", "pit"]
 const LOT_SIZE := Vector2(9.0, 5.5)
 
 
 ## Fills the ground behind the outer fence where `free` says there's
 ## room. `beyond`: metres from the middle of the track to where
 ## the ground is level.
-static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Callable) -> void:
+static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Callable, lamps := 0.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 57
 	var places := {}
@@ -350,29 +406,34 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 		if kind == "":
 			continue
 		_wheel_tracks(paths, way, lot * Vector3(rng.randf_range(-3.0, 3.0), 0.0, -LOT_SIZE.y))
-		for thing: Array in LOTS[kind]:
-			var at := lot * Transform3D(Basis(Vector3.UP, deg_to_rad(thing[3] + rng.randf_range(-5.0, 5.0))), Vector3(thing[1] + rng.randf_range(-0.15, 0.15), thing[4] if thing.size() > 4 else 0.0, thing[2]))
+		for thing: Array in lot_things(LOTS[kind], rng):
 			if thing[0] == "folk":
-				folk.append(at)
+				folk.append(lot * thing[1])
 			else:
-				places.get_or_add(thing[0], []).append(at)
+				places.get_or_add(thing[0], []).append(lot * thing[1])
 		if kind != "cars":
 			_cable(cables, lot * Vector3(rng.randf_range(1.0, 2.5), 0.0, -0.8), lot * Vector3(rng.randf_range(-2.0, 2.0), 0.0, -LOT_SIZE.y), rng)
 	_big_ones(fair, track, beyond, free)
 	if places.is_empty():
 		return
+	var cars: Array[Array] = []
+	for i in places.get("car", []).size():
+		cars.append(["pickup" if i % 3 != 2 else any_car(rng), places.car[i], CAR_PAINTS[(i * 7) % CAR_PAINTS.size()]])
+	park(fair, "FairPickups", cars, rng)
+	places.erase("car")
+	if lamps > 0.0:
+		_light_lots(fair, places.get("lot_lamp", []), lamps)
 	for title: String in places:
 		var at: Array[Transform3D] = []
 		at.assign(places[title])
-		var some: MultiMeshInstance3D
-		if title == "car":
-			some = many("FairPickups", PhotorealFair.model("pickup"), at, true)
-			for i in at.size():
-				some.multimesh.set_instance_custom_data(i, Color([Color(0.5, 0.49, 0.45), Color(0.05, 0.09, 0.07), Color(0.15, 0.045, 0.035)][i % 3], rng.randf()))
-		else:
-			some = many("Back_" + title, PhotorealFair.model(title) if ResourceLoader.exists(PhotorealFair.FOLDER + "models/%s.glb" % title) else PhotorealFair.prop(title), at)
+		var some := many("Back_" + title, PhotorealFair.model(title) if ResourceLoader.exists(PhotorealFair.FOLDER + "models/%s.glb" % title) else PhotorealFair.prop(title), at)
+		if title == "lot_lamp" and lamps > 0.0:
+			some.multimesh.mesh = some.multimesh.mesh.duplicate()
+			for i in some.multimesh.mesh.get_surface_count():
+				if PhotorealFair.made_of(some.multimesh.mesh, i) == "tent_lamp":
+					some.multimesh.mesh.surface_set_material(i, _lamp(Color(1.0, 0.72, 0.4), 9.0 * lamps))
 		# Small things are gone in the grass long before trailers are.
-		some.visibility_range_end = 260.0 if title in ["car", "box_trailer", "toilet"] else 130.0
+		some.visibility_range_end = 260.0 if title in ["box_trailer", "toilet"] else 130.0
 		fair.add_child(some)
 	if not folk.is_empty():
 		PhotorealFair.stand_people(fair, folk)
@@ -394,6 +455,45 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 	runs.visibility_range_end = 60.0
 	runs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fair.add_child(runs)
+
+
+## One laying out of a lot, as [thing, where] each: as it's written down or the
+## other way round, somewhat askew, and without some of what needn't be there.
+static func lot_things(plan: Array, rng: RandomNumberGenerator) -> Array:
+	var side := -1.0 if rng.randf() < 0.5 else 1.0
+	var askew := rng.randf_range(-7.0, 7.0)
+	var things := []
+	for thing: Array in plan:
+		var title: String = thing[0]
+		if title.begins_with("?"):
+			if rng.randf() < 0.4:
+				continue
+			title = title.substr(1)
+		var small := not title in ["car", "box_trailer", "covered_car", "toilet", "stock_rack", "bale", "old_tyre", "wooden_crate_02"]
+		# What others are stacked on stays put.
+		var wander := 0.35 if small else 0.05
+		var at := Vector3(thing[1] * side + rng.randf_range(-wander, wander), thing[4] if thing.size() > 4 else 0.0, thing[2] + rng.randf_range(-wander, wander))
+		things.append([title, Transform3D(Basis(Vector3.UP, deg_to_rad(askew)), Vector3.ZERO) * Transform3D(Basis(Vector3.UP, deg_to_rad(thing[3] * side + rng.randf_range(-4.0, 4.0) * (6.0 if small else 1.0))), at)])
+	return things
+
+
+## The work lights among the trailers: a warm pool each, without shadows, and
+## only while someone is near enough to see it.
+static func _light_lots(fair: Node3D, places: Array, lamps: float) -> void:
+	for place: Transform3D in places:
+		var glow := OmniLight3D.new()
+		glow.name = "LotGlow"
+		glow.light_color = Color(1.0, 0.74, 0.45)
+		glow.light_energy = 1.5 * lamps
+		glow.light_specular = 0.4
+		glow.light_volumetric_fog_energy = 0.0
+		glow.omni_range = 9.0
+		glow.omni_attenuation = 1.3
+		glow.distance_fade_enabled = true
+		glow.distance_fade_begin = 90.0
+		glow.distance_fade_length = 30.0
+		glow.position = place * Vector3(0.0, 2.3, -0.5)
+		fair.add_child(glow, true)
 
 
 ## Barns and tents further back, tall enough to see over a banked turn's wall.

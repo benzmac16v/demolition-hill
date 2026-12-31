@@ -13,6 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from fairkit import *  # noqa: E402,F403
+import parked_cars  # noqa: E402
 
 
 # --- The trailer (the same measures as scripts/vehicle/trailer.gd) -----------
@@ -270,7 +271,8 @@ def roof_bay():
 
 def press_box():
     """The announcer's box on the roof over the middle of the stand, with horns, flags and a name board."""
-    y, z = 7.98, 1.4
+    # Clear of the ribs, or its walls would show from below.
+    y, z = 8.0, 1.4
     w, h, d = 5.4, 2.3, 2.6
     sill, head = 0.95, 1.95
     boxy = lambda x0, x1, y0, y1, zz: box((x1 - x0, y1 - y0, 0.06), ((x0 + x1) / 2, y + (y0 + y1) / 2, zz), "boards", bevel=0.006, cut=0.7, dirt=0.2)
@@ -828,6 +830,46 @@ def box_trailer():
     finish(OUT / "box_trailer.glb", ao=1.0, least={"trailer_skin": 0.7, "trailer_stripe": 0.7})
 
 
+def lot_lamp():
+    """A work light on a tripod: a caged bulb under a tin shade, 2.6 m up."""
+    for k in range(3):
+        a = math.tau * k / 3 + 0.4
+        tube((0, 0.95, 0), (0.55 * math.cos(a), 0.02, 0.55 * math.sin(a)), 0.013, "galv", sides=8)
+        tube((0, 0.4, 0), (0.37 * math.cos(a), 0.32, 0.37 * math.sin(a)), 0.008, "galv", sides=6)
+    tube((0, 0.35, 0), (0, 1.6, 0), 0.02, "galv", sides=10)
+    tube((0, 1.5, 0), (0, 2.62, 0), 0.014, "galv", sides=10)
+    box((0.05, 0.07, 0.05), (0, 1.58, 0), "underside", bevel=0.01)
+    tube((0, 2.6, 0), (0, 2.6, -0.3), 0.012, "galv", sides=8)
+    tube((0, 2.62, -0.3), (0, 2.54, -0.3), 0.04, "underside", sides=14)
+    for up in (1, -1):
+        tube((0, 2.56, -0.3), (0, 2.48, -0.3), 0.05 if up > 0 else 0.047, "galv", radius2=0.17 if up > 0 else 0.166, sides=24, caps=False)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.055)
+    bmesh.ops.scale(bm, vec=(1, 1.25, 1), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=(0, 2.475, -0.3), verts=bm.verts)
+    add(bm, "tent_lamp", smooth=True)
+    for k in range(4):
+        a = math.pi * k / 4
+        tube((0.07 * math.cos(a), 2.49, -0.3 + 0.07 * math.sin(a)), (0, 2.39, -0.3), 0.003, "galv", sides=5)
+    finish(OUT / "lot_lamp.glb", ao=0.3)
+
+
+def stock_rack():
+    """A rack of worn tyres and wheels, for whoever is short of one."""
+    for x in (-0.9, 0.9):
+        for z in (-0.28, 0.28):
+            box((0.05, 1.5, 0.05), (x, 0.75, z), "primer", dirt=0.5)
+    for y in (0.3, 1.0):
+        for z in (-0.2, 0.2):
+            tube((-0.92, y, z), (0.92, y, z), 0.022, "galv", sides=8)
+        for k in range(7):
+            x = -0.72 + k * 0.235
+            lean = 0.03 * math.sin(k * 5.1 + y * 9)
+            ring((x, y + 0.31, lean), 0.235, 0.085, "rubber", axis="X", around=26, sides=8, dirt=0.6)
+            tube((x - 0.06, y + 0.31, lean), (x + 0.06, y + 0.31, lean), 0.165, "wheel_white" if k % 3 else "steel", sides=18, dirt=0.6)
+    finish(OUT / "stock_rack.glb", ao=0.4)
+
+
 def barrier():
     """A steel crowd barrier, 2.3 m."""
     w, r = 1.12, 0.018
@@ -1034,177 +1076,6 @@ def bale():
 
 # --- What people came in: no make in particular, from when cars were square ---
 
-def hollowed(outline, width, cuts, shape, mat, bevel):
-    """A side view (z, y) as wide as a car, with `cuts` (bmesh) taken out."""
-    import bpy
-    bm = bmesh.new()
-    rows = [[bm.verts.new((x, y, z)) for z, y in outline] for x in (-width / 2, width / 2)]
-    count = len(outline)
-    for i in range(count):
-        n = (i + 1) % count
-        bm.faces.new((rows[0][i], rows[0][n], rows[1][n], rows[1][i]))
-    bm.faces.new(rows[0][::-1])
-    bm.faces.new(rows[1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    things = []
-    for part in [bm, *cuts]:
-        mesh = bpy.data.meshes.new("shape")
-        part.to_mesh(mesh)
-        part.free()
-        thing = bpy.data.objects.new("shape", mesh)
-        bpy.context.collection.objects.link(thing)
-        things.append(thing)
-    body = things[0]
-    for cut in things[1:]:
-        modifier = body.modifiers.new("cut", "BOOLEAN")
-        modifier.object, modifier.operation, modifier.solver = cut, "DIFFERENCE", "EXACT"
-    bpy.context.view_layer.update()
-    done = bmesh.new()
-    done.from_mesh(body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
-    for thing in things:
-        bpy.data.objects.remove(thing)
-    for v in done.verts:
-        v.co = shape(v.co)
-    bmesh.ops.remove_doubles(done, verts=done.verts, dist=1e-4)
-    done.normal_update()
-    part = add(done, mat, bevel=bevel, segments=3, dirt=lambda p: max(0.0, 0.75 - p.y * 0.9))
-    for face in part.data.polygons:
-        face.use_smooth = True
-    # Flat panels stay flat; only the rounded edges catch the light.
-    bpy.context.view_layer.objects.active = part
-    modifier = part.modifiers.new("flat", "WEIGHTED_NORMAL")
-    modifier.weight, modifier.keep_sharp = 100, False
-    bpy.ops.object.select_all(action="DESELECT")
-    part.select_set(True)
-    bpy.ops.object.modifier_apply(modifier="flat")
-
-
-def shaped(size, at):
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-    bmesh.ops.translate(bm, vec=at, verts=bm.verts)
-    return bm
-
-
-def parked(name, belt, cab, bed=None, long=4.8):
-    """`cab`: z of the windscreen's foot, the roof's front and back, and the
-    back window's foot. `bed`: where a pickup's load goes, z from and to."""
-    half, front, back = 0.9, -long / 2, long / 2
-    axles, wheel = (front + 0.88, back - 1.08), 0.33
-    foot, roof0, roof1, tail = cab
-
-    def shape(p):
-        # Rounder in plan at the ends, leaning in above and below the shoulder.
-        end = max(0.0, abs(p.z) / (long / 2) - 0.6) / 0.4
-        lean = 1.0 - 0.05 * max(0.0, (p.y - 0.62) / 0.34) - 0.045 * max(0.0, (0.55 - p.y) / 0.3)
-        return Vector((p.x * lean * (1.0 - 0.07 * end * end), p.y, p.z))
-
-    side = lambda y, z: abs(shape(Vector((half, y, z))).x)
-    outline = [(front + 0.06, 0.27), (front, 0.42), (front + 0.01, 0.66), (front + 0.05, 0.8), (foot - 0.05, belt - 0.02), (tail, belt), (back - 0.05, belt - 0.05), (back, 0.66), (back - 0.02, 0.42), (back - 0.1, 0.3)]
-    cuts = []
-    for z in axles:
-        bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=36, radius1=wheel + 0.07, radius2=wheel + 0.07, depth=3.0)
-        bm.transform(turned((0, wheel + 0.01, z), (0, 90, 0)))
-        cuts.append(bm)
-    if bed:
-        cuts.append(shaped((1.5, 0.8, bed[1] - bed[0]), (0, 0.55 + 0.4, (bed[0] + bed[1]) / 2)))
-    hollowed(outline, half * 2, cuts, shape, "carpaint", 0.022)
-    # Wells and floor.
-    box((1.5, 0.34, long - 0.5), (0, 0.44, 0), "underside", bevel=0.0)
-    # The glasshouse: dark glass, then roof and pillars over it.
-    top, wide0, wide1 = 1.4 if not bed else 1.5, 0.8, 0.62
-    bm = bmesh.new()
-    low = [bm.verts.new(p) for p in ((-wide0, belt - 0.05, foot), (wide0, belt - 0.05, foot), (wide0, belt - 0.05, tail), (-wide0, belt - 0.05, tail))]
-    high = [bm.verts.new(p) for p in ((-wide1, top - 0.03, roof0), (wide1, top - 0.03, roof0), (wide1, top - 0.03, roof1), (-wide1, top - 0.03, roof1))]
-    for i in range(4):
-        n = (i + 1) % 4
-        bm.faces.new((low[i], high[i], high[n], low[n]))
-    bm.faces.new(high[::-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.normal_update()
-    if bm.faces[4].normal.y < 0:
-        bmesh.ops.reverse_faces(bm, faces=bm.faces)
-    add(bm, "car_glass", bevel=0.012)
-    box((wide1 * 2 + 0.07, 0.055, roof1 - roof0 + 0.1), (0, top - 0.012, (roof0 + roof1) / 2), "carpaint", bevel=0.022, segments=3)
-    for s in (-1, 1):
-        corner = lambda y, z0, z1: (s * (wide0 + (wide1 - wide0) * (y - belt + 0.05) / (top - belt + 0.02)), y, z0 + (z1 - z0) * (y - belt + 0.05) / (top - belt + 0.02))
-        bar(corner(belt - 0.04, foot, roof0), corner(top - 0.02, foot, roof0), 0.05, 0.05, "carpaint", bevel=0.012)
-        bar(corner(belt - 0.04, tail, roof1), corner(top - 0.02, tail, roof1), 0.075, 0.12 if not bed else 0.06, "carpaint", bevel=0.015)
-        doors = [(foot + 0.42, (foot + tail) / 2)] if bed else [(foot + 0.4, foot + 1.25), (foot + 1.25, foot + 2.02)]
-        for a, b in doors:
-            if not bed or b < tail - 0.1:
-                bar(corner(belt - 0.04, b, b), corner(top - 0.02, b - 0.02, b - 0.02), 0.035, 0.07, "carpaint", bevel=0.01)
-        edges = sorted({a for d in ([(foot + 0.12, tail - 0.06)] if bed else [(foot + 0.12, foot + 1.25), (foot + 1.25, foot + 2.12)]) for a in d})
-        for z in edges:
-            for y0, y1 in ((0.36, 0.6), (0.6, belt - 0.01)):
-                bar((s * (side(y0, z) - 0.002), y0, z), (s * (side(y1, z) - 0.002), y1, z), 0.008, 0.008, "underside", bevel=0.0)
-        for z in edges[1:]:
-            box((0.03, 0.024, 0.13), (s * side(0.8, z), 0.8, z - 0.13), "chrome", bevel=0.006)
-        # Rub strip and sill.
-        n = 7
-        for i in range(n):
-            a, b = front + 1.4 + (long - 2.95) * i / n, front + 1.4 + (long - 2.95) * (i + 1) / n
-            bar((s * side(0.56, a), 0.56, a), (s * side(0.56, b), 0.56, b), 0.018, 0.035, "underside", bevel=0.003)
-        box((0.1, 0.1, 0.16), (s * (wide0 + 0.13), belt + 0.06, foot + 0.38), "carpaint", bevel=0.02, segments=2)
-        box((0.085, 0.08, 0.006), (s * (wide0 + 0.13), belt + 0.06, foot + 0.462), "chrome", bevel=0.0)
-        # Lamps.
-        box((0.27, 0.13, 0.05), (s * 0.62, 0.67, front + 0.018), "car_lamp", bevel=0.01, segments=2)
-        box((0.3, 0.16, 0.05), (s * 0.62, 0.67, front + 0.028), "chrome", bevel=0.006)
-        box((0.075, 0.13, 0.12), (s * 0.79, 0.67, front + 0.07), "amber", bevel=0.01)
-        box((0.36 if not bed else 0.13, 0.16 if not bed else 0.3, 0.05), (s * (0.6 if not bed else 0.74), 0.7, back - 0.012), "tail_lamp", bevel=0.01)
-        for z in axles:
-            x = s * (half - 0.13)
-            profile = [(0.19, -0.1), (0.3, -0.105), (0.327, -0.075), (0.33, 0.0), (0.327, 0.075), (0.3, 0.105), (0.19, 0.1)]
-            for mat, line in (("rubber", profile), ("chrome", [(0.205, 0.095), (0.195, 0.06), (0.12, 0.08), (0.07, 0.092), (0.001, 0.096)])):
-                bm = bmesh.new()
-                around = 28
-                rows = [[bm.verts.new((s * h, r * math.cos(math.tau * k / around), r * math.sin(math.tau * k / around))) for k in range(around)] for r, h in line]
-                for a, b in zip(rows, rows[1:]):
-                    for k in range(around):
-                        n = (k + 1) % around
-                        face = (a[k], a[n], b[n], b[k])
-                        bm.faces.new(face if s > 0 else face[::-1])
-                bm.normal_update()
-                # Whichever way it came out, the tread faces out and the cap sideways.
-                face = bm.faces[:][around * (2 if mat == "rubber" else 2)]
-                out = face.calc_center_median()
-                if (face.normal.dot(Vector((0, out.y, out.z))) if mat == "rubber" else face.normal.x * s) < 0:
-                    bmesh.ops.reverse_faces(bm, faces=bm.faces)
-                bm.normal_update()
-                add(bm, mat, turned((x, wheel, z)), smooth=True, dirt=0.55 if mat == "rubber" else 0.3)
-    # Nose and tail.
-    box((0.92, 0.13, 0.03), (0, 0.67, front + 0.01), "underside", bevel=0.004)
-    for i in range(6):
-        box((0.92, 0.006, 0.02), (0, 0.618 + i * 0.021, front - 0.004), "chrome", bevel=0.0)
-    for z, way in ((front, -1), (back, 1)):
-        box((1.74, 0.13, 0.14), (0, 0.46, z + way * 0.035), "chrome" if bed or long > 4.7 else "underside", bevel=0.03, segments=3, dirt=0.4)
-        box((1.7, 0.035, 0.03), (0, 0.46, z + way * 0.107), "underside", bevel=0.008)
-    box((0.32, 0.15, 0.008), (0, 0.66, back + 0.006), "goods_white", bevel=0.0)
-    bar((-0.6, belt + 0.004, foot - 0.04), (-0.02, belt + 0.03, foot + 0.03), 0.012, 0.012, "underside")
-    bar((0.1, belt + 0.004, foot - 0.04), (0.62, belt + 0.03, foot + 0.03), 0.012, 0.012, "underside")
-    # The bonnet's and the boot's shut lines.
-    box((1.5, 0.004, 0.008), (0, belt - 0.018, foot - 0.12), "underside", bevel=0.0)
-    if not bed and tail < back - 0.5:
-        box((1.45, 0.004, 0.008), (0, belt - 0.002, tail + 0.1), "underside", bevel=0.0)
-    if bed:
-        box((1.5, 0.02, bed[1] - bed[0]), (0, 0.565, (bed[0] + bed[1]) / 2), "plate", bevel=0.0, dirt=0.6)
-    finish(OUT / (name + ".glb"), ao=0.6, least={"carpaint": 0.55, "car_glass": 1.0, "chrome": 0.6})
-
-
-def sedan():
-    parked("sedan", 0.93, (-0.98, -0.3, 0.82, 1.32))
-
-
-def wagon():
-    parked("wagon", 0.93, (-0.98, -0.3, 1.98, 2.24))
-
-
-def pickup():
-    parked("pickup", 0.98, (-0.85, -0.3, 0.42, 0.55), bed=(0.68, 2.42), long=5.0)
-
-
 def clod():
     """A lump of clay about a metre across, worn round."""
     from mathutils import noise
@@ -1234,8 +1105,10 @@ def litter():
 
 
 MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
-                                                                         "booth", "wheel", "wheel_frame", "gondola", "bale", "sedan", "wagon", "pickup",
-                                                                         "clod", "litter", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "tote", "cone", "barn"}}
+                                                                         "booth", "wheel", "wheel_frame", "gondola", "bale",
+                                                                         "clod", "litter", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "lot_lamp", "stock_rack", "tote", "cone", "barn"}}
+
+MODELS.update(parked_cars.builders(lambda: OUT))
 
 if __name__ == "__main__":
     given = sys.argv[sys.argv.index("--") + 1:]
