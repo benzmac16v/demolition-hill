@@ -86,6 +86,14 @@ What the people wear and are made of, all CC0 from the asset packs on the
 
 They're made from sliders and resemble nobody in particular.
 
+### Photoreal dust trial
+
+Only used with `--photoreal=dust`.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/photoreal/dust/` | This project | Computed by `scripts/photoreal/build-dust.py` | CC-BY-SA 4.0 |
+
 ### Photoreal light trial
 
 Only used with `--photoreal=light`.

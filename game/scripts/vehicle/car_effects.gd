@@ -137,6 +137,8 @@ func _process(delta: float) -> void:
 		var thrown := thrown_up(surface, speed, slip, raining)
 		mud += thrown.x / WHEELS
 		dust += thrown.y / WHEELS
+		if surface == SURFACE_PACKED_DIRT and not raining and Photoreal.on("dust"):
+			dust += thrown.x * PhotoDust.OFF_PACKED_CLAY / WHEELS
 		smoke = maxf(smoke, thrown.z)
 		spin = maxf(spin, absf(slip.x))
 	if mud > 0.05:
@@ -149,6 +151,8 @@ func _process(delta: float) -> void:
 	_run(_spatter, mud)
 	var haze := maxf(dust, smoke)
 	var color := SMOKE_COLOR if smoke > dust else (SNOW_COLOR if snowy else (SPRAY_COLOR if spray else DUST_COLOR))
+	if Photoreal.on("dust"):
+		color = PhotoDust.color_of(color)
 	if haze > 0.05 and _haze_color != color:
 		_haze_color = color
 		(_dust.process_material as ParticleProcessMaterial).color_ramp = _fade(color)
@@ -365,6 +369,8 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 
 ## A torn lump of clay: a faceted ball with its corners pushed about.
 static func _clod_draw_mesh() -> ArrayMesh:
+	if _clod_mesh == null and Photoreal.on("dust"):
+		_clod_mesh = PhotoDust.clod()
 	if _clod_mesh == null:
 		var ball := SphereMesh.new()
 		ball.radius = 0.03
@@ -401,6 +407,8 @@ static func _fade_at_the_lens(material: StandardMaterial3D) -> void:
 ## A burst of droplets on one card. It faces the camera: cards laid along
 ## their flight vanish edge-on from behind, where the player looks from.
 static func _spatter_draw_mesh() -> QuadMesh:
+	if _spatter_mesh == null and Photoreal.on("dust"):
+		_spatter_mesh = PhotoDust.spatter()
 	if _spatter_mesh == null:
 		_spatter_mesh = QuadMesh.new()
 		_spatter_mesh.size = Vector2(0.55, 0.55)
@@ -479,7 +487,9 @@ func _make_dust() -> GPUParticles3D:
 	if _dust_mesh == null:
 		_dust_mesh = QuadMesh.new()
 		_dust_mesh.size = Vector2(2.2, 2.2)
-		_dust_mesh.material = puff_material()
+		_dust_mesh.material = PhotoDust.material() if Photoreal.on("dust") else puff_material()
+	if Photoreal.on("dust"):
+		PhotoDust.billow(particles, density)
 	particles.draw_pass_1 = _dust_mesh
 	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return particles

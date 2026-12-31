@@ -18,3 +18,15 @@ func test_photoreal_light_every_daytime_has_a_look_and_its_sky_exists() -> void:
 		for key: String in look:
 			assert_true(Conditions.CLEAR[daytime].has(key) or key == "saturation", "%s isn't something a look has" % key)
 		assert_true(ResourceLoader.exists(look.get("sky", Conditions.CLEAR[daytime].sky)), "sky %d is missing" % daytime)
+
+
+func test_photoreal_dust_color_keeps_smoke_grey_and_makes_dirt_pale() -> void:
+	var smoke := PhotoDust.color_of(CarEffects.SMOKE_COLOR)
+	assert_true(is_equal_approx(smoke.r, CarEffects.SMOKE_COLOR.r) and smoke.a > CarEffects.SMOKE_COLOR.a, "smoke changed colour")
+	assert_true(PhotoDust.color_of(CarEffects.DUST_COLOR) == PhotoDust.CLAY, "dirt dust isn't clay")
+
+
+func test_photoreal_dust_meshes_have_their_pictures() -> void:
+	assert_true(PhotoDust.material().get_shader_parameter("right_left_up_cover") != null, "dust has no picture")
+	assert_true((PhotoDust.spatter().material as ShaderMaterial).get_shader_parameter("sheet") != null, "mud has no picture")
+	assert_true(PhotoDust.clod().get_aabb().size.length() < 0.2, "a clod is as big as a brick")
