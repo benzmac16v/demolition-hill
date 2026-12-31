@@ -46,11 +46,11 @@ void fragment() {
 	ALPHA_TEXTURE_COORDINATE = texels;
 	float grey = dot(blade.rgb, vec3(0.3, 0.6, 0.1));
 	vec3 straw = vec3(1.65, 1.32, 0.72) * (grey * 1.25 + 0.01);
-	ALBEDO = mix(blade.rgb * vec3(1.6, 1.75, 1.5), straw * 1.7, dry) * tint * bright * mix(0.65, 1.2, up) * mix(1.0, 0.7, dh_wet);
+	ALBEDO = mix(blade.rgb * vec3(1.6, 1.55, 1.3), straw * 1.7, dry) * tint * bright * mix(0.85, 1.12, up) * mix(1.0, 0.7, dh_wet);
 	ROUGHNESS = mix(0.85, 0.5, dh_wet);
 	SPECULAR = 0.1;
 	BACKLIGHT = ALBEDO * 0.6;
-	AO = mix(0.45, 1.0, up);
+	AO = mix(0.7, 1.0, up);
 	AO_LIGHT_AFFECT = 0.5;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	// The same light from both sides, as it's the ground's.

@@ -17,7 +17,8 @@ cover = np.asarray(Image.open(alpha).convert("L").resize((size, size), Image.Res
 
 filled = np.zeros_like(colour)
 known = np.zeros_like(cover)
-solid = (cover > 0.5).astype(np.float32)
+# The scan's black background shows in the half covered pixels round each leaf.
+solid = (cover > 0.95).astype(np.float32)
 small = size
 while small >= 4:
     box = lambda image: np.asarray(Image.fromarray(image).resize((small, small), Image.Resampling.BOX))
@@ -29,6 +30,6 @@ while small >= 4:
         filled[..., c] += back(mean.astype(np.float32)) * found
     known += found
     small //= 2
-colour = np.where(cover[..., None] > 0.5, colour, filled)
+colour = np.where(cover[..., None] > 0.95, colour, filled)
 packed = np.dstack([colour, cover * 255]).clip(0, 255).astype(np.uint8)
 Image.fromarray(packed, "RGBA").save(output, quality=90, alpha_quality=95, method=4, exact=True)

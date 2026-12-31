@@ -45,6 +45,9 @@ void fragment() {
 	float middling = texture(macro_noise, at * 0.037 + vec2(0.5, 0.2)).r;
 	float small = texture(macro_noise, at * 0.15 + vec2(0.2, 0.9)).r;
 	float wear = worn + (macro - 0.5) * 1.1 + (middling - 0.5) * 0.7 + (small - 0.5) * 0.35;
+	// Where people and trucks go across it: winding, trampled strips.
+	float path = texture(macro_noise, at * 0.0045 + vec2(0.7, 0.1)).r;
+	wear += smoothstep(0.035, 0.008, abs(path - 0.5)) * 0.42;
 	if (use_edge_mask) {
 		wear += smoothstep(0.82, 1.0, UV.x) * 0.75;
 	}
@@ -81,7 +84,7 @@ void fragment() {
 	}
 	vec3 albedo = soil.albedo * mix(0.72, 1.25, macro) * mix(0.85, 1.15, small);
 	// Some of the grass has gone to straw, some is lusher.
-	albedo *= mix(vec3(1.0), mix(vec3(0.85, 1.02, 0.8), vec3(1.22, 1.06, 0.8), middling), 1.0 - bare);
+	albedo *= mix(vec3(1.0), mix(vec3(0.9, 0.98, 0.85), vec3(1.4, 1.12, 0.85), smoothstep(0.3, 0.7, middling * 0.6 + small * 0.4)), 1.0 - bare);
 	float roughness = mix(0.75, 1.0, soil.roughness);
 	vec2 slope = soil.slope;
 	if (dh_wet > 0.0) {

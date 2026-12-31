@@ -22,12 +22,14 @@ const MEANS := {
 }
 ## The one clay they're all brought to, by what it's doing. Linear.
 const DRY_CLAY := Vector3(0.25, 0.160, 0.096)
-const DAMP_CLAY := Vector3(0.142, 0.081, 0.045)
+const DAMP_CLAY := Vector3(0.138, 0.084, 0.050)
 const MUD := Vector3(0.115, 0.068, 0.039)
 const CLODS := Vector3(0.205, 0.128, 0.075)
 
-const TURF := Vector3(0.088, 0.108, 0.032)
+const TURF := Vector3(0.09, 0.094, 0.036)
 const WORN_TURF := Vector3(0.15, 0.125, 0.058)
+## How worn the grass is on the whole; PhotoCover plants by it too.
+const INFIELD_WORN := 0.3
 const GRAVEL := Vector3(0.235, 0.195, 0.145)
 
 static var _cache := {}
@@ -60,7 +62,7 @@ static func fairground() -> ShaderMaterial:
 
 ## Needs UV.x = 1 at the track's edge.
 static func infield() -> ShaderMaterial:
-	return _ground("infield", "rocky_trail_02", DRY_CLAY, {"worn": 0.16, "use_edge_mask": true, "tiles": Vector3(2.4, 2.8, 3.0)})
+	return _ground("infield", "rocky_trail_02", DRY_CLAY, {"worn": INFIELD_WORN, "use_edge_mask": true, "tiles": Vector3(2.4, 2.8, 3.0)})
 
 
 static func embankment() -> ShaderMaterial:

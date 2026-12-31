@@ -11,7 +11,7 @@ const PLANTS := "res://assets/textures/photoreal/plants/"
 const SHADER := "res://shaders/grass_photo.gdshader"
 const PATCH := 10.0  # metres
 const NEAR_PER_M2 := 4.0
-const FAR_PER_M2 := 13.0
+const FAR_PER_M2 := 15.0
 const WEEDS_PER_M2 := 0.35
 ## Where the real blades between the cards end, and the cards.
 const NEAR := Vector4(-2.0, -1.0, 9.0, 14.0)
@@ -74,10 +74,10 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		var worn := root.w
 		if rng.randf() > 1.0 - smoothstep(0.3, 0.95, worn):
 			continue
-		var dry := clampf((worn - 0.1) * 1.3 + rng.randf_range(-0.25, 0.25), 0.0, 0.9)
-		var bright := rng.randf_range(0.8, 1.2)
+		var dry := clampf(worn * 1.1 + rng.randf_range(-0.12, 0.16), 0.0, 1.0)
+		var bright := rng.randf_range(0.88, 1.1)
 		var tint := Color(bright * rng.randf_range(0.9, 1.12), bright, bright * 0.9, dry)
-		var size := rng.randf_range(0.65, 1.25) * lerpf(1.1, 0.7, clampf(worn, 0.0, 1.0))
+		var size := rng.randf_range(0.45, 1.15) * lerpf(1.1, 0.7, clampf(worn, 0.0, 1.0))
 		var place := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size, size)), at - centre)
 		_put(far, 0, place, tint)
 		if i < PATCH * PATCH * NEAR_PER_M2:
@@ -103,7 +103,7 @@ func rooted(track: RaceTrack, at: Vector3, rng: RandomNumberGenerator) -> Vector
 	var inside := track.infield_depth(at)
 	if inside >= 0.0:
 		var edge := smoothstep(0.82, 1.0, 1.0 - clampf(inside / 40.0, 0.0, 1.0)) * 0.75
-		return Vector4(at.x, 0.02, at.z, wear_at(at, 0.16) + edge)
+		return Vector4(at.x, 0.02, at.z, wear_at(at, PhotoGround.INFIELD_WORN) + edge)
 	if beyond > BELT * rng.randf_range(0.75, 1.0):
 		return NOWHERE
 	var ground := track.point_at(coords.x, coords.y)
@@ -119,7 +119,9 @@ func wear_at(at: Vector3, worn: float) -> float:
 	var macro := _noise_at(flat * 0.009)
 	var middling := _noise_at(flat * 0.037 + Vector2(0.5, 0.2))
 	var small := _noise_at(flat * 0.15 + Vector2(0.2, 0.9))
-	return worn + (macro - 0.5) * 1.1 + (middling - 0.5) * 0.7 + (small - 0.5) * 0.35
+	var path := _noise_at(flat * 0.0045 + Vector2(0.7, 0.1))
+	var trampled := smoothstep(0.035, 0.008, absf(path - 0.5)) * 0.42
+	return worn + trampled + (macro - 0.5) * 1.1 + (middling - 0.5) * 0.7 + (small - 0.5) * 0.35
 
 
 func _noise_at(uv: Vector2) -> float:
