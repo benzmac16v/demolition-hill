@@ -214,6 +214,11 @@ func apply() -> void:
 	viewport.msaa_3d = Viewport.MSAA_2X if multisampled else Viewport.MSAA_DISABLED
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if multisampled \
 		else (Viewport.SCREEN_SPACE_AA_SMAA if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_FXAA)
+	# Fences, wheels and leaves are thinner than a pixel: only pictures taken a
+	# little apart and put together show them whole.
+	viewport.use_taa = Photoreal.on("light") and ray_traced()
+	if viewport.use_taa:
+		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	viewport.anisotropic_filtering_level = anisotropy()
 	var shadow_size := 4096 if quality == Quality.HIGH else 2048
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, quality == Quality.HIGH)
