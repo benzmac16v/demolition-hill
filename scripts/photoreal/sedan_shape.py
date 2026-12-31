@@ -92,9 +92,11 @@ def side_profile(z, y):
     """How far the side stands in from half_width: the pressed shape of the doors."""
     line = crease_height(z)
     ends = 1.0 - 0.45 * smooth(1.9, 2.6, np.abs(z))
-    x = -0.009 * ends * smooth(line - 0.012, line + 0.016, y)                     # the soft shelf under the windows
+    x = -0.014 * ends * smooth(line - 0.010, line + 0.013, y)                     # the shelf under the windows
     x = x - 0.034 * np.clip((y - line + 0.03) / 0.20, 0, 1.2) ** 1.7
-    x = x - 0.008 * ends * np.exp(-((y - (line - 0.085)) / 0.055) ** 2)           # hollow below it
+    x = x - 0.015 * ends * np.exp(-((y - (line - 0.080)) / 0.050) ** 2)           # hollow below it
+    # A second fold low on the doors, fading out before the wheels.
+    x = x + 0.007 * ends * np.exp(-(np.maximum(y + 0.285, 0) / 0.050) ** 2) * smooth(-0.40, -0.285, y) * smooth(1.05, 0.8, np.abs(z))
     # The door is one long arc from there to the sill, fullest at bumper height.
     x = x - 0.075 * np.clip((-0.02 - y) / 0.50, 0, 1) ** 1.9
     x = x - 0.006 * np.clip((y + 0.02) / 0.17, 0, 1) ** 2
@@ -152,7 +154,7 @@ def side(u, v):
     x = x0 - SHOULDER * (1 - np.cos(phi)) - over
     # The wing's top is an arc too: up from the shoulder and down into the gap.
     share = np.clip(over / np.maximum(x0 - SHOULDER - LID, 0.02), 0, 1)
-    y = np.where(v < ys, v, ys + SHOULDER * np.sin(phi) + 0.007 * 4 * share * (1 - share) - 0.012 * smooth(0.0, 1.0, share))
+    y = np.where(v < ys, v, ys + SHOULDER * np.sin(phi) + 0.012 * 4 * share * (1 - share) - 0.012 * smooth(0.0, 1.0, share))
     return _finish(x - inset * np.cos(phi), y - inset * np.sin(phi), z)
 
 
@@ -161,8 +163,9 @@ def lid_height(x, z):
     ahead = smooth(HOOD_BACK + 0.25, HOOD_BACK - 0.05, z)
     nose = 1 - 0.55 * smooth(-1.9, -2.6, z)
     y = shoulder_height(z) - 0.012 + 0.034 * (1 - (ax / LID) ** 2) * (1 - 0.35 * smooth(2.0, 2.62, np.abs(z)))
-    y = y + ahead * nose * 0.014 * (1 - smooth(0.32, 0.39, ax))          # raised middle of the hood
-    y = y + ahead * nose * 0.007 * np.exp(-(ax / 0.018) ** 2)               # and its spine
+    y = y + ahead * nose * 0.022 * (1 - smooth(0.33, 0.38, ax))          # raised middle of the hood
+    y = y + ahead * nose * 0.010 * np.exp(-(ax / 0.018) ** 2)               # and its spine
+    y = y - ahead * nose * 0.006 * np.exp(-((ax - 0.17) / 0.10) ** 2)       # hollowed either side of that
     behind = smooth(TRUNK_FRONT, TRUNK_FRONT + 0.2, z) * (1 - 0.6 * smooth(2.2, 2.6, z))
     y = y - behind * 0.007 * (1 - smooth(0.46, 0.50, ax))                   # pressed panel in the trunk lid
     return y

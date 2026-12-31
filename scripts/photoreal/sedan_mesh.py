@@ -316,6 +316,10 @@ def off_line(points, line):
     return best
 
 
+# How far panels stand out at their front, at their back, and per metre of height.
+HUNG = {"Body.front": (-0.0015, 0.0030, 0.003), "Body.rear": (-0.0025, 0.0015, -0.004), "WingF": (0.0, 0.0010, 0.0), "Hood": (0.0010, 0.0045, 0.0), "Trunk": (0.0030, 0.0, 0.0)}
+
+
 def skin(chart, place, outline, lines, outward, sort, step=STEP, swap=False, grid=None, seams=(), rim=False):
     """Triangulates a chart and hands each triangle to the part `sort` names
     (what follows a "." only tells panels of one part apart). Panels stand a
@@ -351,8 +355,14 @@ def skin(chart, place, outline, lines, outward, sort, step=STEP, swap=False, gri
         for k in (0, 1):
             np.add.at(shift, border[:, k], away)
         shift /= np.maximum(np.linalg.norm(shift, axis=1, keepdims=True), 1e-9)
-        w = v + shift * S.SEAM
+        # Nobody hung these doors with a gauge: the gap opens and closes along
+        # itself, and each panel stands a little in or out of the next.
+        gap = S.SEAM * (1.25 + 0.75 * np.sin(v[:, 0] * 2.3 + 1.7 * v[:, 1] + 2.0 * len(name)))
+        w = v + shift * gap[:, None]
         q, m = normals_of(place, w[:, 0], w[:, 1], outward)
+        low, high, slope = HUNG.get(name, (0.0, 0.0, 0.0))
+        along = (q[:, 2] - q[mine, 2].min()) / max(np.ptp(q[mine, 2]), 1e-6)
+        q = q + m * (low + (high - low) * along + slope * (q[:, 1] - 0.0))[:, None]
         target.add(q, m, mine, PAINT, uv)
         hem(target, q, m, border, PAINT, uv)
 

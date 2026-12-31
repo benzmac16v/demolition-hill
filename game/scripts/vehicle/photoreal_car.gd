@@ -19,6 +19,9 @@ const MAPS := {"sheet_normal": "sheet_normal", "sheet_mask": "sheet_mask", "flak
 const HOOD_BACK := -1.03
 const REAR_DOOR := 1.13
 
+## Of a hundred wheel covers that made it to the track, how many are gone.
+const COVERS_LOST := 35
+
 ## Test hook: as if started with --photoreal=car.
 static var forced := false
 static var _meshes := {}
@@ -106,7 +109,9 @@ static func dress_wheels(car: Node3D) -> void:
 		if tire == null:
 			continue
 		var look: Vector2 = tire.get_instance_shader_parameter("wheel_look")
-		tire.mesh = mesh_of("WheelCover" if look.x > 0.5 else "WheelSteel")
+		# Covers fly off at the first good knock.
+		var kept: bool = look.x > 0.5 and hash(str(car.name) + wheel) % 100 >= COVERS_LOST
+		tire.mesh = mesh_of("WheelCover" if kept else "WheelSteel")
 		tire.material_override = _wheel_material
 		# Modelled with its outside to the right.
 		tire.transform = Transform3D(Basis(Vector3.UP, PI if wheel.ends_with("L") else 0.0), Vector3.ZERO)
