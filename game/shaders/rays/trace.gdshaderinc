@@ -41,7 +41,8 @@ vec3 sky_light(vec3 dir) {
 	// add or take away; the scene has a light of its own for it.
 	// All channels alike, or a bright blue sky would leave blue behind.
 	vec3 light = textureLod(sky_panorama, vec2(fract(uv.x), uv.y), 0.0).rgb;
-	return light * min(1.0, SKY_CAP / max(max(light.r, max(light.g, light.b)), 1e-4)) * frame.sky.x;
+	light *= min(1.0, SKY_CAP / max(max(light.r, max(light.g, light.b)), 1e-4)) * frame.sky.x;
+	return mix(light, frame.ground.rgb, frame.ground.w * smoothstep(0.0, -0.06, dir.y)); // as lowered_sky
 }
 
 // Roughly the sky's light on a surface facing `n`: a few directions, weighed
