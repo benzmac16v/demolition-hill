@@ -110,6 +110,17 @@ float drops(vec2 p, float share) {
 	return step(fract(h.x * 7.7 + h.y), share) * smoothstep(size, size * 0.6, length(off));
 }
 
+// Car-park dings and knee dents: shallow bowls here and there, as the slope they
+// give the metal.
+vec2 dings(vec2 p, float share) {
+	vec2 cell = floor(p);
+	vec3 h = fract(sin(vec3(dot(cell, vec2(113.5, 271.9)), dot(cell, vec2(246.1, 173.2)), dot(cell, vec2(395.3, 341.7))) + seed) * 43758.5);
+	float size = mix(0.16, 0.42, h.y * h.y);
+	vec2 off = (fract(p) - mix(vec2(size), vec2(1.0 - size), h.yz)) / size;
+	float r2 = min(dot(off, off), 1.0);
+	return step(h.x, share) * off * (1.0 - r2) * (1.0 - r2);
+}
+
 void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
@@ -174,6 +185,14 @@ void fragment() {
 	base = mix(base, vec3(grey) * vec3(1.05, 1.0, 0.92), 0.14);
 	base = mix(base, mix(vec3(grey), base, 0.68) * 1.10 + 0.028, chalk * 0.85);
 	base *= mix(0.86, 1.10, broad * 0.7 + mid * 0.3);
+	// Where the clear coat has let go: chalk with a ragged pale rim, next to paint
+	// that still shines. Sun does it, so it's the roof, hood and trunk.
+	float letting_go = broad * 0.50 + mid * 0.34 + (flake.a - 0.5) * 0.16 + fine * 0.10 + faded * 0.10 - (1.0 - flat_top) * 0.16;
+	float peeled = smoothstep(0.580, 0.592, letting_go) * painted * (1.0 - primer);
+	float peel_rim = smoothstep(0.562, 0.580, letting_go) * (1.0 - smoothstep(0.592, 0.612, letting_go)) * painted * (1.0 - primer);
+	base = mix(base, mix(vec3(grey), base, 0.72) * 1.14 + 0.022, peeled * 0.65);
+	base = mix(base, base * 1.18 + 0.045, peel_rim * 0.45);
+	chalk = mix(chalk * 0.72, 0.95, peeled);
 	// Lap-by-lap grime that has worked into the finish.
 	float grime = smoothstep(0.45, 0.95, flake.a) * (0.35 + 0.4 * upright);
 	base *= 1.0 - 0.28 * grime;
@@ -322,9 +341,11 @@ void fragment() {
 		}
 	}
 	fan *= upright * smoothstep(0.1, 0.5, road);
-	float thrown = clamp(road * (1.0 - smoothstep(-0.45, 0.35, local_pos.y)) * 1.1 + low * 0.35, 0.0, 1.0) * dirt_amount;
+	// No car here has been washed since it was towed in.
+	float dirty = mix(0.26, 1.0, dirt_amount);
+	float thrown = clamp(road * (1.0 - smoothstep(-0.45, 0.35, local_pos.y)) * 1.1 + low * 0.35, 0.0, 1.0) * dirty;
 	// Laid on by height: the clods show first, then the hollows fill.
-	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirt_amount * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirt_amount - 0.58;
+	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirty * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirty - 0.58;
 	float mud = smoothstep(0.0, 0.16, cover + (mud_tex.a - 0.5) * 0.75) * (1.0 - flat_top);
 	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * dirt_amount * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
 	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
@@ -335,7 +356,12 @@ void fragment() {
 	// The scan has leaves in it: keep its light and dark, not their green.
 	vec3 mud_color = mix(vec3(dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.18, 0.98, 0.78), mud_tex.rgb, 0.2) * vec3(0.60, 0.49, 0.39) * mix(1.1, 0.75, dirt_amount);
 	// Dry film: settles on the flats, sticks low on the sides, wiped thin on edges.
-	float film = (0.10 + dirt_amount * 0.95) * (low * 0.62 + flat_top * 0.34 + 0.06) * mix(0.45, 1.25, fine * 0.5 + mark.a * 0.5) * (1.0 - mask.b * 0.6);
+	float film = (0.10 + dirty * 0.85) * (low * 0.70 + flat_top * 0.38 + 0.10) * mix(0.45, 1.25, fine * 0.5 + mark.a * 0.5) * (1.0 - mask.b * 0.6);
+	// Thick in some places and brushed off in others, and on the sides drawn
+	// into streaks by dew and the odd shower.
+	film *= mix(mix(0.35, 1.65, smoothstep(0.30, 0.70, broad * 0.45 + mid * 0.55)), 0.75 + 0.5 * broad, flat_top * 0.65);
+	float streaked = noise2(vec2(flat_at.x * 5.3 + seed, flat_at.y * 0.30)) * 0.6 + noise2(vec2(flat_at.x * 14.0 - seed, flat_at.y * 0.55)) * 0.4;
+	film *= mix(1.0, mix(0.35, 1.75, smoothstep(0.34, 0.66, streaked)), upright * (1.0 - solid));
 	// It gathers in the gaps, along the folds and under whatever overhangs.
 	float recess = clamp(mask.g * 0.8 + (1.0 - mask.r) * 0.9, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
 	film = clamp(film + recess * (0.12 + 0.55 * dirt_amount) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
@@ -363,7 +389,10 @@ void fragment() {
 		// Never quite flat: years of leaning, slamming and hammering out.
 		vec2 e = vec2(0.03, 0.0);
 		vec2 wave = vec2(noise2((metres + e.xy) * 0.42) - noise2((metres - e.xy) * 0.42), noise2((metres + e.yx) * 0.42) - noise2((metres - e.yx) * 0.42));
-		bump += wave * 0.10 * (1.0 + 2.0 * wear);
+		bump += wave * 0.17 * (1.0 + 1.5 * wear);
+		vec2 slow = vec2(noise2((metres + e.xy * 3.0) * 0.13) - noise2((metres - e.xy * 3.0) * 0.13), noise2((metres + e.yx * 3.0) * 0.13) - noise2((metres - e.yx * 3.0) * 0.13));
+		bump += slow * 0.16;
+		bump += dings(metres * 3.1, 0.34 + 0.3 * wear) * 0.20 + dings(metres * 7.7 + 3.3, 0.16 + 0.2 * wear) * 0.16;
 		bump += (flake.rg * 2.0 - 1.0) * clamp(lifting * 0.8 + 0.05 + 0.5 * rust * step(rot, ROT + 0.05), 0.0, 1.0);
 	}
 	bump = mix(bump, rust_bump.rg * 2.0 - 1.0, rust * 0.75);
