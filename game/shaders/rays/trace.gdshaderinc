@@ -22,7 +22,7 @@ const float MIRROR_REACH = 160.0;
 const float BOUNCE_REACH = 14.0;
 const float MIRROR_CAP = 24.0; // stray bright rays would sparkle
 const float BOUNCE_CAP = 6.0;
-const float SKY_CAP = 0.5;
+const float SKY_CAP = 2.5; // times the sky's energy: 0.5 at night
 const float SUN_REACH = 120.0; // the grandstand is the tallest thing about
 
 const uint SOLID = 0x01; // as in ray_scene.gd
@@ -39,7 +39,9 @@ vec3 sky_light(vec3 dir) {
 	vec2 uv = vec2(atan(dir.x, -dir.z) / (2.0 * PI), acos(clamp(dir.y, -1.0, 1.0)) / PI);
 	// The moon in the picture is far brighter than anything a stray ray should
 	// add or take away; the scene has a light of its own for it.
-	return min(textureLod(sky_panorama, vec2(fract(uv.x), uv.y), 0.0).rgb * frame.sky.x, vec3(SKY_CAP));
+	// All channels alike, or a bright blue sky would leave blue behind.
+	vec3 light = textureLod(sky_panorama, vec2(fract(uv.x), uv.y), 0.0).rgb;
+	return light * min(1.0, SKY_CAP / max(max(light.r, max(light.g, light.b)), 1e-4)) * frame.sky.x;
 }
 
 vec3 unfold(uint bits) {
