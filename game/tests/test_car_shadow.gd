@@ -59,7 +59,7 @@ func test_car_shadow_dented_nose_shortens_the_shadow() -> void:
 
 	# Assert
 	assert_true(_shape(car).position.z > before.position.z + 0.2, "the shadow kept its nose")
-	_assert_fits(car)
+	assert_true(absf(_shape(car).position.z - _panels(car).position.z) < 0.02, "the shadow's nose isn't where the car's is")
 
 
 func test_car_shadow_loose_bumper_casts_for_itself_until_put_back() -> void:
