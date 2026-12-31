@@ -318,6 +318,22 @@ TEST_SUITE("Crush") {
         CHECK(rgba[4] == 0);
     }
 
+    TEST_CASE("one bent vertex among untouched ones is the only one marked") {
+        // Arrange
+        const std::vector<Float3> original(3, Float3{0.0f, 1.0f, 0.0f});
+        auto normals = original;
+        normals[1] = {0.6f, 0.8f, 0.0f};
+        std::vector<std::uint8_t> rgba(12, 7);
+
+        // Act
+        dh::damage::pack_damage_mask(normals.data(), original.data(), nullptr, 3, 1.0, rgba.data());
+
+        // Assert
+        CHECK(rgba[0] == 0);
+        CHECK(rgba[4] == doctest::Approx(std::acos(0.8) * 255.0).epsilon(0.02));
+        CHECK(rgba[8] == 0);
+    }
+
     TEST_CASE("bodywork drawn too deep is fitted to the metal, and stays there") {
         // A nose drawn 0.5 m in where the metal only gave 0.15.
         std::vector<Float3> original;
