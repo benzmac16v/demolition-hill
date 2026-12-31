@@ -12,6 +12,8 @@ rust.png, mud.png            colour, with the height in alpha
 rust_normal.png, mud_normal.png   RG normal, B roughness
 marks.png        R chips to bare metal (as a distance, like flakes), G scratches,
                  B runs, A smudges in the shine
+vinyl.png, weave.png   for car_interior_photo.gdshader: RG normal, B how light
+                 against the average (0.5), A roughness
 """
 import sys
 
@@ -65,3 +67,7 @@ save("mud_normal", scan("Ground023", "NormalGL", 1024)[..., :2], scan("Ground023
 bare = scan("PaintedMetal004", "Metalness") > 0.5
 print("chip share", bare.mean())
 save("marks", field(bare, 40), level(scan("Scratches003", "Opacity"), 1, 99.7), scan("Leaking001", "Opacity"), level(scan("PaintedMetal012", "Roughness")))
+
+for name, source in (("vinyl", "Leather028"), ("weave", "Fabric030")):
+    light = scan(source, "Color", 1024).mean(-1)
+    save(name, scan(source, "NormalGL", 1024)[..., :2], light / light.mean() * 0.5, scan(source, "Roughness", 1024))
