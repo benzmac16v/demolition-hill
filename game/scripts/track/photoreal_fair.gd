@@ -279,7 +279,7 @@ const CROWD_FOLDER := FOLDER + "people/"
 ## The stand is seated in stretches this long, and each swaps to simpler
 ## people as it gets further off than these.
 const CROWD_SECTION := 7.0
-const CROWD_RANGES := [13.0, 36.0]
+const CROWD_RANGES := [18.0, 48.0]
 ## The seat a person is built on is this far above the step.
 const SEAT := 0.46
 

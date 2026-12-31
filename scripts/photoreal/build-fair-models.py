@@ -205,7 +205,8 @@ def stand_bay():
     for x in (-0.75, 0.75):
         tube((x, top - 0.25, back), (x, top + 1.08, back), 0.025, "galv")
     # What's behind: the frame that carries it all.
-    box((wide - 0.012, seat(TIERS - 1) - 0.1, 0.12), (0, (seat(TIERS - 1) - 0.1) / 2, TIERS * 1.2 - 0.67), "concrete", cut=0.8, dirt=lambda p: 0.8 - p.y * 0.2)
+    # Whole width, or daylight shows through the joints.
+    box((wide + 0.01, seat(TIERS - 1) - 0.1, 0.12), (0, (seat(TIERS - 1) - 0.1) / 2, TIERS * 1.2 - 0.67), "concrete", cut=0.8, dirt=lambda p: 0.8 - p.y * 0.2)
     finish(OUT / "stand_bay.glb", ao=0.8)
 
 

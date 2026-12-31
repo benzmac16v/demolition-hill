@@ -125,6 +125,19 @@ void fragment() {
 	vec3 albedo = colour.rgb;
 	// The cloth in the texture is half grey, to be dyed.
 	albedo = mix(albedo, albedo * who.rgb * 2.0, detail.b);
+	bool cap = UV.x > 0.875 && UV.y > 0.375 && UV.y < 0.5;
+	if (cap && pick(who.a, 12.0) < 0.6) {
+		// Not everyone's has a white front.
+		albedo = mix(albedo * who.rgb * 1.7, albedo, detail.b);
+	}
+	if (cloth && detail.b < 0.5) {
+		// Half of them came in something other than blue jeans.
+		float denim = smoothstep(0.004, 0.03, albedo.b - albedo.r);
+		float other = pick(who.a, 9.0);
+		float grey = dot(albedo, vec3(0.3, 0.55, 0.15));
+		vec3 cut = other < 0.62 ? vec3(0.42) : (other < 0.8 ? vec3(1.75, 1.35, 0.85) : vec3(0.95, 0.95, 0.7));
+		albedo = mix(albedo, grey * cut, denim * step(0.42, other));
+	}
 	if (face) {
 		// Some catch the sun more than others.
 		albedo *= mix(vec3(0.82, 0.76, 0.72), vec3(1.0), pick(who.a, 6.0));

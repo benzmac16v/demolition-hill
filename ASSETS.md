@@ -59,6 +59,7 @@ Used only with `--photoreal=fair`. Scans were repacked by
 | `game/assets/photoreal/fair/props/wooden_crate_02*` | James Ray Cock, Jurita Burger | [Poly Haven: wooden crate 02](https://polyhaven.com/a/wooden_crate_02) | CC0 1.0 |
 | `game/assets/photoreal/fair/props/trashbag*` | Benny Weimer | [Poly Haven: trashbag](https://polyhaven.com/a/trashbag) | CC0 1.0 |
 | `game/assets/photoreal/fair/textures/chain_link.webp` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/textures/stand_name.jpg` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/textures/stalls.jpg` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/signs/signs.jpg` | This project | Drawn by `scripts/build-signs.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/models/` | This project | Made by `scripts/photoreal/build-fair-models.py` | CC-BY-SA 4.0 |
