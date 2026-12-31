@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://vmwvfbtrfkw6"
-path="res://.godot/imported/wagon.glb-a3a786c191bfaf4f1f7194025ef4a5a1.scn"
+uid="uid://36ut6h11shys"
+path="res://.godot/imported/parked_hatch_far.glb-f9e659bfcf7088bacc10cd864265ec01.scn"
 
 [deps]
 
-source_file="res://assets/photoreal/fair/models/wagon.glb"
-dest_files=["res://.godot/imported/wagon.glb-a3a786c191bfaf4f1f7194025ef4a5a1.scn"]
+source_file="res://assets/photoreal/fair/models/parked_hatch_far.glb"
+dest_files=["res://.godot/imported/parked_hatch_far.glb-f9e659bfcf7088bacc10cd864265ec01.scn"]
 
 [params]
 

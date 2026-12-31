@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/weather.gdshaderinc"
+#include "res://shaders/include/spill.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -159,6 +160,7 @@ void fragment() {
 	SPECULAR = 0.4;
 	AO = mix(0.25, 1.0, worn.r) * mix(1.0, orm.r, 0.7);
 	AO_LIGHT_AFFECT = 0.35;
+	EMISSION = spilled(ALBEDO, world_up, world_pos, 0.3) * AO;
 	NORMAL_MAP = vec3(lean * (1.0 - smoothed) * 0.5 + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 1.0;
 }

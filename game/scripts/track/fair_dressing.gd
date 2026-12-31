@@ -1045,7 +1045,7 @@ func _build_clutter() -> void:
 	PhotorealFairground.back_lots(self, _track, beyond, func(at: Vector3) -> bool:
 		var coords := _track.track_coords(at)
 		return absf(coords.y) > beyond + 0.3 and _track.is_clear(at, coords.x, beyond - _track.track_width * 0.5 + 0.3) and not _in_stand(at) \
-			and taken.all(func(other: Vector3) -> bool: return at.distance_to(other) > 4.5))
+			and taken.all(func(other: Vector3) -> bool: return at.distance_to(other) > 4.5), _look.lamps if _light_budget() >= 16 else 0.0)
 	if _look.lamps > 0.0:
 		PhotorealFairground.still_lamp_shadows(self)
 
@@ -1077,7 +1077,7 @@ func _build_parking() -> void:
 	var paints := [Color(0.5, 0.5, 0.51), Color(0.03, 0.03, 0.035), Color(0.75, 0.75, 0.73), Color(0.3, 0.05, 0.04),
 		Color(0.06, 0.1, 0.24), Color(0.25, 0.27, 0.2), Color(0.55, 0.47, 0.34), Color(0.14, 0.15, 0.16)]
 	if PhotorealFair.on():
-		PhotorealFairground.parking(self, spots, paints, rng)
+		PhotorealFairground.parking(self, spots, rng)
 		return
 	var material := _material(Color.WHITE, 0.35)
 	material.vertex_color_use_as_albedo = true

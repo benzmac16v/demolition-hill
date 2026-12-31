@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled, alpha_to_coverage;
 
 #include "res://shaders/photoreal/crowd_common.gdshaderinc"
+#include "res://shaders/include/spill.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // rg = lean of the cloth, b = takes the dye, a = roughness.
@@ -258,5 +259,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * size;
+	// Those about the fair stand in what light the track throws out there.
+	EMISSION = who.a > 1.0 ? spilled(ALBEDO, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, 0.3) * open_sky : vec3(0.0);
 	//BAKED
 }

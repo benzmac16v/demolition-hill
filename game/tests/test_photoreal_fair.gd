@@ -194,3 +194,62 @@ func test_lamps_lit_leave_moving_things_out_of_the_shadows() -> void:
 		assert_true(not (casts and node.is_in_group(PhotorealFairground.MOVING)), "%s still casts" % node.name)
 		casting += int(casts)
 	assert_true(casting > 0, "the wheel's frame stands still and should cast")
+
+
+func test_parked_cars_each_drawn_near_and_far() -> void:
+	var fair := Node3D.new()
+	spawn(fair)
+	var cars: Array[Array] = []
+	for i in 40:
+		cars.append([PhotorealFairground.CARS.keys()[i % 4], Transform3D(Basis.IDENTITY, Vector3(i * 3.0, 0.0, 0.0)), Color.WHITE])
+	PhotorealFairground.park(fair, "ParkedCars", cars, RandomNumberGenerator.new())
+	var near := 0
+	var far := 0
+	for node: MultiMeshInstance3D in fair.get_children():
+		if String(node.name).ends_with("_far"):
+			far += node.multimesh.instance_count
+			assert_true(node.visibility_range_end > PhotorealFairground.CAR_SWAP * 2.0, "%s gone too soon" % node.name)
+		else:
+			near += node.multimesh.instance_count
+			assert_true(node.visibility_range_end >= PhotorealFairground.CAR_SWAP, "%s gone before its cars have swapped" % node.name)
+	assert_true(near == 40 and far == 40, "40 cars, but %d near and %d far" % [near, far])
+
+
+func test_parked_cars_swap_where_the_shader_does() -> void:
+	var source := FileAccess.get_file_as_string("res://shaders/photoreal/parked_swap.gdshaderinc")
+	assert_true(source.contains("const float SWAP = %.1f;" % PhotorealFairground.CAR_SWAP), "script and shader swap cars at different distances")
+
+
+func test_lot_laid_out_twice_differs() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var first := PhotorealFairground.lot_things(PhotorealFairground.LOTS.pit, rng)
+	var second := PhotorealFairground.lot_things(PhotorealFairground.LOTS.pit, rng)
+	assert_true(first != second, "the same yard twice")
+	assert_true(not first.any(func(thing: Array) -> bool: return thing[0].begins_with("?")), "a thing that may be missing kept its mark")
+
+
+func test_lots_stacked_things_always_rest_on_something() -> void:
+	for kind: String in PhotorealFairground.LOTS:
+		var plan: Array = PhotorealFairground.LOTS[kind]
+		for thing: Array in plan:
+			# A bale's origin is its middle.
+			var floor_level := 0.24 if thing[0].ends_with("bale") else 0.0
+			if thing.size() < 5 or thing[4] <= floor_level + 0.01:
+				continue
+			var held := plan.any(func(other: Array) -> bool:
+				var height: float = other[4] if other.size() > 4 else 0.0
+				var sure: bool = not other[0].begins_with("?") or thing[4] > 0.35 and height > 0.1
+				return sure and height < thing[4] and Vector2(other[1] - thing[1], other[2] - thing[2]).length() < 0.6)
+			assert_true(held, "%s in %s hangs in the air" % [thing[0], kind])
+
+
+func test_back_lots_lit_only_at_night_and_without_shadows() -> void:
+	var track := _track(true)
+	for lamps: float in [0.0, 1.0]:
+		var fair := Node3D.new()
+		spawn(fair)
+		PhotorealFairground.back_lots(fair, track, 22.0, func(_at: Vector3) -> bool: return true, lamps)
+		var lights := fair.find_children("*", "Light3D", true, false)
+		assert_true(lights.is_empty() == (lamps == 0.0), "%d lamps burning at %.0f" % [lights.size(), lamps])
+		assert_true(lights.all(func(light: Light3D) -> bool: return not light.shadow_enabled), "a back-lot lamp casts shadows")

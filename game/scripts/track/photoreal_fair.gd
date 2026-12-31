@@ -100,7 +100,11 @@ static func signs(tall: float) -> ShaderMaterial:
 
 # --- Models and what they're made of ----------------------------------------
 
-const CAR_PAINT := preload("res://shaders/photoreal/carpaint.gdshader")
+const PARKED := {
+	"parked_car": preload("res://shaders/photoreal/parked_car_near.gdshader"),
+	"parked_car_far": preload("res://shaders/photoreal/parked_car_far.gdshader"),
+	"parked_glass": preload("res://shaders/photoreal/parked_glass.gdshader"),
+}
 const SURFACE_SHADER := preload("res://shaders/photoreal/surface.gdshader")
 ## Materials by the name they have in the models. `scan` is a folder of
 ## textures, `tile` how many metres it covers; the rest are the shader's.
@@ -147,9 +151,6 @@ const GLASS := {
 	"amber": [Color(0.75, 0.28, 0.02), 0.8],
 	"red_lens": [Color(0.5, 0.02, 0.015), 0.8],
 	"tape": [Color(0.62, 0.05, 0.04), 0.0],
-	"tail_lamp": [Color(0.32, 0.012, 0.01), 0.0],
-	"car_lamp": [Color(0.75, 0.77, 0.78), 0.0],
-	"car_glass": [Color(0.012, 0.014, 0.015), 0.0],
 	"lining_glass": [Color(0.03, 0.035, 0.04), 0.0],
 	# These get what they show from PhotorealFairground.
 	"lamp": [Color(0.6, 0.6, 0.6), 0.0],
@@ -196,7 +197,7 @@ static func surface(title: String) -> Material:
 
 
 ## What stands out in the open and keeps its snow.
-const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote"]
+const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote", "parked_car", "parked_car_far", "parked_glass"]
 
 
 ## Dresses the crowd, the tents and the trailers for the snow track, or back
@@ -217,9 +218,9 @@ static func painted(title: String, color: Color) -> ShaderMaterial:
 
 
 static func _surface(title: String) -> Material:
-	if title == "carpaint":
+	if PARKED.has(title):
 		var paint := ShaderMaterial.new()
-		paint.shader = CAR_PAINT
+		paint.shader = PARKED[title]
 		paint.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		return paint
 	if THREADS.has(title):
