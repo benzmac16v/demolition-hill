@@ -72,6 +72,8 @@ func _ready() -> void:
 	_build_parking()
 	_build_tyre_stacks()
 	_build_grandstand()
+	if Photoreal.on("light") and _look.lamps > 0.0:
+		_light_the_straight()
 	_build_booths()
 	_build_props()
 	_build_ferris_wheel()
@@ -124,7 +126,7 @@ func _set_sky() -> void:
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
-			(sky.sky_material as ShaderMaterial).set_shader_parameter("brightest", 8.0)
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("brightest", 65504.0 if daytime == Conditions.Daytime.NIGHT else 8.0)
 		env.sky = sky
 		env.background_mode = Environment.BG_SKY
 		# Image-based ambient and reflections from the real sky.
@@ -365,6 +367,35 @@ func _build_towers() -> void:
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
 		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
+
+
+## Lamps along the edge of the stand's roof, for the track in front of it: the
+## roof keeps the towers' light behind it off.
+func _light_the_straight() -> void:
+	const APART := 16.0
+	const REACH := 52.0
+	var stand := _track.stand()
+	var along: Vector3 = (stand.back as Vector3).cross(Vector3.UP)
+	var count := maxi(roundi(stand.length / APART), 2)
+	for i in count:
+		var edge: Vector3 = stand.front + along * stand.length * ((i + 0.5) / count - 0.5) - stand.back * 0.9 \
+			+ Vector3.UP * (_seat_height(STAND_TIERS) + 3.1)
+		var lamp := SpotLight3D.new()
+		lamp.name = "StandLamp%d" % i
+		lamp.light_color = Color(1.0, 0.94, 0.82)
+		lamp.light_energy = 7.0 * _look.lamps
+		lamp.light_volumetric_fog_energy = 0.6
+		lamp.spot_range = REACH
+		lamp.spot_angle = 62.0
+		lamp.spot_attenuation = 0.9
+		add_child(lamp)
+		lamp.global_position = edge
+		lamp.look_at(edge - stand.back * 9.0 - Vector3.UP * 6.0, Vector3.UP)
+		var housing := _box(lamp, Vector3(0.5, 0.32, 0.2), Vector3(0.0, 0.0, 0.16), Color(0.16, 0.16, 0.17))
+		housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var glass := _box(lamp, Vector3(0.42, 0.24, 0.02), Vector3(0.0, 0.0, 0.05), Color.WHITE)
+		glass.material_override = _glow_material(Color(1.0, 0.95, 0.85), 6.0 * _look.lamps)
+		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## The nearest place from `distance` on with room for a tower outside the
