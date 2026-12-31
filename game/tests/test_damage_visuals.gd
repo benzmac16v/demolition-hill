@@ -298,3 +298,21 @@ func test_fallen_part_keeps_its_shape_when_the_car_is_dented_again() -> void:
 	assert_true(own.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] != before, "the bumper put back didn't bend")
 	assert_true(fallen.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == before, "the one on the track bent with it")
 	piece.debris.free()
+
+
+func test_engine_smoke_thins_out_round_the_camera() -> void:
+	# Arrange
+	var car := _damaged_car()
+
+	# Act
+	car.set_damage_state(PackedByteArray([45, 80, 80, 80, 22, 0, 100, 100, 100, 100]))
+	await tree.process_frame
+	await tree.process_frame
+
+	# Assert
+	var plumes := car.find_children("*", "GPUParticles3D", true, false).filter(
+		func(p: GPUParticles3D) -> bool: return p.emitting and p.position.z < -1.0)
+	assert_true(plumes.size() == 2, "%d plumes from a boiling, smoking engine" % plumes.size())
+	for plume: GPUParticles3D in plumes:
+		var look := (plume.draw_pass_1 as QuadMesh).material as BaseMaterial3D
+		assert_true(look.distance_fade_mode != BaseMaterial3D.DISTANCE_FADE_DISABLED and look.distance_fade_max_distance > 4.0, "smoke hides the track from the driver")
