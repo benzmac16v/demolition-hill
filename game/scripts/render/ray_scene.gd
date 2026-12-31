@@ -10,7 +10,7 @@ class_name RayScene
 extends Node
 
 ## Shaders that open holes where the vertex colour is clear.
-const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite"]
+const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite", "car_paint_photo"]
 ## Shaders whose vertex colours are a code for something else, not a colour.
 const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground"]
 ## Marks the detailed one of two figures; rays make do with the other.
@@ -19,7 +19,7 @@ const FINER := &"finer"
 const APART := &"apart"
 ## Not worth a ray: too small, too many.
 const LEFT_OUT := ["cigarette_smoke", "grass_blades"]
-const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22)}
+const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "car_tire_photo": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22)}
 const MAIN_TEXTURE := {"track_dirt": "groove_albedo", "track_asphalt": "a_albedo", "track_snow": "packed_albedo", "terrain_ground": "a_albedo",
 	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex"}
 const TINT := {"track_dirt": "clay_tint", "track_asphalt": "tint", "terrain_ground": "tint", "wall_concrete": "tint"}
@@ -287,7 +287,7 @@ static func look_of(node: GeometryInstance3D, material: Material, average: Calla
 			look.color = (look.color as Color).lerp(Color.WHITE * (look.color as Color).get_luminance(), 0.3) * 0.65
 		elif kind == "trailer_deck":
 			look.metal = 0.5
-	elif kind == "car_lamp":
+	elif kind in ["car_lamp", "car_lamp_photo"]:
 		look.color = Color(0.2, 0.2, 0.2)
 		look.glow = Color.WHITE * LAMP_GLOW
 	else:

@@ -59,7 +59,7 @@ func _add(mesh: MeshInstance3D) -> void:
 		return
 	var path := material.shader.resource_path.get_file()
 	var painted := path.begins_with("car_paint") or path.begins_with("car_panel") or path.begins_with("car_art")
-	var bends := path in ["car_chrome.gdshader", "car_lamp.gdshader", "car_trim.gdshader", "car_interior.gdshader"]
+	var bends := path in ["car_chrome.gdshader", "car_lamp.gdshader", "car_lamp_photo.gdshader", "car_trim.gdshader", "car_interior.gdshader"]
 	if not painted and not bends:
 		return
 	var at := mesh.transform

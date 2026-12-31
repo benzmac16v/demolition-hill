@@ -26,6 +26,12 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/snow006/` | ambientCG | [Snow006](https://ambientcg.com/a/Snow006) | CC0 1.0 |
 | `game/assets/textures/snow010a/` | ambientCG | [Snow010A](https://ambientcg.com/a/Snow010A) | CC0 1.0 |
 | `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
+| `game/assets/photoreal/sedan.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png` | This project | Made by `scripts/photoreal/sedan_maps.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/flakes.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal009](https://ambientcg.com/a/PaintedMetal009) | CC0 1.0 |
+| `game/assets/photoreal/marks.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal004](https://ambientcg.com/a/PaintedMetal004), [PaintedMetal012](https://ambientcg.com/a/PaintedMetal012), [Scratches003](https://ambientcg.com/a/Scratches003), [Leaking001](https://ambientcg.com/a/Leaking001) | CC0 1.0 |
+| `game/assets/photoreal/rust.png`, `rust_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Rust005](https://ambientcg.com/a/Rust005) | CC0 1.0 |
+| `game/assets/photoreal/mud.png`, `mud_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Ground023](https://ambientcg.com/a/Ground023) | CC0 1.0 |
 
 Each texture set was repacked from the source's colour, OpenGL normal,
 ambient occlusion, roughness and displacement maps into `albedo.jpg`,

@@ -61,6 +61,8 @@ func _ready() -> void:
 	rng.seed = hash(name) ^ number
 	dirt = rng.randf_range(0.2, 0.5)
 	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
+	if PhotorealCar.wanted(body_style):
+		PhotorealCar.dress_wheels(self)
 	if audio_enabled:
 		var audio := CarAudio.new()
 		audio.name = "Audio"

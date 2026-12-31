@@ -368,7 +368,9 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 	car.add_child(details)
 	var arch := arch_for(car)
 	var model := CarModels.find(STYLE_NAMES[style].to_lower()) if CarCatalog.is_ours(style) else ModModels.car(style)
-	if not model.is_empty():
+	if PhotorealCar.wanted(style) and body != null and cabin != null:
+		PhotorealCar.build(car as DHVehicle, body, cabin, details, p, arch, number, rng)
+	elif not model.is_empty():
 		_apply_model(model, body, cabin, details, p, arch, number, rng)
 	else:
 		if body != null:
@@ -2009,6 +2011,8 @@ static func panel_material() -> ShaderMaterial:
 
 ## The same with a modelled panel's picture laid over the paint, if it has one.
 static func art_material(skin: MeshInstance3D) -> ShaderMaterial:
+	if skin.has_meta("photoreal"):
+		return PhotorealCar.material(skin.get_meta("art") if skin.has_meta("art") else null)
 	if not skin.has_meta("art"):
 		return panel_material()
 	var art: Texture2D = skin.get_meta("art")
@@ -2024,6 +2028,7 @@ static func art_material(skin: MeshInstance3D) -> ShaderMaterial:
 
 static func forget_art(art: Texture2D) -> void:
 	_art_materials.erase(art)
+	PhotorealCar.forget_art(art)
 
 
 ## Swaps the scene's plain cylinders for tyres with sidewalls and tread on

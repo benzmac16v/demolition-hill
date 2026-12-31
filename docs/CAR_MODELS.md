@@ -142,6 +142,20 @@ A model without vertex colours is painted all over.
 - **Details:** at most about 5,000 triangles, ideally in one or two
   materials (each material is a draw call, and there can be 16 cars).
 
+## The photoreal trial
+
+`-- --photoreal=car` swaps the sedan for a modelled one with scanned materials
+(`PhotorealCar`, `car_paint_photo.gdshader`). It breaks the budgets above on
+purpose: `Body` and `Cabin` have about 18,700 triangles, though coarser versions
+for a distance come with them. To rebuild it, with Blender, numpy, scipy and
+Pillow (`AO.png` is made by the first command and read by the second):
+
+```sh
+blender -b -P scripts/photoreal/sedan_mesh.py -- game/assets/photoreal/sedan.glb AO.png
+python3 scripts/photoreal/sedan_maps.py game/assets/photoreal AO.png
+python3 scripts/photoreal/wear_maps.py SCANS game/assets/photoreal   # the ambientCG sets in ASSETS.md
+```
+
 ## Licensing and look
 
 - **Licence:** CC0, CC-BY 4.0 or CC-BY-SA 4.0. Record the author, source and

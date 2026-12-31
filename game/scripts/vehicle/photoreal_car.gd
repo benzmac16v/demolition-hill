@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The photoreal trial's sedan (--photoreal=car): a modelled body with scanned
+# materials in place of the generated one. Its pieces get the same names and
+# LooseParts metadata as a generated car's, so denting, torn-off wings, lids and
+# bumpers, lights, mud and paint jobs all work as they do there. The model and
+# its sheets come from scripts/photoreal/.
+class_name PhotorealCar
+extends RefCounted
+
+const FOLDER := "res://assets/photoreal/"
+const MODEL := FOLDER + "sedan.glb"
+const SHADER := preload("res://shaders/car_paint_photo.gdshader")
+const LAMP_SHADER := preload("res://shaders/car_lamp_photo.gdshader")
+const WHEEL_SHADER := preload("res://shaders/car_tire_photo.gdshader")
+const MAPS := {"sheet_normal": "sheet_normal", "sheet_mask": "sheet_mask", "flakes": "flakes", "marks": "marks",
+	"rust_map": "rust", "rust_normal": "rust_normal", "mud_map": "mud", "mud_normal": "mud_normal"}
+## Where the panels part (scripts/photoreal/sedan_shape.py).
+const HOOD_BACK := -1.03
+const REAR_DOOR := 1.13
+
+## Test hook: as if started with --photoreal=car.
+static var forced := false
+static var _meshes := {}
+static var _materials := {}  # paint job or null -> ShaderMaterial
+static var _lamp_material: ShaderMaterial
+static var _wheel_material: ShaderMaterial
+
+
+static func wanted(style: int) -> bool:
+	return style == CarBodyBuilder.Style.SEDAN and (forced or Photoreal.on("car"))
+
+
+## Fills in for everything CarBodyBuilder generates.
+static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, details: Node3D, p: Dictionary, arch: Vector4, number: int, rng: RandomNumberGenerator) -> void:
+	var kinds := CarBodyBuilder.pick_panels(rng)
+	var value := clampi(number, 0, 99)
+	var tens := floorf(value / 10.0) if value > 9 else -1.0
+	var ones := float(value % 10)
+	_wear(body, "Body", kinds)
+	body.transform = Transform3D.IDENTITY
+	body.set_instance_shader_parameter("number", Vector4(-0.33, 0.0, tens, ones))
+	body.set_instance_shader_parameter("tear_zone", Vector4(HOOD_BACK, REAR_DOOR + 0.1, 0.0, 0.0))
+	_wear(cabin, "Cabin", [0, 0, 0, 0, 0, 0])
+	cabin.transform = Transform3D.IDENTITY
+	cabin.set_surface_override_material(0, null)
+	cabin.set_instance_shader_parameter("cabin_dims", Vector4.ZERO)
+	cabin.set_instance_shader_parameter("number", Vector4(0.37, 0.0, tens, ones))
+	var half: float = p.length * 0.5
+	# [holder, mesh's node, mesh, zone, pops at, tears off at, opens to, air]
+	for lid in [["HoodPanel", "Hood", "Hood", Car.Zone.FRONT, 60.0, 16.0, 1.45, 1.0], ["TrunkPanel", "TrunkLid", "Trunk", Car.Zone.REAR, 55.0, 6.0, 1.3, 0.15]]:
+		var bounds := mesh_of(lid[2]).get_aabb()
+		var hood: bool = lid[2] == "Hood"
+		var hinge := Vector3(0.0, bounds.end.y - 0.02, bounds.end.z if hood else bounds.position.z)
+		_piece(details, lid[0], [_part(lid[1], lid[2], kinds)], {"zone": lid[3], "hinge": hinge, "reach": Vector3(0.0, -0.06, -bounds.size.z if hood else bounds.size.z),
+			"axis": Vector3.RIGHT, "dangle_at": lid[4], "drop_at": lid[5], "max_angle": lid[6], "lift": true, "air": lid[7]})
+	for i in 4:
+		var name: String = CarBodyBuilder.WHEEL_NAMES[i]
+		var bounds := mesh_of("Wing" + name).get_aabb()
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var seam := bounds.end.z if i < 2 else bounds.position.z
+		_piece(details, "Wing" + name, [_part("Wing", "Wing" + name, kinds)], {"zone": Car.Zone.WHEEL_FL + i, "hinge": Vector3(side * p.half_width, 0.0, seam),
+			"reach": Vector3(0.0, 0.0, (bounds.position.z if i < 2 else bounds.end.z) - seam), "axis": Vector3.UP, "dangle_at": -1.0, "drop_at": 80.0,
+			"max_angle": 0.1, "tears": true, "end_zone": Car.Zone.FRONT if i < 2 else Car.Zone.REAR})
+	var span: float = p.half_width - 0.12
+	for bumper in [["FrontBumper", Car.Zone.FRONT, -half], ["RearBumper", Car.Zone.REAR, half]]:
+		var meshes: Array[MeshInstance3D] = [_part("PaintTrim", bumper[0], kinds)]
+		if bumper[0] == "FrontBumper":
+			meshes.append(_lamps("FrontBumperLamps"))
+		_piece(details, bumper[0], meshes, {"zone": bumper[1], "hinge": Vector3(span, -0.215, bumper[2]), "reach": Vector3(-2.0 * span, 0.0, 0.0),
+			"axis": Vector3.BACK, "dangle_at": 50.0, "drop_at": 12.0, "max_angle": 1.0})
+	var mirror := mesh_of("MirrorL").get_aabb()
+	_piece(details, "MirrorL", [_part("PaintTrim", "MirrorL", kinds)], {"zone": Car.Zone.LEFT, "hinge": Vector3(mirror.end.x, mirror.position.y, mirror.get_center().z),
+		"reach": Vector3(-0.12, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 70.0, "drop_at": 35.0, "max_angle": 1.75})
+	_piece(details, "Exhaust", [_part("PaintTrim", "Exhaust", kinds)], {"zone": Car.Zone.REAR, "hinge": Vector3(0.55, -0.43, half - 0.4), "reach": Vector3(0.0, 0.0, 0.4),
+		"axis": Vector3.RIGHT, "dangle_at": 62.0, "drop_at": 25.0, "max_angle": 1.0})
+	details.add_child(_part("PaintTrim", "Fittings", kinds))
+	details.add_child(_lamps("Lamps"))
+	# A little narrower than the generated car's: this one's doors are pressed in
+	# below the crease, and the door cards must stay behind them.
+	var room := p.duplicate(true)
+	room.cabin["half_width"] = float(p.cabin.half_width) - 0.05
+	CabInterior.install(details, null, room, arch, false, rng)
+	if arch.w > 0.0:
+		RunningGear.install(details, p, arch, absf(car.get_wheel_transform(0).origin.x), rng)
+
+
+## Modelled wheels in place of those CarBodyBuilder.dress_wheels fitted, which has
+## also picked their colour, tyres and which of them kept their cover.
+static func dress_wheels(car: Node3D) -> void:
+	if _wheel_material == null:
+		_wheel_material = ShaderMaterial.new()
+		_wheel_material.shader = WHEEL_SHADER
+		for map: String in ["flakes", "marks", "rust_map", "mud_map", "mud_normal"]:
+			_wheel_material.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
+		_wheel_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	for wheel: String in CarBodyBuilder.WHEEL_NAMES:
+		var tire := car.get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
+		if tire == null:
+			continue
+		var look: Vector2 = tire.get_instance_shader_parameter("wheel_look")
+		tire.mesh = mesh_of("WheelCover" if look.x > 0.5 else "WheelSteel")
+		tire.material_override = _wheel_material
+		# Modelled with its outside to the right.
+		tire.transform = Transform3D(Basis(Vector3.UP, PI if wheel.ends_with("L") else 0.0), Vector3.ZERO)
+
+
+## The material all of its metal is drawn with; `art` is a paint job's sheet.
+static func material(art: Texture2D = null) -> ShaderMaterial:
+	if not _materials.has(art):
+		var made := ShaderMaterial.new()
+		made.shader = SHADER
+		for map: String in MAPS:
+			made.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
+		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		made.set_shader_parameter("digits", load("res://assets/textures/numbers/digits.png"))
+		if art != null:
+			made.set_shader_parameter("art", art)
+		_materials[art] = made
+	return _materials[art]
+
+
+static func forget_art(art: Texture2D) -> void:
+	_materials.erase(art)
+
+
+static func lamp_material() -> ShaderMaterial:
+	if _lamp_material == null:
+		_lamp_material = ShaderMaterial.new()
+		_lamp_material.shader = LAMP_SHADER
+		_lamp_material.set_shader_parameter("marks", load(FOLDER + "marks.png"))
+	return _lamp_material
+
+
+## A piece of the model, in car space, with coarser versions for a distance.
+## They only leave out vertices, so they still fit once the metal is dented:
+## DamageVisuals passes them on (see "lods").
+static func mesh_of(title: String) -> ArrayMesh:
+	if _meshes.is_empty():
+		var scene := (load(MODEL) as PackedScene).instantiate()
+		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_meshes[str(node.name)] = _with_lods(node.mesh.surface_get_arrays(0))
+		scene.free()
+	return _meshes[title]
+
+
+static func _with_lods(arrays: Array) -> ArrayMesh:
+	var maker := ImporterMesh.new()
+	maker.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	maker.generate_lods(25.0, 60.0, [])
+	var lods := {}
+	for i in maker.get_surface_lod_count(0):
+		lods[maker.get_surface_lod_size(0, i)] = maker.get_surface_lod_indices(0, i)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+	mesh.set_meta("lods", lods)
+	return mesh
+
+
+static func _wear(instance: MeshInstance3D, title: String, kinds: Array[int]) -> void:
+	instance.mesh = mesh_of(title)
+	instance.set_meta("photoreal", true)
+	instance.material_override = material()
+	instance.set_instance_shader_parameter("side_panels", Vector4(kinds[0], kinds[1], kinds[2], kinds[3]))
+	instance.set_instance_shader_parameter("panel", Vector4(0.0, 0.0, kinds[4], kinds[5]))
+
+
+static func _part(title: String, mesh: String, kinds: Array[int]) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = title
+	_wear(instance, mesh, kinds)
+	return instance
+
+
+static func _lamps(mesh: String) -> MeshInstance3D:
+	var lenses := MeshInstance3D.new()
+	lenses.name = "Lamps"
+	lenses.mesh = mesh_of(mesh)
+	lenses.material_override = lamp_material()
+	lenses.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return lenses
+
+
+static func _piece(details: Node3D, title: String, meshes: Array, meta: Dictionary) -> void:
+	CarBodyBuilder._add_piece(details, title, meshes, meta)
