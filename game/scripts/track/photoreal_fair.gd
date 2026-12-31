@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What the walls, the fairground, the trailer and the crowd are made of in the
+# photorealistic assets trial (--photoreal=fair, see Photoreal). The usual
+# builders decide where everything goes and what's solid; they come here for
+# another mesh or material. Assets: game/assets/photoreal/fair, see ASSETS.md.
+class_name PhotorealFair
+extends RefCounted
+
+const FOLDER := "res://assets/photoreal/fair/"
+const WALL_SHADER := preload("res://shaders/photoreal/wall.gdshader")
+const SIGN_SHADER := preload("res://shaders/photoreal/wall_sign.gdshader")
+## Panels are cast this much short of each other.
+const JOINT := 0.012
+const CHAMFER := 0.03
+
+## For tests: true or false instead of asking the command line.
+static var forced: Variant = null
+static var _cache := {}
+
+
+static func on() -> bool:
+	return Photoreal.on("fair") if forced == null else forced
+
+
+static func texture(set_name: String, map: String) -> Texture2D:
+	return load(FOLDER + "textures/%s/%s.jpg" % [set_name, map])
+
+
+# --- Walls ------------------------------------------------------------------
+
+static func _wall_material(shader: Shader, tall: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	for map in ["albedo", "normal", "orm"]:
+		material.set_shader_parameter(map + "_tex", texture("concrete_wall_007", map))
+	for map in ["albedo", "normal"]:
+		material.set_shader_parameter("worn_" + map, texture("dirty_concrete", map))
+		material.set_shader_parameter("mud_" + map, load(SurfaceMaterials.TEXTURES + "muddytracks/%s.jpg" % map))
+	material.set_shader_parameter("mud_height", load(SurfaceMaterials.TEXTURES + "muddytracks/orh.jpg"))
+	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	material.set_shader_parameter("top", tall)
+	return material
+
+
+## The barrier as separate panels. `places` are the solid boxes, as
+## RaceTrack stands them: a metre long, scaled to length.
+static func walls(places: Array[Transform3D], thickness: float, tall: float, footing: float) -> MultiMeshInstance3D:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = _panel(thickness, tall + footing)
+	multimesh.instance_count = places.size()
+	for i in places.size():
+		var length := places[i].basis.z.length()
+		# The solid ones overlap by 15 cm, these stop just short.
+		multimesh.set_instance_transform(i, places[i].scaled_local(Vector3(1.0, 1.0, (length - 0.15 - JOINT) / length)))
+	var walls := MultiMeshInstance3D.new()
+	walls.multimesh = multimesh
+	var material := _wall_material(WALL_SHADER, tall)
+	material.set_shader_parameter("footing", footing)
+	walls.material_override = material
+	return walls
+
+
+## A metre of barrier with its corners taken off, never outside the solid box,
+## and a narrower core that's seen through the joints.
+static func _panel(thickness: float, height: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x := thickness * 0.5
+	var y := height * 0.5
+	var outline := [Vector2(-x, -y), Vector2(-x, y - CHAMFER), Vector2(-x + CHAMFER, y), Vector2(x - CHAMFER, y), Vector2(x, y - CHAMFER), Vector2(x, -y)]
+	_extrude(st, outline, 0.5)
+	var inner := x - 0.05
+	_extrude(st, [Vector2(-inner, -y), Vector2(-inner, y - 0.05), Vector2(inner, y - 0.05), Vector2(inner, -y)], 0.53)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _extrude(st: SurfaceTool, outline: Array, half: float) -> void:
+	st.set_smooth_group(-1)
+	for i in outline.size() - 1:
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[i + 1]
+		for corner in [[a, half], [a, -half], [b, -half], [a, half], [b, -half], [b, half]]:
+			st.add_vertex(Vector3(corner[0].x, corner[0].y, corner[1]))
+	for end: float in [-1.0, 1.0]:
+		for i in range(1, outline.size() - 1):
+			var fan := [outline[0], outline[i], outline[i + 1]] if end > 0.0 else [outline[0], outline[i + 1], outline[i]]
+			for point: Vector2 in fan:
+				st.add_vertex(Vector3(point.x, point.y, end * half))
+
+
+static func signs(tall: float) -> ShaderMaterial:
+	var material := _wall_material(SIGN_SHADER, tall)
+	material.set_shader_parameter("signs", load(FOLDER + "signs/signs.jpg"))
+	material.set_shader_parameter("middle", tall * 0.54)
+	material.set_shader_parameter("size", TrackDetails.SIGN_SIZE)
+	return material
+
+
+# --- Models and what they're made of ----------------------------------------
+
+const SURFACE_SHADER := preload("res://shaders/photoreal/surface.gdshader")
+## Materials by the name they have in the models. `scan` is a folder of
+## textures, `tile` how many metres it covers; the rest are the shader's.
+const SURFACES := {
+	"steel": {"scan": "rusty_metal_04", "tint": Color(0.05, 0.052, 0.055), "painted": 1.0, "gloss": 0.45, "wear": 0.36, "dirt": 0.8},
+	"yellow": {"scan": "rusty_metal_04", "tint": Color(0.56, 0.36, 0.04), "painted": 1.0, "gloss": 0.4, "wear": 0.62, "dirt": 0.7},
+	"plate": {"scan": "diamondplate008c", "tile": 1.1, "metal": 0.8, "tint": Color(0.62, 0.62, 0.64), "wear": 0.3, "dirt": 0.95, "tracks": 1.0},
+	"rust": {"scan": "rusty_metal_04", "metal": 0.35, "wear": 0.6, "dirt": 0.7},
+	"planks": {"scan": "weathered_planks", "tint": Color(1.05, 1.0, 0.95), "wear": 0.0, "dirt": 0.95, "tracks": 1.0},
+	"galv": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(1.1, 1.12, 1.14), "metal": 0.85, "wear": 0.05, "dirt": 0.5},
+	"rubber": {"scan": "rusty_metal_04", "tint": Color(0.022, 0.022, 0.022), "painted": 1.0, "gloss": 0.15, "wear": 0.0, "dirt": 0.8},
+}
+## Lamps and lenses: colour, and how bright when the fair's lights are on.
+const GLASS := {
+	"amber": [Color(0.75, 0.28, 0.02), 0.8],
+	"red_lens": [Color(0.5, 0.02, 0.015), 0.8],
+	"tape": [Color(0.62, 0.05, 0.04), 0.0],
+}
+
+
+## A model from the assets, dressed. Shared: change nothing on it.
+static func model(title: String) -> ArrayMesh:
+	var key := "model:" + title
+	if not _cache.has(key):
+		var scene := (load(FOLDER + "models/%s.glb" % title) as PackedScene).instantiate()
+		var found := scene.find_children("*", "MeshInstance3D", true, false)
+		if scene is MeshInstance3D:
+			found.append(scene)
+		var mesh := (found[0] as MeshInstance3D).mesh as ArrayMesh
+		for i in mesh.get_surface_count():
+			var made_of := mesh.surface_get_material(i).resource_name if mesh.surface_get_material(i) != null else "steel"
+			mesh.surface_set_material(i, surface(made_of))
+		scene.free()
+		_cache[key] = mesh
+	return _cache[key]
+
+
+static func surface(title: String) -> Material:
+	var key := "surface:" + title
+	if _cache.has(key):
+		return _cache[key]
+	if GLASS.has(title):
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = GLASS[title][0]
+		glass.roughness = 0.18
+		glass.clearcoat_enabled = true
+		glass.emission_enabled = GLASS[title][1] > 0.0
+		glass.emission = GLASS[title][0]
+		glass.emission_energy_multiplier = GLASS[title][1]
+		_cache[key] = glass
+		return glass
+	var look: Dictionary = SURFACES[title]
+	var material := ShaderMaterial.new()
+	material.shader = SURFACE_SHADER
+	for map in ["albedo", "normal", "orm"]:
+		material.set_shader_parameter(map + "_tex", texture(look.scan, map))
+	material.set_shader_parameter("rust_albedo", texture("rusty_metal_04", "albedo"))
+	material.set_shader_parameter("mud_albedo", load(SurfaceMaterials.TEXTURES + "muddytracks/albedo.jpg"))
+	material.set_shader_parameter("mud_normal", load(SurfaceMaterials.TEXTURES + "muddytracks/normal.jpg"))
+	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	for setting: String in look:
+		if setting != "scan":
+			material.set_shader_parameter(setting, look[setting])
+	_cache[key] = material
+	return material
+
+
+static func instance(title: String, at := Transform3D.IDENTITY) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = title.to_pascal_case()
+	node.mesh = model(title)
+	node.transform = at
+	return node
+
+
+# --- The trailer ------------------------------------------------------------
+
+## Draws the trailer's frame, deck, ramp and tongue in place of the plain ones,
+## which go on being what's solid.
+static func dress_trailer(trailer: Trailer) -> void:
+	for child in trailer.get_children():
+		if child is MeshInstance3D:
+			child.visible = false
+	for title in ["trailer", "ramp", "tongue"]:
+		var part := instance(title)
+		part.name = "Photoreal" + title.to_pascal_case()
+		trailer.add_child(part)

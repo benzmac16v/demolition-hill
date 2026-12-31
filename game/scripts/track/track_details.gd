@@ -181,7 +181,7 @@ func _build_signs() -> void:
 		multimesh.set_instance_transform(i, places[i])
 		multimesh.set_instance_custom_data(i, Color(0.0, 0.0, 0.5) if on_gantry
 			else Color(1 + (i * 3) % (SIGN_ROWS - 1), _rng.randf_range(0.25, 0.9), _rng.randf()))
-	_add_multimesh("Signs", multimesh, SurfaceMaterials.signs())
+	_add_multimesh("Signs", multimesh, PhotorealFair.signs(_track.wall_height) if PhotorealFair.on() else SurfaceMaterials.signs())
 
 
 ## On a wall, facing the track.
