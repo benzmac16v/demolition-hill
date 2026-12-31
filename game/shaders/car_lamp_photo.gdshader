@@ -32,13 +32,16 @@ void fragment() {
 	vec4 mark = texture(marks, local_pos.xy * 1.3 + local_pos.z);
 	float dirt = 0.25 + 0.5 * mark.b + 0.25 * mark.a;
 	vec2 bump = vec2(0.0);
-	if (abs(UV.x) < 2.0) {
+	// Round lamps have 4.5 added to their UV (muscle_mesh.py).
+	float ring = step(2.0, UV.x) * step(UV.x, 7.0);
+	vec2 glass = UV - vec2(4.5 * ring, 0.0);
+	if (abs(glass.x) < 2.0) {
 		// A sealed beam. The bowl lies about 6 cm behind the glass: shift what's
 		// seen of it by the angle it's seen from.
-		vec2 bowl_at = UV - look.xy / max(-look.z, 0.25) * vec2(0.55, 0.80) * 0.75;
+		vec2 bowl_at = glass - look.xy / max(-look.z, 0.25) * vec2(0.55, 0.80) * 0.75;
 		float r = length(bowl_at * vec2(0.92, 1.0));
 		// Fluted blocks moulded into the glass.
-		vec2 cell = UV * vec2(7.0, 3.5);
+		vec2 cell = glass * vec2(7.0, 3.5);
 		float near = clamp(1.5 - fwidth(cell.x) * 2.2, 0.0, 1.0);
 		float flute = sin(cell.x * TAU);
 		float bar = smoothstep(0.42, 0.5, abs(fract(cell.y) - 0.5));
@@ -48,7 +51,7 @@ void fragment() {
 		// The bowl is a mirror: sky off its lower half, road off the upper, both
 		// upside down and squeezed towards the bulb. Flat shelves cut off its top
 		// and bottom, as the lamp is wider than it is high.
-		float shelf = smoothstep(0.80, 0.88, abs(bent.y));
+		float shelf = smoothstep(0.80, 0.88, abs(bent.y)) * (1.0 - ring);
 		vec3 bowl = normalize(vec3(-bent * vec2(0.85, shelf > 0.5 ? 0.1 : 0.70), -1.0));
 		vec3 seen = reflect(-look, bowl);
 		float sky = smoothstep(-0.16, 0.10, seen.y + 0.05 * sin(seen.x * 9.0));
@@ -60,9 +63,9 @@ void fragment() {
 		silver *= 1.0 - 0.45 * bar * near;
 		silver *= 0.80 + 0.20 * flute * near;
 		// The rim of the glass, where it is thick and seals to the metal.
-		float rim = smoothstep(0.86, 0.96, max(abs(UV.x), abs(UV.y)));
+		float rim = smoothstep(0.86, 0.96, mix(max(abs(glass.x), abs(glass.y)), length(glass), ring));
 		silver = mix(silver, vec3(0.16, 0.17, 0.17), rim * 0.8);
-		ALBEDO = mix(silver, vec3(0.26, 0.20, 0.14), clamp(dirt * 0.45 + 0.25 * rim + 0.25 * smoothstep(0.0, -0.9, UV.y) * dirt, 0.0, 0.8));
+		ALBEDO = mix(silver, vec3(0.26, 0.20, 0.14), clamp(dirt * 0.45 + 0.25 * rim + 0.25 * smoothstep(0.0, -0.9, glass.y) * dirt, 0.0, 0.8));
 		METALLIC = 0.25;
 		// Lit, every flute shows its own thin picture of the filament.
 		float lines = mix(1.0, 0.30 + 2.1 * pow(0.5 + 0.5 * flute, 5.0), near);

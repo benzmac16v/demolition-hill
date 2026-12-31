@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draws the photoreal sedan's own 4K sheets.
+"""Draws the sheets a photoreal car has to itself, 4K.
 
-    sedan_maps.py OUT_FOLDER [AO.png from sedan_mesh.py]
+    car_maps.py STYLE OUT_FOLDER [AO.png from STYLE_mesh.py]
 
-sheet_normal.png  panel gaps, folds and ribs
-sheet_mask.png    R occlusion, G dirt trap, B worn edge, A where rust starts
+STYLE_normal.png (the sedan's are called sheet_)  panel gaps, folds and ribs
+STYLE_mask.png    R occlusion, G dirt trap, B worn edge, A where rust starts
 """
 import os
 import sys
@@ -15,7 +15,12 @@ from PIL import Image
 from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import sedan_shape as S
+import importlib  # noqa: E402
+
+import sedan_shape as S  # noqa: E402
+
+if sys.argv[1] != "sedan":
+    importlib.import_module(sys.argv[1] + "_shape")  # puts its own measurements in S
 
 GAP = 0.0020          # half width of the drawn shut line; most of the gap is real (sedan_mesh.py)
 SIZE = S.SHEET
@@ -77,16 +82,21 @@ def side(z, v):
     inner = S.side_top(np.clip(z, -S.END, S.END), S.LID)
     lids = (z < S.HOOD_BACK) | (z > S.TRUNK_FRONT)
     gap = np.where(lids, np.abs(inner - v), gap)
-    middle = (z > S.AXLES[0]) & (z < S.AXLES[1])
-    gap = np.minimum(gap, to_line(z, v, [[S.DOOR_FRONT, 0.6], [S.DOOR_FRONT, -0.395], [S.DOOR_FRONT + 0.03, -0.425], [S.DOOR_MIDDLE - 0.03, -0.425], [S.DOOR_MIDDLE, -0.395], [S.DOOR_MIDDLE, 0.6]]))
     rear = S.rear_door_gap()
     foot = float(np.interp(-0.425, rear[::-1, 1], rear[::-1, 0]))
     above = rear[rear[:, 1] > -0.40]
-    gap = np.minimum(gap, to_line(z, v, np.vstack([above, [[foot - 0.03, -0.425], [S.DOOR_MIDDLE + 0.03, -0.425], [S.DOOR_MIDDLE, -0.395]]])))
+    # Down the front of each door, along its foot and up the back.
+    fronts = [S.DOOR_FRONT] if S.DOOR_MIDDLE is None else [S.DOOR_FRONT, S.DOOR_MIDDLE]
+    for i, at in enumerate(fronts):
+        back = above if i == len(fronts) - 1 else np.array([[fronts[i + 1], 0.6], [fronts[i + 1], -0.395]])
+        end = foot if i == len(fronts) - 1 else fronts[i + 1]
+        gap = np.minimum(gap, to_line(z, v, np.vstack([back, [[end - 0.03, -0.425], [at + 0.03, -0.425], [at, -0.395], [at, 0.6]]])))
     height = fold(gap)
     edge = np.exp(-((gap - 0.0062) / 0.0025) ** 2) * 0.8
-    for at in (S.DOOR_MIDDLE - 0.17, 0.95):
-        d = box(z, v, (at, 0.215), (0.098, 0.034), 0.032)
+    pressed, dark = S.side_details(z, v)
+    height = height + pressed
+    for at, up in S.HANDLES:
+        d = box(z, v, (at, up), (0.098, 0.034), 0.032)
         height -= 0.004 * (1 - S.smooth(-0.022, 0.002, d))
     line = S.crease_height(z)
     edge = np.maximum(edge, 0.55 * np.exp(-((v - line) / 0.004) ** 2))
@@ -103,7 +113,7 @@ def side(z, v):
     rust = np.maximum(rust, 0.45 * np.exp(-gap / 0.02))
     top = S.shoulder_height(np.clip(z, -S.END, S.END))
     rust = np.maximum(rust, 0.30 * np.exp(-((v - top) / 0.03) ** 2))
-    return height, gap, edge, rust, np.ones_like(z)
+    return height, np.where(dark > 0.5, 0.0, gap), edge, rust, np.ones_like(z)
 
 
 def top(z, x):
@@ -118,7 +128,7 @@ def top(z, x):
     edge = np.maximum(edge, 0.6 * np.exp(-((np.abs(z) - (S.END - S.ROUND * 0.5)) / 0.02) ** 2))
     rust = 0.35 * np.exp(-gap / 0.03) + 0.35 * np.exp(-(S.END - np.abs(z)) / 0.10) * across
     # Cowl grille.
-    slots = np.maximum(np.abs(np.mod(x, 0.03) - 0.015) - 0.0035, np.abs(z + 0.995) - 0.016)
+    slots = np.maximum(np.abs(np.mod(x, 0.03) - 0.015) - 0.0035, np.abs(z - S.HOOD_BACK - 0.035) - 0.016)
     cut = (1 - S.smooth(-0.0005, 0.002, slots)) * (ax < 0.66)
     height -= 0.003 * cut
     return height, np.where(cut > 0.5, 0.0, gap), edge, rust, np.ones_like(z)
@@ -160,7 +170,7 @@ def roof(z, x):
     # Two long shallow ribs stop the panel drumming.
     height = np.zeros_like(z)
     for at in (-0.36, 0.36):
-        height += 0.0016 * np.exp(-((x - at) / 0.014) ** 2) * S.smooth(-0.08, 0.02, z) * (1 - S.smooth(0.78, 0.90, z))
+        height += 0.0016 * np.exp(-((x - at) / 0.014) ** 2) * S.smooth(S.RIBS[0], S.RIBS[0] + 0.10, z) * (1 - S.smooth(S.RIBS[1] - 0.12, S.RIBS[1], z))
     return height, np.full(z.shape, 1.0), np.zeros_like(z), np.full(z.shape, 0.12), np.ones_like(z)
 
 
@@ -172,10 +182,10 @@ draw("tail", end_face(1))
 draw("front_glass", glass(-1))
 draw("rear_glass", glass(1))
 draw("roof", roof)
-out = sys.argv[1]
-if len(sys.argv) > 2:
-    ao = Image.open(sys.argv[2]).convert("L").resize((SIZE, SIZE), Image.BICUBIC)
+out = f"{sys.argv[2]}/{'sheet' if sys.argv[1] == 'sedan' else sys.argv[1]}"
+if len(sys.argv) > 3:
+    ao = Image.open(sys.argv[3]).convert("L").resize((SIZE, SIZE), Image.BICUBIC)
     # Never quite black: what the trim covers shows once a dent swallows the trim.
     mask[..., 0] *= np.maximum(np.asarray(ao, np.float32) / 255, 0.38)
-Image.fromarray(np.uint8(np.clip(normal * 0.5 + 0.5, 0, 1) * 255 + 0.5)).save(f"{out}/sheet_normal.png")
-Image.fromarray(np.uint8(np.clip(mask, 0, 1) * 255 + 0.5), "RGBA").save(f"{out}/sheet_mask.png")
+Image.fromarray(np.uint8(np.clip(normal * 0.5 + 0.5, 0, 1) * 255 + 0.5)).save(f"{out}_normal.png")
+Image.fromarray(np.uint8(np.clip(mask, 0, 1) * 255 + 0.5), "RGBA").save(f"{out}_mask.png")

@@ -144,26 +144,35 @@ A model without vertex colours is painted all over.
 
 ## The photoreal trial
 
-`-- --photoreal=car` swaps the sedan for a modelled one with scanned materials
-(`PhotorealCar`, `car_paint_photo.gdshader`), with a softer-edged cab and one of
-four people from MakeHuman at the wheel (`PhotorealDriver`). It breaks the budgets above on
-purpose: `Body` and `Cabin` have about 19,800 triangles, though coarser versions
-for a distance come with them. What the cast gives a driver (hat, beard, long hair,
-sunglasses, cigarette) is a mesh of its own per person, named after them:
-`YoungBeerHelmet`, `OldMoustache`. The bodywork casts its shadow through one
-joined shape (`CarShadow`); a part that comes loose casts its own again.
+`-- --photoreal=car` swaps the sedan and the muscle car for modelled ones with
+scanned materials (`PhotorealCar`, `car_paint_photo.gdshader`), with a
+softer-edged cab and one of four people from MakeHuman at the wheel
+(`PhotorealDriver`). They break the budgets above on purpose: `Body` and `Cabin`
+have about 19,800 triangles in the sedan and 14,200 in the muscle car, though
+coarser versions for a distance come with them. What the cast gives a driver
+(hat, beard, long hair, sunglasses, cigarette) is a mesh of its own per person,
+named after them: `YoungBeerHelmet`, `OldMoustache`. The bodywork casts its
+shadow through one joined shape (`CarShadow`); a part that comes loose casts its
+own again.
 
-To rebuild it, with Blender, numpy, scipy and
-Pillow (`AO.png` is made by the first command and read by the second):
+To rebuild them, with Blender, numpy, scipy and Pillow (`AO.png` is made by the
+first command and read by the second), with `sedan` or `muscle` for STYLE:
 
 ```sh
-blender -b -P scripts/photoreal/sedan_mesh.py -- game/assets/photoreal/sedan.glb AO.png
-python3 scripts/photoreal/sedan_maps.py game/assets/photoreal AO.png
+blender -b -P scripts/photoreal/STYLE_mesh.py -- game/assets/photoreal/STYLE.glb AO.png
+python3 scripts/photoreal/car_maps.py STYLE game/assets/photoreal AO.png
 python3 scripts/photoreal/wear_maps.py SCANS game/assets/photoreal   # the ambientCG sets in ASSETS.md
 # MAKEHUMAN: base.obj, default.mhskel, default_weights.mhw and the .target files
 # named in the script; SYSTEM: the unpacked system assets. Both are in ASSETS.md.
 blender -b -P scripts/photoreal/driver_mesh.py -- MAKEHUMAN SYSTEM game/assets/photoreal
 ```
+
+To add another style, start from `muscle_shape.py` (measurements and curves) and
+`muscle_mesh.py` (face, tail and trim); the rest is in `car_mesh.py`. Keep the
+cab's size and lean from `CarBodyBuilder.STYLES`, or the cage and driver won't
+fit, copy the import settings of the sedan's files, and add a line to
+`PhotorealCar.BODIES`. The kit knows cars with a hood, a trunk and a cab between
+them; vans, wagons and hatchbacks need a tail of their own first.
 
 ## Licensing and look
 

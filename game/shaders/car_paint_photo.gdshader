@@ -47,12 +47,22 @@ uniform vec4 joints = vec4(-1.03, -0.926, 0.25, 1.13);
 // Height the cab starts at and the roof's, and where the axles are.
 uniform vec4 heights = vec4(0.36, 0.72, -1.5, 1.5);
 
+// Twin stripes from nose to tail, brushed on by some earlier owner.
+uniform float stripes = 0.0;
+
 varying vec3 local_pos;
 varying vec3 local_normal;
 varying vec2 damage_mask;
 
 float noise2(vec2 p) {
 	return texture(macro_noise, p).r;
+}
+
+// The same for places from flat_on(), which jump where side turns into top: the
+// card would take that for a distant surface and draw a line of blur along it.
+// `px` is how much of `p` one pixel spans.
+float noise_flat(vec2 p, float px) {
+	return textureLod(macro_noise, p, log2(max(px * float(textureSize(macro_noise, 0).x), 1.0))).r;
 }
 
 vec2 flat_on(vec3 p, vec3 n) {
@@ -159,6 +169,7 @@ void fragment() {
 	// Torn metal: the worst-bent skin rips open in jagged holes.
 	float dent = damage_mask.x;
 	vec2 flat_at = flat_on(local_pos, n);
+	float px = length(fwidth(local_pos));
 	float torn_edge = 0.0;
 	if (dent > 0.86 && painted > 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
 		float rip = noise2(flat_at * 1.4 + seed) * 0.8 + noise2(flat_at * 9.0) * 0.2;
@@ -195,6 +206,16 @@ void fragment() {
 		base = mix(base, picture.rgb, picture.a);
 	}
 #endif
+	if (stripes > 0.5 && painted > 0.5 && (n.y > 0.35 || abs(n.z) > 0.5)) {
+		float off = abs(local_pos.x);
+		float soft = max(px, 0.0015);  // no fwidth() here: undefined where this branch begins
+		float band = smoothstep(0.085 - soft, 0.085 + soft, off) * (1.0 - smoothstep(0.255 - soft, 0.255 + soft, off));
+		band = max(band, 1.0 - smoothstep(0.006, 0.006 + soft, abs(off - 0.280)));
+		// Worn through where hands and tarpaulins rubbed.
+		band *= 1.0 - 0.75 * smoothstep(0.56, 0.72, mark.r * 0.5 + mid * 0.35 + fine * 0.25);
+		vec3 tone = mix(vec3(0.66, 0.62, 0.53), vec3(0.028), step(0.4, dot(paint, vec3(0.3, 0.6, 0.1))));
+		base = mix(base, tone, band * 0.95);
+	}
 	// Decades of sun: enamel turns to chalk, worst on the flats, in soft clouds
 	// that keep a little shine where water stood or a hand polished.
 	float faded = step(2.5, kind);
@@ -290,7 +311,7 @@ void fragment() {
 	// Water carries it down the side: what's rusty above here, by how far.
 	float bled = 0.0;
 	if (painted * upright > 0.01) {
-		float lane = noise2(vec2(flat_at.x * 7.0 + seed, 0.31)) * 0.55 + noise2(vec2(flat_at.x * 23.0 - seed, 0.77)) * 0.45;
+		float lane = noise_flat(vec2(flat_at.x * 7.0 + seed, 0.31), px * 7.0) * 0.55 + noise_flat(vec2(flat_at.x * 23.0 - seed, 0.77), px * 23.0) * 0.45;
 		for (int i = 1; i <= 3; i++) {
 			vec2 above = metres - vec2(0.0, float(i) * 0.075 * mix(0.6, 1.3, lane));
 			float there = texture(flakes, above * 0.62).b * 0.62 + (noise2(above * 0.23) - 0.5) * 0.55 + (noise2(above * 0.9 + 0.37) - 0.5) * 0.30 + mask.a * (0.14 + 0.30 * rust_amount) + rust_amount * 0.07 - 0.02;
@@ -399,7 +420,7 @@ void fragment() {
 	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * dirt_amount * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
 	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
 	// Drops land ragged, not round.
-	spat += vec2(noise2(flat_at * 9.0) - 0.5, noise2(flat_at.yx * 9.0 + 0.4) - 0.5) * 0.045 + (mud_tex.a - 0.5) * 0.006;
+	spat += vec2(noise_flat(flat_at * 9.0, px * 9.0) - 0.5, noise_flat(flat_at.yx * 9.0 + 0.4, px * 9.0) - 0.5) * 0.045 + (mud_tex.a - 0.5) * 0.006;
 	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), drops(spat * 121.0 + 3.1, splash * 0.85)));
 	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
 	// The scan has leaves in it: keep its light and dark, in the track's colour.
@@ -409,7 +430,7 @@ void fragment() {
 	// Thick in some places and brushed off in others, and on the sides drawn
 	// into streaks by dew and the odd shower.
 	film *= mix(mix(0.35, 1.65, smoothstep(0.30, 0.70, broad * 0.45 + mid * 0.55)), 0.75 + 0.5 * broad, flat_top * 0.65);
-	float streaked = noise2(vec2(flat_at.x * 5.3 + seed, flat_at.y * 0.30)) * 0.6 + noise2(vec2(flat_at.x * 14.0 - seed, flat_at.y * 0.55)) * 0.4;
+	float streaked = noise_flat(vec2(flat_at.x * 5.3 + seed, flat_at.y * 0.30), px * 5.3) * 0.6 + noise_flat(vec2(flat_at.x * 14.0 - seed, flat_at.y * 0.55), px * 14.0) * 0.4;
 	film *= mix(1.0, mix(0.35, 1.75, smoothstep(0.34, 0.66, streaked)), upright * (1.0 - solid));
 	// It gathers in the gaps, along the folds and under whatever overhangs.
 	float recess = clamp(mask.g * 0.8 + (1.0 - mask.r) * 0.9, 0.0, 1.0) * (1.0 - step(0.93, mask.g));

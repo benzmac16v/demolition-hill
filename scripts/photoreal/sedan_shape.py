@@ -24,6 +24,16 @@ AXLE_Y = -0.37
 ARCH = 0.45
 DOOR_FRONT = -0.926
 DOOR_MIDDLE = 0.25
+HANDLES = [(DOOR_MIDDLE - 0.17, 0.215), (0.95, 0.215)]
+STRIP = (-0.80, 1.35)   # where the cab stands on the body
+ARCH_POWER = (2.5, 2.7)  # how square the front and rear openings are; 2 is round
+ARCH_TALL = (1.0, 0.78)  # and how tall for their width
+LIP = (0.013, 0.034)    # how far their edge flares out, and over how much
+BRIGHT = True           # chrome round them
+HOOD_FOLDS = (-0.375, -0.335, -0.012, 0.012, 0.335, 0.375)
+TRUNK_FOLDS = (-0.50, -0.46, 0.46, 0.50)
+BELT_ENDS = 9.0         # how far back the moulding at the foot of the cab runs
+RIBS = (-0.08, 0.90)    # pressed into the roof, from and to
 SEAM = 0.0022        # half the open gap between two panels
 CAB = dict(length=2.45, z=0.25, height=0.53, front_rake=0.62, rear_rake=0.38, inset=0.15, bow=0.17, rear_bow=0.13, half=0.92)
 CAB_Y = 0.582904      # middle of the cab
@@ -67,16 +77,16 @@ def arch_reach(z, y):
     """Metres outside the nearest wheel opening (negative inside), roughly."""
     out = []
     for i, axle in enumerate(AXLES):
-        power = 2.5 if i == 0 else 2.7
+        power = ARCH_POWER[i]
         up = np.asarray(y, float) - AXLE_Y
-        up = np.where(up > 0, up / (1.0 if i == 0 else 0.78), up)
+        up = np.where(up > 0, up / ARCH_TALL[i], up)
         out.append((np.abs(z - axle) ** power + np.abs(up) ** power) ** (1.0 / power) - ARCH)
     return np.minimum(*out)
 
 
 def arch_line(rear, steps=44):
     """The edge of a wheel opening from its front foot, over the top, to its rear."""
-    power, tall = (2.7, 0.78) if rear else (2.5, 1.0)
+    power, tall = ARCH_POWER[int(rear)], ARCH_TALL[int(rear)]
     a = np.linspace(np.pi + 0.62, -0.62, steps)
     c, s = np.cos(a), np.sin(a)
     reach = ARCH / (np.abs(c) ** power + np.abs(s) ** power) ** (1.0 / power)
@@ -103,7 +113,7 @@ def side_profile(z, y):
     low = np.clip((bottom(z) + 0.045 - y) / 0.045, 0, 1)
     x = x - 0.045 * (1 - np.sqrt(np.clip(1 - low * low, 0, 1)))                   # rolled sill
     reach = arch_reach(z, y)
-    x = x + 0.013 * np.exp(-(np.maximum(reach, 0) / 0.034) ** 2)                  # raised wheel lips
+    x = x + LIP[0] * np.exp(-(np.maximum(reach, 0) / LIP[1]) ** 2)                  # raised wheel lips
     return x
 
 
@@ -133,7 +143,7 @@ U_END = END - ROUND + ROUND * np.pi / 2
 def strip_width(z):
     """Half width at the inner edge of the wing tops."""
     z = np.asarray(z, float)
-    return np.where((z > -0.80) & (z < 1.35), 0.915, LID)
+    return np.where((z > STRIP[0]) & (z < STRIP[1]), 0.915, LID)
 
 
 def side_top(z, x):
@@ -197,6 +207,11 @@ def cab_end(end, x, f):
     return CAB["z"] + end * (CAB["length"] * 0.5 - rake * f + 0.035 * 4 * f * (1 - f) - bow * wrap)
 
 
+def deck_foot(end, x):
+    """Share of the cab's height at which cowl or rear deck runs into the glass."""
+    return np.full(np.shape(x), 0.03)
+
+
 PILLAR = 0.035        # radius of the corners between the glass and the sides
 
 
@@ -244,6 +259,14 @@ def roof_outline(steps=40):
 
 
 _ROOF = roof_outline(160)
+
+
+def settle():
+    """Works out again what follows from the measurements, once a style changed them."""
+    global U_END, CAB_LOW, _ROOF
+    U_END = END - ROUND + ROUND * np.pi / 2
+    CAB_LOW = CAB_Y - CAB["height"] * 0.5
+    _ROOF = roof_outline(160)
 
 
 def roof(x, z):
@@ -313,6 +336,15 @@ def screen(end):
 
 
 NOSE_OPENING = rounded([[-0.872, -0.105], [0.872, -0.105], [0.872, 0.158], [-0.872, 0.158]], 0.026, 4)
+
+
+def nose_openings():
+    return [NOSE_OPENING]
+
+
+def side_details(z, v):
+    """What a style has pressed into its sides: height of the metal, how dark."""
+    return np.zeros_like(z), np.zeros_like(z)
 
 
 def tail_openings():
