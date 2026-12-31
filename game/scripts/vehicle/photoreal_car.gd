@@ -12,6 +12,7 @@ const MODEL := FOLDER + "sedan.glb"
 const SHADER := preload("res://shaders/car_paint_photo.gdshader")
 const LAMP_SHADER := preload("res://shaders/car_lamp_photo.gdshader")
 const WHEEL_SHADER := preload("res://shaders/car_tire_photo.gdshader")
+const CAB_SHADER := preload("res://shaders/car_interior_photo.gdshader")
 const MAPS := {"sheet_normal": "sheet_normal", "sheet_mask": "sheet_mask", "flakes": "flakes", "marks": "marks",
 	"rust_map": "rust", "rust_normal": "rust_normal", "mud_map": "mud", "mud_normal": "mud_normal"}
 ## Where the panels part (scripts/photoreal/sedan_shape.py).
@@ -24,6 +25,7 @@ static var _meshes := {}
 static var _materials := {}  # paint job or null -> ShaderMaterial
 static var _lamp_material: ShaderMaterial
 static var _wheel_material: ShaderMaterial
+static var _cab_material: ShaderMaterial
 
 
 static func wanted(style: int) -> bool:
@@ -80,7 +82,12 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	var room := p.duplicate(true)
 	room.cabin["half_width"] = float(p.cabin.half_width) - 0.07
 	room.cabin["length"] = float(p.cabin.length) - 0.10  # and the dash behind the pillars
+	room["photoreal"] = true
 	CabInterior.install(details, null, room, arch, false, rng)
+	# The bar the harness bolts to, and the rest of the cage.
+	var cage := CarParts.new()
+	CarBodyBuilder._add_cage(cage, room, arch, rng)
+	cage.commit(details)
 	if arch.w > 0.0:
 		RunningGear.install(details, p, arch, absf(car.get_wheel_transform(0).origin.x), rng)
 
@@ -132,16 +139,34 @@ static func lamp_material() -> ShaderMaterial:
 	return _lamp_material
 
 
+static func cab_material() -> ShaderMaterial:
+	if _cab_material == null:
+		_cab_material = ShaderMaterial.new()
+		_cab_material.shader = CAB_SHADER
+		for map: String in ["flakes", "rust_map", "rust_normal", "mud_map", "mud_normal"]:
+			_cab_material.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
+		for map: String in ["vinyl", "weave"]:
+			_cab_material.set_shader_parameter(map, load(FOLDER + map + ".png"))
+		_cab_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	return _cab_material
+
+
 ## A piece of the model, in car space, with coarser versions for a distance.
 ## They only leave out vertices, so they still fit once the metal is dented:
 ## DamageVisuals passes them on (see "lods").
 static func mesh_of(title: String) -> ArrayMesh:
 	if _meshes.is_empty():
-		var scene := (load(MODEL) as PackedScene).instantiate()
-		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_meshes[str(node.name)] = _with_lods(node.mesh.surface_get_arrays(0))
-		scene.free()
+		_meshes = meshes_in(MODEL)
 	return _meshes[title]
+
+
+static func meshes_in(model: String) -> Dictionary:
+	var found := {}
+	var scene := (load(model) as PackedScene).instantiate()
+	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		found[str(node.name)] = _with_lods(node.mesh.surface_get_arrays(0))
+	scene.free()
+	return found
 
 
 static func _with_lods(arrays: Array) -> ArrayMesh:

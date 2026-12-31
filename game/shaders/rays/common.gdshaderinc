@@ -23,6 +23,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Frame {
 	vec4 sky;      // panorama brightness, ambient multiplier, fog density
 	vec4 sun;      // xyz towards the sun or moon, w how wide it is (tangent)
 	vec4 sunlight; // rgb brightness
+	vec4 ground;   // rgb light off the ground, w how much of it replaces the sky photo's
 	Light lights[MAX_LIGHTS];
 } frame;
 

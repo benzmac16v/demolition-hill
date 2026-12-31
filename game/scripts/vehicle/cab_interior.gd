@@ -215,19 +215,53 @@ func _finish() -> void:
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
 		_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
-	material_override = _material
+	material_override = PhotorealCar.cab_material() if _photoreal() else _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_instance_shader_parameter("wheel_pivot", _wheel_centre())
 
 
 ## Puts someone behind the wheel. `belted` is for racing; the truck driver isn't.
 func _seat(belted: bool, rng: RandomNumberGenerator) -> void:
-	driver = Driver.seat(layout, _wheel_centre(), belted, Driver.cast(rng))
+	var person := Driver.cast(rng)
+	driver = PhotorealDriver.take_seat(layout, _wheel_centre(), person) if _photoreal() else Driver.seat(layout, _wheel_centre(), belted, person)
 	add_child(driver)
+
+
+## In the photoreal trial's car (PhotorealCar)?
+func _photoreal() -> bool:
+	return layout.has("profile") and layout.profile.get("photoreal", false)
 
 
 func _wheel_centre() -> Vector3:
 	return layout.hip + Vector3(0.0, 0.36, -0.45)
+
+
+## A box with rolled edges, for the photoreal trial: nothing in a real car has a
+## corner without a highlight on it. Padding is softer than sheet metal.
+func _soft_box(size: Vector3, centre: Vector3, color: Color) -> void:
+	var half := size * 0.5
+	var thin := minf(half.x, minf(half.y, half.z))
+	var radius := minf(0.016 if _stuff == Stuff.VINYL or _stuff == Stuff.CLOTH else 0.005, thin * 0.8)
+	var steps := func(length: float) -> Array:
+		return [-length, radius - length, length - radius, length] if thin < 0.01 else [-length, radius * 0.45 - length, radius - length, length - radius, length - radius * 0.45, length]
+	for axis in 3:
+		var u: Array = steps.call(half[(axis + 1) % 3])
+		var v: Array = steps.call(half[(axis + 2) % 3])
+		for side in [-1.0, 1.0]:
+			for i in u.size() - 1:
+				for j in v.size() - 1:
+					var at := []
+					var normals := []
+					for corner in [[0, 0], [1, 0], [0, 1], [1, 1]]:
+						var outer := Vector3.ZERO
+						outer[axis] = side * half[axis]
+						outer[(axis + 1) % 3] = u[i + corner[0]]
+						outer[(axis + 2) % 3] = v[j + corner[1]]
+						var core := outer.clamp(Vector3.ONE * radius - half, half - Vector3.ONE * radius)
+						normals.append((outer - core).normalized())
+						at.append(centre + core + normals[-1] * radius)
+					_triangle([at[0], at[1], at[2]], [normals[0], normals[1], normals[2]], color, [0.0, 0.0, 0.0])
+					_triangle([at[1], at[3], at[2]], [normals[1], normals[3], normals[2]], color, [0.0, 0.0, 0.0])
 
 
 func _build_shell(rng: RandomNumberGenerator) -> void:
@@ -366,6 +400,10 @@ func _build_load_floor() -> void:
 ## Skin between matching rows of points, a colour per band. Seen from the side
 ## the first band shows when each row runs up or back.
 func _sweep(rows: Array, colors: Array, smooth: bool) -> void:
+	var soft := _photoreal() and not smooth
+	if soft:
+		colors = _soften(rows, colors)
+		smooth = true
 	var bands: int = rows[0].size() - 1
 	var flats := []
 	for i in rows.size() - 1:
@@ -373,7 +411,8 @@ func _sweep(rows: Array, colors: Array, smooth: bool) -> void:
 		for j in bands:
 			var down: Vector3 = rows[i][j + 1] - rows[i][j] + rows[i + 1][j + 1] - rows[i + 1][j]
 			var across: Vector3 = rows[i + 1][j] - rows[i][j] + rows[i + 1][j + 1] - rows[i][j + 1]
-			flat.append(down.cross(across).normalized())
+			# By its size where creases are rolled: the flats beside them stay flat.
+			flat.append(down.cross(across) if soft else down.cross(across).normalized())
 		flats.append(flat)
 	var normal := func(i: int, j: int, band: int) -> Vector3:
 		var sum := Vector3.ZERO
@@ -386,6 +425,27 @@ func _sweep(rows: Array, colors: Array, smooth: bool) -> void:
 		for j in bands:
 			for corner in [[[i, j], [i + 1, j], [i, j + 1]], [[i + 1, j], [i + 1, j + 1], [i, j + 1]]]:
 				_triangle(corner.map(func(at: Array) -> Vector3: return rows[at[0]][at[1]]), corner.map(func(at: Array) -> Vector3: return normal.call(at[0], at[1], j)), colors[j], [0.0, 0.0, 0.0])
+
+
+## Rolls the creases between bands: two points and one between, for each.
+## Changes `rows` and gives the bands' colours.
+func _soften(rows: Array, colors: Array) -> Array:
+	for i in rows.size():
+		var row: Array = rows[i]
+		var soft := [row[0]]
+		for j in range(1, row.size() - 1):
+			var at: Vector3 = row[j]
+			var before: Vector3 = at + (row[j - 1] - at).limit_length(minf(0.014, at.distance_to(row[j - 1]) * 0.45))
+			var after: Vector3 = at + (row[j + 1] - at).limit_length(minf(0.014, at.distance_to(row[j + 1]) * 0.45))
+			soft.append_array([before, (before + after) * 0.25 + at * 0.5, after])
+		soft.append(row[-1])
+		rows[i] = soft
+	var bands := []
+	for j in colors.size():
+		bands.append(colors[j])
+		if j < colors.size() - 1:
+			bands.append_array([colors[j], colors[j + 1]])
+	return bands
 
 
 func _fan(at: Vector3, u: Vector3, v: Vector3, n: Vector3, color: Color, steps := 14) -> void:
@@ -803,6 +863,11 @@ func _triangle(points: Array, normals: Array, color: Color, along: Array) -> voi
 ## Skin over a row of rounded sections, each [centre, half axis u, half axis
 ## v]. `square` 2 is an ellipse, higher is boxier.
 func _loft(rings: Array, color: Color, square := 2.0, segments := 14, caps := true, alongs := []) -> void:
+	var tips := []  # how far each section's sides already face its end
+	if _photoreal():
+		segments = segments if segments < 8 else segments * 2
+		if caps and square > 3.0 and alongs.is_empty():
+			rings = _with_soft_ends(rings, tips)
 	var points := []
 	var normals := []
 	for ring in rings:
@@ -816,7 +881,11 @@ func _loft(rings: Array, color: Color, square := 2.0, segments := 14, caps := tr
 			var s := signf(sin(a)) * pow(absf(sin(a)), 2.0 / square)
 			row.append(ring[0] + u * c + v * s)
 			var n := u / u.length_squared() * signf(c) * pow(absf(c), square - 1.0) + v / v.length_squared() * signf(s) * pow(absf(s), square - 1.0)
-			row_normals.append(n.normalized())
+			n = n.normalized()
+			if not tips.is_empty():
+				var tip: Vector3 = tips[points.size()]
+				n = (n * sqrt(1.0 - tip.length_squared()) + tip).normalized()
+			row_normals.append(n)
 		points.append(row)
 		normals.append(row_normals)
 	for i in rings.size() - 1:
@@ -834,6 +903,32 @@ func _loft(rings: Array, color: Color, square := 2.0, segments := 14, caps := tr
 		var w: float = alongs[end] if not alongs.is_empty() else 0.0
 		for k in segments:
 			_triangle([rings[end][0], points[end][k], points[end][(k + 1) % segments]], [out, out, out], color, [w, w, w])
+
+
+## The same sections, drawn in round a corner at both ends.
+func _with_soft_ends(rings: Array, tips: Array) -> Array:
+	var out := []
+	for end in [0, rings.size() - 1]:
+		var ring: Array = rings[end]
+		var beside: Array = rings[1 if end == 0 else end - 1]
+		# Some are drawn in at the end already.
+		var tapered: bool = ring[1].length() < beside[1].length() * 0.98 or ring[2].length() < beside[2].length() * 0.8
+		var away: Vector3 = (ring[0] - beside[0]).normalized()
+		var radius := minf(minf(ring[1].length(), ring[2].length()) * 0.45, 0.004 if tapered else 0.022)
+		var corner := []
+		for turn: float in [0.0, 0.35, 0.7, 0.92]:
+			var shrunk := radius * (1.0 - sqrt(1.0 - turn * turn))
+			corner.append([[ring[0] + away * radius * (turn - 1.0), ring[1].normalized() * (ring[1].length() - shrunk), ring[2].normalized() * (ring[2].length() - shrunk)], away * turn])
+		if end == 0:
+			corner.reverse()
+		else:
+			for i in range(1, rings.size() - 1):
+				out.append(rings[i])
+				tips.append(Vector3.ZERO)
+		for step in corner:
+			out.append(step[0])
+			tips.append(step[1])
+	return out
 
 
 ## A round limb through `path` with a radius at each point.
@@ -873,6 +968,9 @@ func _grid_ball(centre: Vector3, shape: Callable, paint: Callable, columns := 32
 
 
 func _box(size: Vector3, centre: Vector3, color: Color) -> void:
+	if _photoreal():
+		_soft_box(size, centre, color)
+		return
 	for axis in 3:
 		for side in [-1.0, 1.0]:
 			var n := Vector3.ZERO

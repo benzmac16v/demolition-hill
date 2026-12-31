@@ -326,8 +326,10 @@ void fragment() {
 	// Laid on by height: the clods show first, then the hollows fill.
 	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirt_amount * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirt_amount - 0.58;
 	float mud = smoothstep(0.0, 0.16, cover + (mud_tex.a - 0.5) * 0.75) * (1.0 - flat_top);
-	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.06 * dirt_amount * (1.0 - smoothstep(0.0, 1.0, local_pos.y)), 0.0, 1.0);
+	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * dirt_amount * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
 	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
+	// Drops land ragged, not round.
+	spat += vec2(noise2(flat_at * 9.0) - 0.5, noise2(flat_at.yx * 9.0 + 0.4) - 0.5) * 0.045 + (mud_tex.a - 0.5) * 0.006;
 	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), drops(spat * 121.0 + 3.1, splash * 0.85)));
 	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
 	// The scan has leaves in it: keep its light and dark, not their green.
@@ -378,7 +380,16 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.45;
 	if (!FRONT_FACING) {
 		// The back of the panel: old primer, seam sealer and grime.
-		ALBEDO = mix(vec3(0.060, 0.057, 0.052), rust_color * 0.35, smoothstep(0.45, 0.6, mid)) * (1.0 - black * 0.9);
+		vec3 back = mix(vec3(0.085, 0.08, 0.072) * mix(0.6, 1.1, fine), rust_color * 0.5, smoothstep(0.45, 0.75, mid) * 0.6);
+		// Overhead what's left of the headliner: perforated board, brown from
+		// smoke and damp.
+		float board = smoothstep(0.55, 0.75, n.y) * step(ROOF_FROM, local_pos.y);
+		vec3 lining = vec3(0.20, 0.175, 0.14) * mix(0.62, 1.1, broad * 0.5 + mark.a * 0.5);
+		lining = mix(lining, lining * vec3(0.62, 0.48, 0.34), smoothstep(0.48, 0.62, mid));
+		vec2 hole = fract(flat_at * 80.0) - 0.5;
+		float near_by = clamp(1.4 - fwidth(flat_at.x) * 160.0, 0.0, 1.0);
+		lining *= 1.0 - 0.7 * near_by * (1.0 - smoothstep(0.10, 0.16, length(hole)));
+		ALBEDO = mix(back, lining, board) * (1.0 - black * 0.9);
 		ROUGHNESS = 0.95;
 		SPECULAR = 0.15;
 		METALLIC = 0.0;

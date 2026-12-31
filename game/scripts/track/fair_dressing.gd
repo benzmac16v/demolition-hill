@@ -122,6 +122,8 @@ func _set_sky() -> void:
 		var sky := Sky.new()
 		sky.sky_material = Countryside.sky(panorama, _look.sky_energy, _look.lowered)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
+		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
 		env.sky = sky
 		env.background_mode = Environment.BG_SKY
 		# Image-based ambient and reflections from the real sky.
@@ -157,6 +159,9 @@ func _set_sky() -> void:
 		# Haze around the tower lamps (Settings turns it off on lower presets).
 		env.volumetric_fog_enabled = _look.lamps >= 0.5
 		env.volumetric_fog_density = [0.0009, 0.0018, 0.006][weather]
+		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
+			# Clear air: a glow round the lamps, not a veil over what's far off.
+			env.volumetric_fog_density = 0.00025
 		env.volumetric_fog_albedo = Color(0.85, 0.85, 0.85)
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_length = 160.0
@@ -193,6 +198,17 @@ func _set_sky() -> void:
 		if PhotoGround.covers(_track.paving):
 			var clay := (_track.get_node("TrackSurface") as MeshInstance3D).material_override as ShaderMaterial
 			PhotoGround.light(clay, toward, 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0)
+
+
+## What the sunlit ground round the track throws back up. Shadows, ruts and
+## wet patches keep it to GROUND_SHARE of what bare flat ground would. (Not a
+## Color: Godot would take it for sRGB on its way to the shader.)
+func _ground_light() -> Vector4:
+	const GROUND_SHARE := 0.6
+	var bare: Color = {RaceTrack.Paving.SNOW: Color(0.75, 0.77, 0.8), RaceTrack.Paving.PAVED: Color(0.12, 0.12, 0.12)}.get(_track.paving, Color(0.24, 0.17, 0.115))
+	var height := maxf(panorama_direction(_look.sun).y, 0.0)
+	var light: Color = (_look.sun_color as Color).srgb_to_linear() * _look.sun_energy * height * GROUND_SHARE
+	return Vector4(bare.r * light.r, bare.g * light.g, bare.b * light.b, 0.0 if daytime == Conditions.Daytime.NIGHT else 1.0)
 
 
 ## The string lights, wheel and stand lamps at `level` when they're lit; in
