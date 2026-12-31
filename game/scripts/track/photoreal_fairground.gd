@@ -7,6 +7,8 @@ class_name PhotorealFairground
 extends RefCounted
 
 const CHAIN_LINK := preload("res://shaders/photoreal/chain_link.gdshader")
+const BULB := preload("res://shaders/photoreal/bulb.gdshader")
+const FLAG := preload("res://shaders/photoreal/flag.gdshader")
 const STAND_BAY := 3.0
 const ROOF_BAY := 6.0
 const WHEEL_RADIUS := 16.0
@@ -31,6 +33,19 @@ static func grandstand(root: Node3D, place: Transform3D, length: float) -> void:
 		root.add_child(end)
 
 
+	# The announcer sits over the middle, on the roof.
+	var box := PhotorealFair.instance("press_box", place)
+	var board := StandardMaterial3D.new()
+	board.albedo_texture = load(PhotorealFair.FOLDER + "textures/stand_name.jpg")
+	board.roughness = 0.75
+	_replace(box, "stand_name", board)
+	root.add_child(box)
+	var flying := ShaderMaterial.new()
+	flying.shader = FLAG
+	for x: float in [-4.75, 4.75]:
+		var flag := PhotorealFair.instance("pennant", place.translated_local(Vector3(x, 12.15, -0.85)))
+		flag.material_override = flying
+		root.add_child(flag)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	var dropped: Array[Transform3D] = []
@@ -80,6 +95,31 @@ static func _replace(node: MeshInstance3D, title: String, material: Material) ->
 	for i in node.mesh.get_surface_count():
 		if PhotorealFair.made_of(node.mesh, i) == title:
 			node.set_surface_override_material(i, material)
+
+
+## A bulb hanging from its socket, `radius` across the glass.
+static func bulb(radius: float) -> ArrayMesh:
+	const SIDES := 10
+	# Outward and down, in radii; glass from the fourth on.
+	var outline := [Vector2(0.0, 1.3), Vector2(0.52, 1.3), Vector2(0.55, 0.45), Vector2(0.5, 0.45), Vector2(0.8, 0.05), Vector2(1.0, -0.5), Vector2(0.85, -1.05), Vector2(0.45, -1.4), Vector2(0.0, -1.5)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in outline.size():
+		var before: Vector2 = outline[maxi(i - 1, 0)]
+		var after: Vector2 = outline[mini(i + 1, outline.size() - 1)]
+		var slope := (after - before).normalized()
+		for k in SIDES + 1:
+			var a := TAU * k / SIDES
+			st.set_color(Color.BLACK if i < 3 else Color.WHITE)
+			st.set_normal(Vector3(-slope.y * cos(a), slope.x, -slope.y * sin(a)).normalized())
+			st.add_vertex(Vector3(outline[i].x * cos(a), outline[i].y, outline[i].x * sin(a)) * radius)
+	for i in outline.size() - 1:
+		for k in SIDES:
+			var a := i * (SIDES + 1) + k
+			var b := a + SIDES + 1
+			for index in [a, b, a + 1, a + 1, b, b + 1]:
+				st.add_index(index)
+	return st.commit()
 
 
 # --- Fence ------------------------------------------------------------------

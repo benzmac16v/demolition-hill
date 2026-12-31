@@ -46,7 +46,7 @@ func _ready() -> void:
 	if _track == null:
 		return
 	_bulb_material = ShaderMaterial.new()
-	_bulb_material.shader = bulb_shader()
+	_bulb_material.shader = PhotorealFairground.BULB if PhotorealFair.on() else bulb_shader()
 	weather = _track.weather
 	_look = Conditions.look(daytime, weather)
 	if _snowy():
@@ -386,6 +386,8 @@ func _build_string_lights() -> void:
 			xform.origin = (p + q) * 0.5
 			wires.set_instance_transform(index, xform.scaled_local(Vector3(1.0, 1.0, p.distance_to(q))))
 	_set_bulbs(6.0)
+	if PhotorealFair.on():
+		bulbs.mesh = PhotorealFairground.bulb(0.034)
 	_add_along_lap("StringLights", bulbs, _bulb_material)
 	_add_along_lap("StringWire", wires, _material(Color(0.02, 0.02, 0.02), 0.6), 150.0)
 
@@ -879,6 +881,8 @@ func _build_ferris_wheel() -> void:
 		var t := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 2.2), Vector3(cos(a), sin(a), 0) * (radius + 0.8))
 		multimesh.set_instance_transform(rim_bulbs + i, t)
 		multimesh.set_instance_color(rim_bulbs + i, Color(1.0, 0.75, 0.35))
+	if PhotorealFair.on():
+		multimesh.mesh = PhotorealFairground.bulb(0.09)
 	_add_multimesh("Bulbs", multimesh, _bulb_material, _wheel)
 	if _look.lamps == 0.0:
 		return

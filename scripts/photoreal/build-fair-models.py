@@ -267,6 +267,87 @@ def roof_bay():
     finish(OUT / "roof_bay.glb", ao=1.0)
 
 
+def press_box():
+    """The announcer's box on the roof over the middle of the stand, with horns, flags and a name board."""
+    y, z = 7.98, 1.4
+    w, h, d = 5.4, 2.3, 2.6
+    sill, head = 0.95, 1.95
+    boxy = lambda x0, x1, y0, y1, zz: box((x1 - x0, y1 - y0, 0.06), ((x0 + x1) / 2, y + (y0 + y1) / 2, zz), "boards", bevel=0.006, cut=0.7, dirt=0.2)
+    front, back = z - d / 2, z + d / 2
+    boxy(-w / 2, w / 2, 0.0, sill, front)
+    boxy(-w / 2, w / 2, head, h, front)
+    boxy(-w / 2, w / 2, 0.0, h, back)
+    for x in (-w / 2, w / 2):
+        box((0.06, sill, d), (x, y + sill / 2, z), "boards", bevel=0.006, cut=0.7, dirt=0.2)
+        box((0.06, h - head, d), (x, y + (h + head) / 2, z), "boards", bevel=0.006, cut=0.7, dirt=0.2)
+        for zz in (front, z, back):
+            box((0.09, h, 0.09), (x, y + h / 2, zz), "boards", bevel=0.006, dirt=0.2)
+    for k in range(5):
+        x = -w / 2 + k * w / 4
+        box((0.07, head - sill, 0.07), (x, y + (sill + head) / 2, front), "boards", bevel=0.006)
+        if k < 4 and k != 1:
+            box((w / 4 - 0.07, head - sill, 0.01), (x + w / 8, y + (sill + head) / 2, front + 0.01), "window", bevel=0.0)
+    for x in (-w / 2, w / 2):
+        box((0.01, head - sill, d - 0.1), (x, y + (sill + head) / 2, z), "window", bevel=0.0)
+    box((w - 0.1, 0.03, 0.5), (0, y + sill, front + 0.3), "planks")
+    box((w - 0.1, h - 0.1, 0.02), (0, y + h / 2, back - 0.05), "lining", bevel=0.0, cut=0.8)
+    # Roof with an overhang.
+    pitch, line = 0.2, []
+    n = int((w + 0.8) / pitch)
+    for i in range(n):
+        x = -n * pitch / 2 + i * pitch
+        line += [(x, 0.0), (x + 0.06, 0.0), (x + 0.08, 0.025), (x + 0.17, 0.025), (x + 0.19, 0.0)]
+    extrude(line + [(n * pitch / 2, 0.0), (n * pitch / 2, -0.01), (-n * pitch / 2, -0.01)], (0, y + h + 0.05, back + 0.3), (0, y + h + 0.22, front - 0.5), "galv", steps=3, dirt=0.4)
+    # The name along the roof's edge, on struts.
+    box((9.4, 0.96, 0.05), (0, 8.62, -0.96), "boards", bevel=0.01, cut=0.8, dirt=0.25)
+    for k in range(6):
+        x = -4.4 + k * 1.76
+        bar((x, 8.05, -0.9), (x, 9.05, -0.92), 0.05, 0.05, "primer")
+        bar((x, 8.05, -0.1), (x, 8.85, -0.9), 0.04, 0.04, "primer")
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new(p) for p in ((4.62, 8.18, -0.9875), (-4.62, 8.18, -0.9875), (-4.62, 9.06, -0.9875), (4.62, 9.06, -0.9875))])
+    bm.normal_update()
+
+    def whole(bm, layer):
+        for face in bm.faces:
+            for loop, uv in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+                loop[layer].uv = uv
+    add(bm, "stand_name", uv=whole)
+    # Horns, each on a bracket, turned out over the crowd's heads.
+    for x, turn in ((-2.9, 25), (-2.65, -10), (2.65, 10), (2.9, -25)):
+        a = math.radians(turn)
+        way = Vector((-math.sin(a) * 0.95, -0.2, -math.cos(a) * 0.95))
+        at = Vector((x, y + h + 0.35, front - 0.1))
+        tube(at, at + way * 0.3, 0.05, "horn", radius2=0.09, sides=20, caps=False)
+        tube(at + way * 0.3, at + way * 0.48, 0.09, "horn", radius2=0.23, sides=20, caps=False)
+        tube(at + way * 0.4795, at + way * 0.3, 0.226, "horn", radius2=0.088, sides=20, caps=False)
+        tube(at - way * 0.16, at, 0.075, "steel", sides=14)
+        bar((x, y + h, front), at, 0.03, 0.03, "galv")
+    # Flag poles at the ends of the board.
+    for x in (-4.75, 4.75):
+        tube((x, 7.9, -0.85), (x, 12.2, -0.85), 0.03, "galv", radius2=0.02, sides=10)
+        tube((x, 12.2, -0.85), (x, 12.26, -0.85), 0.045, "yellow", sides=10)
+    finish(OUT / "press_box.glb", ao=0.8, least={"boards": 0.75, "horn": 0.5})
+
+
+def pennant():
+    """A long flag flying toward +X from its pole; the shader waves it."""
+    bm = bmesh.new()
+    across, up = 24, 6
+    rows = [[bm.verts.new((1.7 * i / across, (j / up - 1.0) * (0.9 - 0.62 * i / across) - 0.31 * i / across * 0.5, 0.0)) for i in range(across + 1)] for j in range(up + 1)]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(across):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    bm.normal_update()
+
+    def spread(bm, layer):
+        for face in bm.faces:
+            for loop in face.loops:
+                loop[layer].uv = (loop.vert.co.x / 1.7, loop.vert.co.y)
+    add(bm, "flag", uv=spread, smooth=True)
+    finish(OUT / "pennant.glb", bake=False)
+
+
 # --- Lamps, fence, gantry ---------------------------------------------------
 
 def tower():
@@ -811,7 +892,7 @@ def litter():
 
 MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
                                                                          "booth", "wheel", "wheel_frame", "gondola", "bale", "sedan", "wagon", "pickup",
-                                                                         "clod", "litter"}}
+                                                                         "clod", "litter", "press_box", "pennant"}}
 
 if __name__ == "__main__":
     given = sys.argv[sys.argv.index("--") + 1:]

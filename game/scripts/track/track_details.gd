@@ -99,6 +99,10 @@ func _build_clods() -> void:
 		material = material.duplicate()
 		material.uv1_scale = Vector3.ONE * 0.2
 		material.albedo_color = Color(0.74, 0.53, 0.38)
+		# Dry clay; the ground's own shine comes from the damp in it.
+		material.roughness_texture = null
+		material.roughness = 1.0
+		material.metallic_specular = 0.1
 	var half := _track.track_width * 0.5
 	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 60.0))
 	var sector := _track.lap_length() / sectors

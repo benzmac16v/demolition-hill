@@ -72,7 +72,7 @@ void dirty_wall(inout Wall w, vec2 at, float shade, float top) {
 	// Bumpers and tyres: long scuffs that follow the wall, darkest at hub
 	// height, each a bundle of scratches.
 	float lane = exp(-pow((at.y - 0.5) / 0.2, 2.0));
-	float where = smoothstep(0.52, 0.66, wall_noise(vec2(at.x * 0.075, at.y * 0.5 + 0.21)));
+	float where = smoothstep(0.42, 0.58, wall_noise(vec2(at.x * 0.075, at.y * 0.5 + 0.21)));
 	float scratches = smoothstep(0.42, 0.7, wall_noise(vec2(at.x * 0.16, at.y * 9.0)) * 0.7 + wall_noise(vec2(at.x * 0.5, at.y * 23.0)) * 0.38);
 	float rubber = lane * where * scratches;
 	w.albedo = mix(w.albedo, vec3(0.022, 0.021, 0.02), rubber * 0.86);

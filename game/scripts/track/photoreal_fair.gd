@@ -124,6 +124,7 @@ const SURFACES := {
 	"gondola": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.035, 0.03), "painted": 1.0, "gloss": 0.65, "wear": 0.2, "dirt": 0.4},
 	"goods_red": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.03, 0.025), "painted": 1.0, "gloss": 0.6, "wear": 0.0, "dirt": 0.1},
 	"goods_white": {"scan": "rusty_metal_04", "tint": Color(0.66, 0.64, 0.6), "painted": 1.0, "gloss": 0.4, "wear": 0.0, "dirt": 0.1},
+	"horn": {"scan": "rusty_metal_04", "tint": Color(0.5, 0.5, 0.46), "painted": 1.0, "gloss": 0.4, "wear": 0.25, "dirt": 0.3},
 	"carton": {"scan": "dirty_concrete", "tint": Color(0.36, 0.24, 0.13), "painted": 1.0, "gloss": 0.05, "wear": 0.0, "dirt": 0.1},
 	"straw": {"scan": "thatch_roof_angled", "tile": 1.1, "tint": Color(1.35, 1.15, 0.8), "wear": 0.0, "dirt": 0.5},
 	"underside": {"scan": "rusty_metal_04", "tint": Color(0.012, 0.012, 0.012), "painted": 1.0, "gloss": 0.3, "wear": 0.0, "dirt": 0.4},
@@ -144,6 +145,9 @@ const GLASS := {
 	"bulb": [Color(0.6, 0.6, 0.6), 0.0],
 	"strip_lamp": [Color(0.6, 0.6, 0.6), 0.0],
 	"lettering": [Color(0.6, 0.6, 0.6), 0.0],
+	"stand_name": [Color(0.6, 0.6, 0.6), 0.0],
+	"flag": [Color(0.4, 0.05, 0.04), 0.0],
+	"window": [Color(0.05, 0.06, 0.065), 0.0],
 	"canvas_a": [Color(0.4, 0.05, 0.04), 0.0],
 }
 ## Plain and thin: seen from both sides.

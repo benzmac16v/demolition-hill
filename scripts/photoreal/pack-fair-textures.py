@@ -118,6 +118,33 @@ def lettering(path: pathlib.Path) -> None:
     write_import(path)
 
 
+def stand_name(path: pathlib.Path) -> None:
+    """The board on the grandstand's roof: 10.5:1."""
+    fonts = "/usr/share/fonts/urw-base35/"
+    wide, high = 4096, 390
+    sheet = Image.new("RGB", (wide, high), "#e9dfc6")
+    draw = ImageDraw.Draw(sheet)
+    draw.rectangle((22, 22, wide - 22, high - 22), outline="#7d1b16", width=12)
+    face = ImageFont.truetype(fonts + "C059-Bold.otf", 250)
+    draw.text((wide / 2, high * 0.5), "COUNTY FAIRGROUNDS", font=face, fill="#7d1b16", anchor="mm")
+    for x in (330, wide - 330):
+        points = []
+        for k in range(10):
+            a, r = np.pi * k / 5 - np.pi / 2, 95 if k % 2 == 0 else 38
+            points.append((x + r * np.cos(a), high / 2 + r * np.sin(a)))
+        draw.polygon(points, fill="#1f3d6b")
+    rng = np.random.default_rng(9)
+    grain = lambda w, h: np.asarray(Image.fromarray((rng.random((h, w)) * 255).astype(np.uint8)).resize(sheet.size, Image.BICUBIC)) / 255.0
+    worn = np.asarray(sheet) / 255.0
+    streaks = grain(340, 3) * 0.6 + grain(1200, 5) * 0.4
+    worn = worn * (0.62 + 0.5 * (0.55 * streaks + 0.45 * grain(40, 5)))[..., None]
+    # Paint gone down to the primer in flakes.
+    flakes = grain(700, 70) * 0.5 + grain(90, 9) * 0.5
+    worn = np.where((flakes > 0.69)[..., None], worn * 0.25 + np.array([0.42, 0.39, 0.34]) * 0.7, worn)
+    Image.fromarray((worn.clip(0, 1) * 255).astype(np.uint8)).save(path, quality=92)
+    write_import(path)
+
+
 def main() -> None:
     source, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]) / "textures"
     for name, (size, metal) in SETS.items():
@@ -130,6 +157,7 @@ def main() -> None:
         save(Image.merge("RGB", orm), out / name / "orm.jpg", size)
     chain_link(out / "chain_link.webp")
     lettering(out / "stalls.jpg")
+    stand_name(out / "stand_name.jpg")
     plate = {part: Image.open(f"{source / PLATE}{part}.jpg") for part in ("Color", "NormalGL", "AmbientOcclusion", "Roughness", "Metalness")}
     save(plate["Color"], out / "diamondplate008c/albedo.jpg", 2048)
     save(plate["NormalGL"], out / "diamondplate008c/normal.jpg", 2048, True)
