@@ -6,6 +6,8 @@
 class_name ShaderKinds
 
 const PATH := "res://assets/shader_kinds.json"
+## What the photoreal trial draws besides; nobody else has to wait for it.
+const PHOTOREAL_PATH := "res://assets/shader_kinds_photoreal.json"
 ## Settings of a material that don't change its shader.
 const IGNORED := ["render_priority", "resource_local_to_scene", "stencil_reference"]
 const MATERIALS := ["StandardMaterial3D", "ORMMaterial3D", "ParticleProcessMaterial"]
@@ -13,11 +15,16 @@ const TEXTURES := ["GradientTexture1D", "CurveTexture", "CurveXYZTexture", "Imag
 ## Shaders put together in code.
 const BULBS := "bulbs"
 const FOGGY_GROUND := "foggy ground"
+const FOGGY_PHOTO_GROUND := "foggy photo ground"
 const CUSTOM := [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]
 
 
-static func all() -> Array:
-	var list = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+static func all(photoreal := Photoreal.PARTS.any(Photoreal.on)) -> Array:
+	return _read(PATH) + (_read(PHOTOREAL_PATH) if photoreal else [])
+
+
+static func _read(path: String) -> Array:
+	var list = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return list if list is Array else []
 
 
@@ -60,7 +67,13 @@ static func _look_of(material: Material) -> Dictionary:
 	if material is ShaderMaterial:
 		var path: String = material.shader.resource_path
 		if path.is_empty():
-			path = FOGGY_GROUND if material.shader == SurfaceMaterials.foggy_ground() else BULBS
+			match material.shader:
+				var made when made == SurfaceMaterials.foggy_ground():
+					path = FOGGY_GROUND
+				var made when made == PhotoGround.foggy_ground():
+					path = FOGGY_PHOTO_GROUND
+				_:
+					path = BULBS
 		return {"shader": path}
 	var look := {"class": material.get_class()}
 	var plain: Material = ClassDB.instantiate(material.get_class())
@@ -84,6 +97,8 @@ static func material_of(look: Dictionary) -> Material:
 				made.shader = FairDressing.bulb_shader()
 			FOGGY_GROUND:
 				made.shader = SurfaceMaterials.foggy_ground()
+			FOGGY_PHOTO_GROUND:
+				made.shader = PhotoGround.foggy_ground()
 			_:
 				made.shader = load(look.shader) as Shader
 		return made
