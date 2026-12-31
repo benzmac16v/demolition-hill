@@ -128,9 +128,12 @@ func test_back_lots_on_every_layout_stay_off_the_track() -> void:
 		var ruts := fair.get_node("BackTracks") as MeshInstance3D
 		var points: PackedVector3Array = ruts.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var nearest := INF
+		var inside := 0
 		for i in range(0, points.size(), 6):
 			nearest = minf(nearest, absf(track.track_coords(points[i]).y))
+			inside += int(track.path.encloses(points[i]))
 		assert_true(nearest > track.track_width * 0.5 + 1.0, "layout %d: wheel tracks %.1f m from the middle of the race" % [layout, nearest])
+		assert_true(inside == 0, "layout %d: wheel tracks in the infield" % layout)
 		track.free()
 
 
