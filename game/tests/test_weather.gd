@@ -94,6 +94,20 @@ func test_daylight_turns_the_lamps_off_and_night_turns_them_on() -> void:
 		round_node.free()
 
 
+func test_haze_round_the_lamps_on_a_rainy_night_leaves_the_far_side_its_colour() -> void:
+	# Arrange
+	var round_node := _round({"daytime": Conditions.Daytime.NIGHT, "weather": Conditions.Weather.RAIN})
+
+	# Act
+	var env: Environment = round_node.get_node("WorldEnvironment").environment
+	var hidden := 1.0 - exp(-env.volumetric_fog_density * env.volumetric_fog_length)
+
+	# Assert
+	assert_true(env.volumetric_fog_density > 0.0, "no glow round the lamps")
+	assert_true(hidden < 0.1, "haze covers %.0f%% of what's far off" % (hidden * 100.0))
+	round_node.free()
+
+
 func test_it_rains_on_dirt_and_snows_on_snow() -> void:
 	for pick in [[RaceTrack.Paving.DIRT, true], [RaceTrack.Paving.SNOW, false]]:
 		var round_node := _round({"paving": pick[0], "weather": Conditions.Weather.RAIN})

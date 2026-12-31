@@ -109,6 +109,11 @@ func _process(delta: float) -> void:
 
 # --- Sky and light ---------------------------------------------------------------
 
+## How thick the air round the lamps is, by weather. Neither the sky nor the
+## ground shows it, so much of it cuts everything far off out in pale grey.
+const LAMPLIT_HAZE := [0.0004, 0.0004, 0.006]
+
+
 func _set_sky() -> void:
 	var panorama: Texture2D = load(_look.sky)
 	var world := get_node_or_null(environment_path) as WorldEnvironment
@@ -146,7 +151,7 @@ func _set_sky() -> void:
 			material.set_shader_parameter("fog_sky_affect", env.fog_sky_affect)
 		# Haze around the tower lamps (Settings turns it off on lower presets).
 		env.volumetric_fog_enabled = _look.lamps >= 0.5
-		env.volumetric_fog_density = [0.0009, 0.0018, 0.006][weather]
+		env.volumetric_fog_density = LAMPLIT_HAZE[weather]
 		env.volumetric_fog_albedo = Color(0.85, 0.85, 0.85)
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_length = 160.0
