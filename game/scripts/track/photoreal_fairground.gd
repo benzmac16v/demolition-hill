@@ -10,6 +10,7 @@ const CHAIN_LINK := preload("res://shaders/photoreal/chain_link.gdshader")
 ## Things that never stop moving.
 const MOVING := &"photoreal_moving"
 const BULB := preload("res://shaders/photoreal/bulb.gdshader")
+const RUTS := preload("res://shaders/photoreal/ruts.gdshader")
 const FLAG := preload("res://shaders/photoreal/flag.gdshader")
 const STAND_BAY := 3.0
 const ROOF_BAY := 6.0
@@ -244,7 +245,7 @@ const ROUND_THE_COUNTER := [[-0.5, -2.9, 180.0], [0.25, -3.5, 170.0], [0.9, -4.3
 
 
 ## The big tents by the wheel, and people at the stalls.
-static func fairgoers(fair: Node3D, stalls: Array[Transform3D], free: Callable) -> void:
+static func fairgoers(fair: Node3D, stalls: Array[Transform3D], free: Callable, ground: Callable) -> void:
 	var spots: Array[Transform3D] = []
 	for i in stalls.size():
 		for k in ROUND_THE_COUNTER.size():
@@ -253,6 +254,7 @@ static func fairgoers(fair: Node3D, stalls: Array[Transform3D], free: Callable) 
 			var spot: Array = ROUND_THE_COUNTER[k]
 			var at := stalls[i] * Transform3D(Basis(Vector3.UP, deg_to_rad(spot[2] + 17.0 * sin(i * 5.0 + k))), Vector3(spot[0] + 0.25 * sin(i * 3.0 + k * 2.0), 0.0, spot[1] + 0.2 * cos(i + k * 3.0)))
 			if free.call(at.origin):
+				at.origin.y = ground.call(at.origin)
 				spots.append(at)
 	if not spots.is_empty():
 		PhotorealFair.stand_people(fair, spots)
@@ -274,8 +276,9 @@ static func tents(fair: Node3D, center: Vector3, lamps: float, free: Callable) -
 		fair.add_child(tent)
 
 
-## `free` says whether a spot (world) is clear of the track and the stand.
-static func clutter(fair: Node3D, stalls: Array[Transform3D], towers: Array[Transform3D], free: Callable) -> void:
+## `free` says whether a spot (world) is clear of the track and the stand,
+## `ground` how high the ground is there: banked turns have a slope behind.
+static func clutter(fair: Node3D, stalls: Array[Transform3D], towers: Array[Transform3D], free: Callable, ground: Callable) -> void:
 	var places := {}
 	for kind: Array in [[stalls, ROUND_A_STALL, 1], [towers, ROUND_A_TOWER, 2]]:
 		for i in range(0, kind[0].size(), kind[2]):
@@ -283,6 +286,7 @@ static func clutter(fair: Node3D, stalls: Array[Transform3D], towers: Array[Tran
 			for thing: Array in kind[1]:
 				var at: Transform3D = kind[0][i] * Transform3D(Basis(Vector3.UP, deg_to_rad(thing[3] + i * 23.0 * float(kind[2]))), Vector3(thing[1] * side, 0.0, thing[2]))
 				if free.call(at.origin):
+					at.origin.y = ground.call(at.origin)
 					places.get_or_add(thing[0], []).append(at)
 	for title: String in places:
 		var at: Array[Transform3D] = []
@@ -290,6 +294,169 @@ static func clutter(fair: Node3D, stalls: Array[Transform3D], towers: Array[Tran
 		var some := many("Clutter_" + title, PhotorealFair.prop(title), at)
 		some.visibility_range_end = 140.0
 		fair.add_child(some)
+
+
+# --- Behind the outer fence -------------------------------------------------
+
+## What stands together out there: [thing, x, z, degrees], the track toward -Z.
+## "folk" are people, "car" one of the fair's own pickups.
+const LOTS := {
+	"pit": [["box_trailer", -3.0, 2.0, 84.0], ["car", 3.6, 2.2, 262.0], ["old_tyre", -1.0, -0.7, 0.0], ["old_tyre", -1.05, -0.68, 40.0, 0.2], ["old_tyre", -0.2, -1.0, 10.0],
+		["barrel_01", -5.8, -0.4, 30.0], ["plastic_monobloc_chair_01", 0.9, -1.2, 160.0], ["plastic_monobloc_chair_01", 1.9, -0.9, 205.0], ["wooden_crate_02", -2.4, -0.5, 12.0],
+		["portable_generator", -4.6, -0.5, 88.0], ["trashbag", 6.6, 0.2, 0.0], ["cone", 6.9, -1.8, 0.0], ["folk", 0.2, -1.9, 200.0], ["folk", 1.3, -2.4, 20.0]],
+	"toilets": [["toilet", -3.0, 0.0, 2.0], ["toilet", -1.6, 0.05, -1.0], ["toilet", -0.2, 0.0, 1.0], ["toilet", 1.2, 0.08, -3.0], ["toilet", 2.6, 0.0, 2.0],
+		["metal_trash_can", 4.0, -0.6, 0.0], ["trashbag", 4.6, -0.2, 40.0], ["barrier", -5.2, -1.4, 85.0], ["barrier", 5.6, -1.6, 97.0], ["folk", -1.3, -2.0, 175.0], ["folk", 1.0, -3.0, 190.0], ["folk", 1.7, -3.6, 150.0]],
+	"works": [["car", -4.0, 1.6, 78.0], ["spool", 0.2, 0.4, 0.0], ["spool", 1.5, 0.9, 70.0], ["tote", 3.4, 0.2, 5.0], ["tote", 4.8, 0.4, -4.0], ["portable_generator", 2.0, -1.3, 100.0],
+		["barrel_03", 6.2, 0.2, 0.0], ["barrel_01", 6.9, 0.5, 70.0], ["wooden_crate_02", -0.9, -0.9, 30.0], ["utility_box_01", 0.2, -1.6, 180.0], ["cone", -7.2, -0.6, 0.0], ["cone", -6.9, 2.8, 0.0], ["folk", -0.6, -2.3, 120.0]],
+	"cars": [["car", -4.2, 0.8, 8.0], ["car", -1.2, 1.2, -4.0], ["box_trailer", 3.6, 2.6, 3.0], ["barrier", -4.0, -3.4, 2.0], ["barrier", -1.7, -3.45, -2.0], ["barrier", 0.6, -3.4, 3.0], ["barrel_03", 6.3, -1.0, 0.0], ["trashbag", 6.2, -0.2, 10.0]],
+}
+## Which of them, going round the outside, with room between.
+const ROUND_THE_BACK := ["pit", "toilets", "cars", "pit", "", "works", "cars", "pit", "toilets", "", "works", "cars"]
+const LOT_SIZE := Vector2(9.0, 5.5)
+
+
+## Fills the ground behind the outer fence where `free` says there's
+## room. `beyond`: metres from the middle of the track to where
+## the ground is level.
+static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Callable) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 57
+	var places := {}
+	var folk: Array[Transform3D] = []
+	var paths := SurfaceTool.new()
+	paths.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cables := SurfaceTool.new()
+	cables.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stops := maxi(8, roundi(track.lap_length() / 19.5))
+	var last := Vector3.INF
+	for i in stops:
+		var lateral := beyond + LOT_SIZE.y + rng.randf_range(1.0, 5.0)
+		var here := track.transform_at(track.lap_length() * (i + 0.5) / stops, lateral)
+		# Turned to the track, which lies to its left.
+		var lot := Transform3D(Basis.looking_at(-Vector3(here.basis.x.x, 0.0, here.basis.x.z), Vector3.UP), Vector3(here.origin.x, 0.0, here.origin.z))
+		lot.basis = lot.basis.rotated(Vector3.UP, rng.randf_range(-0.14, 0.14))
+		var level := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO].all(func(corner: Vector2) -> bool:
+			return free.call(lot * Vector3(corner.x * LOT_SIZE.x, 0.0, corner.y * LOT_SIZE.y)))
+		if not level:
+			last = Vector3.INF
+			continue
+		# The way everyone drives along the back.
+		var way := lot * Vector3(0.0, 0.0, LOT_SIZE.y - 1.0 + rng.randf_range(-0.6, 0.6))
+		if last.is_finite() and last.distance_to(way) < 45.0:
+			_wheel_tracks(paths, last, way)
+		last = way
+		var kind: String = ROUND_THE_BACK[i % ROUND_THE_BACK.size()]
+		if kind == "":
+			continue
+		_wheel_tracks(paths, way, lot * Vector3(rng.randf_range(-3.0, 3.0), 0.0, -LOT_SIZE.y))
+		for thing: Array in LOTS[kind]:
+			var at := lot * Transform3D(Basis(Vector3.UP, deg_to_rad(thing[3] + rng.randf_range(-5.0, 5.0))), Vector3(thing[1] + rng.randf_range(-0.15, 0.15), thing[4] if thing.size() > 4 else 0.0, thing[2]))
+			if thing[0] == "folk":
+				folk.append(at)
+			else:
+				places.get_or_add(thing[0], []).append(at)
+		if kind != "cars":
+			_cable(cables, lot * Vector3(rng.randf_range(1.0, 2.5), 0.0, -0.8), lot * Vector3(rng.randf_range(-2.0, 2.0), 0.0, -LOT_SIZE.y), rng)
+	_big_ones(fair, track, beyond, free)
+	if places.is_empty():
+		return
+	for title: String in places:
+		var at: Array[Transform3D] = []
+		at.assign(places[title])
+		var some: MultiMeshInstance3D
+		if title == "car":
+			some = many("FairPickups", PhotorealFair.model("pickup"), at, true)
+			for i in at.size():
+				some.multimesh.set_instance_custom_data(i, Color([Color(0.5, 0.49, 0.45), Color(0.05, 0.09, 0.07), Color(0.15, 0.045, 0.035)][i % 3], rng.randf()))
+		else:
+			some = many("Back_" + title, PhotorealFair.model(title) if ResourceLoader.exists(PhotorealFair.FOLDER + "models/%s.glb" % title) else PhotorealFair.prop(title), at)
+		# Small things are gone in the grass long before trailers are.
+		some.visibility_range_end = 260.0 if title in ["car", "box_trailer", "toilet"] else 130.0
+		fair.add_child(some)
+	if not folk.is_empty():
+		PhotorealFair.stand_people(fair, folk)
+	var ruts := MeshInstance3D.new()
+	ruts.name = "BackTracks"
+	ruts.mesh = paths.commit()
+	var worn := ShaderMaterial.new()
+	worn.shader = RUTS
+	worn.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	worn.set_shader_parameter("soil", load(SurfaceMaterials.TEXTURES + "muddytracks/albedo.jpg"))
+	ruts.material_override = worn
+	ruts.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fair.add_child(ruts)
+	var runs := MeshInstance3D.new()
+	runs.name = "BackCables"
+	cables.generate_normals()
+	runs.mesh = cables.commit()
+	runs.material_override = PhotorealFair.surface("rubber")
+	runs.visibility_range_end = 60.0
+	runs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fair.add_child(runs)
+
+
+## Barns and tents further back, tall enough to see over a banked turn's wall.
+static func _big_ones(fair: Node3D, track: RaceTrack, beyond: float, free: Callable) -> void:
+	var stops := maxi(5, roundi(track.lap_length() / 38.0))
+	var barns: Array[Transform3D] = []
+	var tents: Array[Transform3D] = []
+	for i in stops:
+		var barn := i % 3 != 1
+		var here := track.transform_at(track.lap_length() * (i + 0.2) / stops, beyond + (27.0 if barn else 21.0))
+		var at := Transform3D(Basis(Vector3.UP, atan2(here.basis.x.x, here.basis.x.z) + 0.35 * sin(i * 2.3) + (PI * 0.5 if i % 2 == 0 else 0.0)), Vector3(here.origin.x, 0.0, here.origin.z))
+		var clear := true
+		for x: float in [-10.0, -3.5, 3.5, 10.0]:
+			for z: float in [-10.0, -3.5, 3.5, 10.0]:
+				clear = clear and free.call(at * Vector3(x, 0.0, z))
+		if clear:
+			(barns if barn else tents).append(at)
+	if not barns.is_empty():
+		fair.add_child(many("Barns", PhotorealFair.model("barn"), barns))
+	for at in tents:
+		var tent := PhotorealFair.instance("tent", at)
+		_replace(tent, "tent_lamp", _lamp(Color(1.0, 0.72, 0.4), 0.0))
+		fair.add_child(tent)
+
+
+## A strip where cars have driven: UV.x across it (-1 to 1), UV.y metres along.
+static func _wheel_tracks(st: SurfaceTool, from: Vector3, to: Vector3) -> void:
+	var along := to - from
+	var side := along.normalized().cross(Vector3.UP) * 1.7
+	var steps := maxi(2, int(along.length() / 2.0))
+	var before: Vector3
+	for i in steps + 1:
+		var t := float(i) / steps
+		var at := from + along * t + side * 0.35 * sin(t * PI * 2.0) + Vector3.UP * 0.02
+		if i > 0:
+			var t0 := float(i - 1) / steps
+			for corner: Array in [[before, -1.0, t0], [at, -1.0, t], [at, 1.0, t], [before, -1.0, t0], [at, 1.0, t], [before, 1.0, t0]]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(corner[1], corner[2] * along.length()))
+				st.set_color(Color(smoothstep(0.0, 0.12, corner[2]) * smoothstep(1.0, 0.88, corner[2]), 0.0, 0.0))
+				st.add_vertex(corner[0] + side * corner[1])
+		before = at
+
+
+## A cable lying about on the ground between two places.
+static func _cable(st: SurfaceTool, from: Vector3, to: Vector3, rng: RandomNumberGenerator) -> void:
+	const R := 0.017
+	var side := (to - from).normalized().cross(Vector3.UP)
+	var bends := Vector3(rng.randf_range(2.0, 4.0), rng.randf_range(5.0, 9.0), rng.randf() * TAU)
+	var lie := func(t: float) -> Vector3:
+		return from.lerp(to, t) + side * (sin(t * bends.x * PI + bends.z) * 0.4 + sin(t * bends.y * PI) * 0.12) * sin(t * PI)
+	const STEPS := 28
+	for i in STEPS:
+		var a: Vector3 = lie.call(float(i) / STEPS)
+		var b: Vector3 = lie.call(float(i + 1) / STEPS)
+		for k in 3:
+			# An upside-down gutter: nobody sees under it.
+			var low := Vector2(cos(PI * k / 3.0), sin(PI * k / 3.0)) * R
+			var high := Vector2(cos(PI * (k + 1) / 3.0), sin(PI * (k + 1) / 3.0)) * R
+			var corners := [a + side * low.x + Vector3.UP * low.y, b + side * low.x + Vector3.UP * low.y, b + side * high.x + Vector3.UP * high.y, a + side * high.x + Vector3.UP * high.y]
+			for c in [0, 1, 2, 0, 2, 3]:
+				st.set_color(Color(1.0, 0.0, 0.3))
+				st.set_uv(Vector2(corners[c].x, corners[c].z))
+				st.add_vertex(corners[c])
 
 
 static func many(node_name: String, mesh: Mesh, places: Array[Transform3D], custom := false) -> MultiMeshInstance3D:

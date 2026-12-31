@@ -949,9 +949,29 @@ func _build_clutter() -> void:
 	var free := func(at: Vector3) -> bool:
 		var coords := _track.track_coords(at)
 		return absf(coords.y) > _track.track_width * 0.5 + 2.2 and _track.is_clear(at, coords.x, 2.5) and not _in_stand(at)
-	PhotorealFairground.clutter(self, stalls, towers, free)
-	PhotorealFairground.fairgoers(self, stalls, free)
+	var ground := func(at: Vector3) -> float:
+		var coords := _track.track_coords(at)
+		return maxf(0.0, _track.point_at(coords.x, coords.y).y)
+	PhotorealFairground.clutter(self, stalls, towers, free, ground)
+	PhotorealFairground.fairgoers(self, stalls, free, ground)
 	PhotorealFairground.tents(self, (get_node("FerrisWheel") as Node3D).position, _look.lamps, free)
+	# Keep clear of the wheel, the stalls and the spectators' cars as well.
+	var taken: Array[Vector3] = [(get_node("FerrisWheel") as Node3D).position]
+	for i in 5:
+		taken.append(taken[0] + Vector3((i - 2) * 24.0, 0.0, 0.0))
+	for stall in stalls:
+		taken.append(stall.origin)
+	for tower in towers:
+		taken.append(tower.origin)
+	for child in get_children():
+		if child is MultiMeshInstance3D and (child.name.begins_with("ParkedCars") or child.name.begins_with("CoveredCars")):
+			for i in child.multimesh.instance_count:
+				taken.append(child.multimesh.get_instance_transform(i).origin)
+	var beyond := _track.track_width * 0.5 + maxf(1.5, RaceTrack.embankment_width(_track.track_width, deg_to_rad(_track.banking_degrees())))
+	PhotorealFairground.back_lots(self, _track, beyond, func(at: Vector3) -> bool:
+		var coords := _track.track_coords(at)
+		return absf(coords.y) > beyond + 0.3 and _track.is_clear(at, coords.x, beyond - _track.track_width * 0.5 + 0.3) and not _in_stand(at) \
+			and taken.all(func(other: Vector3) -> bool: return at.distance_to(other) > 4.5))
 	if _look.lamps > 0.0:
 		PhotorealFairground.still_lamp_shadows(self)
 
