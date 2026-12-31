@@ -328,7 +328,10 @@ func _break_off(piece: Dictionary) -> void:
 			continue
 		var copy := MeshInstance3D.new()
 		copy.name = mesh_instance.name
-		copy.mesh = mesh_instance.mesh.duplicate()
+		# Lent, not copied: a copy is read back from the graphics card, which holds
+		# up the frame. DamageVisuals starts a new one if the car's is dented again.
+		copy.mesh = mesh_instance.mesh
+		copy.mesh.set_meta(DamageVisuals.LENT, true)
 		copy.material_override = mesh_instance.material_override
 		copy.transform = mesh_instance.transform
 		copy.cast_shadow = mesh_instance.cast_shadow

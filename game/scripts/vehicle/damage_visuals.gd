@@ -40,6 +40,8 @@ const BEND_SCALE := 0.6
 const FOLDED_AFTER := 0.3
 const FIT_SLACK := 0.05
 const STRIPS := 5
+## Set on a mesh that debris on the track is using too.
+const LENT := &"lent"
 const MASK_FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 
 ## Cars with hits still to show, in the order they get their turn.
@@ -111,6 +113,10 @@ static func _work() -> void:
 		if _waiting.is_empty() or Time.get_ticks_usec() >= until:
 			return
 		var next: DamageVisuals = _waiting.pop_front()
+		# A big panel waits for a frame with room for it, unless it's the first.
+		if turn > 0 and Time.get_ticks_usec() + next._next_cost() > until:
+			_waiting.push_front(next)
+			return
 		if next._apply_next():
 			_waiting.append(next)
 
@@ -202,6 +208,15 @@ func batter(health: PackedByteArray) -> void:
 	_fit_in = 0.0
 
 
+## About how long the next step will take, going by the last time, in usec.
+func _next_cost() -> int:
+	for step in _meshes.size():
+		var entry: Dictionary = _meshes[(_next_mesh + step) % _meshes.size()]
+		if not (entry.hits as Array).is_empty():
+			return entry.cost
+	return 0
+
+
 ## Crushes the next mesh with queued hits, rebuilding it once. Returns
 ## whether it did; false means there's nothing more to do this frame.
 func _apply_next() -> bool:
@@ -221,6 +236,7 @@ func _apply_next() -> bool:
 		if rubs_only and now - int(entry.rebuilt_at) < SCRAPE_INTERVAL_MS:
 			_hit = true  # not yet: ask again next frame
 			continue
+		var began := Time.get_ticks_usec()
 		var to_mesh: Transform3D = (entry.to_car as Transform3D).affine_inverse()
 		var current: PackedVector3Array = entry.current
 		var colors: PackedColorArray = entry.colors
@@ -260,6 +276,7 @@ func _apply_next() -> bool:
 			entry.rebuilt_at = now
 			_rebuild(entry, bent)
 			_refresh_paint()
+		entry.cost = Time.get_ticks_usec() - began
 		return true
 	return false
 
@@ -311,6 +328,7 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 		"painted": painted,
 		"wear": wear,
 		"rebuilt_at": 0,
+		"cost": 0,  # usec, the last time
 	}
 
 
@@ -347,6 +365,10 @@ func _rebuild(entry: Dictionary, bent := true) -> void:
 	var mesh: ArrayMesh = entry.mesh
 	var instance := entry.instance as MeshInstance3D
 	var material := instance.material_override
+	if mesh.has_meta(LENT):  # the piece that fell off keeps the shape it had
+		mesh = ArrayMesh.new()
+		entry.mesh = mesh
+		instance.mesh = mesh
 	mesh.clear_surfaces()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 	instance.material_override = material
