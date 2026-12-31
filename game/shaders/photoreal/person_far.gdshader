@@ -11,6 +11,8 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_disabled, alpha_to_covera
 uniform sampler2D views : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // rg = lean of the surface, b = takes the dye, a = is jeans.
 uniform sampler2D leans : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+// 1 on the snow track.
+uniform float winter = 0.0;
 uniform float excitement : hint_range(0.0, 1.0) = 0.0;
 
 // As scripts/photoreal/bake-crowd-views.gd lays them out.
@@ -27,6 +29,8 @@ varying flat vec2 cell;
 varying flat vec3 rightward;
 varying flat vec3 toward;
 varying float open_sky;
+// How far down the card the head ends.
+varying flat float head_from;
 
 void vertex() {
 	float number = floor(INSTANCE_CUSTOM.a);
@@ -48,6 +52,7 @@ void vertex() {
 	float view = clamp(round(side / APART) + 2.0, 0.0, SIDES - 1.0);
 	float index = (number * POSES + pose) * SIDES + view;
 	cell = vec2(mod(index, CELLS.x), floor(index / CELLS.x));
+	head_from = pose == SIT || pose == SIT_CLAP || pose == SIT_BACK || pose == SIT_TALK ? 0.55 : 0.37;
 	float size = length(MODEL_MATRIX[1].xyz);
 	float wide = length(MODEL_MATRIX[0].xyz);
 	float up_them = PIVOT.y + VERTEX.y;
@@ -72,6 +77,9 @@ void fragment() {
 	vec3 skin = mix(vec3(0.7, 0.6, 0.55), vec3(1.05, 1.02, 1.0), pick(who.a, 6.0));
 	// A flat card catches less light from the sides than a round person.
 	ALBEDO = 1.2 * albedo * mix(skin * mix(vec3(1.12, 0.84, 0.76), vec3(1.0), open_sky), vec3(mix(0.62, 1.05, pick(who.a, 5.0))), cloth);
+	// Skin is what's neither dyed nor denim, and redder than shoes; faces keep it.
+	float bare = (1.0 - cloth) * smoothstep(0.02, 0.06, colour.r - colour.b) * step(head_from, UV.y);
+	ALBEDO = mix(ALBEDO, wrapped_up(who.rgb, who.a), bare * winter);
 	vec2 way = lean.rg * 2.0 - 1.0;
 	way.x *= flipped > 0.5 ? -1.0 : 1.0;
 	vec3 out_of = rightward * way.x + vec3(0.0, way.y, 0.0) + toward * sqrt(max(0.05, 1.0 - dot(way, way)));

@@ -47,7 +47,7 @@ void fragment() {
 	float edge = min(reach, max(top - above, 0.0) + (flat_top ? 1.0 : 0.0));
 	float knocked = smoothstep(0.075, 0.03, edge + (wall_noise(at * 2.3) - 0.36) * 0.22);
 	float pebbles = wall_noise(at * 9.0);
-	w.albedo = mix(w.albedo, vec3(0.42, 0.39, 0.35) * mix(0.55, 1.15, pebbles), knocked * 0.75 * (1.0 - smoothstep(0.3, 0.0, above)));
+	w.albedo = mix(w.albedo, vec3(0.33, 0.3, 0.265) * mix(0.55, 1.15, pebbles), knocked * 0.75 * (1.0 - smoothstep(0.3, 0.0, above)));
 	// Dirt packed in the joint.
 	w.albedo *= mix(0.35, 1.0, smoothstep(0.004, 0.03, reach));
 	w.ao *= mix(0.4, 1.0, smoothstep(0.0, 0.035, reach));

@@ -142,6 +142,25 @@ func test_back_lots_without_room_build_nothing() -> void:
 	assert_true(fair.get_child_count() == 0, "%d things where there's no room" % fair.get_child_count())
 
 
+func test_set_winter_and_back_leaves_no_snow_or_sleeves() -> void:
+	var tent := PhotorealFair.surface("tent_red") as ShaderMaterial
+	PhotorealFair.set_winter(true)
+	assert_true(tent.get_shader_parameter("snow") == 1.0 and PhotorealFair.far_material().get_shader_parameter("winter") == 1.0, "no winter on the snow track")
+	PhotorealFair.set_winter(false)
+	assert_true(tent.get_shader_parameter("snow") == 0.0 and PhotorealFair.far_material().get_shader_parameter("winter") == 0.0, "the next round is still in winter clothes")
+
+
+func test_fairgoers_placed_ask_how_high_the_ground_is() -> void:
+	var fair := Node3D.new()
+	spawn(fair)
+	var asked: Array[Vector3] = []
+	PhotorealFairground.fairgoers(fair, [Transform3D.IDENTITY], func(_at: Vector3) -> bool: return true, func(at: Vector3) -> float:
+		asked.append(at)
+		return 1.5)
+	var people := fair.find_children("Folk*", "MultiMeshInstance3D", true, false)
+	assert_true(asked.size() > 3 and not people.is_empty(), "nobody asked how high the ground is")
+
+
 func test_gondolas_turned_a_quarter_stay_upright() -> void:
 	var first := PhotorealFairground.gondola_at(0, PI * 0.5)
 	assert_true(first.origin.distance_to(Vector3.UP * PhotorealFairground.WHEEL_RADIUS) < 0.01, "the first one is at %s" % first.origin)

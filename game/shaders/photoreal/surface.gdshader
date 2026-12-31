@@ -35,6 +35,8 @@ uniform float tracks : hint_range(0.0, 1.0) = 0.0;
 uniform float stains : hint_range(0.0, 1.0) = 0.0;
 // Metres to a sheet of roofing; each has faded its own way.
 uniform float sheets = 0.0;
+// How much of what faces up is under snow.
+uniform float snow = 0.0;
 // Metres from rib to rib of a level roof.
 uniform float ribs = 0.0;
 // Lowest and highest the ribbed sheet goes in its model.
@@ -143,6 +145,14 @@ void fragment() {
 	metallic *= (1.0 - mud) * (1.0 - dust * 0.7);
 	lean = mix(lean, (texture(mud_normal, at * 0.5).rg * 2.0 - 1.0), mud * 0.85);
 
+	if (snow > 0.0) {
+		// Lies on what faces up, thinner on a slope, and drifts off in patches.
+		float lying = snow * smoothstep(0.3, 0.62, world_up.y + (mid - 0.5) * 0.5 + (fine - 0.5) * 0.15);
+		albedo = mix(albedo, vec3(0.78, 0.8, 0.83) * mix(0.9, 1.05, broad), lying);
+		rough = mix(rough, 0.85, lying);
+		metallic *= 1.0 - lying;
+		lean *= 1.0 - lying * 0.8;
+	}
 	ALBEDO = albedo * mix(1.0, 0.6, dh_wet);
 	ROUGHNESS = clamp(rough * mix(1.0, 0.5, dh_wet), 0.06, 1.0);
 	METALLIC = metallic;
