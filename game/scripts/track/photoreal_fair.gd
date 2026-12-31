@@ -119,6 +119,8 @@ const SURFACES := {
 	"boards": {"scan": "weathered_planks", "tint": Color(0.72, 0.68, 0.58), "painted": 0.82, "wooden": 1.0, "gloss": 0.2, "wear": 0.3, "dirt": 0.6},
 	"lining": {"scan": "rusty_metal_04", "tint": Color(0.62, 0.58, 0.5), "painted": 1.0, "gloss": 0.4, "wear": 0.0, "dirt": 0.2},
 	"canvas_b": {"scan": "dirty_concrete", "tint": Color(0.6, 0.57, 0.5), "painted": 1.0, "wooden": 1.0, "bump": 0.3, "gloss": 0.05, "wear": 0.0, "dirt": 0.5},
+	"tent_red": {"scan": "dirty_concrete", "tint": Color(0.36, 0.035, 0.028), "painted": 1.0, "wooden": 1.0, "bump": 0.25, "gloss": 0.05, "wear": 0.0, "dirt": 0.45, "stains": 0.45},
+	"tent_white": {"scan": "dirty_concrete", "tint": Color(0.62, 0.59, 0.52), "painted": 1.0, "wooden": 1.0, "bump": 0.25, "gloss": 0.05, "wear": 0.0, "dirt": 0.6, "stains": 0.6},
 	"wheel_white": {"scan": "rusty_metal_04", "tint": Color(0.6, 0.6, 0.58), "painted": 1.0, "gloss": 0.5, "wear": 0.25, "dirt": 0.4},
 	"wheel_red": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.035, 0.03), "painted": 1.0, "gloss": 0.5, "wear": 0.3, "dirt": 0.5},
 	"gondola": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.035, 0.03), "painted": 1.0, "gloss": 0.65, "wear": 0.2, "dirt": 0.4},
@@ -148,6 +150,7 @@ const GLASS := {
 	"stand_name": [Color(0.6, 0.6, 0.6), 0.0],
 	"flag": [Color(0.4, 0.05, 0.04), 0.0],
 	"window": [Color(0.05, 0.06, 0.065), 0.0],
+	"tent_lamp": [Color(1.0, 0.8, 0.55), 0.0],
 	"canvas_a": [Color(0.4, 0.05, 0.04), 0.0],
 }
 ## Plain and thin: seen from both sides.
@@ -337,9 +340,6 @@ static func set_excitement(amount: float) -> void:
 static func seat_crowd(root: Node3D, seats: Array[Transform3D], along: PackedFloat32Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
-	var dyes := [Color(0.05, 0.08, 0.17), Color(0.02, 0.02, 0.024), Color(0.13, 0.13, 0.14), Color(0.55, 0.54, 0.5), Color(0.62, 0.61, 0.58),
-		Color(0.27, 0.025, 0.02), Color(0.07, 0.09, 0.04), Color(0.26, 0.19, 0.11), Color(0.06, 0.13, 0.24), Color(0.36, 0.23, 0.05),
-		Color(0.3, 0.32, 0.36), Color(0.36, 0.12, 0.05), Color(0.04, 0.16, 0.14), Color(0.42, 0.2, 0.24)]
 	var cast := people()
 	var places := {}
 	var last := -1
@@ -356,8 +356,35 @@ static func seat_crowd(root: Node3D, seats: Array[Transform3D], along: PackedFlo
 		# Sized from the feet, which stay on the step.
 		at.origin += Vector3.UP * SEAT * (size - 1.0)
 		at.basis = at.basis.scaled_local(Vector3(girth, size, girth))
-		var dye: Color = dyes[rng.randi_range(0, dyes.size() - 1)] * rng.randf_range(0.8, 1.15)
+		var dye: Color = DYES[rng.randi_range(0, DYES.size() - 1)] * rng.randf_range(0.8, 1.15)
 		places.get_or_add(Vector2i(int(along[i] / CROWD_SECTION), person), []).append([at, Color(dye, rng.randf_range(0.001, 1.0))])
+	_draw_people(root, "Crowd", places)
+
+
+const DYES := [Color(0.05, 0.08, 0.17), Color(0.02, 0.02, 0.024), Color(0.13, 0.13, 0.14), Color(0.55, 0.54, 0.5), Color(0.62, 0.61, 0.58),
+	Color(0.27, 0.025, 0.02), Color(0.07, 0.09, 0.04), Color(0.26, 0.19, 0.11), Color(0.06, 0.13, 0.24), Color(0.36, 0.23, 0.05),
+	Color(0.3, 0.32, 0.36), Color(0.36, 0.12, 0.05), Color(0.04, 0.16, 0.14), Color(0.42, 0.2, 0.24)]
+
+
+## People on their feet about the fairground; `spots` on the ground, -Z the
+## way they face.
+static func stand_people(root: Node3D, spots: Array[Transform3D]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	var places := {}
+	for i in spots.size():
+		var person := (i * 5 + rng.randi_range(0, 2)) % people().size()
+		var size := rng.randf_range(0.93, 1.04)
+		var at := spots[i].translated(Vector3.UP * SEAT * size).scaled_local(Vector3.ONE * size)
+		places.get_or_add(Vector2i(int(spots[i].origin.x / 20.0) * 100 + int(spots[i].origin.z / 20.0), person), []).append(
+			[at, Color(DYES[rng.randi_range(0, DYES.size() - 1)], 1.0 + rng.randf_range(0.01, 0.99))])
+	_draw_people(root, "Folk", places)
+
+
+## `places`: who sits or stands where, [transform, custom data], by
+## Vector2i(stretch, person).
+static func _draw_people(root: Node3D, prefix: String, places: Dictionary) -> void:
+	var cast := people()
 	for key: Vector2i in places:
 		var here: Array = places[key]
 		var box := AABB(here[0][0].origin, Vector3.ZERO)
@@ -373,7 +400,7 @@ static func seat_crowd(root: Node3D, seats: Array[Transform3D], along: PackedFlo
 				people.set_instance_transform(i, here[i][0])
 				people.set_instance_custom_data(i, here[i][1])
 			var node := MultiMeshInstance3D.new()
-			node.name = "Crowd%d_%d_%d" % [key.x, key.y, level]
+			node.name = "%s%d_%d_%d" % [prefix, key.x, key.y, level]
 			node.multimesh = people
 			node.material_override = cast[key.y].material
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

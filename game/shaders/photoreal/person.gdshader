@@ -64,12 +64,15 @@ mat4 pose_of(int bone, float idle, float cheer, float up, vec2 texel) {
 
 void vertex() {
 	who = INSTANCE_CUSTOM;
-	float seed = who.a;
+	// Over 1: someone on their feet away from the stand, with no rows or roof
+	// to shade them.
+	bool about = who.a > 1.0;
+	float seed = fract(who.a);
 	vec2 texel = 1.0 / vec2(textureSize(motions, 0));
-	bool stands = pick(seed, 30.0) < 0.17;
+	bool stands = about || pick(seed, 30.0) < 0.17;
 	// The keen ones are up first; at full pelt nearly everyone is. It runs
 	// along the stand as the cars go by.
-	float stirred = max(excitement, excitement * 0.4 + 0.65 * person_rush(MODEL_MATRIX));
+	float stirred = about ? 0.0 : max(excitement, excitement * 0.4 + 0.65 * person_rush(MODEL_MATRIX));
 	float keen = 0.12 + pick(seed, 2.0) * 0.72;
 	float up = smoothstep(keen, keen + 0.22, stirred);
 	float way = pick(seed, 11.0);
@@ -99,7 +102,7 @@ void vertex() {
 	TANGENT = normalize(mat3(skin) * TANGENT);
 	if (head > 0.01) {
 		// Everyone's head follows the cars.
-		float yaw = person_gaze(TIME, seed, MODEL_MATRIX) * head;
+		float yaw = person_gaze(TIME, seed, MODEL_MATRIX) * head * (about ? 0.4 : 1.0);
 		vec3 pivot = (pose_of(NECK, idle, cheer, up, texel) * vec4(neck, 1.0)).xyz;
 		mat3 turned = mat3(vec3(cos(yaw), 0.0, sin(yaw)), vec3(0.0, 1.0, 0.0), vec3(-sin(yaw), 0.0, cos(yaw)));
 		VERTEX = turned * (VERTEX - pivot) + pivot;
@@ -109,8 +112,8 @@ void vertex() {
 	// Knees and laps are down between the rows; the back rows are deep under
 	// the roof. The seat is the origin.
 	float low = smoothstep(-0.5, 0.65, VERTEX.y);
-	float row = clamp((MODEL_MATRIX[3].y - 1.2) / 3.2, 0.0, 1.0);
-	open_sky = mix(0.32, 1.0, low) * mix(1.0, 0.68, row) * mix(0.55, 1.0, smoothstep(-0.8, 0.5, NORMAL.y));
+	float row = about ? 0.0 : clamp((MODEL_MATRIX[3].y - 1.2) / 3.2, 0.0, 1.0);
+	open_sky = mix(about ? 0.7 : 0.32, 1.0, low) * mix(1.0, 0.68, row) * mix(0.55, 1.0, smoothstep(-0.8, 0.5, NORMAL.y));
 }
 
 void fragment() {

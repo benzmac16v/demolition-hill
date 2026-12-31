@@ -223,6 +223,33 @@ const ROUND_A_STALL := [
 const ROUND_A_TOWER := [["utility_box_01", 1.0, 0.7, 180.0], ["barrel_01", -1.0, 0.8, 40.0], ["barrel_03", -1.5, 0.3, 130.0]]
 
 
+## Who's waiting or eating round a stall: [x, z, degrees they face].
+const ROUND_THE_COUNTER := [[-0.5, -2.9, 180.0], [0.25, -3.5, 170.0], [0.9, -4.3, 195.0], [-1.7, -3.7, 120.0], [-2.5, -3.9, -75.0], [4.3, -3.6, 200.0], [6.9, -0.4, 100.0]]
+
+
+## The big tents by the wheel, and people at the stalls.
+static func fairgoers(fair: Node3D, stalls: Array[Transform3D], free: Callable) -> void:
+	var spots: Array[Transform3D] = []
+	for i in stalls.size():
+		for k in ROUND_THE_COUNTER.size():
+			if (i * 3 + k * 2) % 7 == 0:
+				continue  # not the same queue at every stall
+			var spot: Array = ROUND_THE_COUNTER[k]
+			var at := stalls[i] * Transform3D(Basis(Vector3.UP, deg_to_rad(spot[2] + 17.0 * sin(i * 5.0 + k))), Vector3(spot[0] + 0.25 * sin(i * 3.0 + k * 2.0), 0.0, spot[1] + 0.2 * cos(i + k * 3.0)))
+			if free.call(at.origin):
+				spots.append(at)
+	if not spots.is_empty():
+		PhotorealFair.stand_people(fair, spots)
+
+
+## Marquees either side of the wheel, `center` its foot.
+static func tents(fair: Node3D, center: Vector3, lamps: float) -> void:
+	for place: Array in [[-31.0, 3.0, 12.0], [29.0, -5.0, -20.0], [47.0, 8.0, 35.0], [-52.0, -8.0, 0.0]]:
+		var tent := PhotorealFair.instance("tent", Transform3D(Basis(Vector3.UP, deg_to_rad(place[2])), center + Vector3(place[0], 0.0, place[1])))
+		_replace(tent, "tent_lamp", _lamp(Color(1.0, 0.72, 0.4), 6.0 * lamps))
+		fair.add_child(tent)
+
+
 ## `free` says whether a spot (world) is clear of the track and the stand.
 static func clutter(fair: Node3D, stalls: Array[Transform3D], towers: Array[Transform3D], free: Callable) -> void:
 	var places := {}

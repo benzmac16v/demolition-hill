@@ -882,7 +882,7 @@ func _build_ferris_wheel() -> void:
 		multimesh.set_instance_transform(rim_bulbs + i, t)
 		multimesh.set_instance_color(rim_bulbs + i, Color(1.0, 0.75, 0.35))
 	if PhotorealFair.on():
-		multimesh.mesh = PhotorealFairground.bulb(0.09)
+		multimesh.mesh = PhotorealFairground.bulb(0.15)
 	_add_multimesh("Bulbs", multimesh, _bulb_material, _wheel)
 	if _look.lamps == 0.0:
 		return
@@ -906,9 +906,12 @@ func _build_clutter() -> void:
 			stalls.append(child.transform)
 		elif child.name.begins_with("Tower"):
 			towers.append(child.transform)
-	PhotorealFairground.clutter(self, stalls, towers, func(at: Vector3) -> bool:
+	var free := func(at: Vector3) -> bool:
 		var coords := _track.track_coords(at)
-		return absf(coords.y) > _track.track_width * 0.5 + 2.2 and _track.is_clear(at, coords.x, 2.5) and not _in_stand(at))
+		return absf(coords.y) > _track.track_width * 0.5 + 2.2 and _track.is_clear(at, coords.x, 2.5) and not _in_stand(at)
+	PhotorealFairground.clutter(self, stalls, towers, free)
+	PhotorealFairground.fairgoers(self, stalls, free)
+	PhotorealFairground.tents(self, (get_node("FerrisWheel") as Node3D).position, _look.lamps)
 
 
 # --- Parked cars ----------------------------------------------------------------

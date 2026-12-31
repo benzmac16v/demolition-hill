@@ -547,6 +547,103 @@ def booth():
     finish(OUT / "booth.glb", ao=0.9, least={"boards": 0.75, "planks": 0.55, "canvas_a": 0.6, "canvas_b": 0.6})
 
 
+def tent():
+    """A round-ended marquee, 14 by 9 m, two king poles, red and white gores."""
+    eave, peak, half_l, half_w = 2.5, 6.4, 7.0, 4.5
+    poles = (-2.5, 2.5)
+    gores = 28
+
+    def edge(a):
+        # A stadium: straight sides, half-round ends.
+        x, z = math.cos(a), math.sin(a)
+        reach = 2.5 / 0.3
+        flat = abs(x) < 0.3
+        along = x * reach if flat else math.copysign(2.5 + (abs(x) - 0.3) / 0.7 * (half_l - 2.5), x)
+        return Vector((along, eave, half_w * (math.copysign(1.0, z) if flat else z / math.sqrt(1.0 - 0.09))))
+
+    def ridge(p):
+        x = max(poles[0], min(poles[1], p.x))
+        t = (x - poles[0]) / (poles[1] - poles[0])
+        return Vector((x, peak - 0.55 * math.sin(math.pi * t), 0))
+
+    fine = 5
+    for g in range(gores):
+        mat = "tent_red" if g % 2 == 0 else "tent_white"
+        for up in (1, -1):
+            bm = bmesh.new()
+            rows = []
+            for k in range(10):
+                t = k / 9
+                row = []
+                for j in range(fine + 1):
+                    a = math.tau * (g + j / fine) / gores
+                    low = edge(a)
+                    p = ridge(low).lerp(low, t)
+                    # Canvas hangs in a curve between ridge and eave, and between ropes.
+                    p.y -= 0.75 * math.sin(math.pi * t) * (0.8 + 0.2 * t) + 0.09 * math.sin(math.pi * j / fine) * t
+                    row.append(p)
+                rows.append(row)
+            # Valance, scalloped.
+            for d in (0.17, 0.34):
+                rows.append([Vector((p.x * 1.004, eave - 0.09 * math.sin(math.pi * j / fine) - d * (1.0 if d < 0.3 else 0.65 + 0.45 * math.sin(math.pi * j / fine)), p.z * 1.004)) for j, p in enumerate(rows[9])])
+            made = [[bm.verts.new((p.x, p.y - (0 if up > 0 else 0.006), p.z)) for p in row] for row in rows]
+            for a, b in zip(made, made[1:]):
+                for j in range(fine):
+                    face = (a[j], a[j + 1], b[j + 1], b[j])
+                    bm.faces.new(face[::-1] if up > 0 else face)
+            bm.normal_update()
+            if (bm.faces[:][fine * 3].normal.y > 0) != (up > 0):
+                bmesh.ops.reverse_faces(bm, faces=bm.faces)
+                bm.normal_update()
+            add(bm, mat, smooth=True, dirt=0.25)
+        # Side walls, left open at the front.
+        a0, a1 = math.tau * g / gores, math.tau * (g + 1) / gores
+        middle = (a0 + a1) / 2
+        if not (math.pi * 1.32 < middle < math.pi * 1.68):
+            for side in (1, -1):
+                bm = bmesh.new()
+                rows = []
+                for k in range(4):
+                    row = []
+                    for j in range(9):
+                        p = edge(a0 + (a1 - a0) * j / 8)
+                        fold = 1.0 - 0.012 * (1 + math.sin(j * math.pi / 2)) * (k / 3) - 0.006
+                        row.append(bm.verts.new((p.x * fold, eave - 0.05 - (eave - 0.08) * k / 3, p.z * fold)))
+                    rows.append(row)
+                for a, b in zip(rows, rows[1:]):
+                    for j in range(8):
+                        face = (a[j], a[j + 1], b[j + 1], b[j])
+                        bm.faces.new(face if side > 0 else face[::-1])
+                bm.normal_update()
+                add(bm, "tent_white", smooth=True, dirt=lambda p: max(0.1, 0.95 - p.y))
+        # Poles, guys and stakes.
+        p = edge(a0)
+        tube((p.x * 0.985, 0, p.z * 0.985), (p.x * 0.985, eave, p.z * 0.985), 0.035, "planks", sides=8)
+        if g % 2 == 0:
+            out = Vector((p.x, 0, p.z)).normalized() * 1.7
+            tube((p.x, eave, p.z), (p.x + out.x, 0.12, p.z + out.z), 0.009, "twine", sides=5, caps=False)
+            tube((p.x + out.x * 1.02, -0.05, p.z + out.z * 1.02), (p.x + out.x * 1.05, 0.28, p.z + out.z * 1.05), 0.018, "steel", sides=6)
+    for x in poles:
+        tube((x, 0, 0), (x, peak + 0.5, 0), 0.07, "planks", radius2=0.05)
+        tube((x, peak + 0.5, 0), (x, peak + 0.6, 0), 0.06, "yellow")
+    # Bulbs along the eaves and three lamps inside.
+    for k in range(72):
+        p = edge(math.tau * k / 72)
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.045)
+        bmesh.ops.translate(bm, verts=bm.verts, vec=(p.x * 1.012, eave + 0.02, p.z * 1.012))
+        add(bm, "tent_lamp", smooth=True)
+    for x in (-4.0, 0.0, 4.0):
+        box((0.9, 0.06, 0.16), (x, 3.3, 0), "tent_lamp", bevel=0.01)
+    # Trestle tables inside.
+    for x in (-4.2, -1.4, 1.4, 4.2):
+        box((2.2, 0.04, 0.75), (x, 0.76, 0.6), "tent_white", bevel=0.005, dirt=0.1)
+        for s in (-0.9, 0.9):
+            bar((x + s, 0, 0.35), (x + s, 0.75, 0.85), 0.04, 0.04, "planks")
+            bar((x + s, 0, 0.85), (x + s, 0.75, 0.35), 0.04, 0.04, "planks")
+    finish(OUT / "tent.glb", ao=1.2, least={"tent_white": 0.45, "tent_red": 0.45})
+
+
 # --- Ferris wheel -----------------------------------------------------------
 
 def wheel():
@@ -892,7 +989,7 @@ def litter():
 
 MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
                                                                          "booth", "wheel", "wheel_frame", "gondola", "bale", "sedan", "wagon", "pickup",
-                                                                         "clod", "litter", "press_box", "pennant"}}
+                                                                         "clod", "litter", "press_box", "pennant", "tent"}}
 
 if __name__ == "__main__":
     given = sys.argv[sys.argv.index("--") + 1:]
