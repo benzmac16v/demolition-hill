@@ -19,6 +19,11 @@ const MEANS := {
 	"grass_ground": Vector3(0.132, 0.098, 0.038),
 	"grass004": Vector3(0.106, 0.135, 0.027),
 	"gravel_ground_01": Vector3(0.262, 0.209, 0.135),
+	"asphalt_04": Vector3(0.237, 0.221, 0.209),
+	"asphalt_02": Vector3(0.084, 0.083, 0.073),
+	"asphalt_track": Vector3(0.013, 0.009, 0.008),
+	"snow_02": Vector3(0.233, 0.232, 0.239),
+	"snow_03": Vector3(0.210, 0.206, 0.197),
 }
 ## The one clay they're all brought to, by what it's doing. Linear.
 const DRY_CLAY := Vector3(0.25, 0.160, 0.096)
@@ -32,11 +37,20 @@ const WORN_TURF := Vector3(0.15, 0.125, 0.058)
 const INFIELD_WORN := 0.3
 const GRAVEL := Vector3(0.235, 0.195, 0.145)
 
+## Paving bleaches from black to grey over the years.
+const OLD_ASPHALT := Vector3(0.150, 0.143, 0.134)
+const CRACKED_ASPHALT := Vector3(0.118, 0.114, 0.107)
+const NEW_ASPHALT := Vector3(0.052, 0.050, 0.049)
+
+const FRESH_SNOW := Vector3(0.64, 0.68, 0.74)
+const TRAMPLED_SNOW := Vector3(0.36, 0.36, 0.36)
+const THAWED_MUD := Vector3(0.10, 0.072, 0.052)
+
 static var _cache := {}
 static var _foggy: Shader
 
 
-## Only clay has scans so far: snow and asphalt stay as they are.
+## Whether the track is scanned clay, which leaves clods and dust about.
 static func covers(paving: int) -> bool:
 	return paving == RaceTrack.Paving.DIRT and Photoreal.on("ground")
 
@@ -49,6 +63,33 @@ static func track(wear_map: Texture2D = null) -> ShaderMaterial:
 	_layer(material, "damp", "brown_mud_02", DAMP_CLAY)
 	_layer(material, "mud", "brown_mud_03", MUD)
 	_layer(material, "loose", "brown_mud_dry", CLODS)
+	material.set_shader_parameter("tread_prints", load(SurfaceMaterials.TEXTURES + "muddytracks/tread.jpg"))
+	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	if wear_map != null:
+		material.set_shader_parameter("wear_map", wear_map)
+	return material
+
+
+## Like SurfaceMaterials.asphalt().
+static func asphalt(wear_map: Texture2D = null) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/track_asphalt_photo.gdshader")
+	_layer(material, "old", "asphalt_04", OLD_ASPHALT)
+	_layer(material, "cracked", "asphalt_02", CRACKED_ASPHALT)
+	_layer(material, "mended", "asphalt_track", NEW_ASPHALT)
+	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	if wear_map != null:
+		material.set_shader_parameter("wear_map", wear_map)
+	return material
+
+
+## Like SurfaceMaterials.snow_track().
+static func snow_track(wear_map: Texture2D = null) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/track_snow_photo.gdshader")
+	_layer(material, "loose", "snow_02", FRESH_SNOW)
+	_layer(material, "trampled", "snow_03", TRAMPLED_SNOW)
+	_layer(material, "mud", "brown_mud_03", THAWED_MUD)
 	material.set_shader_parameter("tread_prints", load(SurfaceMaterials.TEXTURES + "muddytracks/tread.jpg"))
 	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	if wear_map != null:

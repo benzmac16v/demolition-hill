@@ -33,6 +33,17 @@ func test_photo_clay_with_a_wear_map_and_ruts_draws_them() -> void:
 	assert_true(clay.get_shader_parameter("rut_map") == track.ruts.texture and track.ruts.texture != null, "no ruts")
 
 
+func test_photo_asphalt_and_snow_take_every_setting_the_usual_ones_have() -> void:
+	# What the tyres feel is worked out from these, so what's drawn must be too.
+	for pair: Array in [[SurfaceMaterials.ASPHALT_SHADER, PhotoGround.asphalt().shader, ["patches", "raining"]],
+			[SurfaceMaterials.SNOW_SHADER, PhotoGround.snow_track().shader, ["rut_map", "rut_area", "ruts_from_above"]]]:
+		var usual := _uniforms(pair[0])
+		var photo := _uniforms(pair[1])
+		for title: String in pair[2] + ["wear_map", "groove_center", "groove_width", "lap_length", "track_width", "start_line"]:
+			assert_true(usual.has(title), "the usual one has no %s any more" % title)
+			assert_true(photo.get(title, "") == usual.get(title, ""), "%s: '%s' instead of '%s'" % [title, photo.get(title, ""), usual.get(title, "")])
+
+
 func test_near_trees_have_a_mesh_and_pictures_in_the_same_place() -> void:
 	var rng := RandomNumberGenerator.new()
 	var trees := []
