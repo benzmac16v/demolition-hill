@@ -80,14 +80,14 @@ you leave out follows from the car it's made from (`base`).
 | `height` | Centre of mass, metres above the sedan's | 0 | -1-1 |
 | `balance` | The same, metres behind the middle (- is nose-heavy) | -0.15 | -2-2 |
 | `tires` | How sharply it turns in | 10 | 1-60 |
-| `slip` | How far full throttle spins the wheels with driving help on | 0.2 | 0-10 |
-| `front_drive` | Driven wheels: 0 rear, 1 front, 0.5 all four | 0 | 0-1 |
+| `slip` | How far full throttle spins the wheels with driving help on | 0.23 | 0-10 |
+| `front_drive` | Driven wheels: 0 rear, 1 front (with a light twist-beam axle behind), 0.5 all four | 0 | 0-1 |
 | `drag` | How much air it pushes, m² | 0.98 | 0-10 |
 | `final` | Axle ratio. Higher pulls harder and tops out sooner | 2.73 | 0.5-20 |
 | `redline`, `idle` | The engine's revs at most and at rest, rpm. The automatic shifts to suit | 5000, 700 | 2000-15000, 300-3000 |
 | `ratios` | The gears, first to top, like `[2.48, 1.48, 1]` | those | 1 to 8, from 20 to 0.2 |
 | `gears` | Instead of `ratios`: a usual automatic with this many | - | 3 or 4 |
-| `locked` | 1 = both back wheels always turn together. Good for doughnuts | 0 | 0-1 |
+| `locked` | 1 = both back wheels always turn together. 0.5 = limited slip: together under power, but free to turn. Good for doughnuts | 0 | 0-1 |
 | `give` | How far hard turns bend the steering straight | 0.045 | 0-0.2 |
 
 There's no fair play check. Power and brakes are totals, not per kilo, so a

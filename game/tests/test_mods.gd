@@ -129,6 +129,15 @@ func test_huge_wheels_under_heavy_cars_still_pull() -> void:
 		assert_true(car.get_forward_speed() > 2.0, "%s: %.1f m/s in three seconds" % [CarBodyBuilder.style_name(car.body_style), car.get_forward_speed()])
 
 
+func test_the_driven_wheels_choose_the_back_axle() -> void:
+	var driven := {}
+	for front in [0.0, 1.0]:
+		driven[front] = _car(CarCatalog.admit("test/d%d" % front, JSON.stringify({"name": "Driven %d" % front, "drive": {"front_drive": front, "locked": 0.5}})))
+
+	assert_true(driven[0.0].limited_slip and not driven[1.0].limited_slip, "clutches between wheels nothing drives")
+	assert_true(driven[1.0].rear_roll_center < driven[0.0].rear_roll_center, "a live axle behind driven front wheels")
+
+
 func test_our_cars_are_untouched() -> void:
 	_examples()
 	var plain := _car(-1)
