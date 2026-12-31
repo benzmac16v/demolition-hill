@@ -15,7 +15,7 @@ const WIRE_METAL := 0.15
 const WIRE_BACKLIGHT := Color(0.3, 0.3, 0.3)
 const CONTEXT := &"DHRays"
 const MAX_LIGHTS := 32
-const FRAME_BYTES := (16 + 16 + 4 + 4 + 4 + MAX_LIGHTS * 12) * 4
+const FRAME_BYTES := (16 + 16 + 4 + 4 + 4 + 4 + 4 + MAX_LIGHTS * 12) * 4
 const SMOOTH_STEPS := [1, 2, 4]
 const LIGHT_USAGE := RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 
@@ -36,6 +36,7 @@ var _ambient := 1.0
 var _fog := 0.0
 var _lamps: Array[SpotLight3D] = []
 var _lamp_data := PackedFloat32Array()
+var _sun_data := PackedFloat32Array([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var _frame := 0
 
 
@@ -146,6 +147,15 @@ func _find_lamps(root: Node) -> void:
 			_lamp_data.append_array([at.x, at.y, at.z, lamp.spot_range, beam.x, beam.y, beam.z, cos(deg_to_rad(lamp.spot_angle)),
 				color.r, color.g, color.b, lamp.spot_attenuation])
 	_lamp_data.resize(MAX_LIGHTS * 12)
+	for node in root.find_children("*", "DirectionalLight3D", true, false):
+		_sun_data = sun_data(node as DirectionalLight3D)
+
+
+## The sun or moon as the shaders want it.
+static func sun_data(sun: DirectionalLight3D) -> PackedFloat32Array:
+	var toward := sun.global_basis.z.normalized()
+	var color := sun.light_color.srgb_to_linear() * (sun.light_energy if sun.is_visible_in_tree() else 0.0)
+	return [toward.x, toward.y, toward.z, tan(deg_to_rad(sun.light_angular_distance)), color.r, color.g, color.b, 0.0]
 
 
 # --- Every frame, while it's being drawn ----------------------------------------
@@ -227,6 +237,7 @@ func _write_frame(view: RenderSceneData) -> void:
 	data.append_array([projection.x.x, projection.y.y, projection.z.x, projection.z.y])
 	data.append_array([projection.z.z, projection.w.z, float(_frame % 65536), float(_lamps.size())])
 	data.append_array([_sky_energy if _sky.is_valid() else 0.0, _ambient, _fog, 0.0])
+	data.append_array(_sun_data)
 	data.append_array(_lamp_data)
 	_device.buffer_update(_frame_buffer, 0, FRAME_BYTES, data.to_byte_array())
 

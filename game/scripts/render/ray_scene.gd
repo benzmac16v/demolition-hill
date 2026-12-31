@@ -58,6 +58,8 @@ class Thing:
 	var mask := SOLID
 
 var root: Node
+## What rays can hit this frame. Only what's shown: the card refuses the whole
+## scene if one shape in it is gone, and hidden or removed things lose theirs.
 var instances: Array[RDAccelerationStructureInstance] = []
 var tlas: RID
 var things_buffer: RID
@@ -73,6 +75,9 @@ var _triangle_count := 0
 var _triangle_room := 0
 var _thing_count := 0
 var _thing_room := 0
+var _copy_count := 0
+var _copy_room := 0
+var _changed := false
 var _averages := {}
 # The engine wants every object to name a hit shader, though rays traced from
 # a compute shader never run one: a pipeline that only exists to provide it.
@@ -94,6 +99,8 @@ func setup(scene_root: Node) -> void:
 	for node in _pending:
 		_add(node)
 	_pending.clear()
+	follow_all()
+	_copy_room = _copy_count + SPARE_THINGS
 	_triangle_room = _triangle_count + SPARE_TRIANGLES
 	_thing_room = _thing_count + SPARE_THINGS
 	_triangles.resize(_triangle_room * TRIANGLE_BYTES)
@@ -145,7 +152,7 @@ func build() -> bool:
 	if instances.is_empty():
 		return false
 	if not tlas.is_valid():
-		tlas = _device.tlas_create(instances.size() + SPARE_THINGS, RenderingDevice.ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT)
+		tlas = _device.tlas_create(_copy_room, RenderingDevice.ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT)
 	return tlas.is_valid() and _device.tlas_build(tlas, instances) == OK
 
 
@@ -171,8 +178,22 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(node) and node.is_inside_tree():
 			_add(node)
 	_pending.clear()
+	follow_all()
+
+
+func follow_all() -> void:
+	var gone := false
 	for thing in _things:
 		_follow(thing)
+		gone = gone or not is_instance_valid(thing.node)
+	if gone:
+		_things = _things.filter(func(thing: Thing) -> bool: return is_instance_valid(thing.node))
+	if _changed:
+		_changed = false
+		instances.clear()
+		for thing in _things:
+			if thing.shown:
+				instances.append_array(thing.placed)
 
 
 func _on_node_added(node: Node) -> void:
@@ -228,9 +249,9 @@ func _add(node: GeometryInstance3D) -> void:
 			instance.flags = RenderingDevice.ACCELERATION_STRUCTURE_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT
 			instance.blas = shape.blas
 			thing.placed.append(instance)
-		if tlas.is_valid() and instances.size() + copies.size() > _thing_room:
+		if _copy_room > 0 and _copy_count + copies.size() > _copy_room:
 			return
-		instances.append_array(thing.placed)
+		_copy_count += copies.size()
 		_write_thing(look_of(node, material, _average), shape.first_triangle)
 		_things.append(thing)
 
@@ -413,5 +434,6 @@ func _follow(thing: Thing) -> void:
 				thing.placed[i].transform = at * thing.copies[i]
 	if visible != thing.shown:
 		thing.shown = visible
+		_changed = true
 		for instance in thing.placed:
 			instance.mask = thing.mask if visible else 0
