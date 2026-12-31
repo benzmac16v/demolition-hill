@@ -86,6 +86,16 @@ What the people wear and are made of, all CC0 from the asset packs on the
 
 They're made from sliders and resemble nobody in particular.
 
+### Photoreal light trial
+
+Only used with `--photoreal=light`.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/sky/photoreal/kloppenheim_05_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Kloppenheim 05 (Pure Sky)](https://polyhaven.com/a/kloppenheim_05_puresky) | CC0 1.0 |
+| `game/assets/sky/photoreal/table_mountain_1_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 1 (Pure Sky)](https://polyhaven.com/a/table_mountain_1_puresky) | CC0 1.0 |
+| `game/assets/sky/photoreal/table_mountain_2_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 2 (Pure Sky)](https://polyhaven.com/a/table_mountain_2_puresky) | CC0 1.0 |
+
 ### Photoreal ground trial
 
 Only used with `--photoreal=ground`. The ground scans were packed by

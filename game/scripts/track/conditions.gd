@@ -39,9 +39,11 @@ const CLEAR := [
 ## contrast or colour than a camera would give.
 const PHOTOREAL := [
 	{"contrast": 1.04, "saturation": 0.96},
-	{"ambient": 1.25, "contrast": 1.03, "saturation": 0.96},
-	{"sun_energy": 4.0, "sun_color": Color(1.0, 0.93, 0.82), "ambient": 1.7, "fog": 0.0011, "contrast": 1.02, "saturation": 0.95},
-	{"ambient": 1.3, "contrast": 1.02, "saturation": 0.95},
+	{"sky": "res://assets/sky/photoreal/table_mountain_2_puresky_4k.hdr", "sky_energy": 2.0, "sun": Vector2(0.638, 0.455), "sun_color": Color(1.0, 0.66, 0.4),
+		"sun_energy": 2.4, "ambient": 1.1, "lowered": 0.5, "contrast": 1.03, "saturation": 0.96},
+	{"sky": "res://assets/sky/photoreal/kloppenheim_05_puresky_4k.hdr", "lowered": 0.5, "sun_energy": 4.0, "sun_color": Color(1.0, 0.93, 0.82), "ambient": 1.55, "fog": 0.0009, "contrast": 1.07, "saturation": 1.0},
+	{"sky": "res://assets/sky/photoreal/table_mountain_1_puresky_4k.hdr", "sky_energy": 2.0, "sun": Vector2(0.637, 0.429), "sun_color": Color(1.0, 0.86, 0.68),
+		"sun_energy": 3.0, "ambient": 1.4, "lowered": 0.5, "contrast": 1.02, "saturation": 0.95},
 ]
 ## Under cloud the sky does the lighting: its energy, the haze's colour and
 ## how much of the fair's lighting is on, by Daytime.

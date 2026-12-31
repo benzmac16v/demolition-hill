@@ -124,6 +124,7 @@ func _set_sky() -> void:
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("brightest", 8.0)
 		env.sky = sky
 		env.background_mode = Environment.BG_SKY
 		# Image-based ambient and reflections from the real sky.

@@ -6,6 +6,8 @@ shader_type sky;
 
 uniform sampler2D panorama : source_color, filter_linear, repeat_enable, hint_default_black;
 uniform float energy = 1.0;
+// The most the photo may shine: its sun is a light of its own in the scene.
+uniform float brightest = 65504.0;
 uniform float lowered = 0.0;
 // Light off the ground, seen below the horizon in place of the photo's own
 // ground; alpha is how much of it. Lights walls and chrome from below.
@@ -16,6 +18,7 @@ void sky() {
 	up += lowered * (1.0 - smoothstep(0.0, max(0.4, lowered * 3.0), up));
 	vec2 at = vec2(fract(atan(EYEDIR.x, -EYEDIR.z) / TAU), 0.5 - up / PI);
 	// Not its mipmaps: the wrap round the back would pick the smallest.
-	COLOR = textureLod(panorama, at, 0.0).rgb * energy;
+	COLOR = textureLod(panorama, at, 0.0).rgb;
+	COLOR *= energy * min(1.0, brightest / max(max(COLOR.r, max(COLOR.g, COLOR.b)), 1e-4));
 	COLOR = mix(COLOR, ground.rgb, ground.a * smoothstep(0.0, -0.06, EYEDIR.y));
 }
