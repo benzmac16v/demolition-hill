@@ -6,9 +6,9 @@ const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 const TICKS_PER_SECOND := 120
 
 
-func _ground() -> void:
+func _ground(surface := 7) -> void:
 	var ground := StaticBody3D.new()
-	ground.set_meta("dh_surface", 7)
+	ground.set_meta("dh_surface", surface)
 	_box(ground, Vector3(1000.0, 2.0, 1000.0), Vector3(0.0, -1.0, 0.0))
 	spawn(ground)
 
@@ -168,6 +168,119 @@ func test_newer_small_cars_are_pulled_by_their_front_wheels() -> void:
 
 	assert_true(compact.get_wheel_slip(0).x > 0.05 and absf(compact.get_wheel_slip(2).x) < 0.05, "the compact isn't front-wheel drive")
 	assert_true(coupe.get_wheel_slip(2).x > 0.05 and absf(coupe.get_wheel_slip(0).x) < 0.05, "the coupe isn't rear-wheel drive")
+
+
+const TURN_SPEED := 14.0
+const REAR_DRIVEN := [CarBodyBuilder.Style.SEDAN, CarBodyBuilder.Style.COUPE, CarBodyBuilder.Style.WAGON, CarBodyBuilder.Style.HATCH,
+	CarBodyBuilder.Style.MUSCLE, CarBodyBuilder.Style.FLEET, CarBodyBuilder.Style.WEDGE, CarBodyBuilder.Style.CRUISER]
+const FRONT_DRIVEN := [CarBodyBuilder.Style.ECONOBOX, CarBodyBuilder.Style.COMPACT, CarBodyBuilder.Style.MINIVAN, CarBodyBuilder.Style.MIDSIZE]
+
+
+## `styles` on dry clay, settled in a right turn at `g` and `speed`. Gives the
+## cars and how far each one's wheel is turned for it.
+func _in_a_turn(styles: Array, g: float, speed: float) -> Array:
+	_ground(1)
+	var cars: Array[Car] = []
+	var steer: Array[float] = []
+	for style: int in styles:
+		cars.append(_car(style, Vector3(cars.size() * 100.0 - 400.0, 0.8, 0.0)))
+		steer.append(0.05)
+	await physics_frames(TICKS_PER_SECOND)
+	for car in cars:
+		car.linear_velocity = Vector3(0.0, 0.0, -speed)
+	for tick in 4 * TICKS_PER_SECOND:
+		for i in cars.size():
+			var now := cars[i].linear_velocity.length() * -cars[i].angular_velocity.y / 9.81
+			steer[i] = clampf(steer[i] + (g - now) * 0.5 / TICKS_PER_SECOND, 0.0, 1.0)
+			cars[i].set_driver_input(clampf((speed - cars[i].linear_velocity.length()) * 0.8 + 0.12, 0.0, 0.7), 0.0, steer[i], false)
+		await tree.physics_frame
+	return [cars, steer]
+
+
+## Degrees the tail hangs out in a right turn.
+func _tail_out(car: Car) -> float:
+	var along := car.global_basis.inverse() * car.linear_velocity
+	return -rad_to_deg(atan2(along.x, -along.z))
+
+
+func test_flooring_a_rear_driven_car_in_a_turn_brings_its_tail_round() -> void:
+	# Regression: all but the muscle car and the wedge stopped at 20 to 28
+	# degrees. The sedan is the steady one, and an open axle holds back the
+	# coupe and the hatch.
+	const LEAST := {CarBodyBuilder.Style.SEDAN: 25.0, CarBodyBuilder.Style.COUPE: 35.0, CarBodyBuilder.Style.HATCH: 30.0}
+	var turning: Array = await _in_a_turn(REAR_DRIVEN, 0.58, TURN_SPEED)
+	var cars: Array[Car] = turning[0]
+	var widest := cars.map(func(_car: Car) -> float: return 0.0)
+	for tick in 3 * TICKS_PER_SECOND:
+		for i in cars.size():
+			cars[i].set_driver_input(1.0, 0.0, turning[1][i], false)
+			widest[i] = maxf(widest[i], _tail_out(cars[i]))
+		await tree.physics_frame
+
+	for i in cars.size():
+		assert_true(widest[i] > LEAST.get(cars[i].body_style, 40.0), "the %s slid only %.0f degrees" % [CarBodyBuilder.STYLE_NAMES[cars[i].body_style], widest[i]])
+
+
+func test_a_power_slide_is_caught_by_a_driver_who_reacts_late() -> void:
+	const LATE := TICKS_PER_SECOND / 5
+	var turning: Array = await _in_a_turn(REAR_DRIVEN, 0.58, TURN_SPEED)
+	var cars: Array[Car] = turning[0]
+	var seen := cars.map(func(_car: Car) -> Array: return [])
+	var widest := cars.map(func(_car: Car) -> float: return 0.0)
+	var caught := cars.map(func(_car: Car) -> bool: return false)
+
+	# Act: floored until they see 15 degrees, which they do a fifth of a second late.
+	for tick in 9 * TICKS_PER_SECOND:
+		for i in cars.size():
+			seen[i].append(_tail_out(cars[i]))
+			var was: float = seen[i][maxi(tick - LATE, 0)]
+			caught[i] = caught[i] or was > 15.0
+			cars[i].set_driver_input(0.15 if caught[i] else 1.0, 0.0, clampf(-was / 15.0, -1.0, 1.0) if caught[i] else turning[1][i], false)
+			widest[i] = maxf(widest[i], absf(seen[i][tick]))
+		await tree.physics_frame
+
+	for i in cars.size():
+		var named: String = CarBodyBuilder.STYLE_NAMES[cars[i].body_style]
+		assert_true(caught[i], "the %s never slid" % named)
+		assert_true(widest[i] < 60.0 and absf(_tail_out(cars[i])) < 10.0, "the %s slid %.0f degrees and ended at %.0f" % [named, widest[i], _tail_out(cars[i])])
+
+
+func test_flooring_a_front_driven_car_in_a_turn_pushes_it_wide() -> void:
+	var turning: Array = await _in_a_turn(FRONT_DRIVEN, 0.58, TURN_SPEED)
+	var cars: Array[Car] = turning[0]
+	var bend := cars.map(func(car: Car) -> float: return absf(car.angular_velocity.y) / car.linear_velocity.length())
+	for tick in TICKS_PER_SECOND:
+		for i in cars.size():
+			cars[i].set_driver_input(1.0, 0.0, turning[1][i], false)
+		await tree.physics_frame
+
+	for i in cars.size():
+		var now := absf(cars[i].angular_velocity.y) / cars[i].linear_velocity.length()
+		assert_true(now < bend[i] * 0.9 and _tail_out(cars[i]) < 6.0, "the %s turns %.2f times as tightly, tail %.0f degrees out" % [CarBodyBuilder.STYLE_NAMES[cars[i].body_style], now / bend[i], _tail_out(cars[i])])
+
+
+func test_lifting_off_at_the_limit_tucks_a_front_driven_car_in() -> void:
+	# Regression: they rolled like cars with a live rear axle, and the heavier
+	# ones' tails moved some 3 degrees.
+	var turning: Array = await _in_a_turn(FRONT_DRIVEN, 0.66, 21.0)
+	var cars: Array[Car] = turning[0]
+	var bend := cars.map(func(car: Car) -> float: return absf(car.angular_velocity.y) / car.linear_velocity.length())
+	var from := cars.map(_tail_out)
+	var widest := from.duplicate()
+	var tightest := cars.map(func(_car: Car) -> float: return 0.0)
+	for tick in 3 * TICKS_PER_SECOND:
+		for i in cars.size():
+			cars[i].set_driver_input(0.0, 0.0, turning[1][i], false)
+			widest[i] = maxf(widest[i], _tail_out(cars[i]))
+			if tick < TICKS_PER_SECOND:
+				tightest[i] = absf(cars[i].angular_velocity.y) / cars[i].linear_velocity.length() / bend[i]
+		await tree.physics_frame
+
+	for i in cars.size():
+		var named: String = CarBodyBuilder.STYLE_NAMES[cars[i].body_style]
+		assert_true(tightest[i] > 1.15, "the %s turns only %.2f times as tightly" % [named, tightest[i]])
+		assert_true(widest[i] - from[i] > 3.6, "the %s's tail moves only %.1f degrees" % [named, widest[i] - from[i]])
+		assert_true(widest[i] < 30.0, "the %s spins, %.0f degrees" % [named, widest[i]])
 
 
 func test_braking_gently_in_a_turn_keeps_the_tail_behind() -> void:

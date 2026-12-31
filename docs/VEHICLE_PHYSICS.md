@@ -104,8 +104,9 @@ How cars work in Demo Hill, and which settings to change when tuning.
   up with the wheels, so they break loose and grip again more slowly.
 - **Brakes** heat up, by about 50 °C a stop from 60 mph, and fade from 300 °C to
   60% at 550. That takes a paved race, not a derby. The curve is an estimate.
-- **Limited slip:** the muscle car's clutches hold 100 N·m plus a fifth of the
-  drive between its back wheels, and slip in a turn.
+- **Limited slip:** clutches hold 100 N·m plus a fifth of the drive between the
+  back wheels, and slip in a turn. The wagon, fleet car, cruiser, wedge and
+  muscle car have them; see "Which end lets go".
 - **Wheel spin:** uses a *linearized implicit* step for tire torque, so it's
   stable at any speed. Explicit integration explodes below about 10 m/s.
   Brakes act as Coulomb friction, so they hold a wheel at exactly zero
@@ -118,7 +119,8 @@ How cars work in Demo Hill, and which settings to change when tuning.
 - **Wheelspin limit:** past the grip limit the engine eases off so the drive
   wheels outrun the road by at most about `wheelspin_limit` × pedal, plus a
   little. The last part of the pedal sets how far the tail steps out instead
-  of how fast the car spins round. Cars use 0.2; the truck has none.
+  of how fast the car spins round. Each car has its own `slip`, from 0.15 to
+  0.35; the truck has none.
 - **Catching a slide:** steering the way the tail is sliding turns the wheel
   faster and allows enough lock to point the front wheels along the slide,
   plus about 8 degrees, whatever the speed, up to the car's own stops. That
@@ -291,20 +293,20 @@ godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground
 
 | Car | Weight | Wheelbase | Gears × axle | Redline | On the front | Driven wheels | 0-60 mph | Quarter mile | 60-0 mph | Skidpad | Understeer | Lean |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 54% | rear | 9.4 s | 17.3 s at 84 mph | 151 ft | 0.73 g | 4.8°/g | 4.2°/g |
-| Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 5,200 | 55% | rear | 8.7 s | 16.8 s at 88 mph | 151 ft | 0.76 g | 3.6°/g | 3.8°/g |
-| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 50% | rear | 10.0 s | 17.6 s at 82 mph | 153 ft | 0.71 g | 5.0°/g | 4.5°/g |
-| Hatch | 1100 kg | 2.40 m | 4 × 3.20 | 5,700 | 53% | rear | 12.0 s | 18.7 s at 75 mph | 141 ft | 0.78 g | 3.2°/g | 4.4°/g |
-| Van | 2300 kg | 3.20 m | 3 × 3.50 | 4,400 | 53% | rear | 11.5 s | 18.6 s at 75 mph | 158 ft | 0.79 g | 6.3°/g | 4.2°/g |
+| Sedan | 1900 kg | 3.00 m | 3 × 2.73 | 5,000 | 54% | rear | 9.4 s | 17.3 s at 84 mph | 151 ft | 0.73 g | 4.5°/g | 4.3°/g |
+| Coupe | 1720 kg | 2.92 m | 3 × 2.73 | 5,200 | 55% | rear | 8.8 s | 16.9 s at 88 mph | 150 ft | 0.76 g | 4.4°/g | 3.6°/g |
+| Wagon | 2100 kg | 3.08 m | 3 × 2.73 | 4,600 | 50% | rear | 9.8 s | 17.5 s at 82 mph | 154 ft | 0.75 g | 5.7°/g | 4.3°/g |
+| Hatch | 1100 kg | 2.40 m | 4 × 3.20 | 5,700 | 53% | rear | 12.0 s | 18.7 s at 75 mph | 143 ft | 0.79 g | 3.2°/g | 4.4°/g |
+| Van | 2300 kg | 3.20 m | 3 × 3.50 | 4,400 | 53% | rear | 11.5 s | 18.6 s at 75 mph | 158 ft | 0.75 g | 6.2°/g | 4.2°/g |
 | Muscle | 1800 kg | 2.95 m | 3 × 3.23 | 6,000 | 56% | rear | 7.5 s | 15.5 s at 99 mph | 150 ft | 0.78 g | 3.0°/g | 3.1°/g |
-| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 5,100 | 54% | rear | 9.3 s | 17.2 s at 84 mph | 149 ft | 0.74 g | 4.1°/g | 3.7°/g |
-| Wedge | 1420 kg | 2.55 m | 5 × 3.08 | 5,800 | 52% | rear | 8.6 s | 16.8 s at 86 mph | 145 ft | 0.80 g | 2.5°/g | 3.2°/g |
-| Econobox | 1150 kg | 2.50 m | 3 × 3.37 | 5,500 | 61% | front | 12.2 s | 19.0 s at 72 mph | 143 ft | 0.83 g | 3.7°/g | 4.7°/g |
-| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 5,400 | 54% | rear | 9.4 s | 17.2 s at 84 mph | 149 ft | 0.75 g | 4.2°/g | 3.8°/g |
-| Compact | 1120 kg | 2.63 m | 5 × 4.06 | 6,800 | 61% | front | 10.6 s | 17.9 s at 80 mph | 141 ft | 0.81 g | 3.0°/g | 3.9°/g |
-| Minivan | 1800 kg | 2.96 m | 4 × 3.40 | 5,600 | 57% | front | 11.4 s | 18.4 s at 76 mph | 152 ft | 0.73 g | 4.8°/g | 4.7°/g |
-| Midsize | 1500 kg | 2.72 m | 4 × 3.60 | 6,300 | 62% | front | 9.6 s | 17.2 s at 83 mph | 149 ft | 0.79 g | 3.4°/g | 3.5°/g |
-| SUV | 2200 kg | 2.85 m | 4 × 3.55 | 5,250 | 51% | all four | 9.9 s | 17.5 s at 78 mph | 157 ft | 0.71 g | 5.1°/g | 4.9°/g |
+| Fleet | 1780 kg | 2.92 m | 3 × 2.93 | 5,100 | 54% | rear | 9.0 s | 16.9 s at 84 mph | 149 ft | 0.78 g | 4.0°/g | 3.7°/g |
+| Wedge | 1420 kg | 2.55 m | 5 × 3.08 | 5,800 | 52% | rear | 8.5 s | 16.7 s at 86 mph | 145 ft | 0.82 g | 2.8°/g | 3.2°/g |
+| Econobox | 1150 kg | 2.50 m | 3 × 3.37 | 5,500 | 61% | front | 12.2 s | 19.0 s at 72 mph | 143 ft | 0.84 g | 3.2°/g | 4.8°/g |
+| Cruiser | 1850 kg | 2.92 m | 4 × 3.08 | 5,400 | 54% | rear | 9.1 s | 16.9 s at 84 mph | 150 ft | 0.77 g | 4.1°/g | 3.4°/g |
+| Compact | 1120 kg | 2.63 m | 5 × 4.06 | 6,800 | 61% | front | 10.6 s | 17.9 s at 80 mph | 141 ft | 0.83 g | 2.6°/g | 4.1°/g |
+| Minivan | 1800 kg | 2.96 m | 4 × 3.40 | 5,600 | 57% | front | 11.4 s | 18.4 s at 76 mph | 152 ft | 0.76 g | 4.0°/g | 4.8°/g |
+| Midsize | 1500 kg | 2.72 m | 4 × 3.60 | 6,300 | 62% | front | 9.6 s | 17.2 s at 83 mph | 150 ft | 0.80 g | 3.0°/g | 3.6°/g |
+| SUV | 2200 kg | 2.85 m | 4 × 3.55 | 5,250 | 51% | all four | 9.9 s | 17.5 s at 78 mph | 157 ft | 0.71 g | 5.0°/g | 4.9°/g |
 
 Stops are with driving help on, as a good driver would brake; sliding all the
 way takes about 10 ft more. Understeer is how much more the driver has to steer
@@ -314,13 +316,13 @@ for each g, in degrees at the road, and repeats to within about 1°/g.
 
 | Figure | Real | Here |
 | --- | --- | --- |
-| 1977 full-size police sedan, 0-60 | [9.6 s](https://code3garage.com/articles/1977-chevrolet-impala-9c1-tested) | fleet car 9.3 s |
+| 1977 full-size police sedan, 0-60 | [9.6 s](https://code3garage.com/articles/1977-chevrolet-impala-9c1-tested) | fleet car 9.0 s |
 | Five 1992 minivans, 0-60 | [9.5-12.8 s](https://autos.yahoo.com/tested-five-1992-4wd-minivans-130000343.html) | 11.4 s |
 | The same, 70-0, worked out for 60-0 | 144-154 ft | 152 ft |
-| The same, skidpad | 0.67-0.72 g | 0.73 g |
+| The same, skidpad | 0.67-0.72 g | 0.76 g, a little high |
 | 1990 luxury 4x4, skidpad | [0.70 g](https://autos.yahoo.com/tested-1990-luxury-off-road-220000382.html) | SUV 0.71 g |
-| 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.78 g, wedge 0.80 g |
-| Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 2.5-6.3°/g, most about 4 |
+| 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.78 g, wedge 0.82 g |
+| Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 2.6-6.3°/g, most about 4 |
 
 No good source turned up for body lean, centre of mass or drag of these cars;
 those are typical values, not measured ones. The economy cars' and coupes'
@@ -343,9 +345,42 @@ throttle, and the converter's stall speed follows it too. These are typical
 values for each kind of car, not measurements. *Power* is the engine's most
 torque against the sedan's, set so that 0-60 comes out as its road test says.
 
-**Doughnuts.** The muscle car has a limited-slip axle (`locked`), so both back
-wheels light up together. Full lock and full throttle from a standstill turn it
-round in under 6 s on a circle about 5.5 m across, some 40° sideways, with
+**Which end lets go.** Steady in a turn every car pushes its nose wide, as
+nearly all road cars do. What the pedals do then depends on what drives it.
+On dry clay, driving help on, at 85% of what each car can corner at and
+14 m/s, then floored (lifting off is from 21 m/s):
+
+| Cars | Floored, the tail swings out to | Lifting off, the line tightens by |
+| --- | --- | --- |
+| Muscle | 106° | – |
+| Wedge, fleet, cruiser | 68-80° (were 25-39°) | nothing |
+| Wagon | 52° (was 20°) | nothing |
+| Coupe, hatch | 45° and 35° (were 30° and 26°) | 23% and 47% |
+| Sedan | 28° (was 25°) | 28% |
+| Van | 14° (was 12°) | 36% |
+| Econobox, compact, minivan, midsize | stays in line: 23-24% wider | 26-44% |
+| SUV | stays in line: 20% wider | 33% |
+
+- *Rear-driven:* an open axle spins its light inside wheel and leaves the other
+  one with little to push with, so those cars felt stuck to the road. Five now
+  have a limited-slip one, which also pulls a little to one side in a straight
+  launch; the steady sedan keeps its open one for that.
+  Derby rules commonly allow a welded or limited-slip axle, and some
+  [recommend it](https://www.yamhillcounty.gov/DocumentCenter/View/325/2023-Import-Class-Rules-PDF).
+  Which car has one is our choice. A driver who countersteers 0.2 s late still
+  catches all of them.
+- *Front-driven:* power pushes them wide, on snow very wide, and easing off
+  brings them back. That is why they're forgiving, in life as here. Lift off at
+  the limit and the nose
+  [tucks in](https://en.wikipedia.org/wiki/Lift-off_oversteer). They have a
+  light [twist beam](https://en.wikipedia.org/wiki/Twist-beam_rear_suspension)
+  behind instead of the others' live axle (`CarSpecs.BEAM_AXLE`): it pivots
+  lower, holds more of the lean and doesn't steer. Its numbers are our
+  estimate; no measured ones turned up.
+
+**Doughnuts.** With a limited-slip axle (`locked` 0.5) both back
+wheels light up together. In the muscle car, full lock and full
+throttle from a standstill turn it round in under 6 s on a circle about 5.5 m across, some 40° sideways, with
 driving help on or off: help lets the back tires go when a rear-driven car is
 floored on full lock below 8 m/s. Cars with an open axle spin one wheel and
 just turn tightly; front-driven ones plough on.
@@ -426,8 +461,8 @@ One sedan, bashed further and further, on dry asphalt:
   threading / frame timing). Needed before networking (M4); tests avoid
   relying on exact replays.
 - **Open differentials:** real derby cars often have theirs welded
-  (`locked_differential`); only the muscle car's is limited-slip, and the others spin one
-  wheel on a muddy bank.
+  (`locked_differential`), and none of ours has. The sedan, coupe, hatch, van and the
+  front-driven cars spin one wheel on a muddy bank.
 - **One engine curve:** every engine makes its power at the same revs.
 - **No aerodynamic lift or tire heat. No tire wear:** rounds are too short.
 - **Heavy towing:** with two cars aboard the truck can bog down to ~5 m/s.
