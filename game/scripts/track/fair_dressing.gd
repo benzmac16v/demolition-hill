@@ -32,6 +32,7 @@ var _look := {}
 var _track: RaceTrack
 var _wheel: Node3D
 var _bulb_material: ShaderMaterial
+var _gondolas: Array[MultiMeshInstance3D] = []
 
 
 static func bulb_shader() -> Shader:
@@ -74,6 +75,8 @@ func _ready() -> void:
 	_build_booths()
 	_build_props()
 	_build_ferris_wheel()
+	if PhotorealFair.on():
+		_build_clutter()
 	if _snowy():
 		_build_christmas()
 	elif _track.is_raining():
@@ -105,6 +108,8 @@ func _build_christmas() -> void:
 func _process(delta: float) -> void:
 	if _wheel != null:
 		_wheel.rotate_object_local(Vector3.FORWARD, delta * 0.08)
+		if not _gondolas.is_empty():
+			PhotorealFairground.hang_gondolas(_gondolas, _wheel.rotation.z)
 
 
 # --- Sky and light ---------------------------------------------------------------
@@ -289,16 +294,20 @@ func _build_towers() -> void:
 		tower.name = "Tower%d" % i
 		tower.position = base
 		add_child(tower)
-		_box(tower, Vector3(0.4, 18.0, 0.4), Vector3(0, 9.0, 0), Color(0.3, 0.3, 0.32))
+		if not PhotorealFair.on():
+			_box(tower, Vector3(0.4, 18.0, 0.4), Vector3(0, 9.0, 0), Color(0.3, 0.3, 0.32))
 		var head := Node3D.new()
 		head.position = Vector3(0, 18.2, 0)
 		tower.add_child(head)
 		head.look_at(head.global_position + toward_track, Vector3.UP)
-		var panel := _box(head, Vector3(3.2, 1.4, 0.3), Vector3.ZERO, Color(0.2, 0.2, 0.2))
-		panel.rotation = Vector3(deg_to_rad(-30.0), 0, 0)
-		var lamps := _box(head, Vector3(2.9, 1.1, 0.05), Vector3(0, -0.05, -0.18), Color.WHITE)
-		lamps.rotation = panel.rotation
-		lamps.material_override = _glow_material(Color(1.0, 0.95, 0.85), 6.0 * _look.lamps)
+		if PhotorealFair.on():
+			PhotorealFairground.tower(tower, head, 14.0 * _look.lamps)
+		else:
+			var panel := _box(head, Vector3(3.2, 1.4, 0.3), Vector3.ZERO, Color(0.2, 0.2, 0.2))
+			panel.rotation = Vector3(deg_to_rad(-30.0), 0, 0)
+			var lamps := _box(head, Vector3(2.9, 1.1, 0.05), Vector3(0, -0.05, -0.18), Color.WHITE)
+			lamps.rotation = panel.rotation
+			lamps.material_override = _glow_material(Color(1.0, 0.95, 0.85), 6.0 * _look.lamps)
 		var spot := SpotLight3D.new()
 		spot.light_color = Color(1.0, 0.94, 0.82)
 		spot.light_energy = 30.0 * _look.lamps
@@ -422,6 +431,8 @@ func _build_catch_fence() -> void:
 			st.set_normal((b - a).cross(Vector3.UP).normalized())
 			st.set_uv(uv / 0.32)  # one texture tile = 4 diamonds = 32 cm
 			st.add_vertex(c[0] + Vector3.UP * (bottom + uv.y))
+	if PhotorealFair.on():
+		st.generate_tangents()
 	var fence := MeshInstance3D.new()
 	fence.name = "CatchFence"
 	fence.mesh = st.commit()
@@ -435,7 +446,7 @@ func _build_catch_fence() -> void:
 	material.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	fence.material_override = material
+	fence.material_override = PhotorealFairground.chain_link() if PhotorealFair.on() else material
 	fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fence)
 	# Posts and top rail.
@@ -458,6 +469,17 @@ func _build_catch_fence() -> void:
 		var along := (q - p)
 		var basis := Basis(Quaternion(Vector3.UP, along.normalized())) * Basis.from_scale(Vector3(1.0, along.length(), 1.0))
 		rail_mm.set_instance_transform(i, Transform3D(basis, (p + q) * 0.5 + Vector3.UP * (bottom + FENCE_HEIGHT)))
+	if PhotorealFair.on():
+		post_mm.mesh = PhotorealFair.model("fence_post")
+		rail_mm.mesh = PhotorealFair.model("rail")
+		for i in bays.size():
+			var from: Vector3 = bays[i][0]
+			var to: Vector3 = bays[i][1]
+			post_mm.set_instance_transform(i, Transform3D(Basis.looking_at(to - from, Vector3.UP), from + Vector3.UP * bottom))
+			rail_mm.set_instance_transform(i, TrackDetails._bar(from + Vector3.UP * (bottom + FENCE_HEIGHT), to + Vector3.UP * (bottom + FENCE_HEIGHT), 0.05))
+		_add_along_lap("FencePosts", post_mm, null, 250.0)
+		_add_along_lap("FenceRail", rail_mm, null, 250.0)
+		return
 	var steel := _material(Color(0.55, 0.56, 0.57), 0.4)
 	steel.metallic = 0.8
 	_add_along_lap("FencePosts", post_mm, steel, 250.0)
@@ -511,6 +533,14 @@ func _build_tyre_stacks() -> void:
 			multimesh.set_instance_color(index, Color(0.5, 0.48, 0.44) if white else Color(shade, shade, shade))
 	var material := _material(Color.WHITE, 0.82)
 	material.vertex_color_use_as_albedo = true
+	if PhotorealFair.on():
+		multimesh.mesh = PhotorealFair.prop("old_tyre")
+		material = null
+		for i in multimesh.instance_count:
+			# The scan stands on its foot, the plain one round its middle, and
+			# its rubber is dark already: this is what lifts it to white paint.
+			multimesh.set_instance_transform(i, multimesh.get_instance_transform(i).translated_local(Vector3.DOWN * 0.1).scaled_local(Vector3(1.0, 0.87, 1.0)))
+			multimesh.set_instance_color(i, Color(11.0, 10.5, 9.5) if multimesh.get_instance_color(i).r > 0.2 else Color.WHITE)
 	_add_along_lap("TyreStacks", multimesh, material, 180.0)
 
 
@@ -629,32 +659,35 @@ func _build_grandstand() -> void:
 	var out: Vector3 = stand.back
 	var along := out.cross(Vector3.UP)
 	var facing := Basis.looking_at(along, Vector3.UP)
-	var concrete := SurfaceMaterials.pbr("concrete034", 0.0, 0.5, Color(0.7, 0.69, 0.66))
-	var aluminium := _material(Color(0.66, 0.67, 0.68), 0.35)
-	aluminium.metallic = 0.85
-	for tier in tiers:
-		# Concrete tier from the ground to the seat, an aluminium bench on top.
-		var seat := _seat_height(tier)
-		var step := _box(root, Vector3(1.2, seat, stand_length), Vector3.ZERO, Color.WHITE)
-		step.material_override = concrete
-		step.global_position = mid + out * (first + tier * 1.2) + Vector3.UP * seat * 0.5
-		step.global_basis = facing
-		var bench := _box(root, Vector3(0.35, 0.05, stand_length), Vector3.ZERO, Color.WHITE)
-		bench.material_override = aluminium
-		bench.global_position = mid + out * (first + tier * 1.2 + 0.3) + Vector3.UP * (seat + 0.42)
-		bench.global_basis = facing
-	# Roof on columns along the back.
 	var roof_height := _seat_height(tiers) + 3.5
-	var roof := _box(root, Vector3(tiers * 1.2 + 2.0, 0.12, stand_length + 2.0), Vector3.ZERO, Color(0.5, 0.13, 0.1))
-	(roof.material_override as StandardMaterial3D).metallic = 0.5
-	(roof.material_override as StandardMaterial3D).roughness = 0.55
-	roof.global_position = mid + out * (first + tiers * 0.6) + Vector3.UP * roof_height
-	roof.global_basis = facing
-	var columns := int(stand_length / 8.0) + 1
-	for c in columns:
-		var at := -stand_length * 0.5 + c * stand_length / (columns - 1)
-		var column := _box(root, Vector3(0.18, roof_height, 0.18), Vector3.ZERO, Color(0.3, 0.3, 0.32))
-		column.global_position = mid + out * (first + tiers * 1.2 + 0.3) + along * at + Vector3.UP * roof_height * 0.5
+	if PhotorealFair.on():
+		PhotorealFairground.grandstand(root, Transform3D(Basis.looking_at(-out, Vector3.UP), mid + out * first), stand_length)
+	else:
+		var concrete := SurfaceMaterials.pbr("concrete034", 0.0, 0.5, Color(0.7, 0.69, 0.66))
+		var aluminium := _material(Color(0.66, 0.67, 0.68), 0.35)
+		aluminium.metallic = 0.85
+		for tier in tiers:
+			# Concrete tier from the ground to the seat, an aluminium bench on top.
+			var seat := _seat_height(tier)
+			var step := _box(root, Vector3(1.2, seat, stand_length), Vector3.ZERO, Color.WHITE)
+			step.material_override = concrete
+			step.global_position = mid + out * (first + tier * 1.2) + Vector3.UP * seat * 0.5
+			step.global_basis = facing
+			var bench := _box(root, Vector3(0.35, 0.05, stand_length), Vector3.ZERO, Color.WHITE)
+			bench.material_override = aluminium
+			bench.global_position = mid + out * (first + tier * 1.2 + 0.3) + Vector3.UP * (seat + 0.42)
+			bench.global_basis = facing
+		# Roof on columns along the back.
+		var roof := _box(root, Vector3(tiers * 1.2 + 2.0, 0.12, stand_length + 2.0), Vector3.ZERO, Color(0.5, 0.13, 0.1))
+		(roof.material_override as StandardMaterial3D).metallic = 0.5
+		(roof.material_override as StandardMaterial3D).roughness = 0.55
+		roof.global_position = mid + out * (first + tiers * 0.6) + Vector3.UP * roof_height
+		roof.global_basis = facing
+		var columns := int(stand_length / 8.0) + 1
+		for c in columns:
+			var at := -stand_length * 0.5 + c * stand_length / (columns - 1)
+			var column := _box(root, Vector3(0.18, roof_height, 0.18), Vector3.ZERO, Color(0.3, 0.3, 0.32))
+			column.global_position = mid + out * (first + tiers * 1.2 + 0.3) + along * at + Vector3.UP * roof_height * 0.5
 	# Work lights under the roof's front edge, turned on the seats.
 	var lights := STAND_LIGHTS if _light_budget() >= 16 else 2
 	for i in (lights if _look.lamps > 0.0 else 0):
@@ -698,32 +731,35 @@ func _build_booths() -> void:
 		var xform := _track.upright_at(d, side * (_track.track_width * 0.5 + 9.0))
 		if side == 0.0 or not _track.is_clear(xform.origin, d, 3.5) or _in_stand(xform.origin):
 			continue  # another stretch comes by there
-		_build_booth("Booth%d" % i, xform.rotated_local(Vector3.UP, PI * 0.5 * side), signs[i], true)
+		_build_booth("Booth%d" % i, xform.rotated_local(Vector3.UP, PI * 0.5 * side), signs[i], true, i)
 
 
 ## `lit`: with a lamp of its own, where the graphics settings run to it.
-func _build_booth(title: String, xform: Transform3D, color: Color, lit: bool) -> void:
+func _build_booth(title: String, xform: Transform3D, color: Color, lit: bool, which := 0) -> void:
 	var booth := Node3D.new()
 	booth.name = title
 	booth.transform = xform
 	add_child(booth)
-	var walls := _box(booth, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.3, 0), Color.WHITE)
-	walls.material_override = SurfaceMaterials.pbr("planks023a", 0.0, 0.5, Color(0.8, 0.76, 0.7))
-	# Lit serving hatch over a counter, under a striped awning.
-	var hatch := _box(booth, Vector3(3.2, 1.0, 0.04), Vector3(0, 1.65, -1.5), Color.WHITE)
-	hatch.material_override = _glow_material(Color(1.0, 0.72, 0.4), 0.9)
-	_box(booth, Vector3(3.5, 0.07, 0.5), Vector3(0, 1.1, -1.7), Color(0.4, 0.3, 0.2))
-	for stripe in AWNING_STRIPES:
-		var width := 4.4 / AWNING_STRIPES
-		var cloth := _box(booth, Vector3(width, 0.06, 1.6), Vector3((stripe + 0.5) * width - 2.2, 2.5, -2.0),
-			color.darkened(0.25) if stripe % 2 == 0 else Color(0.8, 0.78, 0.72))
-		cloth.rotation = Vector3(deg_to_rad(15.0), 0, 0)
-	var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
-	sign.material_override = _glow_material(color, 3.0)
+	if PhotorealFair.on():
+		PhotorealFairground.booth(booth, which, color, _look.lamps)
+	else:
+		var walls := _box(booth, Vector3(4.0, 2.6, 3.0), Vector3(0, 1.3, 0), Color.WHITE)
+		walls.material_override = SurfaceMaterials.pbr("planks023a", 0.0, 0.5, Color(0.8, 0.76, 0.7))
+		# Lit serving hatch over a counter, under a striped awning.
+		var hatch := _box(booth, Vector3(3.2, 1.0, 0.04), Vector3(0, 1.65, -1.5), Color.WHITE)
+		hatch.material_override = _glow_material(Color(1.0, 0.72, 0.4), 0.9)
+		_box(booth, Vector3(3.5, 0.07, 0.5), Vector3(0, 1.1, -1.7), Color(0.4, 0.3, 0.2))
+		for stripe in AWNING_STRIPES:
+			var width := 4.4 / AWNING_STRIPES
+			var cloth := _box(booth, Vector3(width, 0.06, 1.6), Vector3((stripe + 0.5) * width - 2.2, 2.5, -2.0),
+				color.darkened(0.25) if stripe % 2 == 0 else Color(0.8, 0.78, 0.72))
+			cloth.rotation = Vector3(deg_to_rad(15.0), 0, 0)
+		var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
+		sign.material_override = _glow_material(color, 3.0)
 	if not lit or _light_budget() < 16 or _look.lamps == 0.0:
 		return  # booth lights are the first to go on lower presets
 	var light := OmniLight3D.new()
-	light.light_color = color.lerp(Color.WHITE, 0.5)
+	light.light_color = Color(1.0, 0.82, 0.6) if PhotorealFair.on() else color.lerp(Color.WHITE, 0.5)
 	light.light_energy = 1.5
 	light.omni_range = 8.0
 	light.position = Vector3(0, 2.2, -2.5)
@@ -744,7 +780,7 @@ func _build_props() -> void:
 	for prop in TrackCatalog.recipe(_track.layout).props:
 		var xform := Transform3D(Basis(Vector3.UP, -prop.turn), prop.at)
 		if prop.is == "booth":
-			_build_booth("PropBooth%d" % booths, xform, Color.from_hsv(fmod(booths * 0.31, 1.0), 0.7, 1.0), booths < LIT_PROP_BOOTHS)
+			_build_booth("PropBooth%d" % booths, xform, Color.from_hsv(fmod(booths * 0.31, 1.0), 0.7, 1.0), booths < LIT_PROP_BOOTHS, booths)
 			booths += 1
 			continue
 		if not places.has(prop.is):
@@ -810,16 +846,19 @@ func _build_ferris_wheel() -> void:
 	stand.name = "FerrisWheel"
 	stand.position = far_end
 	add_child(stand)
-	for side in [-1.0, 1.0]:
-		for lean in [-1.0, 1.0]:
-			var leg := _box(stand, Vector3(0.5, radius + 4.0, 0.5), Vector3.ZERO, Color(0.4, 0.4, 0.45))
-			leg.position = Vector3(lean * 4.0, (radius + 2.0) * 0.5, side * 1.5)
-			leg.rotation = Vector3(0, 0, lean * 0.22)
+	if not PhotorealFair.on():
+		for side in [-1.0, 1.0]:
+			for lean in [-1.0, 1.0]:
+				var leg := _box(stand, Vector3(0.5, radius + 4.0, 0.5), Vector3.ZERO, Color(0.4, 0.4, 0.45))
+				leg.position = Vector3(lean * 4.0, (radius + 2.0) * 0.5, side * 1.5)
+				leg.rotation = Vector3(0, 0, lean * 0.22)
 	_wheel = Node3D.new()
 	_wheel.position = Vector3(0, radius + 2.0, 0)
 	stand.add_child(_wheel)
 	var spokes := 16
-	for i in spokes:
+	if PhotorealFair.on():
+		_gondolas = PhotorealFairground.ferris_wheel(stand, _wheel)
+	for i in (0 if PhotorealFair.on() else spokes):
 		var spoke := _box(_wheel, Vector3(0.18, radius * 2.0, 0.18), Vector3.ZERO, Color(0.5, 0.5, 0.55))
 		spoke.rotation = Vector3(0, 0, PI * i / spokes)
 	var rim_bulbs := 96
@@ -828,14 +867,15 @@ func _build_ferris_wheel() -> void:
 	sphere.height = 0.44
 	sphere.radial_segments = 8
 	sphere.rings = 4
-	var multimesh := _multimesh(sphere, rim_bulbs + spokes * 2, true)
+	var gondolas := 0 if PhotorealFair.on() else spokes * 2
+	var multimesh := _multimesh(sphere, rim_bulbs + gondolas, true)
 	for i in rim_bulbs:
 		var a := TAU * i / rim_bulbs
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(cos(a), sin(a), 0) * radius))
 		multimesh.set_instance_color(i, ChristmasDressing.LIGHTS[(i / 6) % 2] if _snowy() else Color.from_hsv(float(i) / rim_bulbs, 0.8, 1.0))
-	for i in spokes * 2:
+	for i in gondolas:
 		# Gondolas: bigger warm lights at the end of each spoke.
-		var a := TAU * i / (spokes * 2)
+		var a := TAU * i / gondolas
 		var t := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 2.2), Vector3(cos(a), sin(a), 0) * (radius + 0.8))
 		multimesh.set_instance_transform(rim_bulbs + i, t)
 		multimesh.set_instance_color(rim_bulbs + i, Color(1.0, 0.75, 0.35))
@@ -848,6 +888,23 @@ func _build_ferris_wheel() -> void:
 	glow.omni_range = 40.0
 	glow.position = Vector3(0, radius + 2.0, 6.0)
 	stand.add_child(glow)
+
+
+# --- Clutter ----------------------------------------------------------------
+
+## Tables, bins, barrels and such about the stalls and lamps, in the
+## photoreal trial. Out behind the wall, so nobody drives through them.
+func _build_clutter() -> void:
+	var stalls: Array[Transform3D] = []
+	var towers: Array[Transform3D] = []
+	for child in get_children():
+		if child.name.contains("Booth"):
+			stalls.append(child.transform)
+		elif child.name.begins_with("Tower"):
+			towers.append(child.transform)
+	PhotorealFairground.clutter(self, stalls, towers, func(at: Vector3) -> bool:
+		var coords := _track.track_coords(at)
+		return absf(coords.y) > _track.track_width * 0.5 + 2.2 and _track.is_clear(at, coords.x, 2.5) and not _in_stand(at))
 
 
 # --- Parked cars ----------------------------------------------------------------
@@ -876,6 +933,9 @@ func _build_parking() -> void:
 	# Everyday colours: silvers, black, white, dark reds and blues, beige.
 	var paints := [Color(0.5, 0.5, 0.51), Color(0.03, 0.03, 0.035), Color(0.75, 0.75, 0.73), Color(0.3, 0.05, 0.04),
 		Color(0.06, 0.1, 0.24), Color(0.25, 0.27, 0.2), Color(0.55, 0.47, 0.34), Color(0.14, 0.15, 0.16)]
+	if PhotorealFair.on():
+		PhotorealFairground.parking(self, spots, paints, rng)
+		return
 	var material := _material(Color.WHITE, 0.35)
 	material.vertex_color_use_as_albedo = true
 	material.metallic = 0.4

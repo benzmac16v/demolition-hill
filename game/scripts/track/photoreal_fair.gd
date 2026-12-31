@@ -100,6 +100,7 @@ static func signs(tall: float) -> ShaderMaterial:
 
 # --- Models and what they're made of ----------------------------------------
 
+const CAR_PAINT := preload("res://shaders/photoreal/carpaint.gdshader")
 const SURFACE_SHADER := preload("res://shaders/photoreal/surface.gdshader")
 ## Materials by the name they have in the models. `scan` is a folder of
 ## textures, `tile` how many metres it covers; the rest are the shader's.
@@ -109,7 +110,24 @@ const SURFACES := {
 	"plate": {"scan": "diamondplate008c", "tile": 1.1, "metal": 0.8, "tint": Color(0.62, 0.62, 0.64), "wear": 0.3, "dirt": 0.95, "tracks": 1.0},
 	"rust": {"scan": "rusty_metal_04", "metal": 0.35, "wear": 0.6, "dirt": 0.7},
 	"planks": {"scan": "weathered_planks", "tint": Color(1.05, 1.0, 0.95), "wear": 0.0, "dirt": 0.95, "tracks": 1.0},
-	"galv": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(1.1, 1.12, 1.14), "metal": 0.85, "wear": 0.05, "dirt": 0.5},
+	"galv": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(0.95, 0.95, 0.94), "metal": 0.7, "wear": 0.05, "dirt": 0.5},
+	"concrete": {"scan": "dirty_concrete", "tile": 2.6, "tint": Color(0.82, 0.8, 0.77), "wear": 0.0, "dirt": 0.45},
+	"aluminium": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(0.8, 0.8, 0.81), "metal": 0.75, "wear": 0.0, "dirt": 0.35},
+	"roofing": {"scan": "rusty_metal_04", "tint": Color(0.27, 0.05, 0.035), "painted": 1.0, "gloss": 0.35, "wear": 0.32, "dirt": 0.3},
+	"primer": {"scan": "rusty_metal_04", "tint": Color(0.2, 0.21, 0.21), "painted": 1.0, "gloss": 0.3, "wear": 0.36, "dirt": 0.4},
+	"fascia": {"scan": "rusty_metal_04", "tint": Color(0.56, 0.54, 0.48), "painted": 1.0, "gloss": 0.35, "wear": 0.3, "dirt": 0.5},
+	"boards": {"scan": "weathered_planks", "tint": Color(0.72, 0.68, 0.58), "painted": 0.82, "wooden": 1.0, "gloss": 0.2, "wear": 0.3, "dirt": 0.6},
+	"lining": {"scan": "rusty_metal_04", "tint": Color(0.62, 0.58, 0.5), "painted": 1.0, "gloss": 0.4, "wear": 0.0, "dirt": 0.2},
+	"canvas_b": {"scan": "dirty_concrete", "tint": Color(0.6, 0.57, 0.5), "painted": 1.0, "wooden": 1.0, "bump": 0.3, "gloss": 0.05, "wear": 0.0, "dirt": 0.5},
+	"wheel_white": {"scan": "rusty_metal_04", "tint": Color(0.6, 0.6, 0.58), "painted": 1.0, "gloss": 0.5, "wear": 0.25, "dirt": 0.4},
+	"wheel_red": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.035, 0.03), "painted": 1.0, "gloss": 0.5, "wear": 0.3, "dirt": 0.5},
+	"gondola": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.035, 0.03), "painted": 1.0, "gloss": 0.65, "wear": 0.2, "dirt": 0.4},
+	"goods_red": {"scan": "rusty_metal_04", "tint": Color(0.4, 0.03, 0.025), "painted": 1.0, "gloss": 0.6, "wear": 0.0, "dirt": 0.1},
+	"goods_white": {"scan": "rusty_metal_04", "tint": Color(0.66, 0.64, 0.6), "painted": 1.0, "gloss": 0.4, "wear": 0.0, "dirt": 0.1},
+	"carton": {"scan": "dirty_concrete", "tint": Color(0.36, 0.24, 0.13), "painted": 1.0, "gloss": 0.05, "wear": 0.0, "dirt": 0.1},
+	"straw": {"scan": "thatch_roof_angled", "tile": 1.1, "tint": Color(1.35, 1.15, 0.8), "wear": 0.0, "dirt": 0.5},
+	"underside": {"scan": "rusty_metal_04", "tint": Color(0.012, 0.012, 0.012), "painted": 1.0, "gloss": 0.3, "wear": 0.0, "dirt": 0.4},
+	"chrome": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(1.2, 1.2, 1.2), "metal": 1.0, "wear": 0.0, "dirt": 0.5},
 	"rubber": {"scan": "rusty_metal_04", "tint": Color(0.022, 0.022, 0.022), "painted": 1.0, "gloss": 0.15, "wear": 0.0, "dirt": 0.8},
 }
 ## Lamps and lenses: colour, and how bright when the fair's lights are on.
@@ -117,7 +135,19 @@ const GLASS := {
 	"amber": [Color(0.75, 0.28, 0.02), 0.8],
 	"red_lens": [Color(0.5, 0.02, 0.015), 0.8],
 	"tape": [Color(0.62, 0.05, 0.04), 0.0],
+	"tail_lamp": [Color(0.32, 0.012, 0.01), 0.0],
+	"car_lamp": [Color(0.75, 0.77, 0.78), 0.0],
+	"car_glass": [Color(0.012, 0.014, 0.015), 0.0],
+	"lining_glass": [Color(0.03, 0.035, 0.04), 0.0],
+	# These get what they show from PhotorealFairground.
+	"lamp": [Color(0.6, 0.6, 0.6), 0.0],
+	"bulb": [Color(0.6, 0.6, 0.6), 0.0],
+	"strip_lamp": [Color(0.6, 0.6, 0.6), 0.0],
+	"lettering": [Color(0.6, 0.6, 0.6), 0.0],
+	"canvas_a": [Color(0.4, 0.05, 0.04), 0.0],
 }
+## Plain and thin: seen from both sides.
+const THREADS := {"twine": Color(0.5, 0.2, 0.07), "straws": Color(0.5, 0.38, 0.17)}
 
 
 ## A model from the assets, dressed. Shared: change nothing on it.
@@ -130,17 +160,44 @@ static func model(title: String) -> ArrayMesh:
 			found.append(scene)
 		var mesh := (found[0] as MeshInstance3D).mesh as ArrayMesh
 		for i in mesh.get_surface_count():
-			var made_of := mesh.surface_get_material(i).resource_name if mesh.surface_get_material(i) != null else "steel"
-			mesh.surface_set_material(i, surface(made_of))
+			mesh.surface_set_material(i, surface(made_of(mesh, i)))
 		scene.free()
 		_cache[key] = mesh
 	return _cache[key]
 
 
+## What a surface of a model is made of, by the names above.
+static func made_of(mesh: Mesh, index: int) -> String:
+	return mesh.surface_get_material(index).resource_name
+
+
 static func surface(title: String) -> Material:
 	var key := "surface:" + title
-	if _cache.has(key):
-		return _cache[key]
+	if not _cache.has(key):
+		_cache[key] = _surface(title)
+		_cache[key].resource_name = title
+	return _cache[key]
+
+
+## One of SURFACES in another colour, a material of its own.
+static func painted(title: String, color: Color) -> ShaderMaterial:
+	var material := surface(title).duplicate() as ShaderMaterial
+	material.set_shader_parameter("tint", color)
+	return material
+
+
+static func _surface(title: String) -> Material:
+	if title == "carpaint":
+		var paint := ShaderMaterial.new()
+		paint.shader = CAR_PAINT
+		paint.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		return paint
+	if THREADS.has(title):
+		var thread := StandardMaterial3D.new()
+		thread.albedo_color = THREADS[title]
+		thread.roughness = 0.9
+		thread.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return thread
 	if GLASS.has(title):
 		var glass := StandardMaterial3D.new()
 		glass.albedo_color = GLASS[title][0]
@@ -149,7 +206,6 @@ static func surface(title: String) -> Material:
 		glass.emission_enabled = GLASS[title][1] > 0.0
 		glass.emission = GLASS[title][0]
 		glass.emission_energy_multiplier = GLASS[title][1]
-		_cache[key] = glass
 		return glass
 	var look: Dictionary = SURFACES[title]
 	var material := ShaderMaterial.new()
@@ -163,8 +219,28 @@ static func surface(title: String) -> Material:
 	for setting: String in look:
 		if setting != "scan":
 			material.set_shader_parameter(setting, look[setting])
-	_cache[key] = material
 	return material
+
+
+## A scanned prop with its own textures. An instance's colour tints it.
+static func prop(title: String) -> ArrayMesh:
+	var key := "prop:" + title
+	if not _cache.has(key):
+		var path := FOLDER + "props/" + title
+		var scene := (load(path + ".glb") as PackedScene).instantiate()
+		var mesh := (scene.find_child(title, true, false) as MeshInstance3D).mesh as ArrayMesh
+		scene.free()
+		for i in mesh.get_surface_count():
+			var maps := path + (str(i) if i > 0 and ResourceLoader.exists("%s%d_albedo.jpg" % [path, i]) else "")
+			var material := ORMMaterial3D.new()
+			material.albedo_texture = load(maps + "_albedo.jpg")
+			material.orm_texture = load(maps + "_orm.jpg")
+			material.normal_enabled = true
+			material.normal_texture = load(maps + "_normal.jpg")
+			material.vertex_color_use_as_albedo = true
+			mesh.surface_set_material(i, material)
+		_cache[key] = mesh
+	return _cache[key]
 
 
 static func instance(title: String, at := Transform3D.IDENTITY) -> MeshInstance3D:

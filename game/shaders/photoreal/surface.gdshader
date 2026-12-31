@@ -21,6 +21,8 @@ uniform vec3 tint : source_color = vec3(1.0);
 // 1: `tint` is a coat of paint and the scan only lends it its unevenness.
 uniform float painted : hint_range(0.0, 1.0) = 0.0;
 uniform float metal : hint_range(0.0, 1.0) = 0.0;
+// 1: wood under the paint, not steel, so it wears to the scan.
+uniform float wooden : hint_range(0.0, 1.0) = 0.0;
 uniform float bump : hint_range(0.0, 2.0) = 1.0;
 uniform float gloss : hint_range(0.0, 1.0) = 0.5;
 // How far gone it is: rust, and bare corners.
@@ -52,20 +54,21 @@ void fragment() {
 	vec3 albedo = mix(scan * tint, tint * mix(0.78, 1.08, broad), painted);
 	float rough = mix(orm.g, mix(0.75, 0.22, gloss) + (mid - 0.5) * 0.3, painted);
 	float metallic = metal * (1.0 - painted);
-	vec2 lean = (texture(normal_tex, uv).rg * 2.0 - 1.0) * bump * mix(1.0, 0.25, painted);
+	vec2 lean = (texture(normal_tex, uv).rg * 2.0 - 1.0) * bump * mix(1.0, mix(0.25, 0.9, wooden), painted);
 
 	// Corners first, then in from there; steel shines through before it rusts.
 	float gone = COLOR.g * 0.22 + broad * 0.35 + mid * 0.45 + fine * 0.28 + (1.0 - orm.r) * 0.2;
 	float bare = smoothstep(1.02 - wear * 0.5, 1.1 - wear * 0.5, gone);
 	float pitted = dot(texture(rust_albedo, uv * tile * 0.5).rgb, vec3(0.33));
 	vec3 rusty = mix(vec3(0.045, 0.02, 0.012), vec3(0.3, 0.125, 0.05), smoothstep(0.02, 0.3, pitted) * 0.7 + fine * 0.3);
+	rusty = mix(rusty, scan * 0.9, wooden);
 	albedo = mix(albedo, rusty, bare * max(painted, metal));
-	float shine = bare * smoothstep(0.55, 0.65, fine) * COLOR.g;
+	float shine = bare * smoothstep(0.55, 0.65, fine) * COLOR.g * (1.0 - wooden);
 	albedo = mix(albedo, vec3(0.42, 0.4, 0.38), shine * 0.6 * painted);
 	metallic = mix(metallic, shine * 0.8, bare);
 	rough = mix(rough, mix(0.86, 0.4, shine), bare * max(painted, metal));
 	// Rust runs down from it.
-	float run = smoothstep(0.52, 0.75, noise_at(vec2(at.x * 3.1, at.y * 0.22)) * 0.7 + broad * 0.35) * wear * painted;
+	float run = smoothstep(0.52, 0.75, noise_at(vec2(at.x * 3.1, at.y * 0.22)) * 0.7 + broad * 0.35) * wear * painted * (1.0 - wooden * 0.7);
 	albedo = mix(albedo, albedo * vec3(0.62, 0.44, 0.32), run * 0.7);
 
 	// Clay, thickest where it was thrown or carried.

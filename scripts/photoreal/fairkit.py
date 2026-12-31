@@ -203,8 +203,12 @@ def bead(a, b, mat="steel", size=0.007):
     tube(a, b, size, mat, sides=5, caps=False)
 
 
-def finish(path, ao=1.5, samples=24, bake=True):
-    """Joins the parts, bakes how much light reaches each corner, and exports."""
+def finish(path, ao=1.5, samples=24, bake=True, least=None):
+    """Joins the parts, bakes how much light reaches each corner, and exports.
+
+    `least`: light a material always gets, for boards laid edge to edge, whose
+    corners all touch a neighbour and would bake black.
+    """
     bpy.ops.object.select_all(action="DESELECT")
     for thing in parts:
         thing.select_set(True)
@@ -230,6 +234,10 @@ def finish(path, ao=1.5, samples=24, bake=True):
         bpy.ops.object.bake(type="AO")
         colors = mesh.color_attributes["Color"].data
         light = [colors[i].color[0] for i in range(len(mesh.loops))]
+    for face in mesh.polygons if least else ():
+        floor = least.get(mesh.materials[face.material_index].name, 0.0)
+        for i in face.loop_indices:
+            light[i] = max(light[i], floor)
     edge, dirt = mesh.attributes["edge"].data, mesh.attributes["dirt"].data
     colors = mesh.color_attributes["Color"].data
     for loop in mesh.loops:
