@@ -2012,7 +2012,7 @@ static func panel_material() -> ShaderMaterial:
 ## The same with a modelled panel's picture laid over the paint, if it has one.
 static func art_material(skin: MeshInstance3D) -> ShaderMaterial:
 	if skin.has_meta("photoreal"):
-		return PhotorealCar.material(skin.get_meta("art") if skin.has_meta("art") else null)
+		return PhotorealCar.material(skin.get_meta("art") if skin.has_meta("art") else null, skin.get_meta("photoreal"))
 	if not skin.has_meta("art"):
 		return panel_material()
 	var art: Texture2D = skin.get_meta("art")

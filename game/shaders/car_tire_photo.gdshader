@@ -50,7 +50,7 @@ void fragment() {
 	vec4 mud_tex = texture(mud_map, metres * 2.0);
 	vec4 mud_bump = texture(mud_normal, metres * 2.0);
 	float clod = mud_tex.a;
-	vec3 clay = mix(vec3(dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.18, 0.98, 0.78), mud_tex.rgb, 0.2) * vec3(0.70, 0.475, 0.325);
+	vec3 clay = mix(0.55, 1.25, smoothstep(0.02, 0.32, dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1)))) * vec3(0.262, 0.158, 0.094);
 	const vec3 DUST = vec3(0.235, 0.154, 0.097);
 	vec2 bump = vec2(0.0);
 	float mud;
@@ -119,11 +119,16 @@ void fragment() {
 			METALLIC = 0.0;
 			ROUGHNESS = 0.8;
 		}
-		film = clamp((0.22 + dirt_amount * 0.9) * mix(0.35, 0.9, fine) * mix(1.25, 0.75, open), 0.0, 0.85);
+		// Road grime bakes on over years: thick in every recess and round the rim,
+		// smeared across the bright faces.
+		float smear = smoothstep(0.30, 0.68, broad * 0.55 + fine * 0.45);
+		film = clamp((0.55 + dirt_amount * 0.75) * mix(0.55, 1.15, smear) * mix(1.9, 0.85, open) + smoothstep(0.150, 0.205, radius) * 0.18, 0.0, 0.93);
 		mud = smoothstep(0.0, 0.2, dirt_amount * (0.55 + (1.0 - open) * 0.7) + (broad - 0.5) * 0.9 - 0.52 + (clod - 0.5) * 0.5);
 		AO = open;
 	}
-	ALBEDO = mix(ALBEDO, DUST * mix(0.7, 1.1, fine), film);
+	// Brake dust greys it on the wheels.
+	vec3 settled = mix(DUST, vec3(0.105, 0.085, 0.068), (1.0 - rubber) * 0.6);
+	ALBEDO = mix(ALBEDO, settled * mix(0.6, 1.1, fine), film);
 	ALBEDO = mix(ALBEDO, clay, mud);
 	ROUGHNESS = mix(mix(ROUGHNESS, 0.93, film), mix(0.95, 0.66, dirt_amount), mud);
 	METALLIC *= (1.0 - film) * (1.0 - mud);
