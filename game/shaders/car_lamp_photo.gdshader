@@ -45,16 +45,29 @@ void fragment() {
 		bump.x = flute * 0.42 * near;
 		bump.y = (fract(cell.y) - 0.5) * 0.5 * near;
 		vec2 bent = bowl_at + vec2(flute, 0.0) * 0.10 * near;
-		// Silver bowl: bright where it faces the sky, dark where it faces the road.
-		float shade = 0.5 + 0.5 * bent.y;
-		vec3 silver = mix(vec3(0.10, 0.10, 0.11), vec3(0.72, 0.74, 0.77), smoothstep(0.15, 0.95, shade + 0.25 * sin(bent.x * 5.0)));
-		silver *= mix(1.0, 0.28, smoothstep(0.45, 1.25, r));
-		float bulb = exp(-r * r * 22.0);
-		silver = mix(silver, vec3(0.30, 0.28, 0.24), smoothstep(0.17, 0.12, r) * 0.8);
-		silver *= 1.0 - 0.25 * bar * near;
-		ALBEDO = mix(silver, vec3(0.30, 0.24, 0.18), dirt * 0.30);
-		METALLIC = 0.35;
-		EMISSION = COLOR.rgb * COLOR.a * energy * mix(1.0, headlight, white) * (0.16 + 1.5 * bulb + 0.55 * exp(-r * r * 4.0)) * (0.82 + 0.18 * flute * near) * (1.0 - 0.35 * dirt);
+		// The bowl is a mirror: sky off its lower half, road off the upper, both
+		// upside down and squeezed towards the bulb. Flat shelves cut off its top
+		// and bottom, as the lamp is wider than it is high.
+		float shelf = smoothstep(0.80, 0.88, abs(bent.y));
+		vec3 bowl = normalize(vec3(-bent * vec2(0.85, shelf > 0.5 ? 0.1 : 0.70), -1.0));
+		vec3 seen = reflect(-look, bowl);
+		float sky = smoothstep(-0.16, 0.10, seen.y + 0.05 * sin(seen.x * 9.0));
+		vec3 silver = mix(vec3(0.075, 0.060, 0.045), mix(vec3(0.80, 0.82, 0.85), vec3(0.40, 0.45, 0.52), smoothstep(0.05, 0.75, seen.y)), sky);
+		silver *= mix(1.0, 0.30, shelf) * mix(1.0, 0.45, smoothstep(0.75, 1.15, abs(bent.x)));
+		// The bulb's hood, and the dark hole round it.
+		silver = mix(silver, vec3(0.020), smoothstep(0.26, 0.20, r) * 0.85);
+		silver = mix(silver, vec3(0.42, 0.40, 0.36), smoothstep(0.13, 0.10, r));
+		silver *= 1.0 - 0.45 * bar * near;
+		silver *= 0.80 + 0.20 * flute * near;
+		// The rim of the glass, where it is thick and seals to the metal.
+		float rim = smoothstep(0.86, 0.96, max(abs(UV.x), abs(UV.y)));
+		silver = mix(silver, vec3(0.16, 0.17, 0.17), rim * 0.8);
+		ALBEDO = mix(silver, vec3(0.26, 0.20, 0.14), clamp(dirt * 0.45 + 0.25 * rim + 0.25 * smoothstep(0.0, -0.9, UV.y) * dirt, 0.0, 0.8));
+		METALLIC = 0.25;
+		// Lit, every flute shows its own thin picture of the filament.
+		float lines = mix(1.0, 0.30 + 2.1 * pow(0.5 + 0.5 * flute, 5.0), near);
+		float glow = 0.07 + 0.55 * lines * exp(-r * r * 3.2) + 1.9 * exp(-r * r * 30.0);
+		EMISSION = COLOR.rgb * COLOR.a * energy * mix(1.0, headlight, white) * glow * (1.0 - 0.5 * bar * near) * (1.0 - 0.45 * dirt) * (1.0 - 0.8 * rim);
 	} else {
 		// Moulded plastic: pyramids inside the lens, a bulb somewhere behind.
 		vec2 cell = local_pos.xy * 110.0;

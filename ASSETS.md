@@ -34,7 +34,7 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/photoreal/mud.png`, `mud_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Ground023](https://ambientcg.com/a/Ground023) | CC0 1.0 |
 | `game/assets/photoreal/vinyl.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Leather028](https://ambientcg.com/a/Leather028) | CC0 1.0 |
 | `game/assets/photoreal/weave.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Fabric030](https://ambientcg.com/a/Fabric030) | CC0 1.0 |
-| `game/assets/photoreal/drivers.glb`, `driver_*_color.png`, `driver_*_normal.png` (posed, dressed and packed by `scripts/photoreal/driver_mesh.py`; harness and cap are this project's) | MakeHuman team | [MakeHuman](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data) base mesh, skeleton, weights and body shapes, and the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | CC0 1.0 |
+| `game/assets/photoreal/drivers.glb`, `driver_*_color.png`, `driver_*_normal.png`, `driver_hair.png`, `driver_bristles.png` (posed, dressed and packed by `scripts/photoreal/driver_mesh.py`; harness, hats, beards, sunglasses and cigarettes are this project's) | MakeHuman team | [MakeHuman](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data) base mesh, skeleton, weights and body shapes, and the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | CC0 1.0 |
 
 Each texture set was repacked from the source's colour, OpenGL normal,
 ambient occlusion, roughness and displacement maps into `albedo.jpg`,

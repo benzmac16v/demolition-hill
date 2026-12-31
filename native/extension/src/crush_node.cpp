@@ -201,7 +201,32 @@ PackedByteArray DHCrush::damage_mask(const PackedVector3Array& normals, const Pa
     return out;
 }
 
+PackedVector3Array DHCrush::picked(const PackedVector3Array& vertices, const PackedInt32Array& which,
+                                   const Transform3D& to_car) {
+    PackedVector3Array out;
+    out.resize(which.size());
+    Vector3* to = out.ptrw();
+    const Vector3* from = vertices.ptr();
+    const std::int32_t* place = which.ptr();
+    for (int64_t i = 0; i < which.size(); ++i) {
+        ERR_FAIL_INDEX_V(place[i], vertices.size(), PackedVector3Array());
+        to[i] = to_car.xform(from[place[i]]);
+    }
+    return out;
+}
+
+PackedInt32Array DHCrush::shifted(const PackedInt32Array& indices, int by) {
+    PackedInt32Array out = indices;
+    std::int32_t* to = out.ptrw();
+    for (int64_t i = 0; i < out.size(); ++i) {
+        to[i] += by;
+    }
+    return out;
+}
+
 void DHCrush::_bind_methods() {
+    ClassDB::bind_static_method("DHCrush", D_METHOD("picked", "vertices", "which", "to_car"), &DHCrush::picked);
+    ClassDB::bind_static_method("DHCrush", D_METHOD("shifted", "indices", "by"), &DHCrush::shifted);
     ClassDB::bind_static_method("DHCrush",
                                 D_METHOD("crush", "current", "original", "point", "direction", "depth", "radius",
                                          "seed", "half_length"),

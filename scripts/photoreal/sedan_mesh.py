@@ -25,6 +25,7 @@ CHROME = (0.78, 0.78, 0.80, 0.8)
 BLACK = (0.0, 0.0, 0.0, 0.0)
 RUBBER = (0.022, 0.022, 0.022, 0.6)
 PLASTIC = (0.045, 0.045, 0.047, 0.6)
+ARGENT = (0.150, 0.150, 0.152, 0.6)     # silver-painted plastic, gone dull
 STEEL = (0.16, 0.14, 0.125, 0.6)
 AMBER = (0.75, 0.24, 0.02, 0.6)
 RED = (0.45, 0.015, 0.012, 0.6)
@@ -495,7 +496,7 @@ def build_ends():
             inward /= np.linalg.norm(inward, axis=1, keepdims=True)
             if ((centre - p) * inward).sum() < 0:
                 inward = -inward
-            depth = 0.055 if end < 0 else 0.035
+            depth = 0.150 if end < 0 else 0.035  # room for a radiator behind the grille
             back = p - [0, 0, end * depth]
             ribbon(parts["Body"], np.array([p, back]), np.array([inward, inward]), BLACK)
             # Chrome frame standing a little proud.
@@ -667,6 +668,11 @@ def build_bumpers():
             block(part, (0.046, 0.180, 0.020), np.array([x, -0.200, z + end * 0.060]), RUBBER, 0.008)
             for bx in (0.18, 0.62):
                 disc(part, np.array([bx * side_, -0.158, z + end * (0.028 + 0.008)]), [0, 0.25, end], 0.011, 0.006, CHROME, 12, 0.004)
+        # Its mounts: a ram each side into the frame, on a rusty bracket.
+        for side_ in (-1, 1):
+            at = np.array([0.50 * side_, -0.250, 0.0])
+            tube(part, [at + [0, 0, end * 2.56], at + [0, 0, end * 2.72]], 0.026, (0.10, 0.052, 0.030, 0.6), 10)
+            block(part, (0.115, 0.090, 0.008), at + [0, 0, end * 2.712], (0.10, 0.052, 0.030, 0.6), 0.002)
         # The filler between it and the body.
         f, m = bumper_path(end, 2.69, 0.955, 0.10)
         f = f + [0, -0.135, 0]
@@ -710,23 +716,68 @@ def headlamp(at, half_size):
     sweep(parts["Fittings"], path, np.tile([0, 0, -1.0], (len(path), 1)), [[-0.02, -0.004], [0.004, -0.004], [0.012, 0.002], [0.012, 0.008], [0.006, 0.013], [-0.02, 0.013]], CHROME, True)
 
 
+def bezel(fit, side_, x):
+    """The moulded surround of one lamp: a funnel from the face down to the glass."""
+    face = S.face(-1)
+    corners = lambda w0, w1, h0, h1, r: S.rounded([[w0, h0], [w1, h0], [w1, h1], [w0, h1]], r, 3)
+    lo, hi = (0.685, 0.872) if x > 0.7 else (0.500, 0.685)
+    rings = [(corners(lo, hi, -0.105, 0.158, 0.006), 0.010), (corners(lo + 0.010, hi - 0.010, -0.080, 0.133, 0.014), 0.012),
+             (corners(x - 0.091, x + 0.091, -0.040, 0.094, 0.018), 0.046)]
+    points = []
+    for ring, back in rings:
+        q = face(ring[:, 0] * side_, ring[:, 1])
+        points.append(q + [0, 0, back])
+    for near, far in zip(points, points[1:]):
+        step = far - near
+        along = np.roll(near, -1, 0) - np.roll(near, 1, 0)
+        n = np.cross(along, step)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        n = np.where(n[:, 2:3] > 0, -n, n)
+        ribbon(fit, np.array([near, far]), np.array([n, n]), ARGENT)
+    # The screws that hold it.
+    for y in (-0.090, 0.144):
+        at = face(np.array([x * side_]), np.array([y]))[0] + [0, 0, 0.012]
+        disc(fit, at, [0, 0, -1], 0.0055, 0.003, STEEL, 8, 0.001)
+
+
+def radiator(fit, wide):
+    """What shows between the bars: core, tanks, the panel that carries them, a horn."""
+    z = lambda x: float(S.face(-1)(np.array([x]), np.array([0.03]))[0, 2])
+    back = z(0.0) + 0.120
+    for x in np.linspace(-0.30, 0.30, 21):
+        block(fit, (0.010, 0.215, 0.014), np.array([x, 0.026, back]), (0.050, 0.047, 0.043, 0.6), 0.002)
+    block(fit, (0.66, 0.026, 0.045), np.array([0, 0.128, back]), (0.055, 0.050, 0.044, 0.6), 0.008)
+    block(fit, (0.66, 0.026, 0.045), np.array([0, -0.082, back]), (0.055, 0.050, 0.044, 0.6), 0.008)
+    # The latch post is body metal, long since rusty; so are the side panels.
+    block(fit, (0.034, 0.250, 0.020), np.array([0.02, 0.025, back - 0.045]), (0.11, 0.050, 0.026, 0.6), 0.004)
+    for side_ in (-1, 1):
+        block(fit, (0.120, 0.250, 0.010), np.array([0.415 * side_, 0.025, back - 0.020]), (0.075, 0.045, 0.030, 0.6), 0.004)
+    disc(fit, np.array([-0.22, 0.052, back - 0.012]), [0, 0, -1], 0.044, 0.030, (0.028, 0.027, 0.026, 0.6), 18, 0.008)
+
+
 def build_front():
     fit = parts["Fittings"]
     face = S.face(-1)
     for side_ in (-1, 1):
         for x in (0.776, 0.594):
-            at = face(np.array([x * side_]), np.array([0.027]))[0] + [0, 0, 0.022]
+            at = face(np.array([x * side_]), np.array([0.027]))[0] + [0, 0, 0.052]
             headlamp(at, (0.078, 0.054))
-        # A painted panel round the lamps, in front of the black.
-        xs = np.linspace(0.505, 0.869, 7)
-        for y0, y1 in ((-0.103, -0.045), (0.099, 0.156)):
-            q = np.concatenate([face(xs * side_, np.full(7, y)) + [0, 0, 0.026] for y in (y0, y1)])
-            fit.add(q, np.tile([0, 0, -1.0], (14, 1)), [t for i in range(6) for t in ((i, i + 1, i + 7), (i + 1, i + 8, i + 7))], (0.028, 0.028, 0.029, 0.6))
-    # Grille: a fine upright mesh behind three heavier bars.
+            bezel(fit, side_, x)
+    # Grille: a fine upright mesh behind three heavier bars, after some winters
+    # of other people's tow hitches: a few of its bars pushed in, two snapped.
     wide = 0.488
-    for x in np.linspace(-wide, wide, 35):
-        a = face(np.array([x, x]), np.array([-0.092, 0.146])) + [0, 0, 0.020]
-        sweep(fit, a, np.tile([0, 0, -1.0], (2, 1)), [[-0.016, -0.0018], [0.0, -0.0018], [0.0022, 0.0], [0.0, 0.0018], [-0.016, 0.0018]], CHROME, caps=False)
+    rng = np.random.default_rng(5)
+    for i, x in enumerate(np.linspace(-wide, wide, 35)):
+        shove = 0.020 * np.exp(-(((x + 0.21) / 0.05) ** 2)) + 0.012 * np.exp(-(((x - 0.33) / 0.035) ** 2))
+        ys = np.linspace(-0.092, 0.146, 5 if shove > 0.002 else 2)
+        if i in (12, 28):
+            ys = np.linspace(-0.092 if i == 12 else 0.035, 0.020 if i == 12 else 0.146, 2)
+        give = np.sin(np.clip((ys + 0.092) / 0.238, 0, 1) * np.pi)
+        lean = shove * 0.5 * (1 if x > -0.21 else -1)
+        a = face(x + lean * give, ys) + np.stack([0 * ys, 0 * ys, 0.024 + shove * give], 1)
+        a[:, 0] += rng.normal(0, 0.0006)
+        sweep(fit, a, np.tile([0, 0, -1.0], (len(ys), 1)), [[-0.018, -0.0018], [0.0, -0.0018], [0.0022, 0.0], [0.0, 0.0018], [-0.018, 0.0018]], ARGENT, caps=False)
+    radiator(fit, wide)
     for y, size in ((-0.030, 0.0045), (0.027, 0.0045), (0.084, 0.0045)):
         xs = np.linspace(-wide, wide, 13)
         a = face(xs, np.full(13, y)) + [0, 0, 0.012]
@@ -734,11 +785,10 @@ def build_front():
     for x in (-wide - 0.008, wide + 0.008):
         a = face(np.array([x, x]), np.array([-0.100, 0.154])) + [0, 0, 0.004]
         sweep(fit, a, np.tile([0, 0, -1.0], (2, 1)), [[-0.02, -0.010], [0.002, -0.010], [0.006, 0.0], [0.002, 0.010], [-0.02, 0.010]], CHROME)
-    # Bright lip along the front of the hood, and a plain bar for a mascot.
+    # Bright lip along the front of the hood.
     xs = np.linspace(-0.785, 0.785, 27)
     p, n = normals_of(S.top, xs, np.full(27, -S.U_END + 0.018), up)
     sweep(parts["Hood"], p, n, [[-0.002, -0.008], [0.004, -0.008], [0.007, 0.0], [0.004, 0.008], [-0.002, 0.008]], CHROME)
-    block(parts["Hood"], (0.012, 0.020, 0.11), np.array([0, S.lid_height(0.0, -2.45) + 0.008, -2.45]), CHROME, 0.005)
     # Wipers, parked.
     for x0, x1 in ((-0.62, -0.08), (0.02, 0.56)):
         z = lambda x: float(S.cab_end(-1, np.float64(x), 0.05))
