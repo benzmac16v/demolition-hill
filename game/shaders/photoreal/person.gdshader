@@ -15,6 +15,8 @@ uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D motions : filter_linear, repeat_disable;
 uniform float person = 0.0;
 uniform float grey_hair = 0.0;
+// 1 on the snow track.
+uniform float winter = 0.0;
 uniform float overalls = 0.0;
 uniform vec3 neck;
 // Metres to pull the skin in, for a shadow that mustn't fall on its owner.
@@ -230,6 +232,12 @@ void fragment() {
 	}
 	ROUGHNESS = rough;
 	SPECULAR = cloth ? 0.12 : 0.35;
+	if (winter > 0.5 && face && at_rest.y < neck.y - 0.03) {
+		ALBEDO = wrapped_up(who.rgb, who.a) * (0.72 + 0.5 * broad);
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.12;
+		BACKLIGHT = vec3(0.0);
+	}
 	AO = open_sky;
 	AO_LIGHT_AFFECT = 0.25;
 	NORMAL_MAP = vec3(detail.rg, 1.0);

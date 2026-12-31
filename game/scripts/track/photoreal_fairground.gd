@@ -337,7 +337,8 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 		lot.basis = lot.basis.rotated(Vector3.UP, rng.randf_range(-0.14, 0.14))
 		var level := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO].all(func(corner: Vector2) -> bool:
 			return free.call(lot * Vector3(corner.x * LOT_SIZE.x, 0.0, corner.y * LOT_SIZE.y)))
-		if not level:
+		# On a figure eight the far side of one loop is the middle of the other.
+		if not level or track.path.encloses(lot.origin):
 			last = Vector3.INF
 			continue
 		# The way everyone drives along the back.
@@ -404,7 +405,8 @@ static func _big_ones(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 		var barn := i % 3 != 1
 		var here := track.transform_at(track.lap_length() * (i + 0.2) / stops, beyond + (27.0 if barn else 21.0))
 		var at := Transform3D(Basis(Vector3.UP, atan2(here.basis.x.x, here.basis.x.z) + 0.35 * sin(i * 2.3) + (PI * 0.5 if i % 2 == 0 else 0.0)), Vector3(here.origin.x, 0.0, here.origin.z))
-		var clear := true
+		# Not into the last one, or inside a loop of the track.
+		var clear := not track.path.encloses(at.origin) and (barns + tents).all(func(other: Transform3D) -> bool: return at.origin.distance_to(other.origin) > 25.0)
 		for x: float in [-10.0, -3.5, 3.5, 10.0]:
 			for z: float in [-10.0, -3.5, 3.5, 10.0]:
 				clear = clear and free.call(at * Vector3(x, 0.0, z))

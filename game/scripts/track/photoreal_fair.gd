@@ -195,6 +195,20 @@ static func surface(title: String) -> Material:
 	return _cache[key]
 
 
+## What stands out in the open and keeps its snow.
+const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote"]
+
+
+## Dresses the crowd, the tents and the trailers for the snow track, or back
+## again: their materials outlive the round.
+static func set_winter(snowy: bool) -> void:
+	for title: String in SNOWED_ON:
+		(surface(title) as ShaderMaterial).set_shader_parameter("snow", float(snowy))
+	for one in people():
+		(one.material as ShaderMaterial).set_shader_parameter("winter", float(snowy))
+	far_material().set_shader_parameter("winter", float(snowy))
+
+
 ## One of SURFACES in another colour, a material of its own.
 static func painted(title: String, color: Color) -> ShaderMaterial:
 	var material := surface(title).duplicate() as ShaderMaterial

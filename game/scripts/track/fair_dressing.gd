@@ -78,6 +78,7 @@ func _ready() -> void:
 	_build_props()
 	_build_ferris_wheel()
 	if PhotorealFair.on():
+		PhotorealFair.set_winter(_snowy())
 		_build_clutter()
 	if _snowy():
 		_build_christmas()
@@ -104,7 +105,7 @@ func _build_christmas() -> void:
 	var stand := _track.stand()
 	var along: Vector3 = (stand.back as Vector3).cross(Vector3.UP)
 	christmas.add_slab(christmas, Vector3(STAND_TIERS * 1.2 + 2.1, 0.18, stand.length + 2.1), Transform3D(
-		Basis.looking_at(along, Vector3.UP), stand.front + stand.back * STAND_TIERS * 0.6 + Vector3.UP * (_seat_height(STAND_TIERS) + 3.64)))
+		Basis.looking_at(along, Vector3.UP), stand.front + stand.back * STAND_TIERS * 0.6 + Vector3.UP * (_seat_height(STAND_TIERS) + (3.72 if PhotorealFair.on() else 3.64))))
 
 
 func _process(delta: float) -> void:
@@ -981,8 +982,12 @@ func _build_clutter() -> void:
 		var coords := _track.track_coords(at)
 		return absf(coords.y) > _track.track_width * 0.5 + 2.2 and _track.is_clear(at, coords.x, 2.5) and not _in_stand(at)
 	var ground := func(at: Vector3) -> float:
+		# Straight down from the wall's footing, as RaceTrack builds the bank.
 		var coords := _track.track_coords(at)
-		return maxf(0.0, _track.point_at(coords.x, coords.y).y)
+		var out := absf(coords.y) - _track.track_width * 0.5
+		var reach := RaceTrack.embankment_width(_track.track_width, deg_to_rad(_track.banking_degrees()))
+		var footing := _track.point_at(coords.x, signf(coords.y) * (_track.track_width * 0.5 + 1.4)).y
+		return maxf(0.0, footing * minf(1.0, (reach - out) / (reach - 1.4)))
 	PhotorealFairground.clutter(self, stalls, towers, free, ground)
 	PhotorealFairground.fairgoers(self, stalls, free, ground)
 	PhotorealFairground.tents(self, (get_node("FerrisWheel") as Node3D).position, _look.lamps, free)

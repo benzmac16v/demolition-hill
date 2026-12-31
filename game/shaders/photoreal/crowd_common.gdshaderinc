@@ -60,3 +60,9 @@ vec3 trousers_of(vec3 albedo, float denim, float who) {
 	vec3 cut = other < 0.62 ? vec3(0.42) : (other < 0.8 ? vec3(1.75, 1.35, 0.85) : vec3(0.95, 0.95, 0.7));
 	return mix(albedo, grey * cut, denim * step(0.42, other));
 }
+
+// Sleeves, gloves and leggings on what's bare in summer.
+vec3 wrapped_up(vec3 dye, float seed) {
+	vec3 wool = pick(seed, 70.0) < 0.5 ? dye * 0.55 : vec3(0.035, 0.036, 0.042);
+	return wool * mix(0.7, 1.2, pick(seed, 71.0));
+}

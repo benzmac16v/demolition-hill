@@ -128,9 +128,12 @@ func test_back_lots_on_every_layout_stay_off_the_track() -> void:
 		var ruts := fair.get_node("BackTracks") as MeshInstance3D
 		var points: PackedVector3Array = ruts.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var nearest := INF
+		var inside := 0
 		for i in range(0, points.size(), 6):
 			nearest = minf(nearest, absf(track.track_coords(points[i]).y))
+			inside += int(track.path.encloses(points[i]))
 		assert_true(nearest > track.track_width * 0.5 + 1.0, "layout %d: wheel tracks %.1f m from the middle of the race" % [layout, nearest])
+		assert_true(inside == 0, "layout %d: wheel tracks in the infield" % layout)
 		track.free()
 
 
@@ -140,6 +143,25 @@ func test_back_lots_without_room_build_nothing() -> void:
 	spawn(fair)
 	PhotorealFairground.back_lots(fair, track, 14.0, func(_at: Vector3) -> bool: return false)
 	assert_true(fair.get_child_count() == 0, "%d things where there's no room" % fair.get_child_count())
+
+
+func test_set_winter_and_back_leaves_no_snow_or_sleeves() -> void:
+	var tent := PhotorealFair.surface("tent_red") as ShaderMaterial
+	PhotorealFair.set_winter(true)
+	assert_true(tent.get_shader_parameter("snow") == 1.0 and PhotorealFair.far_material().get_shader_parameter("winter") == 1.0, "no winter on the snow track")
+	PhotorealFair.set_winter(false)
+	assert_true(tent.get_shader_parameter("snow") == 0.0 and PhotorealFair.far_material().get_shader_parameter("winter") == 0.0, "the next round is still in winter clothes")
+
+
+func test_fairgoers_placed_ask_how_high_the_ground_is() -> void:
+	var fair := Node3D.new()
+	spawn(fair)
+	var asked: Array[Vector3] = []
+	PhotorealFairground.fairgoers(fair, [Transform3D.IDENTITY], func(_at: Vector3) -> bool: return true, func(at: Vector3) -> float:
+		asked.append(at)
+		return 1.5)
+	var people := fair.find_children("Folk*", "MultiMeshInstance3D", true, false)
+	assert_true(asked.size() > 3 and not people.is_empty(), "nobody asked how high the ground is")
 
 
 func test_gondolas_turned_a_quarter_stay_upright() -> void:

@@ -42,7 +42,7 @@ Wall bare_wall(vec2 at, float shade) {
 	float broad = wall_noise(at * vec2(0.055, 0.11) + shade * 3.1);
 	float fine = wall_noise(at * vec2(0.6, 0.75));
 	w.broken = smoothstep(0.5, 0.62, broad * 0.6 + fine * 0.42 + (0.5 - orm.b) * 0.15);
-	w.albedo = mix(texture(albedo_tex, uv).rgb * vec3(2.4, 2.33, 2.4), texture(worn_albedo, uv2).rgb * 1.08, w.broken * 0.85);
+	w.albedo = mix(texture(albedo_tex, uv).rgb * vec3(1.55, 1.48, 1.44), texture(worn_albedo, uv2).rgb * 0.74, w.broken * 0.85);
 	w.albedo = mix(vec3(dot(w.albedo, vec3(0.3, 0.6, 0.1))), w.albedo, 0.65) * mix(0.8, 1.12, shade);
 	vec2 cast = texture(normal_tex, uv).rg * 2.0 - 1.0;
 	vec2 worn = texture(worn_normal, uv2).rg * 2.0 - 1.0;
@@ -94,7 +94,7 @@ void dirty_wall(inout Wall w, vec2 at, float shade, float top) {
 	float burst = smoothstep(0.4, 0.62, wall_noise(at * vec2(0.23, 0.4) + 0.13)) * (0.35 + 0.65 * up_wall);
 	float spatter = smoothstep(0.80 - 0.19 * burst, 0.84 - 0.19 * burst, wall_noise(at * vec2(2.6, 4.4)) * 0.72 + grain * 0.28);
 	float mud = clamp(max(cake, spatter * 0.85), 0.0, 1.0);
-	float dust = up_wall * (0.22 + 0.5 * smoothstep(0.35, 0.65, mid)) * (0.6 + 0.4 * (1.0 - w.height));
+	float dust = up_wall * (0.34 + 0.5 * smoothstep(0.35, 0.65, mid)) * (0.6 + 0.4 * (1.0 - w.height));
 	vec3 clay = texture(mud_albedo, at * 0.55).rgb * vec3(0.98, 0.9, 0.8);
 	// It greys as it dries on the wall; at full colour it reads as rust.
 	clay = mix(vec3(dot(clay, vec3(0.3, 0.6, 0.1))), clay, 0.62) * vec3(1.04, 0.97, 0.88);
