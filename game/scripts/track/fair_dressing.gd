@@ -369,6 +369,11 @@ func _build_towers() -> void:
 		spot.distance_fade_begin = 130.0
 		spot.distance_fade_shadow = 90.0
 		spot.distance_fade_length = 40.0
+		if Photoreal.on("light") and not fading:
+			# All stay lit; only the near ones' shadows can be made out.
+			spot.distance_fade_enabled = true
+			spot.distance_fade_begin = 1000.0
+			spot.distance_fade_shadow = 80.0
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
 		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
