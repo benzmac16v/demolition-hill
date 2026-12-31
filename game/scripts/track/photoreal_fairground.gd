@@ -31,6 +31,19 @@ static func grandstand(root: Node3D, place: Transform3D, length: float) -> void:
 		root.add_child(end)
 
 
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var dropped: Array[Transform3D] = []
+	for i in int(length * 3.0):
+		var tier := rng.randi_range(0, FairDressing.STAND_TIERS - 1)
+		var at := Vector3(rng.randf_range(-0.5, 0.5) * length, 0.8 + tier * 0.6 + 0.004, tier * 1.2 + rng.randf_range(-0.45, 0.4))
+		dropped.append(place * Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
+	var litter := many("Litter", PhotorealFair.model("litter"), dropped)
+	litter.visibility_range_end = 30.0
+	litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(litter)
+
+
 ## Bays side by side along X, stretched a little to come out even.
 static func _row(node_name: String, title: String, place: Transform3D, length: float, bay: float) -> MultiMeshInstance3D:
 	var count := maxi(1, roundi(length / bay))
@@ -128,9 +141,12 @@ static func ferris_wheel(stand: Node3D, turning: Node3D) -> Array[MultiMeshInsta
 ## They go round with the wheel but stay upright.
 static func hang_gondolas(gondolas: Array[MultiMeshInstance3D], angle: float) -> void:
 	for i in GONDOLAS:
-		var a := angle + TAU * i / GONDOLAS
-		var kind := i % gondolas.size()
-		gondolas[kind].multimesh.set_instance_transform(i / gondolas.size(), Transform3D(Basis.IDENTITY, Vector3(cos(a), sin(a), 0.0) * WHEEL_RADIUS))
+		gondolas[i % gondolas.size()].multimesh.set_instance_transform(i / gondolas.size(), gondola_at(i, angle))
+
+
+static func gondola_at(i: int, angle: float) -> Transform3D:
+	var a := angle + TAU * i / GONDOLAS
+	return Transform3D(Basis.IDENTITY, Vector3(cos(a), sin(a), 0.0) * WHEEL_RADIUS)
 
 
 # --- Parked cars ------------------------------------------------------------

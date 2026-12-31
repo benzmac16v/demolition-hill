@@ -781,8 +781,37 @@ def pickup():
     parked("pickup", 0.98, (-0.85, -0.3, 0.42, 0.55), bed=(0.68, 2.42), long=5.0)
 
 
+def clod():
+    """A lump of clay about a metre across, worn round."""
+    from mathutils import noise
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=0.5)
+    for v in bm.verts:
+        p = v.co.normalized()
+        out = 0.42 + 0.17 * noise.noise(p * 1.4 + Vector((3.1, 0, 0))) + 0.09 * noise.noise(p * 3.7) + 0.05 * noise.noise(p * 9.0) + 0.03 * noise.noise(p * 19.0)
+        v.co = Vector((p.x * out, p.y * out * 0.8, p.z * out)) * 1.1
+    add(bm, "concrete", smooth=True)
+    finish(OUT / "clod.glb", bake=False)
+
+
+def litter():
+    """A paper cup on its side and a napkin, dropped between the rows."""
+    tube((-0.06, 0.042, 0), (0.055, 0.036, 0), 0.041, "goods_white", radius2=0.029, sides=12, caps=False)
+    tube((-0.02, 0.0405, 0), (0.02, 0.0385, 0), 0.0385, "goods_red", radius2=0.0345, sides=12, caps=False)
+    bm = bmesh.new()
+    rng = random.Random(5)
+    grid = [[bm.verts.new((0.14 + i * 0.035, 0.004 + rng.uniform(0, 0.022), -0.02 + j * 0.035)) for i in range(5)] for j in range(5)]
+    for j in range(4):
+        for i in range(4):
+            bm.faces.new((grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]))
+    bm.normal_update()
+    add(bm, "goods_white")
+    finish(OUT / "litter.glb", bake=False)
+
+
 MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
-                                                                         "booth", "wheel", "wheel_frame", "gondola", "bale", "sedan", "wagon", "pickup"}}
+                                                                         "booth", "wheel", "wheel_frame", "gondola", "bale", "sedan", "wagon", "pickup",
+                                                                         "clod", "litter"}}
 
 if __name__ == "__main__":
     given = sys.argv[sys.argv.index("--") + 1:]

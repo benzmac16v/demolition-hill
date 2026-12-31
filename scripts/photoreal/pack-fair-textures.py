@@ -20,9 +20,7 @@ SETS = {
     "dirty_concrete": (2048, False),
     "rusty_metal_04": (2048, True),
     "corrugated_iron": (2048, True),
-    "box_profile_metal_sheet": (2048, True),
     "weathered_planks": (2048, False),
-    "weathered_brown_planks": (2048, False),
     "thatch_roof_angled": (2048, False),
 }
 PLATE = "dp/DiamondPlate008C_2K-JPG_"

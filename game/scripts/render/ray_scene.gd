@@ -12,16 +12,19 @@ extends Node
 ## Shaders that open holes where the vertex colour is clear.
 const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite"]
 ## Shaders whose vertex colours are a code for something else, not a colour.
-const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground"]
+const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "carpaint"]
 ## Marks the detailed one of two figures; rays make do with the other.
 const FINER := &"finer"
 ## Set on scenery too far off to throw light on anything here, or get any.
 const APART := &"apart"
 ## Not worth a ray: too small, too many.
-const LEFT_OUT := ["cigarette_smoke", "grass_blades"]
-const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22)}
+## The photoreal trial's people are only in their seats once their shader has
+## bent them, and its fence is blended, so what's behind it fills the pixel.
+const LEFT_OUT := ["cigarette_smoke", "grass_blades", "person", "chain_link"]
+const PLAIN := {"car_tire": Color(0.035, 0.033, 0.03), "spectator": Color(0.2, 0.16, 0.14), "wall_sign": Color(0.3, 0.27, 0.22),
+	"carpaint": Color(0.22, 0.21, 0.2)}
 const MAIN_TEXTURE := {"track_dirt": "groove_albedo", "track_asphalt": "a_albedo", "track_snow": "packed_albedo", "terrain_ground": "a_albedo",
-	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex"}
+	"trailer_deck": "albedo_tex", "wall_concrete": "albedo_tex", "wall": "albedo_tex"}
 const TINT := {"track_dirt": "clay_tint", "track_asphalt": "tint", "terrain_ground": "tint", "wall_concrete": "tint"}
 ## Which rays can meet a thing: SOLID stops them; SCREEN (chain-link) only
 ## answers when asked what a pixel is made of, as rays mostly go through.
@@ -287,6 +290,13 @@ static func look_of(node: GeometryInstance3D, material: Material, average: Calla
 			look.color = (look.color as Color).lerp(Color.WHITE * (look.color as Color).get_luminance(), 0.3) * 0.65
 		elif kind == "trailer_deck":
 			look.metal = 0.5
+	elif kind == "surface":
+		# Paint, or the scan with a tint (see PhotorealFair.SURFACES).
+		var tint = shader.get_shader_parameter("tint")
+		look.color = (tint as Color).srgb_to_linear() if tint is Color else Color.WHITE
+		if not shader.get_shader_parameter("painted"):
+			look.color *= average.call(shader.get_shader_parameter("albedo_tex"))
+			look.metal = shader.get_shader_parameter("metal") if shader.get_shader_parameter("metal") else 0.0
 	elif kind == "car_lamp":
 		look.color = Color(0.2, 0.2, 0.2)
 		look.glow = Color.WHITE * LAMP_GLOW

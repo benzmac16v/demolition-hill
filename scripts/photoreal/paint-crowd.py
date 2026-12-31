@@ -95,8 +95,27 @@ def clothes(name, path, normal, size, colour):
         # Washed-out denim, not a new boiler suit.
         denim = rgb[..., 2] - rgb[..., 0] > 0.12
         rgb = np.where(denim[..., None], (shade[..., None] * 0.55 + rgb * 0.45) * np.array([0.56, 0.6, 0.68]) * (0.8 + 0.4 * smooth_noise(size, 14, 5)[..., None]), rgb)
+    # Washed many times: less colour than the source's studio cottons.
+    grey = (rgb @ np.array([0.3, 0.59, 0.11]))[..., None]
+    if colour is None:
+        rgb = grey + (rgb - grey) * 0.68
     rgb = rgb * (0.45 + 0.55 * light[..., None])
     return rgb.clip(0, 1), mask
+
+
+def creases(size, seed):
+    """Folds: ridged noise pulled long, as (lean, how light it is in them)."""
+    wide, high = size
+    y, x = np.mgrid[0:high, 0:wide]
+    total = np.zeros((high, wide))
+    for k, (cells, amount) in enumerate(((5, 1.0), (11, 0.55), (23, 0.22))):
+        bend = smooth_noise(size, 4, seed + 50 + k) * 90
+        n = smooth_noise(size, cells, seed + k)
+        n = n[np.clip(y + (bend * 0.4).astype(int), 0, high - 1), np.clip((x * 0.6 + bend).astype(int), 0, wide - 1)]
+        total += amount * (1.0 - np.abs(n * 2 - 1)) ** 2.2
+    total /= total.max()
+    dy, dx = np.gradient(np.asarray(Image.fromarray((total * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2))) / 255.0)
+    return np.dstack([-dx, dy]) * 9.0, total ** 0.7
 
 
 def hat(kind, size):
@@ -180,6 +199,12 @@ def paint(info, path):
             luma = np.asarray(Image.fromarray((rgb.clip(0, 1) @ np.array([0.3, 0.6, 0.1]) * 255).astype(np.uint8)).resize((small[2], small[3]), Image.LANCZOS)) / 255.0
             dy, dx = np.gradient(luma)
             lean = np.dstack([0.5 - dx * 2.2, 0.5 + dy * 2.2]).clip(0.2, 0.8)
+        if part in (CLOTHES, LOWER):
+            # The source clothes are smooth where real ones crease.
+            push, shade = creases(small[2:], part)
+            lean = (lean + push).clip(0.05, 0.95)
+            deep = np.asarray(Image.fromarray((shade * 255).astype(np.uint8)).resize(size, Image.BICUBIC)) / 255.0
+            sheet[area][..., :3] *= (0.72 + 0.38 * deep)[..., None]
         dye = np.asarray(Image.fromarray((np.asarray(mask, dtype=np.float64) * 255).astype(np.uint8)).resize((small[2], small[3]))) / 255.0
         detail[there] = np.dstack([lean, dye, np.full(dye.shape, ROUGH[part])])
     colour = Image.fromarray((sheet.clip(0, 1) * 255).astype(np.uint8), "RGBA")

@@ -15,19 +15,25 @@ uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D motions : filter_linear, repeat_disable;
 uniform float person = 0.0;
 uniform vec3 neck;
+uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform float excitement : hint_range(0.0, 1.0) = 0.0;
 
 const float FRAMES = 32.0;
-const float CLIPS = 5.0;
+const float CLIPS = 8.0;
 const float SIT = 0.0;
 const float SIT_CLAP = 1.0;
 const float STAND = 2.0;
 const float STAND_CHEER = 3.0;
 const float STAND_CLAP = 4.0;
+const float SIT_BACK = 5.0;
+const float SIT_TALK = 6.0;
+const float STAND_HIPS = 7.0;
 const int NECK = 4;
 const int HEAD = 5;
 
 varying flat vec4 who;
+// How much sky gets to them, by where they sit and how low on them it is.
+varying float open_sky;
 
 float pick(float seed, float n) {
 	return fract(sin(seed * 91.7 + n * 17.3) * 4375.85);
@@ -68,7 +74,9 @@ void vertex() {
 	float up = smoothstep(keen, keen + 0.22, stirred);
 	float way = pick(seed, 11.0);
 	float cheer_clip = way < 0.36 ? (stands ? STAND_CLAP : SIT_CLAP) : (way < 0.6 ? STAND_CLAP : STAND_CHEER);
-	float idle = row_of(stands ? STAND : SIT, TIME * mix(0.1, 0.17, pick(seed, 1.0)) + seed * 7.0);
+	float habit = pick(seed, 21.0);
+	float sits = habit < 0.45 ? SIT : (habit < 0.75 ? SIT_BACK : SIT_TALK);
+	float idle = row_of(stands ? (habit < 0.5 ? STAND : STAND_HIPS) : sits, TIME * mix(0.1, 0.17, pick(seed, 1.0)) + seed * 7.0);
 	float cheer = row_of(cheer_clip, TIME * mix(0.5, 0.68, pick(seed, 4.0)) + seed * 13.0);
 
 	vec2 packed = floor(UV2 * 1024.0);
@@ -98,6 +106,11 @@ void vertex() {
 		NORMAL = turned * NORMAL;
 		TANGENT = turned * TANGENT;
 	}
+	// Knees and laps are down between the rows; the back rows are deep under
+	// the roof. The seat is the origin.
+	float low = smoothstep(-0.5, 0.65, VERTEX.y);
+	float row = clamp((MODEL_MATRIX[3].y - 1.2) / 3.2, 0.0, 1.0);
+	open_sky = mix(0.32, 1.0, low) * mix(1.0, 0.68, row) * mix(0.55, 1.0, smoothstep(-0.8, 0.5, NORMAL.y));
 }
 
 void fragment() {
@@ -120,10 +133,23 @@ void fragment() {
 		albedo *= mix(0.62, 1.05, pick(who.a, 5.0));
 	}
 	ALBEDO = albedo;
-	ROUGHNESS = detail.a;
-	SPECULAR = face || UV.y > 0.5 ? 0.4 : 0.25;
+	float patchy = texture(macro_noise, UV * 3.0 + who.a * 5.0).r;
+	float broad = texture(macro_noise, UV * 0.7 + who.a * 9.0).r;
+	float rough = detail.a;
+	if (face) {
+		// Oily here, dry there, and never one even tone.
+		rough = clamp(0.44 + patchy * 0.34 + (pick(who.a, 8.0) - 0.5) * 0.16, 0.35, 0.8);
+		ALBEDO *= mix(vec3(0.8, 0.7, 0.66), vec3(1.06, 1.04, 1.02), smoothstep(0.3, 0.7, patchy * 0.5 + broad * 0.5));
+	} else if (cloth) {
+		rough = 1.0;
+		ALBEDO *= 0.72 + 0.5 * broad;
+	}
+	ROUGHNESS = rough;
+	SPECULAR = cloth ? 0.12 : 0.35;
+	AO = open_sky;
+	AO_LIGHT_AFFECT = 0.25;
 	NORMAL_MAP = vec3(detail.rg, 1.0);
-	NORMAL_MAP_DEPTH = 1.0;
+	NORMAL_MAP_DEPTH = cloth ? 1.5 : 1.0;
 	// Strands thin out in the mipmaps; keep the head covered far off.
 	vec2 size = vec2(textureSize(albedo_tex, 0));
 	vec2 step_x = dFdx(UV) * size;

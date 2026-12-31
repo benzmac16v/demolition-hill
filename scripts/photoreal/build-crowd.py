@@ -67,7 +67,7 @@ BONES = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head", "clavi
          "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"]
 PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18]
 FRAMES = 32
-CLIPS = ["sit", "sit_clap", "stand", "stand_cheer", "stand_clap"]
+CLIPS = ["sit", "sit_clap", "stand", "stand_cheer", "stand_clap", "sit_back", "sit_talk", "stand_hips"]
 SEAT_TO_FLOOR = 0.46
 # Triangles for each part near, a little way off and far away.
 DETAIL = {HEAD: (1900, 560, 150), BODY: (1300, 300, 90), CLOTHES: (2700, 800, 230), LOWER: (900, 280, 90), SHOES: (420, 130, 40),
@@ -185,7 +185,58 @@ def motions(joints, ends, idle):
                 for side, tag in ((-1, "_l"), (1, "_r")):
                     way = aims["thigh" + tag].normalized()
                     knees[tag] = Vector((side * abs(hip[0]), seat, 0.02)) + way * thigh
-            if clip == "sit":
+            if clip == "sit_back":
+                # Slouched, arms folded, a foot stretched out.
+                aims["thigh_l"] = Vector((-0.22, -math.tan(drop) - 0.12, -1.0))
+                aims["calf_l"] = Vector((-0.05, -1.0, -0.42))
+                aims["foot_l"] = Vector((-0.2, -0.05, -0.95))
+                bends["pelvis"] = turn(-11.0)
+                bends["spine_01"] = turn(5.0 + 0.4 * s, 0.0, 2.0)
+                bends["spine_02"] = turn(7.0 + 0.6 * s, 3.0 + c)
+                bends["spine_03"] = turn(6.0 + 0.8 * s, 2.0)
+                bends["neck_01"] = turn(2.0, 2.0 * s)
+                bends["head"] = turn(-4.0 + math.sin(2 * t), 4.0 * s, 4.0)
+                for side, tag in ((-1, "_l"), (1, "_r")):
+                    if idle == "cup" and side > 0:
+                        aims["upperarm" + tag] = mirrored((0.22, -0.9, -0.35), side)
+                        aims["lowerarm" + tag] = mirrored((-0.4, 0.35, -0.8), side)
+                        aims["hand" + tag] = mirrored((-0.45, 0.2, -0.85), side)
+                        continue
+                    aims["upperarm" + tag] = mirrored((0.17, -0.88, -0.4), side)
+                    aims["lowerarm" + tag] = mirrored((-0.9, 0.06 + 0.12 * side, -0.36 - 0.08 * side), side)
+                    aims["hand" + tag] = mirrored((-0.95, 0.12, -0.05), side)
+            elif clip == "sit_talk":
+                # Turned to a neighbour, one hand making the point.
+                bends["pelvis"] = turn(-2.0, 6.0)
+                bends["spine_01"] = turn(5.0, 7.0, 2.0)
+                bends["spine_02"] = turn(6.0 + 0.7 * s, 9.0 + 2.0 * c)
+                bends["spine_03"] = turn(5.0, 9.0 + 2.0 * s)
+                bends["neck_01"] = turn(0.0, 10.0)
+                bends["head"] = turn(-2.0 + 3.0 * math.sin(3 * t), 14.0 + 5.0 * s, 5.0 * c)
+                root = Vector((-abs(hip[0]), seat, 0.02))
+                wrists["_l"] = (root.lerp(knees["_l"], 0.75) + Vector((-0.04, 0.1, 0.0)), (-0.9, -0.2, 0.7))
+                aims["hand_l"] = Vector((0.1, -0.35, -0.9))
+                aims["upperarm_r"] = Vector((0.24, -0.88, -0.36))
+                aims["lowerarm_r"] = Vector((-0.3 + 0.18 * s, 0.3 + 0.2 * math.sin(3 * t), -0.85))
+                aims["hand_r"] = Vector((-0.35 + 0.2 * s, 0.45, -0.75))
+            elif clip == "stand_hips":
+                # Weight on one leg, thumbs in the belt.
+                bends["pelvis"] = turn(0.0, 6.0, -4.0)
+                bends["spine_01"] = turn(-1.0, 0.0, 4.0)
+                bends["spine_02"] = turn(2.0 + 0.5 * c, -3.0 + 1.5 * s, 1.0)
+                bends["spine_03"] = turn(2.0 + 0.6 * c, -3.0)
+                bends["neck_01"] = turn(3.0, 2.0 * s)
+                bends["head"] = turn(2.0, 4.0 * s, 2.0)
+                aims["thigh_l"], aims["calf_l"] = Vector((-0.2, -1.0, -0.16)), Vector((-0.1, -1.0, 0.1))
+                for side, tag in ((-1, "_l"), (1, "_r")):
+                    if idle == "cup" and side > 0:
+                        aims["upperarm" + tag] = mirrored((0.2, -0.93, -0.2), side)
+                        aims["lowerarm" + tag] = mirrored((-0.3, 0.3 + 0.02 * s, -0.9), side)
+                        aims["hand" + tag] = mirrored((-0.35, 0.2, -0.9), side)
+                        continue
+                    wrists[tag] = (Vector((pelvis[0] + side * 0.2, pelvis[1] + 0.03, pelvis[2] - 0.1)), (side * 0.9, 0.0, 0.5))
+                    aims["hand" + tag] = mirrored((-0.5, -0.75, -0.3), side)
+            elif clip == "sit":
                 forward = {"knees": 27.0, "lap": 6.0, "cup": 9.0}[idle]
                 bends["pelvis"] = turn(-6.0 if idle != "knees" else 6.0)
                 bends["spine_01"] = turn(forward * 0.35 + 0.5 * s)
@@ -455,6 +506,12 @@ def build(root, out, number, one):
             and not (skin_part["weights"][t[0]][BONES.index("head")] > 0.2 and any(within(uv, box) for box in INSIDES))]
     pictures[HEAD] = {"albedo": pictures[BODY]["albedo"], "crop": HEAD_SKIN}
     skin_part["triangles"] = rest
+    if len(one["clothes"]) > 1:
+        # Clothes that don't say what they cover: no skin under them to poke
+        # through, and the top worn over the trousers.
+        shown = [BONES.index(b) for b in ("hand_l", "hand_r", "neck_01", "head", "foot_l", "foot_r")]
+        skin_part["triangles"] = [(t, uv) for t, uv in rest if any(skin_part["weights"][c][shown].sum() > 0.3 for c in t)]
+        loosen(parts[1], 0.012)
     parts.append({"points": skin_part["points"], "weights": skin_part["weights"], "rect": HEAD,
                   "triangles": [(t, [tuple((np.array(u) - low) / (high - low)) for u in uv]) for t, uv in face]})
 
@@ -510,6 +567,17 @@ def build(root, out, number, one):
             "matrices": base64.b64encode(matrices.astype("<f4").tobytes()).decode()}
     (out / f"person_{number}.json").write_text(json.dumps(info))
     print("PERSON", number, [len(m.data.polygons) for m in meshes], "height %.2f" % max(p["points"][:, 1].max() for p in parts))
+
+
+def loosen(part, by):
+    """Moves a garment out along its normals."""
+    corners = np.array([t for t, _ in part["triangles"]])
+    p = part["points"]
+    faces = np.cross(p[corners[:, 1]] - p[corners[:, 0]], p[corners[:, 2]] - p[corners[:, 0]])
+    normals = np.zeros_like(p)
+    for k in range(3):
+        np.add.at(normals, corners[:, k], faces)
+    part["points"] = p + normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9) * by
 
 
 def lods(parts):

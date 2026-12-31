@@ -32,6 +32,50 @@ ambient occlusion, roughness and displacement maps into `albedo.jpg`,
 `normal.jpg` and `orh.jpg` (R = AO, G = roughness, B = height), at 2K for the
 ground layers and 1K for the rest. Large binaries are stored with Git LFS.
 
+## Photorealistic assets trial: the fair
+
+Used only with `--photoreal=fair`. Scans were repacked by
+`scripts/photoreal/pack-fair-textures.py`, props thinned out by
+`scripts/photoreal/pack-fair-props.py`.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/photoreal/fair/textures/concrete_wall_007/` | Dario Barresi, Rico Cilliers, Charlotte Baglioni | [Poly Haven: Concrete Wall 007](https://polyhaven.com/a/concrete_wall_007) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/dirty_concrete/` | Rob Tuytel | [Poly Haven: Dirty Concrete](https://polyhaven.com/a/dirty_concrete) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/rusty_metal_04/` | Amal Kumar | [Poly Haven: Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/corrugated_iron/` | Jenelle van Heerden, Dimitrios Savva | [Poly Haven: Corrugated Iron](https://polyhaven.com/a/corrugated_iron) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/weathered_planks/` | Dario Barresi, Dimitrios Savva | [Poly Haven: Weathered Planks](https://polyhaven.com/a/weathered_planks) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/thatch_roof_angled/` | Rob Tuytel, Dimitrios Savva | [Poly Haven: Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/diamondplate008c/` | ambientCG | [DiamondPlate008C](https://ambientcg.com/a/DiamondPlate008C) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/old_tyre*` | MP | [Poly Haven: old tyre](https://polyhaven.com/a/old_tyre) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/covered_car*` | MP | [Poly Haven: covered car](https://polyhaven.com/a/covered_car) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/barrel_01*` | Jorge Camacho | [Poly Haven: Barrel 01](https://polyhaven.com/a/Barrel_01) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/barrel_03*` | Serhii Khromov | [Poly Haven: barrel 03](https://polyhaven.com/a/barrel_03) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/metal_trash_can*` | GurJas Studios | [Poly Haven: metal trash can](https://polyhaven.com/a/metal_trash_can) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/wooden_picnic_table*` | Ulan Cabanilla | [Poly Haven: wooden picnic table](https://polyhaven.com/a/wooden_picnic_table) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/portable_generator*` | James Ray Cock | [Poly Haven: portable generator](https://polyhaven.com/a/portable_generator) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/plastic_monobloc_chair_01*` | Kuutti Siitonen | [Poly Haven: plastic monobloc chair 01](https://polyhaven.com/a/plastic_monobloc_chair_01) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/utility_box_01*` | James Ray Cock | [Poly Haven: utility box 01](https://polyhaven.com/a/utility_box_01) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/wooden_crate_02*` | James Ray Cock, Jurita Burger | [Poly Haven: wooden crate 02](https://polyhaven.com/a/wooden_crate_02) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/trashbag*` | Benny Weimer | [Poly Haven: trashbag](https://polyhaven.com/a/trashbag) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/chain_link.webp` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/textures/stalls.jpg` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/signs/signs.jpg` | This project | Drawn by `scripts/build-signs.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/models/` | This project | Made by `scripts/photoreal/build-fair-models.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, clothes, hair and skins below, put together by `scripts/photoreal/build-crowd.py` and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped) | CC0 1.0 |
+
+What the people wear and are made of, all CC0 from the asset packs on the
+[MakeHuman community site](https://static.makehumancommunity.org/assets/assetpacks.html):
+
+| Part | Author | Source |
+| --- | --- | --- |
+| Base mesh, casual suits, work suit, shoes, hair, eyes, eyebrows, most skins | MakeHuman team | System assets pack |
+| Freckled skin | MargaretToigo | [node 1134](http://www.makehumancommunity.org/node/1134) |
+| Fisherman's sweater, wool trousers | MargaretToigo | [node 1187](http://www.makehumancommunity.org/node/1187), [node 1194](http://www.makehumancommunity.org/node/1194) |
+| Two bearded skins | jartur69 | [node 1508](http://www.makehumancommunity.org/node/1508), [node 1507](http://www.makehumancommunity.org/node/1507) |
+
+They're made from sliders and resemble nobody in particular.
+
 ## Fonts
 
 | Path | Author | Source | License |

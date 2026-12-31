@@ -90,9 +90,15 @@ func _berm(wall: float, inward: float, height: float, width: float) -> ArrayMesh
 
 ## Clods and stones, thick along the edges and rare on the racing line.
 func _build_clods() -> void:
-	var mesh := _lump()
+	# Round ones for the photoreal trial: hard edges give the others away.
+	var mesh := PhotorealFair.model("clod") if PhotorealFair.on() else _lump()
 	var material := SurfaceMaterials.fresh_snow() if _track.paving == RaceTrack.Paving.SNOW \
 		else SurfaceMaterials.pbr("ground112", 0.0, 0.9, Color(0.6, 0.47, 0.38))
+	if PhotorealFair.on() and _track.paving != RaceTrack.Paving.SNOW:
+		# Drawn at a tenth of its size: grain as coarse as the ground's.
+		material = material.duplicate()
+		material.uv1_scale = Vector3.ONE * 0.2
+		material.albedo_color = Color(0.74, 0.53, 0.38)
 	var half := _track.track_width * 0.5
 	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 60.0))
 	var sector := _track.lap_length() / sectors

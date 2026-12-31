@@ -31,12 +31,21 @@ uniform float dirt : hint_range(0.0, 1.5) = 0.6;
 // 1: clay in two wheel tracks along the trailer.
 uniform float tracks : hint_range(0.0, 1.0) = 0.0;
 
+// Years of weather: runs, damp and patches that differ from bay to bay.
+uniform float stains : hint_range(0.0, 1.0) = 0.0;
+// Metres to a sheet of roofing; each has faded its own way.
+uniform float sheets = 0.0;
+
+varying vec3 world_pos;
+varying vec3 world_up;
 varying vec3 local_pos;
 varying float lateral;
 
 void vertex() {
 	local_pos = VERTEX;
 	lateral = VERTEX.x;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_up = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 
 float noise_at(vec2 at) {
@@ -70,6 +79,32 @@ void fragment() {
 	// Rust runs down from it.
 	float run = smoothstep(0.52, 0.75, noise_at(vec2(at.x * 3.1, at.y * 0.22)) * 0.7 + broad * 0.35) * wear * painted * (1.0 - wooden * 0.7);
 	albedo = mix(albedo, albedo * vec3(0.62, 0.44, 0.32), run * 0.7);
+
+	if (stains > 0.0) {
+		vec2 flat_at = world_pos.xz;
+		float along = world_pos.x + world_pos.z;
+		float wall = 1.0 - smoothstep(0.4, 0.8, abs(world_up.y));
+		float big = noise_at(flat_at * 0.13 + world_pos.y * 0.07);
+		float damp = noise_at(flat_at * 0.41 + vec2(world_pos.y * 0.3, 0.2));
+		// Water comes over an edge and dries on its way down.
+		float runs = smoothstep(0.5, 0.72, noise_at(vec2(along * 0.9, world_pos.y * 0.09)) * 0.75 + noise_at(vec2(along * 3.7, 0.4)) * 0.3) * wall;
+		float pools = smoothstep(0.52, 0.6, damp) * (1.0 - smoothstep(0.6, 0.78, damp) * 0.6) * (1.0 - wall);
+		albedo *= mix(1.0, mix(0.55, 1.2, smoothstep(0.3, 0.7, big)), stains);
+		albedo = mix(albedo, albedo * vec3(0.42, 0.4, 0.37), clamp(runs * 0.8 + pools * 0.6, 0.0, 1.0) * stains);
+		// Gum, spilt drinks, cigarette ends.
+		float spots = smoothstep(0.72, 0.76, noise_at(flat_at * 6.1)) * (1.0 - wall) * (1.0 - painted);
+		albedo = mix(albedo, albedo * 0.35, spots * 0.7 * stains);
+		rough = clamp(rough - pools * 0.12 * stains, 0.05, 1.0);
+	}
+	if (sheets > 0.0) {
+		float sheet = floor(local_pos.x / sheets);
+		float own = fract(sin(sheet * 12.7 + floor(world_pos.x * 0.17 + world_pos.z * 0.17) * 3.1) * 437.5);
+		albedo *= mix(0.62, 1.25, own);
+		// Laps rust first, and so do the lines of screws.
+		float lap = smoothstep(0.05, 0.0, abs(fract(local_pos.x / sheets) - 0.02) * sheets);
+		float screws = smoothstep(0.09, 0.0, abs(fract(local_pos.z / 1.12 + 0.08) - 0.5) * 1.12) * mid;
+		albedo = mix(albedo, rusty, clamp(lap * 0.55 * mid * 1.6 + screws * 0.8, 0.0, 0.85));
+	}
 
 	// Clay, thickest where it was thrown or carried.
 	float relief = 1.0 - orm.r;
