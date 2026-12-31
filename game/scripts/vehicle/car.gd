@@ -61,7 +61,7 @@ func _ready() -> void:
 	rng.seed = hash(name) ^ number
 	dirt = rng.randf_range(0.2, 0.5)
 	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
-	if PhotorealCar.wanted(body_style):
+	if PhotorealCar.wanted(PhotorealCar.TRUCK if truck_body else body_style):
 		PhotorealCar.dress_wheels(self)
 	if audio_enabled:
 		var audio := CarAudio.new()
@@ -146,7 +146,7 @@ func _apply_paint() -> void:
 		return
 	# One shared paint shader; this car's colour and grime are per instance.
 	# Built bodies are seen from inside too, once panels come off.
-	var mat := CarBodyBuilder.art_material(body) if body_style >= 0 else CarBodyBuilder.paint_material()
+	var mat := CarBodyBuilder.art_material(body) if body_style >= 0 or body.has_meta("photoreal") else CarBodyBuilder.paint_material()
 	body.material_override = mat
 	body.set_instance_shader_parameter("paint", paint)
 	# Built bodies have a painted cabin with open windows, seen from both sides.

@@ -215,6 +215,9 @@ def tube(part, points, radius, color, sides=8):
     path = np.asarray(points, float)
     ahead = path[-1] - path[0]
     up = np.array([0.0, 1.0, 0.0]) if abs(ahead[1]) < 0.9 * np.linalg.norm(ahead) else np.array([1.0, 0.0, 0.0])
+    ways = np.gradient(path, axis=0)
+    if (np.abs(ways[:, 1]) > 0.98 * np.linalg.norm(ways, axis=1)).any():
+        up = np.array([1.0, 0.0, 0.0])  # it turns straight up somewhere
     a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
     soft_sweep(part, path, np.repeat([up], len(path), 0), np.stack([np.cos(a), np.sin(a)], 1) * radius, color)
 
@@ -334,7 +337,7 @@ def skin(chart, place, outline, lines, outward, sort, step=STEP, swap=False, gri
         on_seam[off_line(v, seam) < 2e-5] = k + 1
     for name in sorted(set(owner) - {""}):
         title = name.split(".")[0]
-        target = half[title] if title in half and chart in ("side", "cab") else parts[title]
+        target = half[title] if title in half and chart in ("side", "cab", "bed") else parts[title]
         mine = f[owner == name]
         if not len(seams) and not rim:
             target.add(p, n, mine, PAINT, uv)
@@ -486,8 +489,8 @@ def cowl(edges):
         skin("top", place, outline, [], up, lambda m: ["Body"] * len(m), swap=True)
 
 
-def build_ends():
-    for end, name, openings in ((-1, "nose", S.nose_openings()), (1, "tail", list(S.tail_openings()))):
+def build_ends(tail=True):
+    for end, name, openings in ((-1, "nose", S.nose_openings()), (1, "tail", list(S.tail_openings())))[:2 if tail else 1]:
         ys = np.linspace(-0.36, float(S.shoulder_height(end * S.END)) - S.SHOULDER, 13)
         u = np.full(len(ys), end * S.U_END)
         edge = S.side(u, ys)[:, :2]

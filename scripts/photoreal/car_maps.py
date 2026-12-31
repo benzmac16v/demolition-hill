@@ -181,10 +181,13 @@ draw("side", side)
 draw("top", top)
 draw("cab", cab)
 draw("nose", end_face(-1))
-draw("tail", end_face(1))
+draw("tail", S.own_sheet("tail") or end_face(1))
 draw("front_glass", glass(-1))
 draw("rear_glass", glass(1))
 draw("roof", roof)
+for chart in S.CHARTS:
+    if chart not in ("side", "top", "cab", "nose", "tail", "front_glass", "rear_glass", "roof", "blank"):
+        draw(chart, S.own_sheet(chart))
 out = f"{sys.argv[2]}/{'sheet' if sys.argv[1] == 'sedan' else sys.argv[1]}"
 if len(sys.argv) > 3:
     ao = Image.open(sys.argv[3]).convert("L").resize((SIZE, SIZE), Image.BICUBIC)

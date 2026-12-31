@@ -15,7 +15,8 @@ const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite", "c
 const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "parked_car_near", "track_dirt_photo", "ground_photo", "driver_photo", "car_tire_photo", "track_asphalt_photo", "track_snow_photo"]
 ## Marks the detailed one of two figures; rays make do with the other.
 const FINER := &"finer"
-## Set on scenery too far off to throw light on anything here, or get any.
+## Set on what's too far off to throw light on anything here, or get any, and on
+## small or hidden parts of cars: each costs time every frame to keep up with.
 const APART := &"apart"
 ## Not worth a ray: too small, too many.
 ## The photoreal trial's people are only in their seats once their shader has

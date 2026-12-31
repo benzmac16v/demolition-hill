@@ -3,6 +3,7 @@
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
+const PICKUP := preload("res://scenes/vehicles/pickup.tscn")
 
 
 func _car(style: int, photoreal := true) -> Car:
@@ -13,6 +14,20 @@ func _car(style: int, photoreal := true) -> Car:
 	spawn(car)
 	PhotorealCar.forced = false
 	return car
+
+
+func _truck(photoreal := true) -> Car:
+	PhotorealCar.forced = photoreal
+	var truck: Car = PICKUP.instantiate()
+	truck.audio_enabled = false
+	spawn(truck)
+	PhotorealCar.forced = false
+	return truck
+
+
+## The derby cars there are models of.
+func _styles() -> Array:
+	return PhotorealCar.BODIES.keys().filter(func(style: int) -> bool: return style != PhotorealCar.TRUCK)
 
 
 func _shader_of(car: Node, path: String) -> String:
@@ -37,7 +52,7 @@ func test_photoreal_car_on_leaves_other_styles_alone() -> void:
 
 
 func test_photoreal_car_has_every_part_that_can_come_off() -> void:
-	for style: int in PhotorealCar.BODIES:
+	for style: int in _styles():
 		var plain := _car(style, false)
 		var car := _car(style)
 		await physics_frames(2)
@@ -52,7 +67,7 @@ func test_photoreal_car_has_every_part_that_can_come_off() -> void:
 
 
 func test_photoreal_car_hit_dents_and_keeps_its_coarser_versions() -> void:
-	for style: int in PhotorealCar.BODIES:
+	for style: int in _styles():
 		# Arrange
 		var car := _car(style)
 		await physics_frames(2)
@@ -75,7 +90,7 @@ func test_photoreal_car_hit_dents_and_keeps_its_coarser_versions() -> void:
 
 
 func test_photoreal_car_stays_within_the_size_of_the_generated_one() -> void:
-	for style: int in PhotorealCar.BODIES:
+	for style: int in _styles():
 		var boxes: Array[AABB] = []
 		for photoreal in [false, true]:
 			var car := _car(style, photoreal)
@@ -89,7 +104,7 @@ func test_photoreal_car_stays_within_the_size_of_the_generated_one() -> void:
 
 
 func test_photoreal_car_wheels_have_the_radius_the_physics_uses() -> void:
-	for style: int in PhotorealCar.BODIES:
+	for style: int in _styles():
 		var car := _car(style)
 		await physics_frames(2)
 
@@ -101,7 +116,7 @@ func test_photoreal_car_wheels_have_the_radius_the_physics_uses() -> void:
 
 func test_photoreal_car_every_style_draws_no_more_parts_than_the_sedan() -> void:
 	var counts := {}
-	for style: int in PhotorealCar.BODIES:
+	for style: int in _styles():
 		var car := _car(style)
 		await physics_frames(2)
 		counts[style] = car.get_node("Details").find_children("*", "MeshInstance3D", true, false).filter(func(part: Node) -> bool: return not "/Driver/" in str(car.get_path_to(part))).size()
@@ -127,3 +142,73 @@ func test_photoreal_car_styles_have_materials_of_their_own() -> void:
 
 	assert_true(sedan.get_shader_parameter("sheet_mask") != muscle.get_shader_parameter("sheet_mask"), "both wear the sedan's sheet")
 	assert_true(sedan.get_shader_parameter("rust_map") == muscle.get_shader_parameter("rust_map"), "the scans are loaded twice")
+
+
+func test_photoreal_car_leaves_small_and_hidden_parts_out_of_ray_tracing() -> void:
+	var car := _car(CarBodyBuilder.Style.SEDAN)
+	await physics_frames(2)
+
+	for path in ["Wheels/FL/Spoke", "Lights/Glare", "Details/MirrorL/PaintTrim", "Details/Exhaust/PaintTrim"]:
+		assert_true(car.get_node(path).has_meta(RayScene.APART), "rays keep up with %s" % path)
+	for path in ["Body", "Details/HoodPanel/Hood", "Details/Lamps"]:
+		assert_true(not car.get_node(path).has_meta(RayScene.APART), "rays miss %s" % path)
+
+
+func test_photoreal_truck_off_keeps_the_generated_one() -> void:
+	var truck := _truck(false)
+	await physics_frames(2)
+
+	assert_true(_shader_of(truck, "Body") != "car_paint_photo.gdshader", "the truck is photoreal without being asked for")
+
+
+func test_photoreal_truck_fits_where_the_generated_one_was() -> void:
+	# Arrange
+	var plain := _truck(false)
+	var truck := _truck()
+	await physics_frames(2)
+
+	# Act
+	var boxes: Array[AABB] = []
+	var reach: Array[float] = []  # with the mirrors, which are parts of different meshes
+	for each: Car in [plain, truck]:
+		var body := each.get_node("Body") as MeshInstance3D
+		var cabin := each.get_node("Cabin") as MeshInstance3D
+		var box := body.transform * body.get_aabb()
+		var width := box.size.x  # the new cab has its mirrors on
+		box = box.merge(cabin.transform * cabin.get_aabb())
+		box.size.x = width
+		boxes.append(box)
+		var widest := 0.0
+		for part: MeshInstance3D in each.find_children("*", "MeshInstance3D", true, false):
+			var path := str(each.get_path_to(part))
+			if part.mesh != null and (path == "Cabin" or path.begins_with("Details/")) and not "/Driver/" in path:
+				widest = maxf(widest, (each.global_transform.affine_inverse() * part.global_transform * part.get_aabb()).end.x)
+		reach.append(widest)
+	var were := CarLights.lamps_of(plain.get_node("Details/Lamps") as MeshInstance3D)
+	var are := CarLights.lamps_of(truck.get_node("Details/Lamps") as MeshInstance3D)
+
+	# Assert
+	assert_true(_shader_of(truck, "Body") == "car_paint_photo.gdshader", "the switch does nothing")
+	for axis in 3:
+		assert_almost(boxes[1].size[axis], boxes[0].size[axis], "size along %d" % axis, 0.12)
+	assert_true(reach[1] <= reach[0] + 0.01, "it sticks out to %.2f, not %.2f" % [reach[1], reach[0]])
+	for i in 2:
+		assert_true(were[i].distance_to(are[i]) < 0.06, "headlamp %d moved from %s to %s" % [i, were[i], are[i]])
+
+
+func test_photoreal_truck_has_a_beacon_on_its_rack() -> void:
+	var truck := _truck()
+	await physics_frames(2)
+
+	var box := (truck.get_node("Details/Lamps") as MeshInstance3D).get_aabb()
+	assert_almost(box.end.y, 1.458, "top of the beacon", 0.02)
+
+
+func test_photoreal_truck_is_drawn_in_fewer_parts() -> void:
+	var counts: Array[int] = []
+	for photoreal in [false, true]:
+		var truck := _truck(photoreal)
+		await physics_frames(2)
+		counts.append(truck.get_node("Details").find_children("*", "MeshInstance3D", true, false).filter(func(part: Node) -> bool: return not "/Driver/" in str(truck.get_path_to(part))).size())
+
+	assert_true(counts[1] < counts[0] / 2, "%d parts instead of %d" % [counts[1], counts[0]])
