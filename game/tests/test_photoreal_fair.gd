@@ -99,3 +99,29 @@ func test_gondolas_turned_a_quarter_stay_upright() -> void:
 	var first := PhotorealFairground.gondola_at(0, PI * 0.5)
 	assert_true(first.origin.distance_to(Vector3.UP * PhotorealFairground.WHEEL_RADIUS) < 0.01, "the first one is at %s" % first.origin)
 	assert_true(first.basis.is_equal_approx(Basis.IDENTITY), "it tips its riders out")
+
+
+func test_tents_on_blocked_ground_are_left_out() -> void:
+	var fair := Node3D.new()
+	spawn(fair)
+	# The track takes everything east of the wheel.
+	PhotorealFairground.tents(fair, Vector3.ZERO, 1.0, func(at: Vector3) -> bool: return at.x < 0.0)
+	var tents := fair.get_children()
+	assert_true(not tents.is_empty(), "no tent on the free side")
+	for tent: Node3D in tents:
+		assert_true(tent.position.x < 0.0, "a tent on the track at %s" % tent.position)
+
+
+func test_lamps_lit_leave_moving_things_out_of_the_shadows() -> void:
+	var fair := Node3D.new()
+	spawn(fair)
+	var turning := Node3D.new()
+	fair.add_child(turning)
+	PhotorealFairground.ferris_wheel(fair, turning)
+	PhotorealFairground.still_lamp_shadows(fair)
+	var casting := 0
+	for node: GeometryInstance3D in fair.find_children("*", "GeometryInstance3D", true, false):
+		var casts := node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		assert_true(not (casts and node.is_in_group(PhotorealFairground.MOVING)), "%s still casts" % node.name)
+		casting += int(casts)
+	assert_true(casting > 0, "the wheel's frame stands still and should cast")

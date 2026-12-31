@@ -361,6 +361,8 @@ static func seat_crowd(root: Node3D, seats: Array[Transform3D], along: PackedFlo
 	_draw_people(root, "Crowd", places)
 
 
+static var _still_person: Shader
+
 const DYES := [Color(0.05, 0.08, 0.17), Color(0.02, 0.02, 0.024), Color(0.13, 0.13, 0.14), Color(0.55, 0.54, 0.5), Color(0.62, 0.61, 0.58),
 	Color(0.27, 0.025, 0.02), Color(0.07, 0.09, 0.04), Color(0.26, 0.19, 0.11), Color(0.06, 0.13, 0.24), Color(0.36, 0.23, 0.05),
 	Color(0.3, 0.32, 0.36), Color(0.36, 0.12, 0.05), Color(0.04, 0.16, 0.14), Color(0.42, 0.2, 0.24)]
@@ -379,6 +381,46 @@ static func stand_people(root: Node3D, spots: Array[Transform3D]) -> void:
 		places.get_or_add(Vector2i(int(spots[i].origin.x / 20.0) * 100 + int(spots[i].origin.z / 20.0), person), []).append(
 			[at, Color(DYES[rng.randi_range(0, DYES.size() - 1)], 1.0 + rng.randf_range(0.01, 0.99))])
 	_draw_people(root, "Folk", places)
+	for key: Vector2i in places:
+		root.add_child(_still_shadows(key.y, places[key]))
+
+
+## What people on their feet throw on the ground. They stand still in it: a
+## shader that moves would have the lamps redraw their shadows every frame.
+static func _still_shadows(person: int, here: Array) -> MultiMeshInstance3D:
+	var moving := people()[person].material as ShaderMaterial
+	if _still_person == null:
+		_still_person = Shader.new()
+		_still_person.code = moving.shader.code.replace("TIME", "0.0")
+	var still := moving.duplicate() as ShaderMaterial
+	still.shader = _still_person
+	for uniform in moving.shader.get_shader_uniform_list():
+		still.set_shader_parameter(uniform.name, moving.get_shader_parameter(uniform.name))
+	still.set_shader_parameter("slimmer", 0.045)
+	var node := _people_mesh(people()[person].meshes[1], here)
+	node.name = "FolkShadow"
+	node.material_override = still
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	node.visibility_range_end = 60.0
+	return node
+
+
+static func _people_mesh(mesh: Mesh, here: Array) -> MultiMeshInstance3D:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = true
+	multimesh.mesh = mesh
+	multimesh.instance_count = here.size()
+	var box := AABB(here[0][0].origin, Vector3.ZERO)
+	for i in here.size():
+		multimesh.set_instance_transform(i, here[i][0])
+		multimesh.set_instance_custom_data(i, here[i][1])
+		box = box.expand(here[i][0].origin)
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multimesh
+	# The bones move them out of the box the engine works out.
+	node.custom_aabb = box.grow(1.6)
+	return node
 
 
 ## `places`: who sits or stands where, [transform, custom data], by
@@ -387,25 +429,11 @@ static func _draw_people(root: Node3D, prefix: String, places: Dictionary) -> vo
 	var cast := people()
 	for key: Vector2i in places:
 		var here: Array = places[key]
-		var box := AABB(here[0][0].origin, Vector3.ZERO)
-		for seat: Array in here:
-			box = box.expand(seat[0].origin)
 		for level in 3:
-			var people := MultiMesh.new()
-			people.transform_format = MultiMesh.TRANSFORM_3D
-			people.use_custom_data = true
-			people.mesh = cast[key.y].meshes[level]
-			people.instance_count = here.size()
-			for i in here.size():
-				people.set_instance_transform(i, here[i][0])
-				people.set_instance_custom_data(i, here[i][1])
-			var node := MultiMeshInstance3D.new()
+			var node := _people_mesh(cast[key.y].meshes[level], here)
 			node.name = "%s%d_%d_%d" % [prefix, key.x, key.y, level]
-			node.multimesh = people
 			node.material_override = cast[key.y].material
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			# The bones move them out of the box the engine works out.
-			node.custom_aabb = box.grow(1.6)
 			node.visibility_range_begin = CROWD_RANGES[level - 1] if level > 0 else 0.0
 			node.visibility_range_end = CROWD_RANGES[level] if level < 2 else 0.0
 			root.add_child(node)

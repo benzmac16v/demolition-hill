@@ -911,7 +911,9 @@ func _build_clutter() -> void:
 		return absf(coords.y) > _track.track_width * 0.5 + 2.2 and _track.is_clear(at, coords.x, 2.5) and not _in_stand(at)
 	PhotorealFairground.clutter(self, stalls, towers, free)
 	PhotorealFairground.fairgoers(self, stalls, free)
-	PhotorealFairground.tents(self, (get_node("FerrisWheel") as Node3D).position, _look.lamps)
+	PhotorealFairground.tents(self, (get_node("FerrisWheel") as Node3D).position, _look.lamps, free)
+	if _look.lamps > 0.0:
+		PhotorealFairground.still_lamp_shadows(self)
 
 
 # --- Parked cars ----------------------------------------------------------------
