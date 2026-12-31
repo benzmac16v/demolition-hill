@@ -385,7 +385,7 @@ func _build_towers() -> void:
 ## What the sunlit track throws back up under the stand's roof.
 func _light_from_the_track() -> void:
 	const OUT := 22.0
-	const SHARE := 0.11
+	const SHARE := 0.2
 	var stand := _track.stand()
 	var bounce := SpotLight3D.new()
 	bounce.name = "TrackBounce"
