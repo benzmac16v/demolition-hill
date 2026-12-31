@@ -9,9 +9,7 @@ colours say what a surface is, for car_paint_photo.gdshader: alpha 1 paint, 0.8
 chrome, 0.6 plastic or rubber (in the vertex's own colour), 0.33 bare rust,
 0 flat black.
 """
-import json
 import os
-import struct
 import sys
 
 import numpy as np
@@ -20,6 +18,7 @@ from mathutils.geometry import delaunay_2d_cdt
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sedan_shape as S  # noqa: E402
+from glb import write_glb  # noqa: E402
 
 PAINT = (1.0, 1.0, 1.0, 1.0)
 CHROME = (0.78, 0.78, 0.80, 0.8)
@@ -903,48 +902,6 @@ def build_wheel(part, cover):
     lathe(part, [[0.0350, 0.037], [0.0335, 0.060], [0.0300, 0.0660], [0.0150, 0.0690], [0.0004, 0.0700]], RIM_STEEL, [0.5, 0.9, 1, 1, 1], steps=20)
 
 
-def write_glb(path):
-    buffers, views, accessors, meshes, nodes = [], [], [], [], []
-
-    def accessor(data, kind, target, component, normalized=False, bounds=False):
-        raw = data.tobytes()
-        at = sum(len(b) for b in buffers)
-        raw += b"\0" * (-len(raw) % 4)
-        buffers.append(raw)
-        views.append({"buffer": 0, "byteOffset": at, "byteLength": len(raw), "target": target})
-        entry = {"bufferView": len(views) - 1, "componentType": component, "count": len(data), "type": kind}
-        if normalized:
-            entry["normalized"] = True
-        if bounds:
-            entry["min"], entry["max"] = data.min(0).tolist(), data.max(0).tolist()
-        accessors.append(entry)
-        return len(accessors) - 1
-
-    total = [0, 0]
-    for name, part in parts.items():
-        p, n, c, uv, tri = part.arrays()
-        print(f"{name:12s} {len(p):6d} vertices {len(tri):6d} triangles")
-        total[0] += len(p)
-        total[1] += len(tri)
-        attributes = {
-            "POSITION": accessor(p.astype("<f4"), "VEC3", 34962, 5126, bounds=True),
-            "NORMAL": accessor(n.astype("<f4"), "VEC3", 34962, 5126),
-            "TEXCOORD_0": accessor(uv.astype("<f4"), "VEC2", 34962, 5126),
-            "COLOR_0": accessor(np.round(np.clip(c, 0, 1) * 65535).astype("<u2"), "VEC4", 34962, 5123, True),
-        }
-        meshes.append({"name": name, "primitives": [{"attributes": attributes, "indices": accessor(tri.astype("<u4").ravel(), "SCALAR", 34963, 5125)}]})
-        nodes.append({"name": name, "mesh": len(meshes) - 1})
-    print("total", *total)
-    blob = b"".join(buffers)
-    head = json.dumps({"asset": {"version": "2.0", "generator": "Demo Hill sedan_mesh.py"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes,
-                       "meshes": meshes, "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}).encode()
-    head += b" " * (-len(head) % 4)
-    with open(path, "wb") as out:
-        out.write(struct.pack("<III", 0x46546C67, 2, 28 + len(head) + len(blob)))
-        out.write(struct.pack("<II", len(head), 0x4E4F534A) + head)
-        out.write(struct.pack("<II", len(blob), 0x004E4942) + blob)
-
-
 def bake_ao(path):
     """Ambient occlusion of the whole car on the charts, right side only (the
     left one shares its texels), with the road under it."""
@@ -1033,6 +990,6 @@ parts["WheelSteel"], parts["WheelCover"] = Part(), Part()
 build_wheel(parts["WheelSteel"], False)
 build_wheel(parts["WheelCover"], True)
 args = sys.argv[sys.argv.index("--") + 1:]
-write_glb(args[0])
+write_glb(args[0], {k: v.arrays() for k, v in parts.items()}, "Demo Hill sedan_mesh.py")
 if len(args) > 1:
     bake_ao(args[1])

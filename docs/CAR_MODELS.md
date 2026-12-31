@@ -145,7 +145,8 @@ A model without vertex colours is painted all over.
 ## The photoreal trial
 
 `-- --photoreal=car` swaps the sedan for a modelled one with scanned materials
-(`PhotorealCar`, `car_paint_photo.gdshader`). It breaks the budgets above on
+(`PhotorealCar`, `car_paint_photo.gdshader`), with a softer-edged cab and one of
+four people from MakeHuman at the wheel (`PhotorealDriver`). It breaks the budgets above on
 purpose: `Body` and `Cabin` have about 19,800 triangles, though coarser versions
 for a distance come with them. To rebuild it, with Blender, numpy, scipy and
 Pillow (`AO.png` is made by the first command and read by the second):
@@ -154,6 +155,9 @@ Pillow (`AO.png` is made by the first command and read by the second):
 blender -b -P scripts/photoreal/sedan_mesh.py -- game/assets/photoreal/sedan.glb AO.png
 python3 scripts/photoreal/sedan_maps.py game/assets/photoreal AO.png
 python3 scripts/photoreal/wear_maps.py SCANS game/assets/photoreal   # the ambientCG sets in ASSETS.md
+# MAKEHUMAN: base.obj, default.mhskel, default_weights.mhw and the .target files
+# named in the script; SYSTEM: the unpacked system assets. Both are in ASSETS.md.
+blender -b -P scripts/photoreal/driver_mesh.py -- MAKEHUMAN SYSTEM game/assets/photoreal
 ```
 
 ## Licensing and look
