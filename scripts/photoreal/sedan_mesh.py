@@ -280,16 +280,81 @@ parts = {name: Part() for name in ("Body", "Cabin", "Hood", "Trunk", "WingFR", "
 half = {name: Part() for name in ("Body", "Cabin", "WingF", "WingR")}   # the right side, mirrored later
 
 
-def skin(chart, place, outline, lines, outward, sort, step=STEP, swap=False, grid=None):
-    """Triangulates a chart and hands each triangle to the part `sort` names."""
+WELL = (0.030, 0.027, 0.024, 0.6)     # undersealed steel
+FLANGE = 0.020                        # how far a panel's edge is turned in
+
+
+def hem(part, p, n, edges, color, uv):
+    """Turns the edges of a panel inwards, so a gap shows the metal's thickness."""
+    a, b = p[edges[:, 0]], p[edges[:, 1]]
+    side_ = np.cross(b - a, n[edges[:, 0]])
+    side_ /= np.maximum(np.linalg.norm(side_, axis=1, keepdims=True), 1e-9)
+    count = len(edges)
+    q = np.concatenate([a, b, a - n[edges[:, 0]] * FLANGE, b - n[edges[:, 1]] * FLANGE])
+    i = np.arange(count)
+    tri = np.concatenate([np.stack([i, i + count, i + 2 * count], 1), np.stack([i + count, i + 3 * count, i + 2 * count], 1)])
+    part.add(q, np.tile(side_, (4, 1)), tri, color, np.concatenate([uv[edges[:, 0]], uv[edges[:, 1]]] * 2))
+
+
+def backing(part, place, line, outward, closed=False):
+    """A dark strip behind a gap, or daylight would show through it."""
+    p, n = outline_on(place, line, outward)
+    ahead = np.roll(p, -1, 0) - np.roll(p, 1, 0) if closed else np.gradient(p, axis=0)
+    across = np.cross(ahead, n)
+    across /= np.linalg.norm(across, axis=1, keepdims=True)
+    low = p - n * (FLANGE - 0.001)
+    ribbon(part, np.array([low - across * 0.012, low + across * 0.012]), np.array([n, n]), BLACK, closed)
+
+
+def off_line(points, line):
+    """Distance from points to a polyline."""
+    best = np.full(len(points), 9.0)
+    for a, b in zip(line[:-1], line[1:]):
+        d = b - a
+        t = np.clip(((points - a) @ d) / max(d @ d, 1e-12), 0, 1)
+        best = np.minimum(best, np.linalg.norm(points - a - t[:, None] * d, axis=1))
+    return best
+
+
+def skin(chart, place, outline, lines, outward, sort, step=STEP, swap=False, grid=None, seams=(), rim=False):
+    """Triangulates a chart and hands each triangle to the part `sort` names
+    (what follows a "." only tells panels of one part apart). Panels stand a
+    little apart along `seams`, and with `rim` round the outline, with their
+    edges turned in."""
     v, f, middle = fill(outline, lines, step, grid=grid)
     a, b = v[:, 0], v[:, 1]
     p, n = normals_of(place, a, b, outward)
     uv = S.uv(chart, b, a) if swap else S.uv(chart, a, b)
     owner = np.array(sort(middle))
-    for name in set(owner) - {""}:
-        target = half[name] if name in half and chart in ("side", "cab") else parts[name]
-        target.add(p, n, f[owner == name], PAINT, uv)
+    on_seam = np.zeros(len(v), int)
+    for k, seam in enumerate(seams):
+        on_seam[off_line(v, seam) < 2e-5] = k + 1
+    for name in sorted(set(owner) - {""}):
+        title = name.split(".")[0]
+        target = half[title] if title in half and chart in ("side", "cab") else parts[title]
+        mine = f[owner == name]
+        if not len(seams) and not rim:
+            target.add(p, n, mine, PAINT, uv)
+            continue
+        # Edges with a triangle of this panel on one side only are its border.
+        all_edges = np.concatenate([mine[:, [0, 1]], mine[:, [1, 2]], mine[:, [2, 0]]])
+        third = np.concatenate([mine[:, 2], mine[:, 0], mine[:, 1]])
+        _, first, count = np.unique(np.sort(all_edges, 1), axis=0, return_index=True, return_counts=True)
+        border, inner = all_edges[first[count == 1]], third[first[count == 1]]
+        keep = np.ones(len(border), bool) if rim else (on_seam[border[:, 0]] > 0) & (on_seam[border[:, 0]] == on_seam[border[:, 1]])
+        border, inner = border[keep], inner[keep]
+        # Draw the border in from the seam, in the flat.
+        d = v[border[:, 1]] - v[border[:, 0]]
+        away = np.stack([-d[:, 1], d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+        away *= np.sign(((v[inner] - v[border[:, 0]]) * away).sum(1))[:, None]
+        shift = np.zeros_like(v)
+        for k in (0, 1):
+            np.add.at(shift, border[:, k], away)
+        shift /= np.maximum(np.linalg.norm(shift, axis=1, keepdims=True), 1e-9)
+        w = v + shift * S.SEAM
+        q, m = normals_of(place, w[:, 0], w[:, 1], outward)
+        target.add(q, m, mine, PAINT, uv)
+        hem(target, q, m, border, PAINT, uv)
 
 
 def build_side():
@@ -313,7 +378,7 @@ def build_side():
     for line in (crease - [0, 0.008], crease + [0, 0.011]):          # both edges of the pressed shelf
         lines.append((line, False))
     # Rows where the shoulder rolls over.
-    for t in (0.0, 0.5, 1.0):
+    for t in (0.0, 0.33, 0.67, 1.0):
         z = np.clip(zs, -S.END, S.END)
         lines.append((np.stack([zs, S.shoulder_height(z) - S.SHOULDER + S.SHOULDER * np.pi / 2 * t], 1), False))
     # Drawn past the outline they'd add triangles outside it: clip them.
@@ -327,7 +392,9 @@ def build_side():
         return np.vstack([[line[0, 0], low(line[0, 0])], line, [line[-1, 0], low(line[-1, 0])]])
     front_arch, rear_arch = footed(fa[1:-1], 0.032), footed(ra[1:-1], 0.032)
     lines += [(front_arch, False), (rear_arch, False)]
-    lines += [(np.vstack([[S.DOOR_FRONT, low(S.DOOR_FRONT)], clip(door, 0.055), [S.DOOR_FRONT, high(S.DOOR_FRONT)]]), False)]
+    front_line = np.vstack([[S.DOOR_FRONT, low(S.DOOR_FRONT)], clip(door, 0.055), [S.DOOR_FRONT, high(S.DOOR_FRONT)]])
+    middle = np.stack([np.full(20, S.DOOR_MIDDLE), np.linspace(low(S.DOOR_MIDDLE), high(S.DOOR_MIDDLE), 20)], 1)
+    lines += [(front_line, False), (middle, False)]
     rear_line = clip(rear, 0.045)
     rear_line = np.vstack([[rear_line[0, 0], low(rear_line[0, 0])], rear_line, [rear_line[-1, 0], high(rear_line[-1, 0])]])
     lines += [(rear_line, False)]
@@ -336,7 +403,7 @@ def build_side():
     def sort(m):
         gap = np.interp(m[:, 1], rear_line[:, 1], rear_line[:, 0])
         cut = S.arch_reach(m[:, 0], m[:, 1]) < 0
-        name = np.where(m[:, 0] < S.DOOR_FRONT, "WingF", np.where(m[:, 0] > gap, "WingR", "Body")).astype(object)
+        name = np.where(m[:, 0] < S.DOOR_FRONT, "WingF", np.where(m[:, 0] > gap, "WingR", np.where(m[:, 0] < S.DOOR_MIDDLE, "Body.front", "Body.rear"))).astype(object)
         name[cut] = ""
         return name
     # Rows that follow the crease, closest where the side curves most: a grid
@@ -344,9 +411,11 @@ def build_side():
     us = np.linspace(-S.END + S.ROUND + 0.03, S.END - S.ROUND - 0.03, 92)
     rows = [S.crease_height(us) + d for d in (0.045, 0.085, 0.120, -0.036, -0.062, -0.088, -0.118, -0.155, -0.200, -0.255, -0.31, -0.365)]
     rows += [S.bottom(us) + d for d in (0.014, 0.032, 0.055, 0.10)]
-    rows += [S.side_top(us, S.strip_width(us)) - d for d in (0.028, 0.056)]
+    rows += [S.side_top(us, S.strip_width(us)) - d for d in (0.028, 0.060)]
     grid = np.concatenate([np.stack([us, r], 1) for r in rows])
-    skin("side", S.side, outline, lines, right, sort, (0.050, 0.020), grid=grid)
+    skin("side", S.side, outline, lines, right, sort, (0.050, 0.020), grid=grid, seams=[front_line, middle, rear_line])
+    for seam in (front_line, middle, rear_line):
+        backing(half["Body"], S.side, seam, right)
     for line, name in ((front_arch, "WingF"), (rear_arch, "WingR")):
         part = half[name]
         p, n = outline_on(S.side, line, right)
@@ -359,10 +428,10 @@ def build_side():
         out = -hub * [0, 1, 1]
         well = inner + out * 0.035
         deep = np.stack([np.full(len(p), 0.56), well[:, 1] + 0.015, well[:, 2]], 1)
-        ribbon(part, np.array([inner, well]), np.array([-n, -n]), BLACK, False)
-        ribbon(part, np.array([well, deep]), np.array([hub, hub]), BLACK, False)
+        ribbon(part, np.array([inner, well]), np.array([-n, -n]), WELL, False)
+        ribbon(part, np.array([well, deep]), np.array([hub, hub]), WELL, False)
         back = np.vstack([deep, [[0.56, -0.52, axle[2]]]])
-        part.add(back, np.tile([1.0, 0, 0], (len(back), 1)), [(i, i + 1, len(back) - 1) for i in range(len(back) - 2)], BLACK)
+        part.add(back, np.tile([1.0, 0, 0], (len(back), 1)), [(i, i + 1, len(back) - 1) for i in range(len(back) - 2)], WELL)
         # Bright lip round it.
         section = np.array([[-0.004, -0.007], [0.004, -0.007], [0.0065, 0.0], [0.004, 0.007], [-0.004, 0.007]])
         ring = p + hub * 0.002
@@ -378,14 +447,16 @@ def build_top():
     creases = [(np.stack([np.full(24, x), np.linspace(-S.END + S.ROUND + 0.02, S.HOOD_BACK - 0.02, 24)], 1), False) for x in (-0.375, -0.335, -0.012, 0.012, 0.335, 0.375)]
     creases += [(np.stack([np.linspace(-S.LID + 0.03, S.LID - 0.03, 24), np.full(24, u)], 1), False) for u in (-S.U_END + 0.012, -S.END + S.ROUND)]
     place = lambda x, u: S.top(x, u)
-    skin("top", place, outline, creases, up, lambda m: ["Hood"] * len(m), swap=True)
+    skin("top", place, outline, creases, up, lambda m: ["Hood"] * len(m), swap=True, rim=True)
+    backing(parts["Body"], place, outline, up, True)
     # Trunk lid.
     us = np.concatenate([np.linspace(S.TRUNK_FRONT, S.END - S.ROUND, 18), np.linspace(S.END - S.ROUND, S.U_END, 4)[1:]])
     outline = np.concatenate([np.stack([np.full(len(us), S.LID), us], 1), np.stack([np.linspace(S.LID, -S.LID, 25)[1:-1], np.full(23, S.U_END)], 1),
                               np.stack([np.full(len(us), -S.LID), us[::-1]], 1), np.stack([np.linspace(-S.LID, S.LID, 25)[1:-1], np.full(23, S.TRUNK_FRONT)], 1)])
     creases = [(np.stack([np.full(16, x), np.linspace(S.TRUNK_FRONT + 0.03, S.END - S.ROUND - 0.02, 16)], 1), False) for x in (-0.50, -0.46, 0.46, 0.50)]
     creases += [(np.stack([np.linspace(-S.LID + 0.03, S.LID - 0.03, 24), np.full(24, u)], 1), False) for u in (S.U_END - 0.012, S.END - S.ROUND)]
-    skin("top", place, outline, creases, up, lambda m: ["Trunk"] * len(m), swap=True)
+    skin("top", place, outline, creases, up, lambda m: ["Trunk"] * len(m), swap=True, rim=True)
+    backing(parts["Body"], place, outline, up, True)
     # Cowl, between the hood and the windscreen, and the deck behind the glass.
     xs = np.linspace(-S.LID, S.LID, 25)
     for edge, end, dip in ((S.HOOD_BACK, -1, -0.02), (S.TRUNK_FRONT, 1, 0.02)):
@@ -644,11 +715,11 @@ def build_front():
     fit = parts["Fittings"]
     face = S.face(-1)
     for side_ in (-1, 1):
-        for x in (0.790, 0.600):
+        for x in (0.776, 0.594):
             at = face(np.array([x * side_]), np.array([0.027]))[0] + [0, 0, 0.022]
-            headlamp(at, (0.080, 0.054))
+            headlamp(at, (0.078, 0.054))
         # A painted panel round the lamps, in front of the black.
-        xs = np.linspace(0.505, 0.885, 7)
+        xs = np.linspace(0.505, 0.869, 7)
         for y0, y1 in ((-0.103, -0.045), (0.099, 0.156)):
             q = np.concatenate([face(xs * side_, np.full(7, y)) + [0, 0, 0.026] for y in (y0, y1)])
             fit.add(q, np.tile([0, 0, -1.0], (14, 1)), [t for i in range(6) for t in ((i, i + 1, i + 7), (i + 1, i + 8, i + 7))], (0.028, 0.028, 0.029, 0.6))
@@ -691,7 +762,7 @@ def build_rear():
     fit = parts["Fittings"]
     face = S.face(1)
     for side_ in (-1, 1):
-        cells = [(0.795, 0.076, TAILLIGHT), (0.630, 0.076, TAILLIGHT), (0.468, 0.074, TAILLIGHT)]
+        cells = [(0.788, 0.071, TAILLIGHT), (0.630, 0.076, TAILLIGHT), (0.468, 0.074, TAILLIGHT)]
         for x, w, color in cells:
             at = face(np.array([x * side_]), np.array([0.040]))[0] + [0, 0, -0.022]
             if color is TAILLIGHT and x < 0.5:

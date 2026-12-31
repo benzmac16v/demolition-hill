@@ -17,7 +17,7 @@ from scipy import ndimage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sedan_shape as S
 
-GAP = 0.0031          # half width of a shut line
+GAP = 0.0020          # half width of the drawn shut line; most of the gap is real (sedan_mesh.py)
 SIZE = S.SHEET
 
 
@@ -67,7 +67,7 @@ def draw(chart, paint):
     slot = 1 - S.smooth(GAP * 0.55, GAP * 1.3, gap)
     m = mask[y0:y0 + h, x0:x0 + w]
     m[..., 0] = np.clip(occlusion * (1 - 0.9 * slot) * (1 - 0.35 * np.exp(-gap / 0.010)), 0, 1)
-    m[..., 1] = np.clip(np.exp(-gap / 0.014) + 1.0 * slot, 0, 1)
+    m[..., 1] = np.clip(0.8 * np.exp(-gap / 0.011) + 1.0 * slot, 0, 1)
     m[..., 2] = np.clip(edge, 0, 1)
     m[..., 3] = np.clip(rust, 0, 1)
 

@@ -21,10 +21,21 @@ instance uniform vec2 wheel_look = vec2(0.0);
 
 const float ROUND = 2.2;  // metres round the tyre
 
+const float FLAT = 0.349;  // from the hub to the ground it stands on
+
 varying float radius;
 
 void vertex() {
 	radius = length(VERTEX.yz);
+	if (COLOR.a > 0.9) {
+		// The car's weight: a flat patch on the ground, and the walls bulging
+		// out beside it.
+		vec3 down = normalize((inverse(MODEL_MATRIX) * vec4(0.0, -1.0, 0.0, 0.0)).xyz * vec3(0.0, 1.0, 1.0));
+		float below = dot(VERTEX, down);
+		VERTEX -= down * max(below - FLAT, 0.0);
+		float bulge = smoothstep(0.24, 0.35, below) * (1.0 - COLOR.r) * smoothstep(0.205, 0.26, radius);
+		VERTEX.x += sign(VERTEX.x) * bulge * 0.014;
+	}
 }
 
 void fragment() {

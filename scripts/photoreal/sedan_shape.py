@@ -14,8 +14,8 @@ game's own interior, cage and driver fit.
 import numpy as np
 
 END = 2.62            # nose and tail faces (the bumpers stand out further)
-ROUND = 0.032         # radius of the edges round the nose and tail
-SHOULDER = 0.026      # radius of the top edge of the wings
+ROUND = 0.050         # radius of the edges round the nose and tail
+SHOULDER = 0.046      # radius of the top edge of the wings
 LID = 0.80            # half width of hood and trunk lid
 HOOD_BACK = -1.03
 TRUNK_FRONT = 1.56
@@ -24,6 +24,7 @@ AXLE_Y = -0.37
 ARCH = 0.45
 DOOR_FRONT = -0.926
 DOOR_MIDDLE = 0.25
+SEAM = 0.0022        # half the open gap between two panels
 CAB = dict(length=2.45, z=0.25, height=0.53, front_rake=0.62, rear_rake=0.38, inset=0.15, bow=0.17, rear_bow=0.13, half=0.92)
 CAB_Y = 0.582904      # middle of the cab
 CAB_LOW = CAB_Y - CAB["height"] * 0.5
@@ -58,9 +59,8 @@ def bottom(z):
 
 def half_width(z):
     z = np.asarray(z, float)
-    nose = np.clip((-z - 1.35) / 1.27, 0, 1) ** 2.2
-    tail = np.clip((z - 1.55) / 1.07, 0, 1) ** 2.0
-    return 0.985 - 0.050 * nose - 0.048 * tail - 0.007 * np.exp(-((z - 0.15) / 0.75) ** 2)
+    # Never straight: a long bow from nose to tail, closing in at the corners.
+    return 0.992 - 0.020 * np.abs(z / 2.62) ** 2 - 0.018 * np.abs(z / 2.62) ** 7
 
 
 def arch_reach(z, y):
@@ -92,10 +92,12 @@ def side_profile(z, y):
     """How far the side stands in from half_width: the pressed shape of the doors."""
     line = crease_height(z)
     ends = 1.0 - 0.45 * smooth(1.9, 2.6, np.abs(z))
-    x = -0.015 * ends * smooth(line - 0.007, line + 0.010, y)                     # the sharp shelf under the windows
-    x = x - 0.040 * np.clip((y - line) / 0.17, 0, 1.2) ** 1.6
-    x = x - 0.011 * ends * np.exp(-((y - (line - 0.085)) / 0.052) ** 2)           # hollow below it
-    x = x - 0.060 * np.clip((-0.10 - y) / 0.42, 0, 1) ** 2.0                       # tucks under
+    x = -0.009 * ends * smooth(line - 0.012, line + 0.016, y)                     # the soft shelf under the windows
+    x = x - 0.034 * np.clip((y - line + 0.03) / 0.20, 0, 1.2) ** 1.7
+    x = x - 0.008 * ends * np.exp(-((y - (line - 0.085)) / 0.055) ** 2)           # hollow below it
+    # The door is one long arc from there to the sill, fullest at bumper height.
+    x = x - 0.075 * np.clip((-0.02 - y) / 0.50, 0, 1) ** 1.9
+    x = x - 0.006 * np.clip((y + 0.02) / 0.17, 0, 1) ** 2
     low = np.clip((bottom(z) + 0.045 - y) / 0.045, 0, 1)
     x = x - 0.045 * (1 - np.sqrt(np.clip(1 - low * low, 0, 1)))                   # rolled sill
     reach = arch_reach(z, y)
@@ -106,7 +108,7 @@ def side_profile(z, y):
 def end_shift(x, y, end):
     """The nose and tail faces bow back to the corners and lean."""
     top = 0.25
-    bow, lean = np.where(np.asarray(end) < 0, 0.052, 0.040), np.where(np.asarray(end) < 0, 0.035, 0.030)
+    bow, lean = np.where(np.asarray(end) < 0, 0.080, 0.062), np.where(np.asarray(end) < 0, 0.040, 0.034)
     return bow * (np.abs(x) / 0.95) ** 2.4 + lean * np.clip((top - y) / 0.62, 0, 1)
 
 
@@ -148,7 +150,9 @@ def side(u, v):
     phi = np.clip((v - ys) / SHOULDER, 0, np.pi / 2)
     over = np.maximum(v - ys - SHOULDER * np.pi / 2, 0)
     x = x0 - SHOULDER * (1 - np.cos(phi)) - over
-    y = np.where(v < ys, v, ys + SHOULDER * np.sin(phi) - 0.012 * smooth(0.0, 1.0, over / np.maximum(x0 - SHOULDER - LID, 0.02)))
+    # The wing's top is an arc too: up from the shoulder and down into the gap.
+    share = np.clip(over / np.maximum(x0 - SHOULDER - LID, 0.02), 0, 1)
+    y = np.where(v < ys, v, ys + SHOULDER * np.sin(phi) + 0.007 * 4 * share * (1 - share) - 0.012 * smooth(0.0, 1.0, share))
     return _finish(x - inset * np.cos(phi), y - inset * np.sin(phi), z)
 
 
@@ -156,8 +160,8 @@ def lid_height(x, z):
     ax = np.abs(x)
     ahead = smooth(HOOD_BACK + 0.25, HOOD_BACK - 0.05, z)
     nose = 1 - 0.55 * smooth(-1.9, -2.6, z)
-    y = shoulder_height(z) - 0.012 + 0.016 * (1 - (ax / LID) ** 2)
-    y = y + ahead * nose * 0.020 * (1 - smooth(0.335, 0.375, ax))          # raised middle of the hood
+    y = shoulder_height(z) - 0.012 + 0.034 * (1 - (ax / LID) ** 2) * (1 - 0.35 * smooth(2.0, 2.62, np.abs(z)))
+    y = y + ahead * nose * 0.014 * (1 - smooth(0.32, 0.39, ax))          # raised middle of the hood
     y = y + ahead * nose * 0.007 * np.exp(-(ax / 0.018) ** 2)               # and its spine
     behind = smooth(TRUNK_FRONT, TRUNK_FRONT + 0.2, z) * (1 - 0.6 * smooth(2.2, 2.6, z))
     y = y - behind * 0.007 * (1 - smooth(0.46, 0.50, ax))                   # pressed panel in the trunk lid
@@ -305,11 +309,11 @@ def screen(end):
     return rounded([[-a, cab_y(lo)], [a, cab_y(lo)], [b, cab_y(hi)], [-b, cab_y(hi)]], [0.055, 0.055, 0.065, 0.065])
 
 
-NOSE_OPENING = rounded([[-0.888, -0.105], [0.888, -0.105], [0.888, 0.158], [-0.888, 0.158]], 0.018, 4)
+NOSE_OPENING = rounded([[-0.872, -0.105], [0.872, -0.105], [0.872, 0.158], [-0.872, 0.158]], 0.026, 4)
 
 
 def tail_openings():
-    right = rounded([[0.36, -0.070], [0.878, -0.070], [0.878, 0.150], [0.36, 0.150]], 0.018, 4)
+    right = rounded([[0.36, -0.070], [0.866, -0.070], [0.866, 0.150], [0.36, 0.150]], 0.026, 4)
     left = right.copy()
     left[:, 0] *= -1
     return right, left[::-1]

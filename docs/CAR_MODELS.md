@@ -146,7 +146,7 @@ A model without vertex colours is painted all over.
 
 `-- --photoreal=car` swaps the sedan for a modelled one with scanned materials
 (`PhotorealCar`, `car_paint_photo.gdshader`). It breaks the budgets above on
-purpose: `Body` and `Cabin` have about 18,700 triangles, though coarser versions
+purpose: `Body` and `Cabin` have about 19,800 triangles, though coarser versions
 for a distance come with them. To rebuild it, with Blender, numpy, scipy and
 Pillow (`AO.png` is made by the first command and read by the second):
 

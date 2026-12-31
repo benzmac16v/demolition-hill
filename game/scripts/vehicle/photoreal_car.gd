@@ -78,7 +78,8 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	# A little narrower than the generated car's: this one's doors are pressed in
 	# below the crease, and the door cards must stay behind them.
 	var room := p.duplicate(true)
-	room.cabin["half_width"] = float(p.cabin.half_width) - 0.05
+	room.cabin["half_width"] = float(p.cabin.half_width) - 0.07
+	room.cabin["length"] = float(p.cabin.length) - 0.10  # and the dash behind the pillars
 	CabInterior.install(details, null, room, arch, false, rng)
 	if arch.w > 0.0:
 		RunningGear.install(details, p, arch, absf(car.get_wheel_transform(0).origin.x), rng)
