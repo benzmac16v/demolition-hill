@@ -24,6 +24,11 @@ uniform vec3 tiles = vec3(3.4, 2.4, 2.8);
 uniform float trodden = 0.2;
 // Beyond this nobody has been, to meet the hills. 0: no such edge.
 uniform float field_radius = 0.0;
+// As in ground_photo.gdshader: where the infield has been driven, walked and stood on (PhotorealInfield): r
+// how bare, g how deep wheels have sunk, b how long water stands. plan_box: its
+// corner and one over its size; 0: there's none.
+uniform sampler2D plan : filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform vec4 plan_box = vec4(0.0);
 // As in ground_photo.gdshader.
 uniform vec3 fog_color : source_color = vec3(0.035, 0.04, 0.05);
 uniform float fog_density = 0.0035;
@@ -63,6 +68,19 @@ void fragment() {
 	if (field_radius > 0.0) {
 		feet *= 1.0 - smoothstep(field_radius * 0.8, field_radius * 1.3, length(at) + (macro - 0.5) * 60.0);
 	}
+	vec3 used = vec3(0.0);
+	vec2 on = (at - plan_box.xy) * plan_box.zw;
+	if (plan_box.z > 0.0 && all(greaterThan(on, vec2(0.0))) && all(lessThan(on, vec2(1.0)))) {
+		vec2 px = dx * plan_box.zw;
+		vec2 py = dy * plan_box.zw;
+		used = textureGrad(plan, on, px, py).rgb;
+		feet += used.r * 0.9 + used.g * 0.5;
+		if (used.g > 0.01 && length(VERTEX) < 60.0) {
+			const float STEP = 0.14;
+			slope += vec2(textureGrad(plan, on + vec2(STEP, 0.0) * plan_box.zw, px, py).g - textureGrad(plan, on - vec2(STEP, 0.0) * plan_box.zw, px, py).g,
+					textureGrad(plan, on + vec2(0.0, STEP) * plan_box.zw, px, py).g - textureGrad(plan, on - vec2(0.0, STEP) * plan_box.zw, px, py).g) / (STEP * 2.0) * -0.16;
+		}
+	}
 	feet = smoothstep(0.25, 0.75, feet);
 	Patch place = patch_of(middling, length(VERTEX));
 	Soil soil = soil_at(loose_surface, loose_detail, at, tiles.x, place, dx, dy);
@@ -83,6 +101,8 @@ void fragment() {
 		lay_over(soil, straw, thin * 0.62, 0.22);
 	}
 	vec3 albedo = soil.albedo * mix(0.9, 1.05, macro) * mix(0.95, 1.04, small);
+	// Wheels have gone through to the mud, which has come up with the slush.
+	albedo = mix(albedo, albedo * vec3(0.5, 0.43, 0.37), smoothstep(0.35, 0.95, used.g + (small - 0.5) * 0.5) * 0.85);
 	// Blue in the hollows, where only the sky gets to.
 	albedo *= mix(vec3(0.88, 0.93, 1.0), vec3(1.0), smoothstep(0.55, 0.95, lie));
 	vec3 normal = normalize(normalize(world_normal) - vec3(slope.x, 0.0, slope.y) * 0.9 - vec3(soil.slope.x, 0.0, soil.slope.y));

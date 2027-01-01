@@ -10,16 +10,24 @@ uniform sampler2D macro_noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float snow = 0.0;
 
 // Albedo and roughness of each stuff; paint's own is the car's.
-const vec4 LOOKS[15] = vec4[](
+const vec4 LOOKS[16] = vec4[](
 	vec4(1.0, 1.0, 1.0, 0.3), vec4(0.018, 0.018, 0.019, 0.55), vec4(0.022, 0.021, 0.02, 0.85), vec4(0.56, 0.56, 0.55, 0.14), vec4(0.34, 0.34, 0.33, 0.38),
 	vec4(0.5, 0.52, 0.53, 0.08), vec4(0.55, 0.17, 0.012, 0.15), vec4(0.24, 0.008, 0.007, 0.15), vec4(0.42, 0.42, 0.4, 0.15), vec4(0.1, 0.1, 0.1, 0.95),
-	vec4(0.52, 0.53, 0.5, 0.4), vec4(0.006, 0.006, 0.006, 0.9), vec4(0.028, 0.028, 0.03, 0.7), vec4(0.012, 0.014, 0.014, 0.05), vec4(0.06, 0.057, 0.052, 0.95));
+	vec4(0.52, 0.53, 0.5, 0.4), vec4(0.006, 0.006, 0.006, 0.9), vec4(0.028, 0.028, 0.03, 0.7), vec4(0.012, 0.014, 0.014, 0.05), vec4(0.06, 0.057, 0.052, 0.95),
+	vec4(0.42, 0.075, 0.02, 0.45));
+
+#ifdef SERVICE
+#include "res://shaders/photoreal/service_wear.gdshaderinc"
+#endif
 
 varying flat vec4 car;
 varying flat float kind;
 varying vec3 at;
 varying vec3 world_pos;
 varying vec3 world_up;
+#ifdef SERVICE
+varying vec3 facing;
+#endif
 
 float own(float n) {
 	return fract(sin(car.a * 61.3 + n * 13.7) * 3751.7);
@@ -29,6 +37,9 @@ void vertex() {
 	car = INSTANCE_CUSTOM;
 	kind = floor(COLOR.a * 16.0);
 	at = VERTEX;
+#ifdef SERVICE
+	facing = NORMAL;
+#endif
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_up = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	if (hidden(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX[3].xyz)) {
@@ -38,7 +49,7 @@ void vertex() {
 
 void fragment() {
 	int stuff = int(kind);
-	vec4 look = LOOKS[clamp(stuff, 0, 14)];
+	vec4 look = LOOKS[clamp(stuff, 0, 15)];
 	vec3 up = normalize(world_up);
 	vec3 shifted = at + vec3(car.a * 9.0);
 	float broad = texture(macro_noise, shifted.zy * vec2(0.23, 0.4) + shifted.x * 0.2).r;
@@ -75,6 +86,15 @@ void fragment() {
 		vec3 cloth = which < 0.4 ? vec3(0.085, 0.085, 0.09) : (which < 0.65 ? vec3(0.2, 0.145, 0.09) : (which < 0.82 ? vec3(0.11, 0.025, 0.025) : vec3(0.035, 0.05, 0.1)));
 		albedo = cloth * (stuff == 9 ? 1.0 : 0.65) * (0.8 + 0.4 * fine);
 	}
+#ifdef SERVICE
+	Worn worn = Worn(albedo, rough, metal, coat, lean);
+	wear_out(worn, stuff, at, normalize(facing), COLOR.g, COLOR.b, car.a);
+	albedo = worn.albedo;
+	rough = worn.rough;
+	metal = worn.metal;
+	coat = worn.coat;
+	lean = worn.lean;
+#endif
 	// They came down a dirt road: caked behind the wheels, a film on top.
 	bool inside = stuff == 9 || stuff == 14;
 	float much = mix(0.35, 1.1, own(4.0));
@@ -99,6 +119,9 @@ void fragment() {
 	SPECULAR = 0.5;
 	CLEARCOAT = coat;
 	CLEARCOAT_ROUGHNESS = 0.06;
+#ifdef SERVICE
+	lean = mat3(MODEL_MATRIX) * lean;
+#endif
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(lean, 0.0)).xyz);
 	AO = mix(0.12, 1.0, COLOR.r) * (inside ? 0.6 : 1.0);
 	AO_LIGHT_AFFECT = inside ? 0.6 : 0.2;

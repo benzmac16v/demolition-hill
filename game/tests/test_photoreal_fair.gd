@@ -29,9 +29,76 @@ func test_walls_photoreal_on_leaves_what_is_solid_alone() -> void:
 	assert_true(before == after, "the walls' solid shapes moved")
 
 
-func test_wall_panel_stays_inside_the_solid_box() -> void:
-	var box := PhotorealFair._panel(0.6, 1.5).get_aabb()
-	assert_true(box.size.x <= 0.601 and box.size.y <= 1.501, "a panel sticks out: %s" % box)
+func test_wall_castings_stay_inside_the_solid_box() -> void:
+	for casting: Array in PhotorealWalls.castings():
+		for level: Array in casting:
+			var box := AABB(level[0][0], Vector3.ZERO)
+			for point: Vector3 in level[0]:
+				box = box.expand(point)
+			assert_true(absf(box.position.x) <= 0.3501 and absf(box.end.x) <= 0.3501, "a panel sticks out into the track: %s" % box)
+			assert_true(box.position.y >= -RaceTrack.WALL_FOOTING - 0.001 and box.end.y <= 1.1001, "a panel is too tall: %s" % box)
+
+
+func test_wall_castings_get_simpler_with_distance() -> void:
+	for casting: Array in PhotorealWalls.castings():
+		var triangles := casting.map(func(level: Array) -> int: return level[5].size() / 3)
+		assert_true(triangles[0] < 5000 and triangles[1] < triangles[0] / 3 and triangles[2] < triangles[1] / 3, "too detailed: %s" % [triangles])
+
+
+func test_wall_panels_set_down_stand_within_centimetres_of_the_solid_wall() -> void:
+	var track := _track(true)
+	var rng := RandomNumberGenerator.new()
+	for i in track.wall_places.size():
+		var place := track.wall_places[i]
+		var at := PhotorealWalls.set_down(place, i, track.wall_height, RaceTrack.WALL_FOOTING, rng)
+		var solid := place.orthonormalized()
+		for corner: Vector3 in [Vector3(-0.35, 1.1, -1.5), Vector3(0.35, 1.1, 1.5), Vector3(0.35, 0.0, -1.5), Vector3(-0.35, 0.0, 1.5)]:
+			var off := solid.affine_inverse() * (at * corner)
+			assert_true(absf(off.x) < 0.35 + 0.05 and off.y < (track.wall_height + RaceTrack.WALL_FOOTING) * 0.5 + 0.03, "panel %d stands %s off" % [i, off])
+
+
+func test_wall_pieces_cover_every_panel_once() -> void:
+	var track := _track(true)
+	var panels := 0
+	for wall: String in ["OuterWall", "InnerWall"]:
+		for piece: MeshInstance3D in track.get_node(wall + "/Panels").find_children("Piece*", "MeshInstance3D", false, false):
+			var numbers := {}
+			var data: PackedFloat32Array = piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+			for i in range(2, data.size(), 4):
+				numbers[data[i]] = true
+			panels += numbers.size()
+	assert_true(panels == track.wall_places.size(), "%d panels for %d pieces of wall" % [panels, track.wall_places.size()])
+
+
+func test_signs_painted_or_on_boards_none_lost() -> void:
+	var track := _track(true)
+	var places := TrackDetails.wall_signs(track)
+	var boards := range(places.size()).filter(TrackDetails.is_board).size()
+	assert_true(boards > 0 and boards + TrackDetails.lettered(track).size() == places.size(), "%d boards of %d signs" % [boards, places.size()])
+
+
+func _fence() -> Array:
+	var bays := []
+	for i in 30:
+		bays.append([Vector3(9.35, 0.0, -i * 3.0), Vector3(9.35, 0.0, -(i + 1) * 3.0), i * 3.0, 1.0])
+	return bays
+
+
+func test_fence_never_leans_over_the_track() -> void:
+	var fair := Node3D.new()
+	spawn(fair)
+	PhotorealFence.build(fair, _fence(), 1.1, 2.8)
+	var box := (fair.get_node("CatchFence") as MeshInstance3D).mesh.get_aabb()
+	# The wall's own face is at 9 m.
+	assert_true(box.position.x > 9.05 and box.end.x < 9.8, "the wire reaches from %.2f to %.2f m" % [box.position.x, box.end.x])
+	assert_true(box.end.y < 1.1 + 2.8 + 0.05, "it's %.2f m high" % box.end.y)
+
+
+func test_fence_post_is_the_same_from_either_bay() -> void:
+	var bays := _fence()
+	var end := PhotorealFence.post(bays[3][1], bays[3][1] * 2.0 - bays[3][0], 1.0, 1.1, 2.8)
+	var start := PhotorealFence.post(bays[4][0], bays[4][1], 1.0, 1.1, 2.8)
+	assert_true(end.is_equal_approx(start), "the wire ends beside its post")
 
 
 func test_trailer_photoreal_on_leaves_what_is_solid_alone() -> void:
@@ -209,7 +276,7 @@ func test_parked_cars_each_drawn_near_and_far() -> void:
 		if String(node.name).ends_with("_far"):
 			far += node.multimesh.instance_count
 			assert_true(node.visibility_range_end > PhotorealFairground.CAR_SWAP * 2.0, "%s gone too soon" % node.name)
-		else:
+		elif not String(node.name).ends_with("_under"):  # the shade beneath them all
 			near += node.multimesh.instance_count
 			assert_true(node.visibility_range_end >= PhotorealFairground.CAR_SWAP, "%s gone before its cars have swapped" % node.name)
 	assert_true(near == 40 and far == 40, "40 cars, but %d near and %d far" % [near, far])

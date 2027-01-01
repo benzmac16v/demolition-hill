@@ -31,6 +31,8 @@ var weather := Conditions.Weather.CLEAR
 var _look := {}
 var _track: RaceTrack
 var _wheel: Node3D
+## The photoreal trial's, where there is an infield.
+var _infield: PhotorealInfield
 var _bulb_material: ShaderMaterial
 var _gondolas: Array[MultiMeshInstance3D] = []
 
@@ -81,6 +83,8 @@ func _ready() -> void:
 	_build_ferris_wheel()
 	if PhotorealFair.on():
 		PhotorealFair.set_winter(_snowy())
+		if _infield != null:
+			_infield.furnish(self, _look.lamps if _light_budget() >= 16 else 0.0)
 		_build_clutter()
 		if daytime == Conditions.Daytime.NIGHT:
 			_spare_the_lamps()
@@ -132,6 +136,8 @@ const GLOW := 0.16
 ## whose mirror image is spread out and far dimmer.
 ## Where the glare round the moon starts in the photo of the night sky.
 const MOON_BLOT := 0.05
+## The darker photoreal sky shows more of the haze round the moon.
+const PHOTOREAL_MOON_BLOT := 0.012
 const SUN_SHINE := 0.5
 const TOWER_SHINE := 0.22
 
@@ -144,7 +150,7 @@ func _set_sky() -> void:
 		var sky := Sky.new()
 		sky.sky_material = Countryside.sky(panorama, _look.sky_energy, _look.lowered)
 		if weather == Conditions.Weather.CLEAR and daytime == Conditions.Daytime.NIGHT:
-			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", MOON_BLOT)
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", PHOTOREAL_MOON_BLOT if Photoreal.on("light") else MOON_BLOT)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
@@ -300,11 +306,13 @@ func _build_infield() -> void:
 					# UV.x: 1 at the track's edge, where the grass wears away.
 					st.set_uv(Vector2(1.0 - clampf(depths[k] / 40.0, 0.0, 1.0), 0.0))
 					st.add_vertex(corners[k])
+	if any and (Photoreal.on("ground") or PhotorealFair.on()):
+		_infield = PhotorealInfield.of(_track, _snowy())
 	if Photoreal.on("ground") and _light_budget() >= 16:
 		var cover := PhotoCover.new()
 		cover.name = "Grass"
 		add_child(cover)
-		cover.build(_track, _snowy())
+		cover.build(_track, _snowy(), _infield)
 	if not any:
 		return  # an arena has no infield
 	st.generate_tangents()
@@ -312,6 +320,8 @@ func _build_infield() -> void:
 	mesh.name = "Infield"
 	mesh.mesh = st.commit()
 	mesh.material_override = SurfaceMaterials.fairground(true) if _snowy() else SurfaceMaterials.infield()
+	if Photoreal.on("ground"):
+		_infield.show_on(mesh.material_override)
 	add_child(mesh)
 	if _light_budget() >= 16 and not _snowy() and not Photoreal.on("ground"):  # not on the Low and Deck presets
 		var grass := InfieldGrass.new()
@@ -583,7 +593,7 @@ const FENCE_HEIGHT := 2.8
 const FENCE_POST_SPACING := 3.0
 
 
-## The fence, post to post: [from, to, metres along it], on top of every wall
+## The fence, post to post: [from, to, metres along it, side], on top of every wall
 ## with spectators behind it.
 func _fence_bays() -> Array:
 	var bays := []
@@ -595,7 +605,7 @@ func _fence_bays() -> Array:
 			if not (_track.faces_out(d, side) and _track.has_wall(d, side)):
 				continue
 			var step := _track.lap_length() / count
-			bays.append([_track.point_at(i * step, lateral), _track.point_at((i + 1) * step, lateral), i * step])
+			bays.append([_track.point_at(i * step, lateral), _track.point_at((i + 1) * step, lateral), i * step, side])
 	return bays
 
 
@@ -604,6 +614,9 @@ func _fence_bays() -> Array:
 func _build_catch_fence() -> void:
 	var bottom := _track.wall_height
 	var bays := _fence_bays()
+	if PhotorealFair.on():
+		PhotorealFence.build(self, bays, bottom, FENCE_HEIGHT)
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for bay in bays:
@@ -618,8 +631,6 @@ func _build_catch_fence() -> void:
 			st.set_normal((b - a).cross(Vector3.UP).normalized())
 			st.set_uv(uv / 0.32)  # one texture tile = 4 diamonds = 32 cm
 			st.add_vertex(c[0] + Vector3.UP * (bottom + uv.y))
-	if PhotorealFair.on():
-		st.generate_tangents()
 	var fence := MeshInstance3D.new()
 	fence.name = "CatchFence"
 	fence.mesh = st.commit()
@@ -633,7 +644,7 @@ func _build_catch_fence() -> void:
 	material.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	fence.material_override = PhotorealFairground.chain_link() if PhotorealFair.on() else material
+	fence.material_override = material
 	fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fence)
 	# Posts and top rail.
@@ -656,17 +667,6 @@ func _build_catch_fence() -> void:
 		var along := (q - p)
 		var basis := Basis(Quaternion(Vector3.UP, along.normalized())) * Basis.from_scale(Vector3(1.0, along.length(), 1.0))
 		rail_mm.set_instance_transform(i, Transform3D(basis, (p + q) * 0.5 + Vector3.UP * (bottom + FENCE_HEIGHT)))
-	if PhotorealFair.on():
-		post_mm.mesh = PhotorealFair.model("fence_post")
-		rail_mm.mesh = PhotorealFair.model("rail")
-		for i in bays.size():
-			var from: Vector3 = bays[i][0]
-			var to: Vector3 = bays[i][1]
-			post_mm.set_instance_transform(i, Transform3D(Basis.looking_at(to - from, Vector3.UP), from + Vector3.UP * bottom))
-			rail_mm.set_instance_transform(i, TrackDetails._bar(from + Vector3.UP * (bottom + FENCE_HEIGHT), to + Vector3.UP * (bottom + FENCE_HEIGHT), 0.05))
-		_add_along_lap("FencePosts", post_mm, null, 250.0)
-		_add_along_lap("FenceRail", rail_mm, null, 250.0)
-		return
 	var steel := _material(Color(0.55, 0.56, 0.57), 0.4)
 	steel.metallic = 0.8
 	_add_along_lap("FencePosts", post_mm, steel, 250.0)
@@ -728,7 +728,37 @@ func _build_tyre_stacks() -> void:
 			# its rubber is dark already: this is what lifts it to white paint.
 			multimesh.set_instance_transform(i, multimesh.get_instance_transform(i).translated_local(Vector3.DOWN * 0.1).scaled_local(Vector3(1.0, 0.87, 1.0)))
 			multimesh.set_instance_color(i, Color(11.0, 10.5, 9.5) if multimesh.get_instance_color(i).r > 0.2 else Color.WHITE)
+		_knock_about(multimesh, rng)
 	_add_along_lap("TyreStacks", multimesh, material, 180.0)
+
+
+## Nobody has put the stacks back in line for years: some are short of a tyre
+## or two, which lie beside them or lean on the wall.
+func _knock_about(tyres: MultiMesh, rng: RandomNumberGenerator) -> void:
+	for i in range(0, tyres.instance_count, 3):
+		var at := tyres.get_instance_transform(i).origin
+		var coords := _track.track_coords(at)
+		var side := signf(coords.y)
+		var out := (_track.point_at(coords.x, side * (absf(coords.y) + 1.0)) - _track.point_at(coords.x, side * absf(coords.y))).normalized()
+		var along := out.cross(Vector3.UP)
+		var moved := along * rng.randf_range(-1.5, 1.5) + out * rng.randf_range(-0.1, 0.35)
+		var left := 3 - int(rng.randf() < 0.45) - int(rng.randf() < 0.3)
+		for k in 3:
+			var place := tyres.get_instance_transform(i + k)
+			place.origin += moved
+			if k >= left:
+				var beside := at + moved + along * rng.randf_range(0.75, 1.3) * (1.0 if k == 1 else -1.0)
+				if rng.randf() < 0.5:
+					place.origin = Vector3(beside.x, at.y, beside.z) + out * rng.randf_range(0.0, 0.5)
+				else:
+					# On its tread, its top against the wall.
+					var lean := rng.randf_range(0.2, 0.3)
+					var radius := tyres.mesh.get_aabb().size.x * 0.5
+					var axis := out * cos(lean) + Vector3.UP * sin(lean)
+					place.basis = Basis(along, axis, along.cross(axis))
+					var wall := _track.track_width * 0.5 + _track.wall_thickness
+					place.origin = _track.point_at(coords.x, side * (wall + 0.03 + radius * sin(lean))) + along * along.dot(beside - at) + Vector3.UP * (radius * cos(lean) - 0.02)
+			tyres.set_instance_transform(i + k, place)
 
 
 static func _tyre_mesh() -> TorusMesh:

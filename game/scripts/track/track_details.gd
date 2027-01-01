@@ -20,6 +20,10 @@ const CLOD_RANGE := 55.0
 var sign_places: Array[Transform3D] = []
 var gantry_bars: Array[Transform3D] = []
 
+## The photoreal trial's, which its clods lie on as well.
+static var OUTER_BERM := PhotorealBerm.new(0.23, 1.45)
+static var INNER_BERM := PhotorealBerm.new(0.17, 1.05)
+
 var _track: RaceTrack
 var _rng := RandomNumberGenerator.new()
 
@@ -31,9 +35,10 @@ func build(track: RaceTrack) -> void:
 		var half := track.track_width * 0.5
 		var snow := track.paving == RaceTrack.Paving.SNOW
 		var dirt := (track.get_node("TrackSurface") as MeshInstance3D).material_override
-		_add_mesh("OuterBerm", _berm(half, -1.0, 0.34 if snow else 0.26, 1.5), dirt)
+		var scanned := PhotoGround.covers(track.paving)
+		_add_mesh("OuterBerm", OUTER_BERM.mesh(track, half, -1.0) if scanned else _berm(half, -1.0, 0.34 if snow else 0.26, 1.5), dirt)
 		if track.layout != RaceTrack.Layout.ARENA:
-			_add_mesh("InnerBerm", _berm(-half, 1.0, 0.26 if snow else 0.17, 1.0), dirt)
+			_add_mesh("InnerBerm", INNER_BERM.mesh(track, -half, 1.0) if scanned else _berm(-half, 1.0, 0.26 if snow else 0.17, 1.0), dirt)
 		_build_clods()
 	_build_signs()
 	if _has_start_line():
@@ -140,7 +145,8 @@ func _build_scanned_clods() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 43
 	const CRUMB_RANGE := 26.0
-	const AT_THE_WALL := 420  # spilled along the foot of it, on the berm
+	const AT_THE_WALL := 620  # spilled along the foot of it, on the berm
+	const LARGE_AT_THE_WALL := 190  # of those, the ones you'd see from a car
 	var material := PhotoCover.clod_material()
 	var half := _track.track_width * 0.5
 	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 20.0))
@@ -150,20 +156,28 @@ func _build_scanned_clods() -> void:
 		var big := []
 		var crumbs := []
 		for i in 900 + AT_THE_WALL:
-			var crumb := i >= 260
+			var spilled := i >= 900
+			var crumb := i >= 260 and i < 900 + AT_THE_WALL - LARGE_AT_THE_WALL
 			var from_wall := minf(0.25 + (7.0 if crumb else 8.0) * pow(rng.randf(), 1.5 if crumb else 2.2), half)
-			if i >= 900:
-				from_wall = 0.02 + 0.5 * pow(rng.randf(), 1.6)
+			if spilled:
+				from_wall = 0.02 + (0.9 if crumb else 1.2) * pow(rng.randf(), 1.5)
 			var lateral := (half - from_wall) * (1.0 if rng.randf() < 0.62 else -1.0)
-			var size := rng.randf_range(0.015, 0.04) * (2.0 if i >= 900 else 1.0) if crumb else rng.randf_range(0.04, 0.1) * (1.6 if rng.randf() < 0.07 else 1.0)
-			if not crumb and from_wall < 1.4 and rng.randf() < 0.16:
+			var size := rng.randf_range(0.015, 0.04) * (2.0 if spilled else 1.0) if crumb else rng.randf_range(0.04, 0.1) * (1.6 if rng.randf() < 0.07 else 1.0)
+			if not crumb and from_wall < 1.4 and rng.randf() < (0.14 if spilled else 0.16):
 				size = rng.randf_range(0.12, 0.24)  # where no wheel has broken it up
 			var along := sector * (s + rng.randf())
 			if not _track.has_wall(along, signf(lateral)):
 				continue
+			var at := _track.point_at(along, lateral)
+			var foot := _track.point_at(along, half * signf(lateral))
+			var berm := OUTER_BERM if lateral > 0.0 else INNER_BERM
+			var lies := berm.rise(Vector2(foot.x, foot.z), Vector2(at.x, at.z), from_wall) if lateral > 0.0 or _track.layout != RaceTrack.Layout.ARENA else 0.0
+			# Half sunk into what came down with it.
 			var place := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))).scaled(Vector3.ONE * size),
-				_track.point_at(along, lateral) - center + Vector3.UP * (size * 0.12 + maxf(0.0, 0.16 - from_wall * 0.14)))
+				at - center + Vector3.UP * (size * 0.12 + lies))
 			var shade := rng.randf_range(0.6, 1.1) * lerpf(0.7, 1.0, clampf(1.0 - from_wall / 5.0, 0.0, 1.0))
+			if spilled:
+				shade *= 0.72  # from underneath, and still damp
 			(crumbs if crumb else big).append([place, Color(shade, shade, shade)])
 		# One shape for each lot: turned every way and in every size nobody can
 		# tell, and each node costs the processor whether it's in sight or not.
@@ -198,11 +212,12 @@ static func _lump() -> ArrayMesh:
 
 # --- Walls ------------------------------------------------------------------
 
-## Signs along the straights: all of the walls facing the public, fewer inside.
-func _build_signs() -> void:
-	var half := _track.track_width * 0.5
+## Where signs go along the straights: all of the walls facing the public,
+## fewer inside.
+static func wall_signs(track: RaceTrack) -> Array[Transform3D]:
+	var half := track.track_width * 0.5
 	var places: Array[Transform3D] = []
-	for stretch in _track.stretches():
+	for stretch in track.stretches():
 		if stretch[2] != 0.0:
 			continue
 		var spacing := SIGN_SIZE.x + 2.2
@@ -211,9 +226,34 @@ func _build_signs() -> void:
 		for i in count:
 			var at: float = stretch[0] + first + i * spacing
 			for side in [1.0, -1.0]:
-				if (_track.faces_out(at, side) or i % 2 == 0) and _track.has_wall(at - SIGN_SIZE.x * 0.5, side) \
-						and _track.has_wall(at + SIGN_SIZE.x * 0.5, side):
-					places.append(_sign_transform(at, side * (half - 0.012), side > 0.0))
+				if (track.faces_out(at, side) or i % 2 == 0) and track.has_wall(at - SIGN_SIZE.x * 0.5, side) \
+						and track.has_wall(at + SIGN_SIZE.x * 0.5, side):
+					places.append(_sign_transform(track, at, side * (half - 0.012), side > 0.0))
+	return places
+
+
+## Whether sign `i` is a board screwed to the wall in the photoreal trial; the
+## others are painted on the concrete.
+static func is_board(i: int) -> bool:
+	return fposmod(i * 0.618034 + 0.13, 1.0) < PhotorealWalls.BOARDS
+
+
+## The painted ones: {"at", "row" in the picture of them all, "age" 0-1}.
+static func lettered(track: RaceTrack) -> Array[Dictionary]:
+	var signs: Array[Dictionary] = []
+	var places := wall_signs(track)
+	for i in places.size():
+		if not is_board(i):
+			signs.append({"at": places[i].origin, "row": _row_of(i), "age": 0.2 + 0.7 * fposmod(i * 0.381966, 1.0)})
+	return signs
+
+
+static func _row_of(i: int) -> int:
+	return 1 + (i * 3) % (SIGN_ROWS - 1)
+
+
+func _build_signs() -> void:
+	var places := wall_signs(_track)
 	sign_places = places.duplicate()
 	var banner := _track.transform_at(0.0)
 	var on_gantry_from := places.size()
@@ -231,20 +271,25 @@ func _build_signs() -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
 	multimesh.mesh = quad
-	multimesh.instance_count = places.size()
+	var looks: Array[Color] = []
 	for i in places.size():
-		var on_gantry := i >= on_gantry_from
-		multimesh.set_instance_transform(i, places[i])
-		multimesh.set_instance_custom_data(i, Color(0.0, 0.0, 0.5) if on_gantry
-			else Color(1 + (i * 3) % (SIGN_ROWS - 1), _rng.randf_range(0.25, 0.9), _rng.randf()))
-	_add_multimesh("Signs", multimesh, PhotorealFair.signs(_track.wall_height) if PhotorealFair.on() else SurfaceMaterials.signs())
+		looks.append(Color(0.0, 0.0, 0.5) if i >= on_gantry_from else Color(_row_of(i), _rng.randf_range(0.25, 0.9), _rng.randf()))
+	var shown: Array = range(places.size())
+	if PhotorealFair.on():
+		# Most are paint on the wall itself.
+		shown = shown.filter(func(i: int) -> bool: return i >= on_gantry_from or is_board(i))
+	multimesh.instance_count = shown.size()
+	for k in shown.size():
+		multimesh.set_instance_transform(k, places[shown[k]])
+		multimesh.set_instance_custom_data(k, looks[shown[k]])
+	_add_multimesh("Signs", multimesh, PhotorealFair.signs(_track.wall_height, _track.paving) if PhotorealFair.on() else SurfaceMaterials.signs())
 
 
 ## On a wall, facing the track.
-func _sign_transform(distance: float, lateral: float, right: bool) -> Transform3D:
-	var along := _track.upright_at(distance, lateral)
+static func _sign_transform(track: RaceTrack, distance: float, lateral: float, right: bool) -> Transform3D:
+	var along := track.upright_at(distance, lateral)
 	var basis := along.basis.rotated(Vector3.UP, -PI * 0.5 if right else PI * 0.5)
-	return Transform3D(basis, along.origin + Vector3.UP * (_track.wall_height * 0.54))
+	return Transform3D(basis, along.origin + Vector3.UP * (track.wall_height * 0.54))
 
 
 # --- Gantry and bales ----------------------------------------------------------

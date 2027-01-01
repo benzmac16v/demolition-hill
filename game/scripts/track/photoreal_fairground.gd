@@ -257,6 +257,20 @@ static func park(fair: Node3D, title: String, cars: Array[Array], rng: RandomNum
 		# Until the last of them has swapped.
 		near.visibility_range_end = CAR_SWAP + near.get_aabb().size.length() * 0.5
 		fair.add_child(near)
+	if not cars.is_empty():
+		fair.add_child(_under_cars(title, cars))
+
+
+## The dark under each of `cars`, on the ground.
+static func _under_cars(title: String, cars: Array[Array]) -> MultiMeshInstance3D:
+	const ROUND := 1.3  # times the car's own size
+	var places: Array[Transform3D] = []
+	for car: Array in cars:
+		var size := PhotorealFair.model("parked_%s_far" % car[0]).get_aabb().size
+		places.append((car[1] as Transform3D).translated_local(Vector3.UP * 0.015).scaled_local(Vector3(size.x * ROUND, 1.0, size.z * ROUND)))
+	var node := many(title + "_under", PhotorealFair.under_car(), places)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
 
 
 static func _cars(node_name: String, model: String, cars: Array) -> MultiMeshInstance3D:
@@ -426,12 +440,7 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 	for title: String in places:
 		var at: Array[Transform3D] = []
 		at.assign(places[title])
-		var some := many("Back_" + title, PhotorealFair.model(title) if ResourceLoader.exists(PhotorealFair.FOLDER + "models/%s.glb" % title) else PhotorealFair.prop(title), at)
-		if title == "lot_lamp" and lamps > 0.0:
-			some.multimesh.mesh = some.multimesh.mesh.duplicate()
-			for i in some.multimesh.mesh.get_surface_count():
-				if PhotorealFair.made_of(some.multimesh.mesh, i) == "tent_lamp":
-					some.multimesh.mesh.surface_set_material(i, _lamp(Color(1.0, 0.72, 0.4), 9.0 * lamps))
+		var some := stock("Back_" + title, title, at, lamps)
 		# Small things are gone in the grass long before trailers are.
 		some.visibility_range_end = 260.0 if title in ["box_trailer", "toilet"] else 130.0
 		fair.add_child(some)
@@ -455,6 +464,17 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 	runs.visibility_range_end = 60.0
 	runs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fair.add_child(runs)
+
+
+## Any number of one model or scanned prop; `lamps` lights the work lamps.
+static func stock(node_name: String, title: String, at: Array[Transform3D], lamps: float) -> MultiMeshInstance3D:
+	var some := many(node_name, PhotorealFair.model(title) if ResourceLoader.exists(PhotorealFair.FOLDER + "models/%s.glb" % title) else PhotorealFair.prop(title), at)
+	if title == "lot_lamp" and lamps > 0.0:
+		some.multimesh.mesh = some.multimesh.mesh.duplicate()
+		for i in some.multimesh.mesh.get_surface_count():
+			if PhotorealFair.made_of(some.multimesh.mesh, i) == "tent_lamp":
+				some.multimesh.mesh.surface_set_material(i, _lamp(Color(1.0, 0.72, 0.4), 9.0 * lamps))
+	return some
 
 
 ## One laying out of a lot, as [thing, where] each: as it's written down or the

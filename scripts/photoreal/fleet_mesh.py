@@ -33,7 +33,7 @@ def bumpers():
     section = pressed_section(0.080)
     bumper(-1, 2.720, 0.975, 0.20, -0.215, section, strip=0.008, guards=(0.335,), filler=0.085, turn=(0.640, -0.100, 0.070), lit=False)
     bumper(1, 2.720, 0.975, 0.20, -0.215, section, strip=0.008, guards=(0.335,), filler=0.085)
-    number_plate(parts["RearBumper"], [0.0, 0.048, 2.592])
+    number_plate(parts["Fittings"], S.face(1)(np.array([0.0]), np.array([0.048]))[0] + [0, 0, 0.020])
 
 
 def front():

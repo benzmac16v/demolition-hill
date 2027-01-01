@@ -160,3 +160,22 @@ func test_glow_never_spreads_wide_round_the_lamps() -> void:
 		for level in [5, 6]:
 			assert_true(env.get_glow_level(level) == 0.0, "halos at level %d" % level)
 		round_node.free()
+
+
+func test_photoreal_look_under_cloud_keeps_the_shade_as_light_as_without_it() -> void:
+	# Arrange
+	var before := Photoreal.by_default
+	var plain := []
+	var photoreal := []
+
+	# Act
+	for daytime: int in Conditions.Daytime.values():
+		for weather: int in [Conditions.Weather.RAIN, Conditions.Weather.FOG]:
+			Photoreal.by_default = false
+			plain.append(Conditions.look(daytime, weather).ambient)
+			Photoreal.by_default = true
+			photoreal.append(Conditions.look(daytime, weather).ambient)
+	Photoreal.by_default = before
+
+	# Assert
+	assert_true(photoreal == plain, "%s, not %s" % [photoreal, plain])

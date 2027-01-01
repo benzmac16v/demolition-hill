@@ -44,7 +44,7 @@ def bumpers():
     section = pressed_section(0.074)
     bumper(-1, 2.725, 0.965, 0.24, -0.230, section, strip=0.004, guards=(0.265,), guard_high=0.180, bow=0.020, filler=0.105)
     bumper(1, 2.725, 0.970, 0.24, -0.230, section, strip=0.004, guards=(0.300,), guard_high=0.180, filler=0.105)
-    number_plate(parts["RearBumper"], [0.0, 0.050, 2.562])
+    number_plate(parts["Fittings"], S.face(1)(np.array([0.0]), np.array([0.050]))[0] + [0, 0, 0.026])
     # Fog lamps hang under the front one.
     for side_ in (-1, 1):
         at = np.array([0.520 * side_, -0.352, -2.640])

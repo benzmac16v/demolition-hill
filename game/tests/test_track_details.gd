@@ -44,6 +44,38 @@ func test_berms_stay_low_and_against_their_wall() -> void:
 	track.free()
 
 
+func test_scanned_berms_stay_lower_than_anything_to_hit() -> void:
+	var track := _track()
+	var half := track.track_width * 0.5
+	for side: float in [1.0, -1.0]:
+		var berm := TrackDetails.OUTER_BERM if side > 0.0 else TrackDetails.INNER_BERM
+		var arrays := berm.mesh(track, half * side, -side).surface_get_arrays(0)
+		var highest := 0.0
+		var lowest := INF
+		for vertex in arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+			var spot := track.track_coords(vertex)
+			var above := vertex.y - track.point_at(spot.x, spot.y).y
+			highest = maxf(highest, above)
+			lowest = minf(lowest, above)
+			if spot.y * side < half - 1.9 or spot.y * side > half + 0.05:
+				assert_true(false, "a heap %.2f m from the middle of the track" % spot.y)
+				break
+		assert_true(highest < 0.3 and highest > 0.1, "heaps up to %.2f m high" % highest)
+		assert_true(lowest >= 0.0, "a heap %.2f m under the track" % lowest)
+		for normal in arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array:
+			if normal.y <= 0.0:
+				assert_true(false, "a heap faces down")
+				break
+	track.free()
+
+
+func test_scanned_berm_runs_out_where_it_says() -> void:
+	var berm := TrackDetails.OUTER_BERM
+	for i in 50:
+		var foot := Vector2(i * 3.7, i * 1.3)
+		assert_true(is_zero_approx(berm.rise(foot, foot, berm.reach(foot))), "a step at the edge of the heap at %s" % foot)
+
+
 func test_wall_signs_face_the_track() -> void:
 	# Arrange
 	var track := _track()

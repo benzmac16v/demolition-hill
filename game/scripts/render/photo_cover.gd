@@ -33,6 +33,9 @@ const WEEDS := Vector4(-2.0, -1.0, 24.0, 36.0)
 const ROUGH := Vector4(-2.0, -1.0, 115.0, 160.0)
 const ROUGH_PER_M2 := 1.1
 const ROUGH_PATCH := 96.0
+## Docks and the like, knee-high with a stalk of leaves: where it isn't mown.
+const DOCKS_PER_M2 := 0.3
+const DOCKS := Vector4(-2.0, -1.0, 55.0, 80.0)
 ## How far outside the walls it grows, and from where on it gets sparse.
 const BELT := 46.0
 const BELT_THINS := 14.0
@@ -56,10 +59,12 @@ static var _models := {}
 
 var _materials := {}
 var _snowy := false
+var _infield: PhotorealInfield
 var _patch := PATCH
 ## By which piece of ROUGH_PATCH metres: what grows too thinly for small ones.
 var _rough := {}
 var _weeds := {}
+var _docks := {}
 
 
 static func model(title: String) -> Mesh:
@@ -73,8 +78,10 @@ static func model(title: String) -> Mesh:
 
 ## The infield and the ground outside the walls.
 ## In snow only dry tufts here and there stick out.
-func build(track: RaceTrack, snowy := false) -> void:
+## `infield`: where it's been driven and walked on.
+func build(track: RaceTrack, snowy := false, infield: PhotorealInfield = null) -> void:
 	_snowy = snowy
+	_infield = infield
 	_patch = PATCH_IN_SNOW if snowy else PATCH
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -88,6 +95,8 @@ func build(track: RaceTrack, snowy := false) -> void:
 		(_material("far", "grass", FAR, 0.14, 0.88)).set_shader_parameter("half_ends", HALF_ENDS)
 	_plant_pieces("Rough", _tall_tuft(), _rough, _material("rough", "grass", ROUGH, 0.5, 0.72), ROUGH.w)
 	_plant_pieces("Weeds", model("Weed"), _weeds, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
+	if not snowy:
+		_plant_pieces("Docks", _dock(), _docks, _material("docks", "dandelion", DOCKS, 0.9, 0.62), DOCKS.w)
 
 
 static func _add(pieces: Dictionary, place: Transform3D, tint: Color) -> void:
@@ -136,8 +145,20 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 			size *= lerpf(0.5, 1.5, smoothstep(0.3, 0.7, SurfaceMaterials.macro_at(flat * 0.24)))
 			var lush := smoothstep(0.36, 0.64, SurfaceMaterials.macro_at(flat * 0.021 + Vector2(0.6, 0.3)))
 			tint *= Color(lerpf(1.16, 0.78, lush), lerpf(1.06, 0.88, lush), lerpf(0.9, 0.85, lush), 1.0)
-			tint *= mown(at, track)
-			if rng.randf() < ROUGH_PER_M2 / FAR_PER_M2 * unmown(flat, absf(track.track_coords(at).y) - reach):
+			var wild := unmown(flat, absf(track.track_coords(at).y) - reach)
+			tint *= mown(at, track).lerp(Color.WHITE, minf(1.0, wild * 2.0))
+			# Each clump its own kind of grass: bluish, yellow-green, or brown
+			# with seed.
+			var kind := SurfaceMaterials.macro_at(flat * 0.47 + Vector2(0.3, 0.8))
+			tint *= Color(0.8, 0.95, 1.1).lerp(Color(1.1, 1.02, 0.76), smoothstep(0.38, 0.62, kind))
+			dry = clampf(dry + 0.45 * smoothstep(0.62, 0.74, kind) + 0.15 * wild, 0.0, 1.0)
+			tint.a = dry
+			size *= 1.0 + 0.75 * wild
+			if rng.randf() < DOCKS_PER_M2 / FAR_PER_M2 * (0.1 + wild) * (1.0 + 2.0 * smoothstep(0.5, 0.9, worn)):
+				var tall := rng.randf_range(0.5, 1.2)
+				_add(_docks, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(tall, tall, tall)), at),
+					Color(bright * 1.05, bright, bright * 0.9, 0.35 * rng.randf() * rng.randf()))
+			if rng.randf() < ROUGH_PER_M2 / FAR_PER_M2 * wild:
 				var high := rng.randf_range(0.55, 1.25)
 				_add(_rough, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(high, high, high)), at),
 					Color(tint.r, tint.g, tint.b, clampf(dry + rng.randf_range(0.1, 0.65), 0.0, 1.0)))
@@ -165,8 +186,13 @@ func rooted(track: RaceTrack, at: Vector3, rng: RandomNumberGenerator) -> Vector
 		return NOWHERE
 	var inside := track.infield_depth(at)
 	if inside >= 0.0:
-		var edge := smoothstep(0.82, 1.0, 1.0 - clampf(inside / 40.0, 0.0, 1.0)) * 0.75
-		return Vector4(at.x, 0.02, at.z, wear_at(at, PhotoGround.INFIELD_WORN) + edge)
+		var worn := wear_at(at, PhotoGround.INFIELD_WORN)
+		if inside < 7.0:
+			worn += edge_wear(inside, SurfaceMaterials.macro_at(Vector2(at.x, at.z) * 0.15 + Vector2(0.2, 0.9)))
+		if _infield != null:
+			worn += _infield.wear_at(Vector2(at.x, at.z))
+		# Nothing drives or mows right along the wall.
+		return Vector4(at.x, 0.02, at.z, minf(worn, lerpf(0.45, worn, smoothstep(0.35, 0.8, beyond))))
 	if rng.randf() < smoothstep(BELT_THINS, BELT, beyond):
 		return NOWHERE  # ever sparser, so there's no line where it ends
 	var ground := track.point_at(coords.x, coords.y)
@@ -175,10 +201,16 @@ func rooted(track: RaceTrack, at: Vector3, rng: RandomNumberGenerator) -> Vector
 	return Vector4(at.x, ground.y, at.z, wear_at(at, 0.24 if ground.y > 0.03 else 0.62))
 
 
+## The clay thrown over the wall keeps a ragged strip behind it bare, `inside`
+## metres from it; the same as in ground_photo.gdshader.
+static func edge_wear(inside: float, small: float) -> float:
+	return smoothstep(4.5, 0.3, inside + (small - 0.5) * 5.0) * 0.5
+
+
 ## How likely tall grass stands at `flat`: along the walls, `beyond` metres from
 ## them, where a mower can't get, and in patches further off.
 static func unmown(flat: Vector2, beyond: float) -> float:
-	var patchy := smoothstep(0.52, 0.66, SurfaceMaterials.macro_at(flat * 0.0135 + Vector2(0.15, 0.45)))
+	var patchy := smoothstep(0.555, 0.585, SurfaceMaterials.macro_at(flat * 0.0135 + Vector2(0.15, 0.45)) + (SurfaceMaterials.macro_at(flat * 0.11) - 0.5) * 0.05)
 	var ragged := SurfaceMaterials.macro_at(flat * 0.11)
 	return clampf(patchy * smoothstep(0.3, 0.6, ragged) + smoothstep(1.3, 0.35, beyond) * (0.35 + ragged), 0.0, 1.0)
 
@@ -285,6 +317,55 @@ static func _tall_tuft() -> Mesh:
 				_stand(st, on, root, Vector3.RIGHT.rotated(Vector3.UP, turn + side * PI * 0.5) * wide * 0.5, Vector3.UP * tall + lean)
 		_models["tuft"] = st.commit()
 	return _models["tuft"]
+
+
+## A weed gone up into a stalk: large leaves at its foot, ever smaller ones up
+## the stem, and a spike of rusty seed on top. Made of the scanned dandelion's
+## leaves and stem.
+static func _dock() -> Mesh:
+	const LEAVES := [Rect2(0.02, 0.22, 0.145, 0.7), Rect2(0.2, 0.18, 0.19, 0.6)]
+	const STEM := Rect2(0.36, 0.4, 0.6, 0.05)
+	const WITHERED := Rect2(0.15, 0.68, 0.15, 0.3)
+	if not _models.has("dock"):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 8
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for stalk in 2:
+			var root := Vector3(0.05 * stalk, -0.01, 0.03 * stalk)
+			var top := root + Vector3(rng.randf_range(-0.12, 0.12), 0.85 - 0.25 * stalk, rng.randf_range(-0.12, 0.12))
+			for side in 2:
+				var across := Vector3.RIGHT.rotated(Vector3.UP, side * PI * 0.5) * 0.007
+				_quad(st, [root - across, top - across, top + across, root + across], STEM, true)
+			for i in 11:
+				var t := i / 11.0
+				var from := root.lerp(top, t * 0.8)
+				var out := Vector3.RIGHT.rotated(Vector3.UP, i * 2.4 + rng.randf_range(-0.3, 0.3))
+				var long := lerpf(0.34, 0.09, t) * rng.randf_range(0.8, 1.15)
+				var wide := out.cross(Vector3.UP) * long * 0.17
+				var middle := from + out * long * 0.55 + Vector3.UP * long * lerpf(0.5, 0.3, t)
+				var tip := from + out * long + Vector3.UP * long * lerpf(0.25, 0.1, t)
+				var on: Rect2 = LEAVES[i % 2]
+				# Bent over in the middle, its tip at the top of the picture.
+				_quad(st, [from - wide, middle - wide, middle + wide, from + wide], Rect2(on.position.x, on.position.y + on.size.y * 0.5, on.size.x, on.size.y * 0.5))
+				_quad(st, [middle - wide, tip - wide, tip + wide, middle + wide], Rect2(on.position.x, on.position.y, on.size.x, on.size.y * 0.5))
+			for i in 5:
+				var from := root.lerp(top, 0.72 + i * 0.06)
+				var across := Vector3.RIGHT.rotated(Vector3.UP, i * 1.3) * (0.035 - i * 0.004)
+				_quad(st, [from - across, from - across + Vector3.UP * 0.1, from + across + Vector3.UP * 0.1, from + across], WITHERED)
+		_models["dock"] = st.commit()
+	return _models["dock"]
+
+
+## Four corners from the lower left round over the top, with the piece `on` of
+## the picture upright on them, or lying on its side.
+static func _quad(st: SurfaceTool, corners: Array, on: Rect2, lying := false) -> void:
+	for k: int in [0, 1, 2, 0, 2, 3]:
+		var u := 1.0 if k >= 2 else 0.0
+		var v := 0.0 if k in [1, 2] else 1.0
+		st.set_normal(Vector3.UP)
+		st.set_uv(on.position + on.size * (Vector2(1.0 - v, u) if lying else Vector2(u, v)))
+		st.add_vertex(corners[k])
 
 
 ## A card at `root`, `across` its half width, with the piece `on` of the picture.

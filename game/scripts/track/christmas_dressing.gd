@@ -109,25 +109,25 @@ static func dress_truck(truck: Node3D) -> void:
 
 ## Where the big tree has most room: the middle of the widest bit of infield,
 ## or outside an arena.
-func _tree_place() -> Vector3:
-	var bounds := _track.bounds()
+static func tree_place(track: RaceTrack) -> Vector3:
+	var bounds := track.bounds()
 	var best := Vector3.ZERO
 	var most := 0.0
 	for x in range(int(bounds.position.x), int(bounds.end.x), 3):
 		for z in range(int(bounds.position.y), int(bounds.end.y), 3):
-			var depth := _track.infield_depth(Vector3(x, 0.0, z))
+			var depth := track.infield_depth(Vector3(x, 0.0, z))
 			if depth > most:
 				most = depth
 				best = Vector3(x, 0.0, z)
 	if most > 5.0:
 		return best
-	return Vector3(bounds.get_center().x, 0.0, bounds.end.y + _track.track_width * 0.5 + 24.0)
+	return Vector3(bounds.get_center().x, 0.0, bounds.end.y + track.track_width * 0.5 + 24.0)
 
 
 func _build_big_tree(lit: bool) -> void:
 	var tree := Node3D.new()
 	tree.name = "ChristmasTree"
-	tree.position = _tree_place()
+	tree.position = tree_place(_track)
 	add_child(tree)
 	var photo := Photoreal.on("ground")
 	if photo:
