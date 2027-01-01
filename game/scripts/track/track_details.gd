@@ -198,11 +198,12 @@ static func _lump() -> ArrayMesh:
 
 # --- Walls ------------------------------------------------------------------
 
-## Signs along the straights: all of the walls facing the public, fewer inside.
-func _build_signs() -> void:
-	var half := _track.track_width * 0.5
+## Where signs go along the straights: all of the walls facing the public,
+## fewer inside.
+static func wall_signs(track: RaceTrack) -> Array[Transform3D]:
+	var half := track.track_width * 0.5
 	var places: Array[Transform3D] = []
-	for stretch in _track.stretches():
+	for stretch in track.stretches():
 		if stretch[2] != 0.0:
 			continue
 		var spacing := SIGN_SIZE.x + 2.2
@@ -211,9 +212,34 @@ func _build_signs() -> void:
 		for i in count:
 			var at: float = stretch[0] + first + i * spacing
 			for side in [1.0, -1.0]:
-				if (_track.faces_out(at, side) or i % 2 == 0) and _track.has_wall(at - SIGN_SIZE.x * 0.5, side) \
-						and _track.has_wall(at + SIGN_SIZE.x * 0.5, side):
-					places.append(_sign_transform(at, side * (half - 0.012), side > 0.0))
+				if (track.faces_out(at, side) or i % 2 == 0) and track.has_wall(at - SIGN_SIZE.x * 0.5, side) \
+						and track.has_wall(at + SIGN_SIZE.x * 0.5, side):
+					places.append(_sign_transform(track, at, side * (half - 0.012), side > 0.0))
+	return places
+
+
+## Whether sign `i` is a board screwed to the wall in the photoreal trial; the
+## others are painted on the concrete.
+static func is_board(i: int) -> bool:
+	return fposmod(i * 0.618034 + 0.13, 1.0) < PhotorealWalls.BOARDS
+
+
+## The painted ones: {"at", "row" in the picture of them all, "age" 0-1}.
+static func lettered(track: RaceTrack) -> Array[Dictionary]:
+	var signs: Array[Dictionary] = []
+	var places := wall_signs(track)
+	for i in places.size():
+		if not is_board(i):
+			signs.append({"at": places[i].origin, "row": _row_of(i), "age": 0.2 + 0.7 * fposmod(i * 0.381966, 1.0)})
+	return signs
+
+
+static func _row_of(i: int) -> int:
+	return 1 + (i * 3) % (SIGN_ROWS - 1)
+
+
+func _build_signs() -> void:
+	var places := wall_signs(_track)
 	sign_places = places.duplicate()
 	var banner := _track.transform_at(0.0)
 	var on_gantry_from := places.size()
@@ -231,20 +257,25 @@ func _build_signs() -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
 	multimesh.mesh = quad
-	multimesh.instance_count = places.size()
+	var looks: Array[Color] = []
 	for i in places.size():
-		var on_gantry := i >= on_gantry_from
-		multimesh.set_instance_transform(i, places[i])
-		multimesh.set_instance_custom_data(i, Color(0.0, 0.0, 0.5) if on_gantry
-			else Color(1 + (i * 3) % (SIGN_ROWS - 1), _rng.randf_range(0.25, 0.9), _rng.randf()))
-	_add_multimesh("Signs", multimesh, PhotorealFair.signs(_track.wall_height) if PhotorealFair.on() else SurfaceMaterials.signs())
+		looks.append(Color(0.0, 0.0, 0.5) if i >= on_gantry_from else Color(_row_of(i), _rng.randf_range(0.25, 0.9), _rng.randf()))
+	var shown: Array = range(places.size())
+	if PhotorealFair.on():
+		# Most are paint on the wall itself.
+		shown = shown.filter(func(i: int) -> bool: return i >= on_gantry_from or is_board(i))
+	multimesh.instance_count = shown.size()
+	for k in shown.size():
+		multimesh.set_instance_transform(k, places[shown[k]])
+		multimesh.set_instance_custom_data(k, looks[shown[k]])
+	_add_multimesh("Signs", multimesh, PhotorealFair.signs(_track.wall_height, _track.paving) if PhotorealFair.on() else SurfaceMaterials.signs())
 
 
 ## On a wall, facing the track.
-func _sign_transform(distance: float, lateral: float, right: bool) -> Transform3D:
-	var along := _track.upright_at(distance, lateral)
+static func _sign_transform(track: RaceTrack, distance: float, lateral: float, right: bool) -> Transform3D:
+	var along := track.upright_at(distance, lateral)
 	var basis := along.basis.rotated(Vector3.UP, -PI * 0.5 if right else PI * 0.5)
-	return Transform3D(basis, along.origin + Vector3.UP * (_track.wall_height * 0.54))
+	return Transform3D(basis, along.origin + Vector3.UP * (track.wall_height * 0.54))
 
 
 # --- Gantry and bales ----------------------------------------------------------

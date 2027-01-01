@@ -404,6 +404,9 @@ def build_side():
         return np.vstack([[line[0, 0], low(line[0, 0])], line, [line[-1, 0], low(line[-1, 0])]])
     front_arch, rear_arch = footed(fa[1:-1], 0.032), footed(ra[1:-1], 0.032)
     lines += [(front_arch, False), (rear_arch, False)]
+    for fold in S.side_folds():
+        fold = clip(fold, 0.045)
+        lines.append((fold[S.arch_reach(fold[:, 0], fold[:, 1]) > 0.008], False))
     front_line = np.vstack([[S.DOOR_FRONT, low(S.DOOR_FRONT)], clip(door, 0.055), [S.DOOR_FRONT, high(S.DOOR_FRONT)]])
     gaps = [front_line]
     if S.DOOR_MIDDLE is not None:
@@ -486,6 +489,10 @@ def cowl(edges):
     for edge, end in edges:
         glass = S.cab_end(end, xs, S.deck_foot(end, xs)) - end * 0.03
         outline = np.concatenate([np.stack([xs, np.full(25, edge)], 1), np.stack([xs, glass], 1)[::-1]])
+        if edge > S.END:
+            # It rolls over the edge of the tail, and its sides have to as well.
+            down = np.linspace(glass[-1], edge, 14)[1:-1]
+            outline = np.concatenate([np.stack([xs, np.full(25, edge)], 1), np.stack([np.full(12, S.LID), down[::-1]], 1), np.stack([xs, glass], 1)[::-1], np.stack([np.full(12, -S.LID), down], 1)])
         skin("top", place, outline, [], up, lambda m: ["Body"] * len(m), swap=True)
 
 
@@ -753,7 +760,8 @@ def aerial(z, x):
     parts["WingFR"].take(whip)
 
 
-def build_mirror(z):
+def build_mirror(z, pair=False):
+    """The chrome one on the driver's door; a `pair` has its double on the right."""
     part = parts["MirrorL"]
     foot = S.side(np.array([z]), np.array([S.shoulder_height(z) + 0.02]))[0] * [-1, 1, 1]
     block(part, (0.045, 0.012, 0.085), foot + [0.004, 0.002, 0], CHROME, 0.005)
@@ -769,6 +777,9 @@ def build_mirror(z):
     ribbon(part, p, n, CHROME)
     q = at + np.stack([xs[:, 0] * 0.95, xs[:, 1] * 0.95, np.full(len(xs), 0.024)], 1)
     part.add(np.vstack([q, at + [0, 0, 0.024]]), np.tile([0, 0, 1.0], (len(q) + 1, 1)), [(i, (i + 1) % len(q), len(q)) for i in range(len(q))], (0.62, 0.64, 0.66, 0.8))
+    if pair:
+        parts["MirrorR"] = Part()
+        parts["MirrorR"].take(part, True)
 
 
 # --- Wheels: centred on their hub, X pointing out of the car --------------------------

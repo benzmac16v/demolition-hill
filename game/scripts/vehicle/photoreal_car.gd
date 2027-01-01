@@ -21,6 +21,8 @@ const CAB_SHADER := preload("res://shaders/car_interior_photo.gdshader")
 ## on door and roof, the height of the bumpers, and the wheel that goes with it.
 ## The van's sheet is laid out differently: `cab_sheet` is where the sides of its
 ## box are and `small_sheet` where its roof is, drawn smaller than the rest.
+## `capped` wheels are steel ones with a hub cap, `wood` is where a wagon has
+## printed wood: from which z, between which heights, how wide on the tailgate.
 const BODIES := {
 	CarBodyBuilder.Style.SEDAN: {"model": "sedan", "sheets": "sheet", "joints": Vector4(-1.03, -0.926, 0.25, 1.13), "heights": Vector4(0.36, 0.72, -1.5, 1.5),
 		"door_number": -0.33, "roof_number": 0.37, "bumper": -0.215, "wheel": "WheelCover", "stripes": 0.0},
@@ -29,6 +31,15 @@ const BODIES := {
 	CarBodyBuilder.Style.VAN: {"model": "van", "sheets": "van", "joints": Vector4(-1.86, -1.12, -0.19, -0.19), "heights": Vector4(0.40, 1.16, -1.6, 1.6),
 		"door_number": -0.655, "roof_number": 0.40, "bumper": -0.25, "wheel": "WheelSteel", "stripes": 0.0,
 		"two_tone": 0.0, "cab_sheet": Vector4(955, 3195, 4096, 4000), "small_sheet": Vector4(0, 2048, 1300, 2600), "small_scale": 0.4},
+	CarBodyBuilder.Style.COUPE: {"model": "coupe", "sheets": "coupe", "joints": Vector4(-0.65, -0.548, 0.826, 0.826), "heights": Vector4(0.44, 0.68, -1.46, 1.46),
+		"door_number": 0.13, "roof_number": 0.42, "bumper": -0.23, "wheel": "WheelRally", "stripes": 0.0},
+	CarBodyBuilder.Style.WAGON: {"model": "wagon", "sheets": "wagon", "joints": Vector4(-1.08, -0.976, 0.278, 1.18), "heights": Vector4(0.38, 0.76, -1.54, 1.54),
+		"door_number": -0.35, "roof_number": 0.19, "bumper": -0.218, "wheel": "WheelCover", "stripes": 0.0, "wood": Vector4(-2.42, -0.285, 0.128, 0.64),
+		"cab_sheet": Vector4(955, 3195, 4096, 4000), "small_sheet": Vector4(0, 2048, 950, 2600), "small_scale": 0.41},
+	CarBodyBuilder.Style.FLEET: {"model": "fleet", "sheets": "fleet", "joints": Vector4(-1.068, -0.963, 0.222, 1.12), "heights": Vector4(0.37, 0.73, -1.46, 1.46),
+		"door_number": -0.37, "roof_number": 0.37, "bumper": -0.215, "wheel": "WheelDish", "capped": true, "stripes": 0.0},
+	CarBodyBuilder.Style.HATCH: {"model": "hatch", "sheets": "hatch", "joints": Vector4(-0.808, -0.704, 0.496, 0.496), "heights": Vector4(0.39, 0.76, -1.2, 1.2),
+		"door_number": -0.11, "roof_number": 0.44, "bumper": -0.24, "wheel": "WheelCap", "capped": true, "stripes": 0.0},
 	TRUCK: {"model": "truck", "sheets": "truck", "joints": Vector4(-1.545, -1.345, 0.150, 0.376), "heights": Vector4(0.40, 1.19, -1.75, 1.75),
 		"wheel": "WheelSteel", "stripes": 0.0,
 		"cab_sheet": Vector4(1395, 995, 2895, 1675), "small_sheet": Vector4(2525, 0, 4096, 822), "small_scale": 0.73},
@@ -43,7 +54,7 @@ const MAPS := {"flakes": "flakes", "marks": "marks",
 const COVERS_LOST := 35
 
 ## Parts ray tracing does without: nothing shows whether they're there.
-const TOO_SMALL := ["FrontBumper/Lamps", "MirrorL/PaintTrim", "Exhaust/PaintTrim"]
+const TOO_SMALL := ["FrontBumper/Lamps", "MirrorL/PaintTrim", "MirrorR/PaintTrim", "Exhaust/PaintTrim"]
 
 ## Test hook: as if started with --photoreal=car.
 static var forced := false
@@ -97,13 +108,17 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	var span: float = p.half_width - 0.12
 	for bumper in [["FrontBumper", Car.Zone.FRONT, -half], ["RearBumper", Car.Zone.REAR, half]]:
 		var meshes: Array[MeshInstance3D] = [_part(style, "PaintTrim", bumper[0], kinds)]
-		if bumper[0] == "FrontBumper":
+		if bumper[0] == "FrontBumper" and has_mesh("FrontBumperLamps", style):
 			meshes.append(_lamps(style, "FrontBumperLamps"))
 		_piece(details, bumper[0], meshes, {"zone": bumper[1], "hinge": Vector3(span, made.bumper, bumper[2]), "reach": Vector3(-2.0 * span, 0.0, 0.0),
 			"axis": Vector3.BACK, "dangle_at": 50.0, "drop_at": 12.0, "max_angle": 1.0})
-	var mirror := mesh_of("MirrorL", style).get_aabb()
-	_piece(details, "MirrorL", [_part(style, "PaintTrim", "MirrorL", kinds)], {"zone": Car.Zone.LEFT, "hinge": Vector3(mirror.end.x, mirror.position.y, mirror.get_center().z),
-		"reach": Vector3(-0.12, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 70.0, "drop_at": 35.0, "max_angle": 1.75})
+	for mirror: String in ["MirrorL", "MirrorR"]:
+		if not has_mesh(mirror, style):
+			continue  # only later cars have one on the right
+		var box := mesh_of(mirror, style).get_aabb()
+		var left := mirror == "MirrorL"
+		_piece(details, mirror, [_part(style, "PaintTrim", mirror, kinds)], {"zone": Car.Zone.LEFT if left else Car.Zone.RIGHT, "hinge": Vector3(box.end.x if left else box.position.x, box.position.y, box.get_center().z),
+			"reach": Vector3(-0.12 if left else 0.12, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 70.0, "drop_at": 35.0, "max_angle": 1.75})
 	_piece(details, "Exhaust", [_part(style, "PaintTrim", "Exhaust", kinds)], {"zone": Car.Zone.REAR, "hinge": Vector3(0.55, -0.43, half - 0.4), "reach": Vector3(0.0, 0.0, 0.4),
 		"axis": Vector3.RIGHT, "dangle_at": 62.0, "drop_at": 25.0, "max_angle": 1.0})
 	for small: Node in details.find_children("*", "MeshInstance3D", true, false):
@@ -161,7 +176,7 @@ static func dress_wheels(car: Node3D) -> void:
 			continue
 		var look: Vector2 = tire.get_instance_shader_parameter("wheel_look")
 		# Covers fly off at the first good knock, and good wheels get sold.
-		var kept: bool = look.x > 0.5 and hash(str(car.name) + wheel) % 100 >= COVERS_LOST
+		var kept: bool = (look.x > 0.5 or made.get("capped", false)) and hash(str(car.name) + wheel) % 100 >= COVERS_LOST
 		tire.mesh = mesh_of(made.wheel, style) if kept and has_mesh(made.wheel, style) else mesh_of("WheelSteel")
 		tire.material_override = _wheel_material
 		# Modelled with its outside to the right.
@@ -179,7 +194,7 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 			made.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
 		for sheet: String in ["normal", "mask"]:
 			made.set_shader_parameter("sheet_" + sheet, load("%s%s_%s.png" % [FOLDER, look.sheets, sheet]))
-		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale"]:
+		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale", "wood"]:
 			if look.has(value):
 				made.set_shader_parameter(value, look[value])
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())

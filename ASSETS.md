@@ -26,8 +26,8 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/snow006/` | ambientCG | [Snow006](https://ambientcg.com/a/Snow006) | CC0 1.0 |
 | `game/assets/textures/snow010a/` | ambientCG | [Snow010A](https://ambientcg.com/a/Snow010A) | CC0 1.0 |
 | `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
-| `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py`, `muscle_mesh.py`, `van_mesh.py` and `truck_mesh.py` | CC-BY-SA 4.0 |
-| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb`, `coupe.glb`, `wagon.glb`, `fleet.glb`, `hatch.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py`, `muscle_mesh.py`, `van_mesh.py`, `truck_mesh.py`, `coupe_mesh.py`, `wagon_mesh.py`, `fleet_mesh.py` and `hatch_mesh.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png`, `coupe_normal.png`, `coupe_mask.png`, `wagon_normal.png`, `wagon_mask.png`, `fleet_normal.png`, `fleet_mask.png`, `hatch_normal.png`, `hatch_mask.png` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/flakes.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal009](https://ambientcg.com/a/PaintedMetal009) | CC0 1.0 |
 | `game/assets/photoreal/marks.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal004](https://ambientcg.com/a/PaintedMetal004), [PaintedMetal012](https://ambientcg.com/a/PaintedMetal012), [Scratches003](https://ambientcg.com/a/Scratches003), [Leaking001](https://ambientcg.com/a/Leaking001) | CC0 1.0 |
 | `game/assets/photoreal/rust.png`, `rust_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Rust005](https://ambientcg.com/a/Rust005) | CC0 1.0 |
@@ -72,6 +72,7 @@ Used only on the High preset. Scans were repacked by
 | `game/assets/photoreal/fair/textures/stalls.jpg` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/signs/signs.jpg` | This project | Drawn by `scripts/build-signs.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/models/` | This project | Made by `scripts/photoreal/build-fair-models.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/walls/` | This project | Made by `scripts/photoreal/build-wall-panels.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, clothes, hair and skins below, put together by `scripts/photoreal/build-crowd.py` (clothes hung by `drape.py`) and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped). `far.webp` and `far_detail.webp` are pictures of them, taken by `bake-crowd-views.gd` and `pack-crowd-views.py` | CC0 1.0 |
 
 What the people wear and are made of, all CC0 from the asset packs on the
