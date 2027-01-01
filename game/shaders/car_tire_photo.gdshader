@@ -20,6 +20,7 @@ instance uniform vec2 wheel_look = vec2(0.0);
 
 #include "res://shaders/include/tire_tread.gdshaderinc"
 #include "res://shaders/include/caked_snow.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 
 const float ROUND = 2.2;  // metres round the tyre
 
@@ -144,4 +145,5 @@ void fragment() {
 	bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.9, mud * 0.7);
 	NORMAL_MAP = vec3(clamp(bump, vec2(-0.95), vec2(0.95)) * 0.5 + 0.5, 1.0);
 	AO_LIGHT_AFFECT = 0.6;
+	IRRADIANCE = ground_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }

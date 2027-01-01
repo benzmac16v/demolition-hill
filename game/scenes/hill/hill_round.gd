@@ -192,6 +192,8 @@ func _ready() -> void:
 	_overlay.setup(self)
 	if Settings.ray_traced():
 		_rays = RayLighting.attach(self, $WorldEnvironment)
+	if _rays == null and Settings.ultra() and Photoreal.ultra() and Photoreal.on("light"):
+		GroundLight.attach(self, _track, ($WorldEnvironment as WorldEnvironment).environment, $Sun)
 	add_child(CameraEffects.new($WorldEnvironment))
 	var samples: Array[Node3D] = []
 	if arcade_show != null:

@@ -5,6 +5,7 @@
 #include "res://shaders/include/weather.gdshaderinc"
 #include "res://shaders/include/body_twist.gdshaderinc"
 #include "res://shaders/include/caked_snow.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 
 uniform sampler2D sheet_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D sheet_mask : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -1018,6 +1019,7 @@ void fragment() {
 #endif
 	AO = mask.r;
 	AO_LIGHT_AFFECT = 0.45;
+	IRRADIANCE = ground_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (!FRONT_FACING) {
 		// The back of the panel: old primer, seam sealer and grime.
 		vec3 back = mix(vec3(0.085, 0.08, 0.072) * mix(0.6, 1.1, fine), rust_color * 0.5, smoothstep(0.45, 0.75, mid) * 0.6);

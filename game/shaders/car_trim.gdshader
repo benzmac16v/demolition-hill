@@ -5,6 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/body_twist.gdshaderinc"
 #include "res://shaders/include/caked_snow.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 
 instance uniform vec2 body_twist = vec2(0.0);
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
@@ -24,6 +25,7 @@ void fragment() {
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.25;
+	IRRADIANCE = ground_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (snow > 0.0) {
 		vec3 n = abs(local_normal);
 		vec2 at = n.x > n.y && n.x > n.z ? local_pos.zy : (n.y > n.z ? local_pos.xz : local_pos.xy);
