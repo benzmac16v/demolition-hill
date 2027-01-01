@@ -11,6 +11,7 @@ extends RefCounted
 const TRUCK := -2
 const FOLDER := "res://assets/photoreal/"
 const SHADER := preload("res://shaders/car_paint_photo.gdshader")
+const SHADER_ULTRA := preload("res://shaders/car_paint_ultra.gdshader")
 const LAMP_SHADER := preload("res://shaders/car_lamp_photo.gdshader")
 const WHEEL_SHADER := preload("res://shaders/car_tire_photo.gdshader")
 const CAB_SHADER := preload("res://shaders/car_interior_photo.gdshader")
@@ -77,9 +78,12 @@ const TOO_SMALL := ["FrontBumper/Lamps", "MirrorL/PaintTrim", "MirrorR/PaintTrim
 
 ## Test hook: as if started with --photoreal=car.
 static var forced := false
+## Test hook: as if started with --ultra=1.
+static var forced_ultra := false
 static var _meshes := {}     # model -> {name: ArrayMesh}
 static var _reading: Array[String] = []  # files, see prepare()
-static var _materials := {}  # [style, paint job or null] -> ShaderMaterial
+static var _materials := {}  # [style, paint job or null, for Ultra] -> ShaderMaterial
+static var _lamplight := 0.0  # see under_lamps()
 static var _lamp_material: ShaderMaterial
 static var _wheel_material: ShaderMaterial
 static var _cab_material: ShaderMaterial
@@ -162,6 +166,35 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 		RunningGear.install(details, p, arch, absf(car.get_wheel_transform(0).origin.x), rng)
 
 
+static func ultra() -> bool:
+	return forced_ultra or Photoreal.ultra()
+
+
+## What a car with this number has been through: how much sun, how much shine is
+## left, how wide its rust has spread and whose hand painted the numbers, each
+## 0 to 1, and as `seed` (0 to 10) where all of it is. Goes by nothing but what
+## every player's game knows about the car, and is the same from round to round.
+static func history(number: int, style: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([number, style, "history"])
+	# A few are nearly sound and a few nearly gone.
+	return {"seed": rng.randf() * 10.0, "life": Vector4(rng.randf(), rng.randf(), rng.randf(), rng.randf())}
+
+
+## Gives a built car its history. One for the whole car: its cab was there too.
+static func live(car: Node, number: int, style: int) -> void:
+	var past := history(number, style)
+	var metal := CarBodyBuilder.panels_of(car)
+	for path: NodePath in [^"Body", ^"Cabin", ^"Details/PaintTrim", ^"Details/FrontBumper/PaintTrim", ^"Details/RearBumper/PaintTrim"]:
+		var part := car.get_node_or_null(path) as MeshInstance3D
+		if part != null:
+			metal.append(part)
+	for part in metal:
+		part.set_instance_shader_parameter("seed", past.seed)
+		part.set_instance_shader_parameter("rust_amount", lerpf(0.1, 0.7, (past.life as Vector4).z))
+		part.set_instance_shader_parameter("history", past.life)
+
+
 ## The tow truck. Nothing dents it and nothing comes off it, so it's a few big
 ## pieces: far fewer to draw than the generated one.
 static func build_truck(car: Node3D, body: MeshInstance3D, cabin: MeshInstance3D, details: Node3D, p: Dictionary, arch: Vector4, rng: RandomNumberGenerator) -> void:
@@ -206,11 +239,11 @@ static func dress_wheels(car: Node3D) -> void:
 
 ## The material all of a style's metal is drawn with; `art` is a paint job's sheet.
 static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN) -> ShaderMaterial:
-	var key := [style, art]
+	var key := [style, art, ultra()]
 	if not _materials.has(key):
 		var look: Dictionary = BODIES[style]
 		var made := ShaderMaterial.new()
-		made.shader = SHADER
+		made.shader = SHADER_ULTRA if ultra() else SHADER
 		for map: String in MAPS:
 			made.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
 		for sheet: String in ["normal", "mask"]:
@@ -218,6 +251,8 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale", "wood", "lid"]:
 			if look.has(value):
 				made.set_shader_parameter(value, look[value])
+		if ultra():
+			made.set_shader_parameter("lamplit", _lamplight)
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		made.set_shader_parameter("plate_glyphs", load(FOLDER + "plate.png"))
 		made.set_shader_parameter("digits", load("res://assets/textures/numbers/digits.png"))
@@ -225,6 +260,14 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 			made.set_shader_parameter("art", art)
 		_materials[key] = made
 	return _materials[key]
+
+
+## Tells Ultra's paint how much of this round's light is floodlights, 0 to 1.
+static func under_lamps(share: float) -> void:
+	_lamplight = share
+	for made: ShaderMaterial in _materials.values():
+		if made.shader == SHADER_ULTRA:
+			made.set_shader_parameter("lamplit", share)
 
 
 ## What else of a modelled car takes the mud and snow, by its path from the car:
@@ -249,7 +292,8 @@ static func covers_of(car: Node3D) -> Array[MeshInstance3D]:
 
 static func forget_art(art: Texture2D) -> void:
 	for style: int in BODIES:
-		_materials.erase([style, art])
+		_materials.erase([style, art, false])
+		_materials.erase([style, art, true])
 
 
 static func lamp_material() -> ShaderMaterial:

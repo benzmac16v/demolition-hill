@@ -60,6 +60,7 @@ func _ready() -> void:
 	CarLights.haze = [0.0, 0.4, 1.0][weather]
 	CarEffects.raining = _track.is_raining() and not _snowy()
 	RenderingServer.global_shader_parameter_set("dh_wet", 1.0 if CarEffects.raining else 0.0)
+	PhotorealCar.under_lamps(_look.lamps)
 	_set_sky()
 	# Ground for sparks and debris particles to bounce on.
 	var floor_collision := GPUParticlesCollisionBox3D.new()

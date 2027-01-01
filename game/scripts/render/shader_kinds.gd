@@ -8,6 +8,8 @@ class_name ShaderKinds
 const PATH := "res://assets/shader_kinds.json"
 ## What the photoreal trial draws besides; nobody else has to wait for it.
 const PHOTOREAL_PATH := "res://assets/shader_kinds_photoreal.json"
+## Shaders in that list with a richer one in their place on Ultra.
+const ULTRA_INSTEAD := {"res://shaders/car_paint_photo.gdshader": "res://shaders/car_paint_ultra.gdshader"}
 ## Settings of a material that don't change its shader.
 const IGNORED := ["render_priority", "resource_local_to_scene", "stencil_reference"]
 const MATERIALS := ["StandardMaterial3D", "ORMMaterial3D", "ParticleProcessMaterial"]
@@ -21,8 +23,15 @@ const CREW := "crew"
 const CUSTOM := [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]
 
 
-static func all(photoreal := Photoreal.PARTS.any(Photoreal.on)) -> Array:
-	return _read(PATH) + (_read(PHOTOREAL_PATH) if photoreal else [])
+static func all(photoreal := Photoreal.PARTS.any(Photoreal.on), ultra := Photoreal.ultra()) -> Array:
+	return _read(PATH) + (_read(PHOTOREAL_PATH).map(_swapped.bind(ultra)) if photoreal else [])
+
+
+## A kind as Ultra draws it, where that's with another shader.
+static func _swapped(kind: Dictionary, ultra: bool) -> Dictionary:
+	if ultra and ULTRA_INSTEAD.has(kind.material.get("shader", "")):
+		kind.material.shader = ULTRA_INSTEAD[kind.material.shader]
+	return kind
 
 
 static func _read(path: String) -> Array:
