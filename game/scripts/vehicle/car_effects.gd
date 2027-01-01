@@ -30,6 +30,13 @@ const SNOW_COLOR := Color(0.84, 0.94, 1.0, 0.14)
 ## This much of it is fine enough to hang, and not for long.
 const HANGING_SNOW := 0.2
 const SNOW_LIFETIME := 1.1
+## Share of the tread's speed that loose snow leaves with: it crumbles off the
+## tyre, and the air under the car carries it along for a bit.
+const SNOW_DRAG := 0.4
+## Snow is looser than clay: this much more of it comes off.
+const SNOW_CLUMPS := 1.7
+const HAZE_CARRIED := 0.25
+const SNOW_CARRIED := 0.6
 const SNOW_SINKS := Vector3(0.0, -1.8, 0.0)
 const SNOW_SHADES := [Color(0.62, 0.68, 0.76), Color(0.92, 0.95, 1.0)]
 const BIGGEST_CLOD := 2.3
@@ -61,6 +68,13 @@ var _battered := Vector2.ZERO
 ## What the haze behind the car is made of just now.
 var _haze_color := DUST_COLOR
 var _throws_snow := false
+## Where the tyres throw from, and which way: driving on, and in reverse.
+var _points: ImageTexture
+var _aims: Array[ImageTexture] = []
+var _reversing := false
+## Whether the points were read with the car standing on its wheels: until
+## then they hang at the end of their springs.
+var _standing := false
 ## Seconds dust hangs, and what lifts it.
 var _dust_lifetime := 0.0
 var _dust_lift := Vector3.ZERO
@@ -106,6 +120,7 @@ func _ready() -> void:
 	_car = get_parent() as DHVehicle
 	if _car == null:
 		return
+	_read_tyres()
 	_dust = _make_dust()
 	add_child(_dust)
 	_dust_lifetime = _dust.lifetime
@@ -155,16 +170,21 @@ func _process(delta: float) -> void:
 		smoke = maxf(smoke, thrown.z)
 		spin = maxf(spin, absf(slip.x))
 	if snowy:
-		mud = maxf(mud, dust)
+		mud = maxf(mud, dust * SNOW_CLUMPS)
 		dust *= HANGING_SNOW
+	if not _standing and range(WHEELS).all(_car.is_wheel_in_contact):
+		_standing = true
+		_read_tyres()
 	if mud > 0.05 and snowy != _throws_snow:
 		_throw_snow(snowy)
 	if mud > 0.05:
 		# Mud leaves the tread at the speed the tread is turning.
 		var tread := clampf(maxf(speed * (1.0 + minf(spin, 1.0)), minf(spin, 1.5) * 6.0), 1.5, FASTEST_THROW)
-		var back := -1.0 if _car.get_forward_speed() < -0.5 else 1.0
-		_aim_mud(_clods, tread, back, 0.2, 0.75)
-		_aim_mud(_spatter, tread, back, 0.15, 0.7)
+		_face(_car.get_forward_speed() < -0.5)
+		if snowy:
+			tread *= SNOW_DRAG
+		_aim_mud(_clods, tread, 0.2, 0.75)
+		_aim_mud(_spatter, tread, 0.15, 1.3 if snowy else 0.7)
 	_run(_clods, mud)
 	_run(_spatter, mud)
 	var haze := maxf(dust, smoke)
@@ -182,6 +202,7 @@ func _throw_snow(snow: bool) -> void:
 	(_clods.process_material as ParticleProcessMaterial).scale_max = 1.5 if snow else BIGGEST_CLOD
 	(_clods.process_material as ParticleProcessMaterial).color_initial_ramp = _between(SNOW_SHADES if snow else CLOD_SHADES)
 	(_spatter.process_material as ParticleProcessMaterial).color_initial_ramp = _between(SNOW_SHADES if snow else SPATTER_SHADES)
+	(_dust.process_material as ParticleProcessMaterial).inherit_velocity_ratio = SNOW_CARRIED if snow else HAZE_CARRIED
 	_dust.lifetime = SNOW_LIFETIME if snow else _dust_lifetime
 	(_dust.process_material as ParticleProcessMaterial).gravity = SNOW_SINKS if snow else _dust_lift
 
@@ -303,9 +324,8 @@ static func thrown_up(surface: int, speed: float, slip: Vector2, rain := false) 
 	return Vector3(minf(work * MUDDINESS[surface], 1.0), minf(work * dry, 1.0) * 0.6, 0.0)
 
 
-static func _aim_mud(particles: GPUParticles3D, tread: float, back: float, slowest: float, fastest: float) -> void:
+static func _aim_mud(particles: GPUParticles3D, tread: float, slowest: float, fastest: float) -> void:
 	var process := particles.process_material as ParticleProcessMaterial
-	process.direction = Vector3(0.0, 0.3, back)
 	process.initial_velocity_min = tread * slowest
 	process.initial_velocity_max = tread * fastest
 
@@ -332,26 +352,58 @@ static func fade(color: Color) -> GradientTexture1D:
 	return texture
 
 
-## Where mud leaves the car: the trailing half of each tyre, mostly the
-## driven rears.
-func _tyre_points() -> ImageTexture:
-	const COUNT := 48
+const POINTS := 48
+
+
+## Where mud and snow leave the car: the trailing half of each tyre, a little
+## more off the driven rears. Half of it is squeezed out sideways where the
+## tread meets the ground, in plain sight; the rest flies back under the car.
+func _read_tyres() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	var image := Image.create(COUNT, 1, false, Image.FORMAT_RGBF)
-	for i in COUNT:
+	var places := Image.create(POINTS, 1, false, Image.FORMAT_RGBF)
+	var onward := Image.create(POINTS, 1, false, Image.FORMAT_RGBF)
+	var reverse := Image.create(POINTS, 1, false, Image.FORMAT_RGBF)
+	for i in POINTS:
 		var wheel := i % WHEELS
-		if wheel < FRONT_WHEELS and i % 8 < WHEELS:
+		if wheel < FRONT_WHEELS and i % 16 < WHEELS:
 			wheel += FRONT_WHEELS
 		var hub: Vector3 = _car.get_wheel_transform(wheel).origin
 		# Off the back of the tread, clear of the ground it would stick to.
 		var turn := rng.randf_range(0.5, 1.5)
-		var at := hub + Vector3(rng.randf_range(-0.11, 0.11), -cos(turn) * _car.wheel_radius, sin(turn) * _car.wheel_radius)
-		image.set_pixel(i, 0, Color(at.x, at.y, at.z))
-	return ImageTexture.create_from_image(image)
+		var across := rng.randf_range(-1.0, 1.0)
+		var at := hub + Vector3(across * 0.11, -cos(turn) * _car.wheel_radius, sin(turn) * _car.wheel_radius)
+		var outward := signf(hub.x)
+		var out := outward * (0.15 + 0.7 * maxf(across * outward, 0.0))
+		if (i / WHEELS) % 2 == 0:
+			at = hub + Vector3(outward * rng.randf_range(0.13, 0.19), -_car.wheel_radius * 0.9, rng.randf_range(0.0, 0.8) * _car.wheel_radius)
+			out = outward * rng.randf_range(0.7, 1.4)
+		places.set_pixel(i, 0, Color(at.x, at.y, at.z))
+		for way: Array in [[onward, 1.0], [reverse, -1.0]]:
+			var aim := Vector3(out, 0.3, way[1]).normalized()
+			(way[0] as Image).set_pixel(i, 0, Color(aim.x, aim.y, aim.z))
+	if _points != null:
+		_points.update(places)
+		return
+	_points = ImageTexture.create_from_image(places)
+	_aims = [ImageTexture.create_from_image(onward), ImageTexture.create_from_image(reverse)]
 
 
-const TYRE_RADIUS := 0.36
+## Throws from the tyres, the way each bit of tread flings it.
+func _throw_from_tyres(process: ParticleProcessMaterial) -> void:
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_DIRECTED_POINTS
+	process.emission_point_texture = _points
+	process.emission_normal_texture = _aims[0]
+	process.emission_point_count = POINTS
+	process.direction = Vector3.BACK  # along each point's own aim
+
+
+func _face(reversing: bool) -> void:
+	if reversing == _reversing:
+		return
+	_reversing = reversing
+	for particles in [_clods, _spatter, _dust]:
+		(particles.process_material as ParticleProcessMaterial).emission_normal_texture = _aims[1 if reversing else 0]
 
 
 func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUParticles3D:
@@ -359,15 +411,13 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 	particles.name = title
 	particles.amount = maxi(4, int(count * density))
 	particles.lifetime = lifetime
+	particles.fixed_fps = 0  # at 30 a second it starts metres behind the tyre
 	particles.randomness = 0.6
 	particles.local_coords = false
 	particles.emitting = false
 	particles.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 10, 24))
 	var process := ParticleProcessMaterial.new()
-	var points := _tyre_points()
-	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
-	process.emission_point_texture = points
-	process.emission_point_count = points.get_width()
+	_throw_from_tyres(process)
 	process.spread = 13.0
 	process.inherit_velocity_ratio = 1.0
 	process.gravity = Vector3(0.0, -9.8, 0.0)
@@ -387,7 +437,7 @@ func _make_mud(title: String, count: int, lifetime: float, mesh: Mesh) -> GPUPar
 		process.damping_max = 2.0
 		process.color_ramp = fade(Color.WHITE)
 		var grow := Curve.new()
-		grow.add_point(Vector2(0.0, 0.3))
+		grow.add_point(Vector2(0.0, 0.6))
 		grow.add_point(Vector2(1.0, 1.0))
 		var grow_texture := CurveTexture.new()
 		grow_texture.curve = grow
@@ -484,18 +534,16 @@ func _make_dust() -> GPUParticles3D:
 	particles.name = "Dust"
 	particles.amount = maxi(4, int(56 * density))
 	particles.lifetime = 2.4
+	particles.fixed_fps = 0
 	particles.local_coords = false
 	particles.emitting = false
-	particles.position = Vector3(0.0, -0.55, 1.6)  # behind the rear axle
 	particles.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 10, 24))
 	var process := ParticleProcessMaterial.new()
-	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	process.emission_box_extents = Vector3(0.9, 0.1, 0.4)
-	process.direction = Vector3(0.0, 0.6, 1.0)
-	process.spread = 35.0
+	_throw_from_tyres(process)
+	process.spread = 30.0
 	process.initial_velocity_min = 0.5
 	process.initial_velocity_max = 2.5
-	process.inherit_velocity_ratio = 0.25
+	process.inherit_velocity_ratio = HAZE_CARRIED
 	process.gravity = Vector3(0.0, 0.25, 0.0)
 	process.damping_min = 1.2
 	process.damping_max = 2.0

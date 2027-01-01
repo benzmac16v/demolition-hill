@@ -112,6 +112,15 @@ func _process(delta: float) -> void:
 ## How thick the air round the lamps is, by weather. Neither the sky nor the
 ## ground shows it, so much of it cuts everything far off out in pale grey.
 const LAMPLIT_HAZE := [0.0004, 0.0004, 0.006]
+## How much light spills round whatever burns out white: a soft edge, no halo.
+const GLOW := 0.16
+## Share of their light the sun and the floodlights mirror in paint and wet
+## clay. Each is one point to the engine, where a real one is a wide source
+## whose mirror image is spread out and far dimmer.
+## Where the glare round the moon starts in the photo of the night sky.
+const MOON_BLOT := 0.05
+const SUN_SHINE := 0.5
+const TOWER_SHINE := 0.22
 
 
 func _set_sky() -> void:
@@ -121,6 +130,8 @@ func _set_sky() -> void:
 		var env := world.environment.duplicate() as Environment
 		var sky := Sky.new()
 		sky.sky_material = Countryside.sky(panorama, _look.sky_energy, _look.lowered)
+		if weather == Conditions.Weather.CLEAR and daytime == Conditions.Daytime.NIGHT:
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", MOON_BLOT)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		env.sky = sky
 		env.background_mode = Environment.BG_SKY
@@ -159,9 +170,9 @@ func _set_sky() -> void:
 		# Lamplit fog hides the sky as well, or it would stay black over pale ground.
 		env.volumetric_fog_sky_affect = 1.0 if weather == Conditions.Weather.FOG else 0.0
 		env.glow_enabled = true
-		env.glow_intensity = lerpf(0.35, 0.7, _look.lamps)
+		env.glow_intensity = GLOW
 		env.glow_hdr_threshold = 1.0
-		env.glow_bloom = 0.02
+		env.glow_bloom = 0.0
 		env.ssao_enabled = true
 		env.ssao_radius = 1.2
 		env.ssao_intensity = 1.6
@@ -176,6 +187,7 @@ func _set_sky() -> void:
 	if sun != null:
 		sun.light_color = _look.sun_color
 		sun.light_energy = _look.sun_energy
+		sun.light_specular = SUN_SHINE
 		# Behind cloud there's nothing sharp enough to cast one.
 		sun.shadow_enabled = weather == Conditions.Weather.CLEAR
 		# Only the lamps should light the haze; moonlit fog builds a grey wall.
@@ -301,12 +313,11 @@ func _build_towers() -> void:
 		head.look_at(head.global_position + toward_track, Vector3.UP)
 		var panel := _box(head, Vector3(3.2, 1.4, 0.3), Vector3.ZERO, Color(0.2, 0.2, 0.2))
 		panel.rotation = Vector3(deg_to_rad(-30.0), 0, 0)
-		var lamps := _box(head, Vector3(2.9, 1.1, 0.05), Vector3(0, -0.05, -0.18), Color.WHITE)
-		lamps.rotation = panel.rotation
-		lamps.material_override = _glow_material(Color(1.0, 0.95, 0.85), 6.0 * _look.lamps)
+		panel.add_child(_lamp_rack())
 		var spot := SpotLight3D.new()
 		spot.light_color = Color(1.0, 0.94, 0.82)
 		spot.light_energy = 30.0 * _look.lamps
+		spot.light_specular = TOWER_SHINE
 		spot.light_volumetric_fog_energy = 3.0
 		spot.spot_range = 95.0
 		spot.spot_angle = 58.0
@@ -325,6 +336,56 @@ func _build_towers() -> void:
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
 		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
+
+
+const RACK := Vector2i(4, 2)
+const RACK_SIZE := Vector2(2.9, 1.1)
+
+static var _rack_faces: Array[ImageTexture] = []
+
+
+## The front of a floodlight: two rows of round lamps in their reflectors.
+func _lamp_rack() -> MeshInstance3D:
+	if _rack_faces.is_empty():
+		_rack_faces = _paint_rack()
+	var rack := MeshInstance3D.new()
+	rack.name = "Lamps"
+	var face := QuadMesh.new()
+	face.size = RACK_SIZE
+	rack.mesh = face
+	rack.position.z = -0.17
+	rack.rotation.y = PI
+	var material := _material(Color.WHITE, 0.5)
+	material.albedo_texture = _rack_faces[0]
+	material.emission_enabled = _look.lamps > 0.0
+	material.emission = Color(1.0, 0.93, 0.8)
+	material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	material.emission_texture = _rack_faces[1]
+	material.emission_energy_multiplier = 16.0 * _look.lamps
+	rack.material_override = material
+	return rack
+
+
+## What the rack looks like switched off, and where it shines.
+static func _paint_rack() -> Array[ImageTexture]:
+	const CELL := 48
+	var face := Image.create(RACK.x * CELL, RACK.y * CELL, false, Image.FORMAT_RGB8)
+	var shine := Image.create(RACK.x * CELL, RACK.y * CELL, false, Image.FORMAT_RGB8)
+	var stretch := RACK_SIZE / Vector2(RACK)
+	for y in face.get_height():
+		for x in face.get_width():
+			var at := (Vector2(x % CELL, y % CELL) + Vector2(0.5, 0.5)) / CELL - Vector2(0.5, 0.5)
+			var out := (at * stretch).length() / 0.25  # round on the panel
+			var inside := smoothstep(1.0, 0.94, out)
+			face.set_pixel(x, y, Color(0.05, 0.05, 0.055).lerp(Color(0.62, 0.63, 0.64) * lerpf(1.0, 0.6, out), inside))
+			# The bulb, and the reflector round it.
+			var light := inside * (0.3 + 0.7 * exp(-out * out * 5.0))
+			shine.set_pixel(x, y, Color(light, light, light))
+	var made: Array[ImageTexture] = []
+	for image: Image in [face, shine]:
+		image.generate_mipmaps()
+		made.append(ImageTexture.create_from_image(image))
+	return made
 
 
 ## The nearest place from `distance` on with room for a tower outside the
@@ -706,7 +767,7 @@ func _build_booth(title: String, xform: Transform3D, color: Color, lit: bool) ->
 			color.darkened(0.25) if stripe % 2 == 0 else Color(0.8, 0.78, 0.72))
 		cloth.rotation = Vector3(deg_to_rad(15.0), 0, 0)
 	var sign := _box(booth, Vector3(3.0, 0.6, 0.1), Vector3(0, 3.2, -1.4), Color.WHITE)
-	sign.material_override = _glow_material(color, 3.0)
+	sign.material_override = _glow_material(color, 1.1)
 	if not lit or _light_budget() < 16 or _look.lamps == 0.0:
 		return  # booth lights are the first to go on lower presets
 	var light := OmniLight3D.new()

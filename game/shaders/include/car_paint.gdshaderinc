@@ -6,6 +6,7 @@
 
 #include "res://shaders/include/weather.gdshaderinc"
 #include "res://shaders/include/body_twist.gdshaderinc"
+#include "res://shaders/include/caked_snow.gdshaderinc"
 
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -43,6 +44,7 @@ vec4 job_color(vec3 p, vec3 n) {
 
 instance uniform vec3 paint : source_color = vec3(0.6, 0.1, 0.08);
 instance uniform float rust_amount = 0.3;
+// Mud and snow together, see caked_snow.gdshaderinc.
 instance uniform float dirt_amount = 0.3;
 instance uniform float wear = 0.0;
 instance uniform float seed = 0.0;
@@ -238,6 +240,7 @@ void vertex() {
 }
 
 void fragment() {
+	float mud_coat = mud_in(dirt_amount);
 	float finish = finish_kind();
 	float clearcoat = step(7.5, style_shape.w);
 	float arch_gap = 1.0;  // to the edge of the nearest wheel opening
@@ -592,9 +595,9 @@ void fragment() {
 	}
 
 	// Mud: thick along the bottom and behind the wheels, specks higher up.
-	float mud_line = -0.62 + dirt_amount * 0.45 + (n2 - 0.5) * 0.35;
+	float mud_line = -0.62 + mud_coat * 0.45 + (n2 - 0.5) * 0.35;
 	float mud = smoothstep(mud_line + 0.08, mud_line - 0.08, local_pos.y);
-	float specks = smoothstep(0.7, 0.8, fine + n2 * 0.25) * dirt_amount * (1.0 - smoothstep(-0.2, 0.6, local_pos.y));
+	float specks = smoothstep(0.7, 0.8, fine + n2 * 0.25) * mud_coat * (1.0 - smoothstep(-0.2, 0.6, local_pos.y));
 	// Spatter: fans thrown up and back from each wheel, big drops low down and
 	// fine ones reaching the roof.
 	float side_face = smoothstep(0.35, 0.7, abs(local_normal.x));
@@ -604,18 +607,18 @@ void fragment() {
 		vec2 reach = exp(-max(behind, vec2(0.0)) * 1.1) * smoothstep(-0.7, 0.0, behind);
 		fan = max(reach.x, reach.y) * (1.0 - smoothstep(-0.35, 0.55, local_pos.y));
 	}
-	float splash = clamp(fan * 1.1 + 0.1 * (1.0 - smoothstep(-0.2, 1.0, local_pos.y)), 0.0, 1.0) * dirt_amount;
+	float splash = clamp(fan * 1.1 + 0.1 * (1.0 - smoothstep(-0.2, 1.0, local_pos.y)), 0.0, 1.0) * mud_coat;
 	vec2 flat_at = vec2(local_pos.z * 0.75, abs(local_normal.y) > 0.7 ? local_pos.x : local_pos.y);
 	float spots = max(drops(flat_at * 19.0, splash * 0.5), max(drops(flat_at * 41.0 + 7.3, splash * 0.8), drops(flat_at * 83.0 + 3.1, splash))) * mix(0.5, 1.0, side_face);
-	mud = clamp((mud + specks) * dirt_amount * 1.6 + smoothstep(0.55, 0.95, splash + (fine - 0.5) * 0.7) * side_face, 0.0, 1.0);
+	mud = clamp((mud + specks) * mud_coat * 1.6 + smoothstep(0.55, 0.95, splash + (fine - 0.5) * 0.7) * side_face, 0.0, 1.0);
 #ifndef LITE
 	// Wet mud runs: streaks that hang down the sides from where it landed,
 	// longer the more of it there is, with a bead at the tip.
-	if (dirt_amount > 0.2 && side_face > 0.1) {
+	if (mud_coat > 0.2 && side_face > 0.1) {
 		float across = (local_pos.z + (noise2(vec2(local_pos.y * 0.7, seed)) - 0.5) * 0.07) * 19.0;
 		vec3 h = fract(sin(floor(across) * vec3(127.1, 269.5, 419.2) + seed * 13.0) * 43758.5);
 		float down = mix(-0.22, 0.24, h.x) - local_pos.y;
-		float reach = (0.05 + 0.5 * h.y * h.y) * smoothstep(0.2, 1.0, dirt_amount);
+		float reach = (0.05 + 0.5 * h.y * h.y) * smoothstep(0.2, 1.0, mud_coat);
 		float half_width = mix(0.07, 0.17, h.z) * (0.65 + 0.5 * smoothstep(reach - 0.05, reach - 0.01, down));
 		float run = step(0.0, down) * (1.0 - smoothstep(reach - 0.012, reach, down)) * (1.0 - smoothstep(half_width * 0.6, half_width, abs(fract(across) - 0.5)));
 		mud = max(mud, run * step(fract(h.x * 13.7), 0.18 + 0.7 * splash) * 0.9);
@@ -630,7 +633,7 @@ void fragment() {
 	float grain = body_noise(local_pos, 7.0) * 0.6 + body_noise(local_pos, 3.7) * 0.4;
 	float low = 1.0 - smoothstep(-0.45, 0.35, local_pos.y);
 	float flats = smoothstep(0.5, 0.95, local_normal.y);
-	float dust = clamp((0.12 + dirt_amount) * (low * 0.75 + flats * 0.3) * mix(0.6, 1.15, grain), 0.0, 0.7) * (1.0 - window);
+	float dust = clamp((0.12 + mud_coat) * (low * 0.75 + flats * 0.3) * mix(0.6, 1.15, grain), 0.0, 0.7) * (1.0 - window);
 	if (cabin_dims.x > 0.0) {
 		dust *= 0.45;
 	}
@@ -646,7 +649,7 @@ void fragment() {
 	// Window openings: no glass on a derby car, just a dark cab.
 	albedo = mix(albedo, vec3(0.012), window);
 
-	float roughness = mix(0.38 + n1 * 0.2 + faded * 0.2, 0.24 + n1 * 0.12, clearcoat);
+	float roughness = mix(0.52 + n1 * 0.2 + faded * 0.15, 0.4 + n1 * 0.16, clearcoat);
 	roughness = mix(roughness, 0.78, max(chalk * 0.85, max(peel, clad)));
 	roughness = mix(roughness, 0.7, max(max(runs * 0.5, film * 0.6), blister));
 	roughness = mix(roughness, 0.75, primer);
@@ -657,28 +660,48 @@ void fragment() {
 	roughness = mix(roughness, mix(0.6, 0.2, chrome_trim), trim);
 	roughness = mix(roughness, 0.9, dust * 0.8);
 	// Still wet where it is thickest.
-	roughness = mix(roughness, mix(0.95, 0.55, dirt_amount), mud);
+	roughness = mix(roughness, mix(0.95, 0.55, mud_coat), mud);
 	roughness = mix(roughness, 0.95, max(window, seam));
 	roughness = mix(mix(roughness, 0.2, bright), 0.7, seal);
 
 	// Rain fills the grain of old paint and darkens what soaks it up.
 	float soaked = dh_wet * (1.0 - max(window, seam));
 	albedo *= 1.0 - soaked * 0.35 * max(max(rust, mud), max(primer, max(chalk, dust)));
-	roughness = mix(roughness, 0.12 + roughness * 0.3, soaked);
+	roughness = mix(roughness, 0.2 + roughness * 0.35, soaked);
+	// Snow off the tyres packs into the wheel openings, along the sills and
+	// behind each wheel, and what the car drags along settles on the tail.
+	float snow = snow_in(dirt_amount);
+	float snowed = 0.0;
+	if (snow > 0.0) {
+		float ring = arches.w > 0.0 ? exp(-max(arch_gap, 0.0) * 9.0) * step(0.3, abs(local_normal.x)) : 0.0;
+		float bottom = 1.0 - smoothstep(-0.62, -0.18, local_pos.y);
+		float tail = smoothstep(0.5, 0.9, local_normal.z) * (1.0 - 0.6 * smoothstep(0.0, 0.6, local_pos.y)) * 0.75;
+		float nose = smoothstep(0.5, 0.9, -local_normal.z) * (1.0 - smoothstep(-0.2, 0.4, local_pos.y)) * 0.6;
+		float place = max(max(ring, bottom), max(max(fan, tail), max(nose, flats * 0.16)));
+		float lumps = body_noise(local_pos, 1.9) * 0.45 + body_noise(local_pos + 0.37, 6.3) * 0.35 + fine * 0.2;
+		float thick = caked_snow(snow, place, lumps);
+		snowed = smoothstep(0.42, 0.5, thick) * (1.0 - window);
+		// Fine powder clings round it, thinner.
+		float powder = clamp(snow * max(place, flats * 0.6) * 0.55, 0.0, 0.5) * smoothstep(0.3, 0.7, fine * 0.5 + lumps * 0.5) * (1.0 - window);
+		albedo = mix(mix(albedo, vec3(0.6, 0.65, 0.72), powder), snow_color(thick), snowed);
+		roughness = mix(roughness, 0.9, max(powder, snowed));
+		NORMAL = mix(NORMAL, swell(NORMAL, VERTEX, clamp(thick - 0.42, 0.0, 0.4) * 0.07), snowed);
+		snowed = max(snowed, powder);
+	}
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	// Bare steel scuffed matt: half metallic, so it catches the lamps
 	// instead of mirroring the night sky.
-	METALLIC = max(scrape * 0.55, max(chrome_trim * (1.0 - mud), bright));
-	SPECULAR = mix(0.5, 0.3, max(chalk, clad));
+	METALLIC = max(scrape * 0.55, max(chrome_trim * (1.0 - mud), bright)) * (1.0 - snowed);
+	SPECULAR = mix(0.4, 0.25, max(chalk, clad));
 	// Little light gets in under the sills and into the wheel openings.
 	if (arches.w > 0.0) {
 		AO = mix(1.0, 0.45, max(1.0 - smoothstep(-0.55, -0.2, local_pos.y), lip * 0.5));
 		AO_LIGHT_AFFECT = 0.35;
 	}
 #ifndef LITE
-	CLEARCOAT = painted * (1.0 - vinyl) * (1.0 - rust) * (1.0 - mud) * (1.0 - faded * (1.0 - clearcoat)) * (1.0 - max(chalk * 0.9, max(peel, clad))) * (1.0 - film * 0.7) * (1.0 - max(trim, seam)) * (1.0 - max(seal, bright)) * (1.0 - dust) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.6;
-	CLEARCOAT_ROUGHNESS = 0.25 + n1 * 0.3;
+	CLEARCOAT = painted * (1.0 - vinyl) * (1.0 - rust) * (1.0 - mud) * (1.0 - faded * (1.0 - clearcoat)) * (1.0 - max(chalk * 0.9, max(peel, clad))) * (1.0 - film * 0.7) * (1.0 - max(trim, seam)) * (1.0 - max(seal, bright)) * (1.0 - dust) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * (1.0 - snowed) * 0.3;
+	CLEARCOAT_ROUGHNESS = 0.34 + n1 * 0.3;
 	// Years of dings: panels are never quite flat, so lamps wobble in them.
 	float ding_x = body_noise(local_pos + vec3(0.05), 0.55) - body_noise(local_pos - vec3(0.05), 0.55);
 	float ding_y = body_noise(local_pos + vec3(0.05, -0.05, 0.05), 0.8) - body_noise(local_pos - vec3(0.05, -0.05, 0.05), 0.8);
