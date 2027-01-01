@@ -100,6 +100,22 @@ func test_kinds_on_ultra_have_its_paint_instead() -> void:
 	assert_true(ultra.has("car_paint_ultra.gdshader") and not ultra.has("car_paint_photo.gdshader"), "Ultra compiles the wrong paint")
 
 
+func test_kinds_on_high_leave_out_what_only_ultra_draws() -> void:
+	# Act
+	var high := ShaderKinds.all(true, false)
+	var ultra := ShaderKinds.all(true, true)
+
+	# Assert
+	assert_true(not high.any(ShaderKinds.only_ultra), "High waits for shaders it never draws")
+	assert_true(ultra.any(func(kind: Dictionary) -> bool: return str(kind.material.get("shader", "")).ends_with("racer.gdshader")),
+		"Ultra's drivers aren't prepared")
+	var keys := ultra.filter(ShaderKinds.only_ultra).map(func(kind: Dictionary) -> String: return JSON.stringify(kind))
+	var once := {}
+	for key: String in keys:
+		once[key] = true
+	assert_true(once.size() == keys.size(), "Ultra prepares a kind twice")
+
+
 func test_loading_screen_shows_how_far_it_is() -> void:
 	# Arrange
 	var screen := spawn(LoadingScreen.new()) as LoadingScreen
