@@ -15,6 +15,9 @@ signal finished
 ## Per frame. Each can take a second or two the first time, and the bar
 ## stands still meanwhile.
 const AT_ONCE := 2
+## With everything compiled before, frames are quick and take ever more.
+const MOST_AT_ONCE := 32
+const QUICK_MS := 30
 ## How far the bar is after the samples; the rest is the round's own first frames.
 const SAMPLES_DONE := 0.97
 
@@ -76,9 +79,11 @@ func _run() -> void:
 		return
 	var next := 0
 	var old: Array[Node] = []
+	var at_once := AT_ONCE
+	var began := Time.get_ticks_msec()
 	while next < _samples.size():
 		var shown: Array[Node] = []
-		for i in mini(AT_ONCE, _samples.size() - next):
+		for i in mini(at_once, _samples.size() - next):
 			var sample := _samples[next + i]
 			_stand.add_child(sample)
 			shown.append(sample)
@@ -86,6 +91,8 @@ func _run() -> void:
 		await get_tree().process_frame
 		if _left:
 			return
+		at_once = pace(at_once, Time.get_ticks_msec() - began)
+		began = Time.get_ticks_msec()
 		for node in old:
 			node.free()
 		old = shown
@@ -100,6 +107,11 @@ func _run() -> void:
 	_show(1.0)
 	finished.emit()
 	queue_free()
+
+
+## How many to draw in the next frame, when `at_once` took `ms`.
+static func pace(at_once: int, ms: int) -> int:
+	return mini(at_once * 2, MOST_AT_ONCE) if ms <= QUICK_MS else AT_ONCE
 
 
 func _show(done: float) -> void:

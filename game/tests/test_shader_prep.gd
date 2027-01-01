@@ -100,3 +100,9 @@ func test_loading_screen_shows_how_far_it_is() -> void:
 	# Assert
 	assert_true(screen._percent.text == "42%", "shows %s" % screen._percent.text)
 	assert_almost(screen.progress(), 0.426, "bar is elsewhere", 0.001)
+
+
+func test_shader_prep_pace_speeds_up_only_while_frames_are_quick() -> void:
+	assert_true(ShaderPrep.pace(2, 7) == 4, "stays slow with everything compiled")
+	assert_true(ShaderPrep.pace(32, 7) == 32, "draws ever more at once")
+	assert_true(ShaderPrep.pace(32, 400) == ShaderPrep.AT_ONCE, "goes on in large steps while compiling")
