@@ -4,9 +4,19 @@
 # the direction of travel, so slides and spins read clearly.
 # The right stick looks around: the way it's pushed is the way you look, and
 # letting go looks ahead again.
+# A screen wider than 16:9 gets a longer lens from further back, so that cars
+# at its sides aren't drawn out to twice their length.
 extends Camera3D
 
 enum Mode { CHASE, HOOD }
+
+## The widest screen that sees exactly what the angles below give.
+const DESIGN_ASPECT := 16.0 / 9.0
+## How much of a wider screen goes into seeing more to the sides: the tangent
+## of half the horizontal view grows as (aspect / 16:9) to this power. At 1 the
+## whole height is kept and 21:9 sees 118 degrees, at 0 the sides are no wider
+## than 16:9 and the top and bottom are cut away.
+const WIDE_GAIN := 0.4
 
 @export var target: Node3D
 @export var distance := 7.5
@@ -15,6 +25,7 @@ enum Mode { CHASE, HOOD }
 @export var follow_sharpness := 6.0
 ## Eases the start and end of looking round; Settings.look_speed is the most.
 @export var look_sharpness := 5.0
+## Vertical field of view at rest on a screen up to 16:9 (see wide_fov).
 @export var base_fov := 70.0
 @export var speed_fov_gain := 0.4  # extra degrees per m/s
 
@@ -27,12 +38,30 @@ var _look := 0.0  # radians round from ahead, left positive
 var _jolt := 0.0  # from a crash, 0-1, dying away
 var _felt: Node3D  # whose crashes those are
 var _time := 0.0
+var _fov_16_9 := 0.0  # the speed widening, eased, before wide_fov
+var _narrow := 1.0  # this screen's narrowing()
 
 
 func _ready() -> void:
 	# The camera moves in _process with interpolated input, so it does its own smoothing.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	doppler_tracking = DOPPLER_TRACKING_PHYSICS_STEP
+	_fov_16_9 = fov
+
+
+## What the tangent of half the vertical field of view is multiplied by on a
+## screen this wide (width over height): 1 up to 16:9, less beyond.
+static func narrowing(aspect: float) -> float:
+	return pow(maxf(aspect / DESIGN_ASPECT, 1.0), WIDE_GAIN - 1.0)
+
+
+## The vertical field of view, in degrees, that on this screen stands in for
+## `fov_16_9` on a 16:9 one.
+static func wide_fov(fov_16_9: float, aspect: float) -> float:
+	var much := narrowing(aspect)
+	if much == 1.0:
+		return fov_16_9
+	return rad_to_deg(atan(tan(deg_to_rad(fov_16_9) * 0.5) * much)) * 2.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -55,6 +84,9 @@ func _process(delta: float) -> void:
 	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
 
 	var turned := _turn_look(delta)
+	var screen := get_viewport().get_visible_rect().size
+	var aspect := screen.x / maxf(screen.y, 1.0)
+	_narrow = narrowing(aspect)
 
 	if mode == Mode.HOOD:
 		# Ahead of every body style's windscreen (the cabs are open now), and
@@ -62,7 +94,8 @@ func _process(delta: float) -> void:
 		var back := smoothstep(PI * 0.5, PI, absf(_look))
 		var eye := Vector3(0.0, 0.72, -1.75).lerp(Vector3(0.0, 1.9, 0.0), back)
 		global_transform = xf.translated_local(eye).rotated_local(Vector3.UP, _look)
-		fov = base_fov + 10.0
+		_fov_16_9 = base_fov + 10.0
+		fov = wide_fov(_fov_16_9, aspect)
 		_shake()
 		return
 
@@ -76,12 +109,16 @@ func _process(delta: float) -> void:
 	# Swing round the car, not through it.
 	global_position = xf.origin + (global_position - xf.origin).rotated(Vector3.UP, turned)
 	var view := _heading.rotated(Vector3.UP, _look)
-	var goal := xf.origin - view * distance + Vector3.UP * height
+	# Further back on a wide screen, by as much as the lens is longer, so the
+	# car stays the same size. It trails that much further at speed, too.
+	var goal := xf.origin - view * (distance / _narrow) + Vector3.UP * height
 	if arena != null:
 		goal = _inside(goal)
-	global_position = global_position.lerp(goal, blend) if global_position.distance_to(goal) < 30.0 else goal
-	look_at(xf.origin + view * look_ahead + Vector3.UP * 0.8, Vector3.UP)
-	fov = lerpf(fov, base_fov + flat_velocity.length() * speed_fov_gain, blend)
+	var move := 1.0 - exp(-follow_sharpness * _narrow * delta)
+	global_position = global_position.lerp(goal, move) if global_position.distance_to(goal) < 30.0 else goal
+	_aim(xf.origin, view)
+	_fov_16_9 = lerpf(_fov_16_9, base_fov + flat_velocity.length() * speed_fov_gain, blend)
+	fov = wide_fov(_fov_16_9, aspect)
 	_shake()
 
 
@@ -102,9 +139,18 @@ func _on_impacted(_point: Vector3, _normal: Vector3, impulse: float, _damage: fl
 	_jolt = maxf(_jolt, clampf(impulse / 16000.0, 0.0, 1.0))
 
 
+## Looks past the car. On a wide screen the view is tipped less steeply, which
+## leaves both the car and the horizon where they are on a 16:9 one.
+func _aim(car: Vector3, view: Vector3) -> void:
+	var from := car + (global_position - car) * Vector3(_narrow, 1.0, _narrow)
+	var toward := car + view * look_ahead + Vector3.UP * 0.8 - from
+	toward.y *= _narrow
+	look_at(global_position + toward, Vector3.UP)
+
+
 ## Turns the view only, a degree or three, so the camera stays where it is.
 func _shake() -> void:
-	var much := _jolt * _jolt * Settings.camera_shake * deg_to_rad(5.0)
+	var much := _jolt * _jolt * Settings.camera_shake * deg_to_rad(5.0) * _narrow
 	if much > 0.0:
 		rotate_object_local(Vector3.RIGHT, much * sin(_time * 71.0))
 		rotate_object_local(Vector3.BACK, much * sin(_time * 53.0 + 1.0))
