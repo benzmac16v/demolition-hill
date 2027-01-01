@@ -271,13 +271,32 @@ void fragment() {
 	vec2 flat_at = flat_on(local_pos, n);
 	float px = length(fwidth(local_pos));
 	float torn_edge = 0.0;
-	if (dent > 0.86 && painted > 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
+	if (dent > 0.86 && painted > 0.5 && moulded < 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
 		float rip = noise2(flat_at * 1.4 + seed) * 0.8 + noise2(flat_at * 9.0) * 0.2;
 		float reach = mix(0.25, 0.45, smoothstep(0.86, 1.0, dent));
 		if (rip < reach) {
 			discard;
 		}
 		torn_edge = 1.0 - smoothstep(0.0, 0.035, rip - reach);
+	}
+
+	// Plastic doesn't tear. It goes pale where it's bent too far, and there it
+	// splits. Brown is a bumper's irons, which only bend.
+	float brittle = max(moulded, plastic * step(COLOR.r, COLOR.b * 1.15) * step(0.03, abs(code - 0.53)));
+	float pale = 0.0;
+	float split_edge = 0.0;
+	if (dent > 0.12 && brittle > 0.5) {
+		vec2 on = flat_at + vec2(seed * 1.7, seed * 0.9);
+		vec2 wander = vec2(noise2(on * 1.9), noise2(on.yx * 1.9 + 0.3)) - 0.5;
+		float crack = crumple((on + wander * 0.16) * vec2(3.4, 2.1)).z / 2.8 + (noise2(on * 7.0) - 0.5) * 0.008;
+		// Not every line that bent has gone.
+		float weak = smoothstep(0.38, 0.62, noise2(on * 0.7 + 0.5) * 0.6 + noise2(on * 2.3) * 0.4);
+		float gap = smoothstep(0.20, 0.62, dent) * weak * 0.010;
+		if (crack < gap) {
+			discard;
+		}
+		split_edge = (1.0 - smoothstep(gap, gap + 0.0025 + px, crack)) * step(0.0008, gap);
+		pale = exp(-max(crack - gap, 0.0) * 55.0) * smoothstep(0.10, 0.36, dent) * mix(0.35, 1.0, weak);
 	}
 
 	// Metres on the sheet. Its sides serve both sides of the car: shift one, or
@@ -484,7 +503,9 @@ void fragment() {
 	crazed *= painted;
 	flaked *= painted;
 	valley *= painted;
-	facet *= painted;
+	// A cover only creases softly, and its paint holds on for longer.
+	facet *= mix(painted, 0.35, max(moulded, chrome));
+	flaked *= 1.0 - 0.7 * moulded;
 	float scratch = mark.g * smoothstep(0.15, 0.6, mid) * (0.35 + 0.65 * smoothstep(0.0, 0.3, wear)) * painted * (1.0 - rust);
 	float steel = max(max(torn_edge, gouged), max(chip, flaked * 0.8));
 
@@ -559,6 +580,10 @@ void fragment() {
 			rust = gone;
 		}
 	}
+	albedo = mix(albedo, albedo * 0.55 + vec3(0.235, 0.235, 0.230), pale * mix(0.75, 0.45, moulded));
+	albedo = mix(albedo, vec3(0.045), split_edge * 0.8);
+	roughness = mix(roughness, 0.75, pale);
+	coat *= 1.0 - pale;
 	// Dirt no wash reaches, in the gaps.
 	float slot = smoothstep(0.35, 1.0, mask.g);
 	albedo *= 1.0 - 0.55 * smoothstep(0.1, 0.7, mask.g) * (0.5 + 0.5 * fine);
@@ -648,6 +673,7 @@ void fragment() {
 			bump -= (dings(metres * 34.0, 0.7) + dings(metres * 61.0 + 2.7, 0.6)) * 0.9 * smoothstep(ROT - 0.17, ROT - 0.03, rot) * (1.0 - rust);
 		}
 	}
+	bump += facet * chrome;
 	bump += plate_bump * vec2(-1.1, -1.1) * smoothstep(0.006, 0.001, px);
 	bump = mix(bump, rust_bump.rg * 2.0 - 1.0, rust * 0.75);
 	bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.9, mud * 0.85);
