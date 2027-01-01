@@ -313,3 +313,105 @@ func test_photoreal_car_every_style_has_its_files() -> void:
 	for style: int in PhotorealCar.BODIES:
 		for path in PhotorealCar.files_of(style):
 			assert_true(ResourceLoader.exists(path), "no %s" % path)
+
+
+## A car as the Ultra preset builds it.
+func _ultra_car(style: int, number: int, job := -1) -> Car:
+	PhotorealCar.forced = true
+	PhotorealCar.forced_ultra = true
+	var car: Car = SEDAN.instantiate()
+	car.body_style = style
+	car.number = number
+	car.job = job
+	car.show_damage = true
+	car.freeze = true
+	spawn(car)
+	PhotorealCar.forced = false
+	PhotorealCar.forced_ultra = false
+	return car
+
+
+func test_car_history_same_number_is_the_same_everywhere() -> void:
+	# Two players' games build the car on their own; only the number is shared.
+	var here := _ultra_car(CarBodyBuilder.Style.SEDAN, 42)
+	var there := _ultra_car(CarBodyBuilder.Style.SEDAN, 42)
+
+	assert_true(here.name != there.name, "the same node twice proves nothing")
+	for path in ["Body", "Cabin", "Details/HoodPanel/Hood", "Details/WingFL/Wing"]:
+		for param in ["seed", "history", "rust_amount"]:
+			var value = (here.get_node(path) as MeshInstance3D).get_instance_shader_parameter(param)
+			assert_true(value != null and value == (there.get_node(path) as MeshInstance3D).get_instance_shader_parameter(param), "%s of %s differs" % [param, path])
+
+
+func test_car_history_sixteen_cars_have_sixteen_pasts() -> void:
+	var pasts := {}
+	for number in range(1, 17):
+		var life: Vector4 = PhotorealCar.history(number, CarBodyBuilder.Style.SEDAN).life
+		pasts[life] = true
+		for axis in 4:
+			assert_true(life[axis] >= 0.0 and life[axis] <= 1.0, "number %d: %s" % [number, life])
+
+	assert_true(pasts.size() == 16, "only %d different cars" % pasts.size())
+
+
+func test_car_history_whole_car_shares_it() -> void:
+	var car := _ultra_car(CarBodyBuilder.Style.SEDAN, 7)
+	var body := car.get_node("Body") as MeshInstance3D
+
+	for path in ["Cabin", "Details/HoodPanel/Hood", "Details/TrunkPanel/TrunkLid", "Details/PaintTrim"]:
+		var part := car.get_node(path) as MeshInstance3D
+		for param in ["seed", "history"]:
+			assert_true(part.get_instance_shader_parameter(param) == body.get_instance_shader_parameter(param), "%s has another %s than the body" % [path, param])
+
+
+func test_car_history_high_has_none() -> void:
+	var car := _car(CarBodyBuilder.Style.SEDAN)
+
+	assert_true(_shader_of(car, "Body") == "car_paint_photo.gdshader", "High is drawn with Ultra's paint")
+	assert_true((car.get_node("Body") as MeshInstance3D).get_instance_shader_parameter("history") == null, "High cars have a history too")
+
+
+func test_ultra_paint_on_every_painted_panel() -> void:
+	var car := _ultra_car(CarBodyBuilder.Style.SEDAN, 3)
+
+	for path in ["Body", "Cabin", "Details/HoodPanel/Hood", "Details/WingRL/Wing", "Details/FrontBumper/PaintTrim"]:
+		assert_true(_shader_of(car, path) == "car_paint_ultra.gdshader", "%s is drawn with High's paint" % path)
+
+
+func test_ultra_paint_torn_off_hood_keeps_its_history() -> void:
+	# Arrange
+	var car := _ultra_car(CarBodyBuilder.Style.SEDAN, 5)
+	await physics_frames(2)
+	var body := car.get_node("Body") as MeshInstance3D
+
+	# Act
+	var health := car.get_damage_state()
+	health[Car.Zone.FRONT] = 0
+	car.set_damage_state(health)
+	await physics_frames(20)
+
+	# Assert
+	var hoods := tree.root.find_children("DebrisHoodPanel*", "RigidBody3D", true, false)
+	assert_true(hoods.size() == 1, "%d hoods on the ground" % hoods.size())
+	for hood in hoods:
+		var metal := hood.get_node("Hood") as MeshInstance3D
+		assert_true(metal.get_instance_shader_parameter("history") == body.get_instance_shader_parameter("history"), "it rusts like some other car's")
+		hood.free()
+
+
+func test_ultra_paint_under_lamps_reaches_old_and_new_materials() -> void:
+	# Arrange
+	PhotorealCar.forced_ultra = true
+	var before := PhotorealCar.material(null, CarBodyBuilder.Style.SEDAN)
+	var picture := ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RGBA8))
+
+	# Act
+	PhotorealCar.under_lamps(1.0)
+	var after := PhotorealCar.material(picture, CarBodyBuilder.Style.SEDAN)
+
+	# Assert
+	assert_true(before.get_shader_parameter("lamplit") == 1.0, "last round's paint shines as by day")
+	assert_true(after.get_shader_parameter("lamplit") == 1.0, "fresh paint shines as by day")
+	PhotorealCar.forget_art(picture)
+	PhotorealCar.under_lamps(0.0)
+	PhotorealCar.forced_ultra = false

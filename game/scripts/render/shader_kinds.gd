@@ -8,6 +8,10 @@ class_name ShaderKinds
 const PATH := "res://assets/shader_kinds.json"
 ## What the photoreal trial draws besides; nobody else has to wait for it.
 const PHOTOREAL_PATH := "res://assets/shader_kinds_photoreal.json"
+## Shaders in that list with a richer one in their place on Ultra.
+const ULTRA_INSTEAD := {"res://shaders/car_paint_photo.gdshader": "res://shaders/car_paint_ultra.gdshader"}
+## Other shaders that only Ultra draws, besides those named *_ultra.
+const ULTRA_ONLY := ["racer.gdshader", "far_lamps.gdshader"]
 ## Settings of a material that don't change its shader.
 const IGNORED := ["render_priority", "resource_local_to_scene", "stencil_reference"]
 const MATERIALS := ["StandardMaterial3D", "ORMMaterial3D", "ParticleProcessMaterial"]
@@ -21,8 +25,33 @@ const CREW := "crew"
 const CUSTOM := [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]
 
 
-static func all(photoreal := Photoreal.PARTS.any(Photoreal.on)) -> Array:
-	return _read(PATH) + (_read(PHOTOREAL_PATH) if photoreal else [])
+static func all(photoreal := Photoreal.PARTS.any(Photoreal.on), ultra := Photoreal.ultra()) -> Array:
+	if not photoreal:
+		return _read(PATH)
+	var seen := {}
+	var kinds := _read(PATH)
+	for kind: Dictionary in _read(PHOTOREAL_PATH):
+		if not ultra and only_ultra(kind):
+			continue
+		var swapped := _swapped(kind, ultra)
+		var key := JSON.stringify(swapped)
+		if not seen.has(key):
+			seen[key] = true
+			kinds.append(swapped)
+	return kinds
+
+
+## Whether only the Ultra preset draws this kind: the list holds those too.
+static func only_ultra(kind: Dictionary) -> bool:
+	var file := str(kind.material.get("shader", "")).get_file()
+	return file.ends_with("_ultra.gdshader") or file in ULTRA_ONLY
+
+
+## A kind as Ultra draws it, where that's with another shader.
+static func _swapped(kind: Dictionary, ultra: bool) -> Dictionary:
+	if ultra and ULTRA_INSTEAD.has(kind.material.get("shader", "")):
+		kind.material.shader = ULTRA_INSTEAD[kind.material.shader]
+	return kind
 
 
 static func _read(path: String) -> Array:

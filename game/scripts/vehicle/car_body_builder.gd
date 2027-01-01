@@ -405,6 +405,8 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 	if cabin != null:
 		cabin.set_instance_shader_parameter("rust_amount", rng.randf_range(0.0, 0.5))
 		cabin.set_instance_shader_parameter("seed", rng.randf() * 10.0)
+	if PhotorealCar.wanted(style) and PhotorealCar.ultra():
+		PhotorealCar.live(car, number, style)
 
 
 ## The tow truck: long hood, cab, an open bed with side walls and a

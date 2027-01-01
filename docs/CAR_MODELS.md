@@ -192,6 +192,11 @@ fit, copy the import settings of the sedan's files, and add a line to
 `PhotorealCar.BODIES`. `van_shape.py` shows how to do without a trunk and how to
 lay the sheet out for a longer roof.
 
+On Ultra the metal is drawn with `car_paint_ultra.gdshader`: the same include
+with `ULTRA` defined. `PhotorealCar.history` turns a car's number and style into
+where its rust is, how faded and how shiny it is and who painted its numbers, so
+it is the same for every player and in every round. No textures of its own.
+
 ## Licensing and look
 
 - **Licence:** CC0, CC-BY 4.0 or CC-BY-SA 4.0. Record the author, source and

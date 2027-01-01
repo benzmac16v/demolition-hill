@@ -10,7 +10,7 @@ class_name RayScene
 extends Node
 
 ## Shaders that open holes where the vertex colour is clear.
-const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite", "car_paint_photo"]
+const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite", "car_paint_photo", "car_paint_ultra"]
 ## Shaders whose vertex colours are a code for something else, not a colour.
 const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "wall", "parked_car_near", "service_truck_near", "track_dirt_photo", "ground_photo", "driver_photo", "racer", "car_tire_photo", "track_asphalt_photo", "track_snow_photo", "snowfield_photo", "snow_cap_photo"]
 ## Marks the detailed one of two figures; rays make do with the other.
