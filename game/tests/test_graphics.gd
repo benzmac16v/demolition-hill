@@ -92,6 +92,42 @@ func test_where_asked_again_after_the_car_moved_returns_the_new_place() -> void:
 	cleanup()
 
 
+func test_wear_cars_taking_turns_marks_every_wheel_within_one_interval() -> void:
+	# Arrange: cars standing on their wheels, more than there are turns
+	var round_node: Node = preload("res://scenes/hill/hill_round.tscn").instantiate()
+	round_node.bot_count = 5
+	round_node.round_seed = 5
+	spawn(round_node)
+	await physics_frames(60)
+	var wear: TrackWear = round_node.get_node("Track").wear
+	wear.set_process(false)
+	wear._last.clear()
+	wear._turn = 0
+	wear._sample_timer = 0.0
+	var step := TrackWear.SAMPLE_INTERVAL / TrackWear.TURNS
+
+	# Act
+	wear._process(0.0)
+	var after_one := wear._last.size()
+	for i in TrackWear.TURNS - 1:
+		wear._process(step * 1.01)
+
+	# Assert
+	var touching := 0
+	for node in round_node.get_tree().get_nodes_in_group(TrackWear.GROUP):
+		var vehicle := node as DHVehicle
+		if vehicle == null:
+			continue
+		for wheel in TrackWear.WHEELS:
+			var at := vehicle.get_wheel_contact_point(wheel)
+			if vehicle.is_wheel_in_contact(wheel) and wear.map_position(at, vehicle).x >= 0.0:
+				touching += 1
+	assert_true(touching >= 12, "only %d wheels on the track" % touching)
+	assert_true(after_one < touching, "every car had its turn at once")
+	assert_true(wear._last.size() == touching, "%d of %d wheels marked" % [wear._last.size(), touching])
+	cleanup()
+
+
 func test_panorama_direction_horizon_centre_points_forward() -> void:
 	# Arrange / Act
 	var direction: Vector3 = FAIR_DRESSING.panorama_direction(Vector2(0.0, 0.5))

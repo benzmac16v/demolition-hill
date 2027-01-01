@@ -65,6 +65,10 @@ static func size_for(area: Vector2) -> Vector2i:
 	return Vector2i((wanted * shrink / 16.0).floor() * 16.0)
 
 
+## More wheels are still to come (see TrackWear): keep what there is for now.
+var wait := false
+
+
 func _init() -> void:
 	disable_3d = true
 	transparent_bg = true  # starts out black: nobody has been here
@@ -97,7 +101,7 @@ func apply(material: ShaderMaterial) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _canvas.indices.is_empty():
+	if not wait and not _canvas.indices.is_empty():
 		_canvas.queue_redraw()
 		render_target_update_mode = SubViewport.UPDATE_ONCE
 		_far_stale = true
