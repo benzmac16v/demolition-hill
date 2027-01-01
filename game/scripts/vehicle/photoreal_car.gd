@@ -21,6 +21,7 @@ const CAB_SHADER := preload("res://shaders/car_interior_photo.gdshader")
 ## on door and roof, the height of the bumpers, and the wheel that goes with it.
 ## The van's sheet is laid out differently: `cab_sheet` is where the sides of its
 ## box are and `small_sheet` where its roof is, drawn smaller than the rest.
+## `lid` is half the width of the hood, 0.8 if not given.
 const BODIES := {
 	CarBodyBuilder.Style.SEDAN: {"model": "sedan", "sheets": "sheet", "joints": Vector4(-1.03, -0.926, 0.25, 1.13), "heights": Vector4(0.36, 0.72, -1.5, 1.5),
 		"door_number": -0.33, "roof_number": 0.37, "bumper": -0.215, "wheel": "WheelCover", "stripes": 0.0},
@@ -29,6 +30,8 @@ const BODIES := {
 	CarBodyBuilder.Style.VAN: {"model": "van", "sheets": "van", "joints": Vector4(-1.86, -1.12, -0.19, -0.19), "heights": Vector4(0.40, 1.16, -1.6, 1.6),
 		"door_number": -0.655, "roof_number": 0.40, "bumper": -0.25, "wheel": "WheelSteel", "stripes": 0.0,
 		"two_tone": 0.0, "cab_sheet": Vector4(955, 3195, 4096, 4000), "small_sheet": Vector4(0, 2048, 1300, 2600), "small_scale": 0.4},
+	CarBodyBuilder.Style.WEDGE: {"model": "wedge", "sheets": "wedge", "joints": Vector4(-0.83, -0.696, 0.69, 0.69), "heights": Vector4(0.44, 0.70, -1.275, 1.275),
+		"door_number": -0.02, "roof_number": 0.36, "bumper": -0.235, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.70},
 	TRUCK: {"model": "truck", "sheets": "truck", "joints": Vector4(-1.545, -1.345, 0.150, 0.376), "heights": Vector4(0.40, 1.19, -1.75, 1.75),
 		"wheel": "WheelSteel", "stripes": 0.0,
 		"cab_sheet": Vector4(1395, 995, 2895, 1675), "small_sheet": Vector4(2525, 0, 4096, 822), "small_scale": 0.73},
@@ -43,7 +46,7 @@ const MAPS := {"flakes": "flakes", "marks": "marks",
 const COVERS_LOST := 35
 
 ## Parts ray tracing does without: nothing shows whether they're there.
-const TOO_SMALL := ["FrontBumper/Lamps", "MirrorL/PaintTrim", "Exhaust/PaintTrim"]
+const TOO_SMALL := ["FrontBumper/Lamps", "MirrorL/PaintTrim", "MirrorR/PaintTrim", "Exhaust/PaintTrim"]
 
 ## Test hook: as if started with --photoreal=car.
 static var forced := false
@@ -97,13 +100,17 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	var span: float = p.half_width - 0.12
 	for bumper in [["FrontBumper", Car.Zone.FRONT, -half], ["RearBumper", Car.Zone.REAR, half]]:
 		var meshes: Array[MeshInstance3D] = [_part(style, "PaintTrim", bumper[0], kinds)]
-		if bumper[0] == "FrontBumper":
+		if bumper[0] == "FrontBumper" and has_mesh("FrontBumperLamps", style):
 			meshes.append(_lamps(style, "FrontBumperLamps"))
 		_piece(details, bumper[0], meshes, {"zone": bumper[1], "hinge": Vector3(span, made.bumper, bumper[2]), "reach": Vector3(-2.0 * span, 0.0, 0.0),
 			"axis": Vector3.BACK, "dangle_at": 50.0, "drop_at": 12.0, "max_angle": 1.0})
-	var mirror := mesh_of("MirrorL", style).get_aabb()
-	_piece(details, "MirrorL", [_part(style, "PaintTrim", "MirrorL", kinds)], {"zone": Car.Zone.LEFT, "hinge": Vector3(mirror.end.x, mirror.position.y, mirror.get_center().z),
-		"reach": Vector3(-0.12, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 70.0, "drop_at": 35.0, "max_angle": 1.75})
+	for mirror: String in ["MirrorL", "MirrorR"]:
+		if not has_mesh(mirror, style):
+			continue  # only later cars have one on the right
+		var box := mesh_of(mirror, style).get_aabb()
+		var left := mirror == "MirrorL"
+		_piece(details, mirror, [_part(style, "PaintTrim", mirror, kinds)], {"zone": Car.Zone.LEFT if left else Car.Zone.RIGHT, "hinge": Vector3(box.end.x if left else box.position.x, box.position.y, box.get_center().z),
+			"reach": Vector3(-0.12 if left else 0.12, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 70.0, "drop_at": 35.0, "max_angle": 1.75})
 	_piece(details, "Exhaust", [_part(style, "PaintTrim", "Exhaust", kinds)], {"zone": Car.Zone.REAR, "hinge": Vector3(0.55, -0.43, half - 0.4), "reach": Vector3(0.0, 0.0, 0.4),
 		"axis": Vector3.RIGHT, "dangle_at": 62.0, "drop_at": 25.0, "max_angle": 1.0})
 	for small: Node in details.find_children("*", "MeshInstance3D", true, false):
@@ -179,7 +186,7 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 			made.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
 		for sheet: String in ["normal", "mask"]:
 			made.set_shader_parameter("sheet_" + sheet, load("%s%s_%s.png" % [FOLDER, look.sheets, sheet]))
-		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale"]:
+		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale", "lid"]:
 			if look.has(value):
 				made.set_shader_parameter(value, look[value])
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())

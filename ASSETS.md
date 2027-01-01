@@ -26,8 +26,8 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/snow006/` | ambientCG | [Snow006](https://ambientcg.com/a/Snow006) | CC0 1.0 |
 | `game/assets/textures/snow010a/` | ambientCG | [Snow010A](https://ambientcg.com/a/Snow010A) | CC0 1.0 |
 | `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
-| `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py`, `muscle_mesh.py`, `van_mesh.py` and `truck_mesh.py` | CC-BY-SA 4.0 |
-| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb`, `wedge.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py` and the `*_mesh.py` beside it named after each | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png`, and `*_normal.png` and `*_mask.png` of `wedge` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/flakes.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal009](https://ambientcg.com/a/PaintedMetal009) | CC0 1.0 |
 | `game/assets/photoreal/marks.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal004](https://ambientcg.com/a/PaintedMetal004), [PaintedMetal012](https://ambientcg.com/a/PaintedMetal012), [Scratches003](https://ambientcg.com/a/Scratches003), [Leaking001](https://ambientcg.com/a/Leaking001) | CC0 1.0 |
 | `game/assets/photoreal/rust.png`, `rust_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Rust005](https://ambientcg.com/a/Rust005) | CC0 1.0 |
