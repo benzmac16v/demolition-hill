@@ -137,6 +137,9 @@ and stones cut down by `scripts/build-ground-cover.py` and
 | `game/assets/textures/photoreal/trees/` (fir_c) | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | CC0 1.0 |
 | `game/assets/textures/photoreal/plants/grass.webp` and the grass in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | CC0 1.0 |
 | `game/assets/textures/photoreal/plants/dandelion.webp` and the weeds in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Dandelion 01](https://polyhaven.com/a/dandelion_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/plants/nettle.webp` and the nettles in `game/assets/models/photoreal/ground_cover_weeds.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Nettle Plant](https://polyhaven.com/a/nettle_plant) | CC0 1.0 |
+| `game/assets/textures/photoreal/plants/dock.webp` and the docks in `game/assets/models/photoreal/ground_cover_weeds.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Weed Plant 02](https://polyhaven.com/a/weed_plant_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/plants/sorrel.webp` and the sorrel in `game/assets/models/photoreal/ground_cover_weeds.glb` | Rico Cilliers | [Poly Haven: Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01) | CC0 1.0 |
 | `game/assets/models/photoreal/ground_cover.glb` (clods) | Greg Zaal, Jenelle van Heerden | [Poly Haven: Namaqualand Stones 01](https://polyhaven.com/a/namaqualand_stones_01) | CC0 1.0 |
 | `game/assets/textures/photoreal/grass004/` | ambientCG | [Grass004](https://ambientcg.com/a/Grass004) | CC0 1.0 |
 
