@@ -144,8 +144,8 @@ A model without vertex colours is painted all over.
 
 ## The photorealistic look
 
-The High preset (or `-- --photoreal=car`) swaps the sedan, the muscle car, the van and the tow truck
-for modelled ones with
+The High preset (or `-- --photoreal=car`) swaps every body style and the tow
+truck for modelled ones with
 scanned materials (`PhotorealCar`, `car_paint_photo.gdshader`), with a
 softer-edged cab and one of four people from MakeHuman at the wheel
 (`PhotorealDriver`). They break the budgets above on purpose: `Body` and `Cabin`

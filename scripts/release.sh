@@ -51,6 +51,13 @@ mkdir -p dist
 for target in linux windows; do
     cp -f "$WORK/src/dist/demo-hill-$VERSION-$target.zip" dist/
 done
+# The updater of versions up to 0.8.0-beta.9 turns down anything bigger, which
+# would leave their players stuck.
+for zip in "dist/demo-hill-$VERSION-"{linux,windows}.zip; do
+    if (( $(stat -c %s "$zip") > 1 << 30 )); then
+        echo "$zip is over 1 GiB: players couldn't update to it" >&2; exit 1
+    fi
+done
 if [[ ${BUILD_ONLY:-} == 1 ]]; then
     echo "built dist/demo-hill-$VERSION-*.zip; not published"; exit 0
 fi
