@@ -21,7 +21,7 @@ signal failed(reason: String)
 const RELEASES_URL := "https://api.github.com/repos/benzmac16v/demo-hill/releases?per_page=50"
 const DOWNLOAD_PREFIX := "https://github.com/benzmac16v/demo-hill/releases/download/"
 const DOWNLOADS_PAGE := "https://github.com/benzmac16v/demo-hill/releases/latest"
-const MAX_DOWNLOAD := 1 << 30
+const MAX_DOWNLOAD := 2_000_000_000  # HTTPRequest counts in 32 bits
 const OLD_SUFFIX := ".old"
 const DOWNLOAD_PATH := "user://update.zip"
 
