@@ -25,12 +25,20 @@ const SWAY := 0.075
 ## Inside this many metres of the driver nothing gives, by the outer one all
 ## of it does: the seat and belts hold while the dash and doors come in.
 const CELL := Vector2(0.26, 0.6)
+## Least share of a dent the doors' inner walls go along with in a modelled car,
+## however near the driver: any less and they'd come out through the door skin.
+const WALL_GIVES := 0.72
+
+## A wall that a crash pushes in has a row of corners this often (m).
+const BEND_EVERY := 0.14
 
 static var _material: ShaderMaterial
 
 var layout := {}
 var driver: Driver
 var _st := SurfaceTool.new()
+## Whether the boxes being built are to bend with the body round them.
+var _bends := false
 var _part := Part.FIXED
 var _stuff := Stuff.PLAIN
 var _trim := Color.BLACK
@@ -165,7 +173,7 @@ static func sway_for(pull: Vector3) -> Vector2:
 
 ## How far each vertex goes along when the body round it is crushed (0-1):
 ## none of what the shader moves, and little that's close to the driver.
-func give() -> PackedFloat32Array:
+func give(modelled := Photoreal.on("car")) -> PackedFloat32Array:
 	var arrays := (mesh as ArrayMesh).surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var parts: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -178,6 +186,8 @@ func give() -> PackedFloat32Array:
 		# From the nearest point of a line up the driver's back to the head.
 		var nearest := Vector3(hip.x, clampf(vertices[i].y, hip.y, hip.y + Driver.HEAD.y), hip.z)
 		weights[i] = smoothstep(CELL.x, CELL.y, vertices[i].distance_to(nearest))
+		if modelled and layout.has("half") and absf(vertices[i].x) > layout.half - 0.05:
+			weights[i] = maxf(weights[i], WALL_GIVES)
 	return weights
 
 
@@ -243,7 +253,15 @@ func _soft_box(size: Vector3, centre: Vector3, color: Color) -> void:
 	var thin := minf(half.x, minf(half.y, half.z))
 	var radius := minf(0.016 if _stuff == Stuff.VINYL or _stuff == Stuff.CLOTH else 0.005, thin * 0.8)
 	var steps := func(length: float) -> Array:
-		return [-length, radius - length, length - radius, length] if thin < 0.01 else [-length, radius * 0.45 - length, radius - length, length - radius, length - radius * 0.45, length]
+		var rim := [-length, radius - length] if thin < 0.01 else [-length, radius * 0.45 - length, radius - length]
+		var flat := length - radius
+		var bends := ceili(flat * 2.0 / BEND_EVERY) if _bends else 1
+		var along := rim.duplicate()
+		for bend in range(1, bends):
+			along.append(lerpf(-flat, flat, float(bend) / bends))
+		for i in rim.size():
+			along.append(-rim[-1 - i])
+		return along
 	for axis in 3:
 		var u: Array = steps.call(half[(axis + 1) % 3])
 		var v: Array = steps.call(half[(axis + 2) % 3])
@@ -283,6 +301,7 @@ func _build_shell(rng: RandomNumberGenerator) -> void:
 	_box(Vector3(half * 2.0, step - ground, 0.03), Vector3(0.0, (ground + step) * 0.5, rear), Color(1, 1, 1, 0.1))
 	# The driver's door has often kept its card; the rest are bare metal.
 	var carded := rng.randf() < 0.55
+	_bends = true
 	for side in [-1.0, 1.0]:
 		var x: float = side * half
 		var hip: Vector3 = layout.hip
@@ -303,6 +322,7 @@ func _build_shell(rng: RandomNumberGenerator) -> void:
 		# back over it.
 		_stuff = Stuff.VINYL
 		_box(Vector3(0.12, 0.035, length - 0.15), Vector3(x + side * 0.03, deck + 0.012, mid + 0.125), Color(_trim, 0.1))
+	_bends = false
 	if layout.load < INF:
 		_build_load_floor()
 	else:

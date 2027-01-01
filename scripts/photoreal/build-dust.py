@@ -5,6 +5,7 @@
 Dust: a small cloud is made as a block of densities that billows and thins out
 over 16 pictures. For each, how much light gets to what's seen of it from each
 of six directions is worked out, so the game can light it from anywhere.
+Steam and smoke: two thin, torn wisps the same way, eight pictures each.
 Mud: four bursts of droplets with their relief. Snow: the same of clumps and grains.
 
 Usage: build-dust.py OUTPUT_FOLDER      (needs numpy and Pillow)
@@ -42,6 +43,55 @@ def reaching(density: np.ndarray, axis: int, from_end: bool) -> np.ndarray:
     return np.flip(light, axis) if from_end else light
 
 
+def lit_from_all_sides(density: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Pictures of a cloud of x right, y down, z to the viewer: light from the
+    right, left, above and cover; light from below, in front and behind."""
+    step = density * (THICKNESS / SIZE)
+    in_front = np.flip(np.cumsum(np.flip(step, 2), 2), 2) - step
+    seen = np.exp(-in_front) * (1.0 - np.exp(-step))
+    total = seen.sum(2)
+    layers = []
+    for axis, end in [(1, True), (1, False), (0, False), (0, True), (2, True), (2, False)]:
+        side = reaching(density, axis, end)
+        layers.append(np.where(total > 0.004, (seen * side).sum(2) / np.maximum(total, 1e-4), 0.9))
+    right, left, up, down, front, back = layers
+    return tuple(
+        np.dstack([
+            np.clip(np.asarray(Image.fromarray(np.clip(layer, 0.0, 1.0).astype(np.float32)).resize((CELL, CELL), Image.BICUBIC)) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+            for layer in picture])
+        for picture in ((right, left, up, total), (down, front, back)))
+
+
+def wisps() -> tuple[np.ndarray, np.ndarray]:
+    """Vapour drawn out by the air it rises through: sheets and threads, never
+    a ball. It starts as a dense tongue and comes apart."""
+    at = (np.arange(SIZE) + 0.5) / SIZE * 2.0 - 1.0
+    y, x, z = np.meshgrid(at, at, at, indexing="ij")
+    first = np.zeros((CELL * 4, CELL * 4, 4), np.uint8)
+    second = np.zeros((CELL * 4, CELL * 4, 3), np.uint8)
+    for kind in range(2):
+        rng = np.random.default_rng(41 + kind)
+        stir = [billows(rng, 3.0) for _ in range(3)]
+        torn, fine = billows(rng, 2.5), billows(rng, 2.0)
+        for frame in range(8):
+            age = frame / 7.0
+            # The air's eddies pull the cloud further out of shape as it ages.
+            pull = (0.10 + 0.17 * age) * SIZE / 2.0
+            where = [
+                np.clip((axis + 1.0) * SIZE / 2.0 + pull * np.roll(eddy, frame * 2, 0), 0, SIZE - 1).astype(np.int32)
+                for axis, eddy in zip((y, x, z), stir)]
+            u, v, w = (place / SIZE * 2.0 - 1.0 for place in where)
+            out = np.sqrt((v / (0.30 + 0.16 * age)) ** 2 + (w / (0.34 + 0.16 * age)) ** 2 + (u / (0.62 + 0.14 * age)) ** 2)
+            # Where a field of noise crosses nought is a sheet: crumpled, and thin.
+            threads = np.exp(-(torn[tuple(where)] / (0.55 - 0.2 * age)) ** 2)
+            body = np.clip(1.15 - out, 0.0, 1.0) * (0.25 * (1.0 - age) + threads) * np.clip(0.9 + 0.5 * fine - 0.4 * age, 0.0, 1.6)
+            edge = np.clip((1.0 - np.maximum(np.maximum(abs(x), abs(y)), abs(z))) * 5.0, 0.0, 1.0)
+            number = kind * 8 + frame
+            place = (slice(number // 4 * CELL, (number // 4 + 1) * CELL), slice(number % 4 * CELL, (number % 4 + 1) * CELL))
+            first[place], second[place] = lit_from_all_sides((body * edge * (0.75 - 0.4 * age)).astype(np.float32))
+    return first, second
+
+
 def dust() -> tuple[np.ndarray, np.ndarray]:
     rng = np.random.default_rng(17)
     coarse, fine = billows(rng, 2.6), billows(rng, 2.1)
@@ -56,18 +106,8 @@ def dust() -> tuple[np.ndarray, np.ndarray]:
         body = 1.0 - out + turned * (0.2 + 0.1 * age)
         density = np.clip((body - 0.12 * age) * 2.6, 0.0, 1.0) * (1.0 - 0.55 * age)
         density *= np.clip((1.0 - np.maximum(np.maximum(abs(x), abs(y)), abs(z))) * 8.0, 0.0, 1.0)
-        step = density * (THICKNESS / SIZE)
-        in_front = np.flip(np.cumsum(np.flip(step, 2), 2), 2) - step
-        seen = np.exp(-in_front) * (1.0 - np.exp(-step))
-        total = seen.sum(2)
-        sides = [reaching(density, axis, end) for axis, end in [(1, True), (1, False), (0, False), (0, True), (2, True), (2, False)]]
-        right, left, up, down, front, back = [np.where(total > 0.004, (seen * side).sum(2) / np.maximum(total, 1e-4), 0.9) for side in sides]
-        rows, columns = frame // 4 * CELL, frame % 4 * CELL
-        place = (slice(rows, rows + CELL), slice(columns, columns + CELL))
-        for target, layers in ((first, (right, left, up, total)), (second, (down, front, back))):
-            for i, layer in enumerate(layers):
-                picture = Image.fromarray(np.clip(layer, 0.0, 1.0).astype(np.float32)).resize((CELL, CELL), Image.BICUBIC)
-                target[place + (i,)] = np.clip(np.asarray(picture) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        place = (slice(frame // 4 * CELL, (frame // 4 + 1) * CELL), slice(frame % 4 * CELL, (frame % 4 + 1) * CELL))
+        first[place], second[place] = lit_from_all_sides(density)
     return first, second
 
 
@@ -147,6 +187,9 @@ def main() -> None:
     first, second = dust()
     Image.fromarray(first, "RGBA").save(folder / "dust_right_left_up_cover.png")
     Image.fromarray(second, "RGB").save(folder / "dust_down_front_back.png")
+    first, second = wisps()
+    Image.fromarray(first, "RGBA").save(folder / "wisps_right_left_up_cover.png")
+    Image.fromarray(second, "RGB").save(folder / "wisps_down_front_back.png")
     Image.fromarray(spatter(), "RGBA").save(folder / "spatter.png")
     Image.fromarray(snow(), "RGBA").save(folder / "snow.png")
 

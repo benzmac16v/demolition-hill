@@ -22,6 +22,11 @@ public:
                                            const godot::PackedVector3Array& original, const godot::Vector3& point,
                                            const godot::Vector3& direction, double depth, double radius, int seed,
                                            double half_length);
+    // The same, folding the metal in long rounded waves: for the modelled cars.
+    static godot::PackedVector3Array fold(const godot::PackedVector3Array& current,
+                                          const godot::PackedVector3Array& original, const godot::Vector3& point,
+                                          const godot::Vector3& direction, double depth, double radius, int seed,
+                                          double half_length);
     // Copies `colors`, clearing alpha (lamp glow) where the hit pressed harder
     // than `threshold` (0..1).
     static godot::PackedColorArray break_colors(const godot::PackedVector3Array& vertices,

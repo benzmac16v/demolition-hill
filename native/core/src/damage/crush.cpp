@@ -10,6 +10,11 @@ namespace {
 
 constexpr double kTau = 6.28318530717958647692;
 
+// Height of a fold against its length: a steeper slope than about 35 degrees
+// shows the mesh's own corners, and real paint would long have come off.
+constexpr double kSteepestRipple = 0.11;
+constexpr double kSteepestHump = 0.16;
+
 struct V {
     double x, y, z;
 };
@@ -152,6 +157,73 @@ double apply_crush(Float3* vertices, const Float3* original, std::size_t count, 
         if (off_len > limit) {
             next = o + offset * (limit / off_len);
         }
+        moved_most = std::max(moved_most, length(next - c));
+        vertices[i] = to_f(next);
+    }
+    return moved_most;
+}
+
+double apply_fold(Float3* vertices, const Float3* original, std::size_t count, const CrushHit& hit,
+                  const CrushParams& params) {
+    const Frame f = frame_for(hit);
+    const double depth = std::max(0.0, hit.depth);
+    // Sheet bends over a radius. Folds no shorter than five steps of the
+    // modelled bodies' mesh, and no steeper than metal goes before it tears.
+    const double ripple_length = (0.30 + 0.16 * hash01(hit.seed * 5u + 1u)) * (1.0 + 0.3 * f.end_on);
+    const double ripple = std::min(depth * params.crease_amount * 0.7, kSteepestRipple * ripple_length);
+    // The long hump the metal makes as it is pushed together (a hood's tent).
+    const double hump_length = (0.55 + 0.25 * hash01(hit.seed * 5u + 2u)) * (1.0 + 0.4 * f.end_on);
+    const double hump = std::min(depth * params.buckle_amount * (0.35 + 0.65 * f.end_on), kSteepestHump * hump_length);
+    // No fold runs dead straight.
+    const V run = normalized(cross(f.fold_axis, V{0.31, 0.90, 0.30}), V{1.0, 0.0, 0.0});
+    const double wander = 0.16 + 0.14 * hash01(hit.seed * 5u + 3u);
+    double moved_most = 0.0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const V c = to_v(vertices[i]);
+        double lateral = 0.0, along = 0.0;
+        const double w = reach_weight(f, c, &lateral, &along);
+        const double q = lateral / f.radius;
+        double rim = 0.0;
+        if (q > 0.75 && q < 1.45) {
+            const double s = std::sin((q - 0.75) / 0.7 * 3.14159265358979);
+            rim = s * s * 0.12 * (along > 0.0 ? std::exp(-along / f.reach) : 1.0);
+        }
+        if (w <= 0.0 && rim <= 0.0) {
+            continue;
+        }
+        const V o = to_v(original[i]);
+        // Measured on the undamaged panel: in metal already pushed together the
+        // next hit's folds would come out ever shorter.
+        const V r = o - f.point;
+        const double across = dot(r, run);
+        const double u = dot(r, f.fold_axis) + 0.07 * std::sin(kTau * across / (wander * 4.0) + f.phase * 2.3);
+        V delta = f.dir * (depth * (w - rim) + ripple * w * std::sin(kTau * u / ripple_length + f.phase));
+        V out = (c - f.point) - f.dir * along;
+        if (out.y < 0.0) {
+            out.y *= 0.3;
+        }
+        // On the hit's own axis there's no way out to choose: metal either side
+        // must not be parted, so it comes up there.
+        out = out + V{0.0, 0.25, 0.0};
+        const double wave = 0.5 + 0.5 * std::sin(kTau * u / hump_length + f.phase * 1.7);
+        delta = delta + out * (hump * w * wave / std::sqrt(dot(out, out) + 0.04));
+
+        // Crumple zones give, the cabin holds; the nearer its limit, the less
+        // a hit still moves it, without ever meeting a hard stop.
+        const double end = std::clamp((std::fabs(o.z) / params.half_length - 0.35) / 0.55, 0.0, 1.0);
+        const double limit = params.cabin_limit + (params.end_limit - params.cabin_limit) * end * end * (3.0 - 2.0 * end);
+        const V before = c - o;
+        const double room = std::max(0.0, limit - length(before));
+        const double wanted = length(delta);
+        if (wanted > 1e-9) {
+            delta = delta * (room / std::sqrt(room * room + wanted * wanted));
+        }
+        V offset = before + delta;
+        const double off_len = length(offset);
+        if (off_len > limit) {
+            offset = offset * (limit / off_len);
+        }
+        const V next = o + offset;
         moved_most = std::max(moved_most, length(next - c));
         vertices[i] = to_f(next);
     }

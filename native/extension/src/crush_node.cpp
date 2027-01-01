@@ -30,9 +30,14 @@ damage::CrushHit make_hit(const Vector3& point, const Vector3& direction, double
 
 }  // namespace
 
-PackedVector3Array DHCrush::crush(const PackedVector3Array& current, const PackedVector3Array& original,
-                                  const Vector3& point, const Vector3& direction, double depth, double radius,
-                                  int seed, double half_length) {
+namespace {
+
+using Bend = double (*)(damage::Float3*, const damage::Float3*, std::size_t, const damage::CrushHit&,
+                        const damage::CrushParams&);
+
+// Empty if the hit moved nothing.
+PackedVector3Array bent(Bend bend, const PackedVector3Array& current, const PackedVector3Array& original,
+                        const damage::CrushHit& hit, double half_length) {
     PackedVector3Array out = current;
     if (original.size() != current.size() || current.is_empty()) {
         return out;
@@ -41,9 +46,21 @@ PackedVector3Array DHCrush::crush(const PackedVector3Array& current, const Packe
     params.half_length = half_length > 0.5 ? half_length : 2.7;
     auto* v = reinterpret_cast<damage::Float3*>(out.ptrw());
     const auto* o = reinterpret_cast<const damage::Float3*>(original.ptr());
-    const double moved = damage::apply_crush(v, o, static_cast<std::size_t>(out.size()),
-                                             make_hit(point, direction, depth, radius, seed), params);
-    return moved > 0.0 ? out : PackedVector3Array();
+    return bend(v, o, static_cast<std::size_t>(out.size()), hit, params) > 0.0 ? out : PackedVector3Array();
+}
+
+}  // namespace
+
+PackedVector3Array DHCrush::crush(const PackedVector3Array& current, const PackedVector3Array& original,
+                                  const Vector3& point, const Vector3& direction, double depth, double radius,
+                                  int seed, double half_length) {
+    return bent(damage::apply_crush, current, original, make_hit(point, direction, depth, radius, seed), half_length);
+}
+
+PackedVector3Array DHCrush::fold(const PackedVector3Array& current, const PackedVector3Array& original,
+                                 const Vector3& point, const Vector3& direction, double depth, double radius,
+                                 int seed, double half_length) {
+    return bent(damage::apply_fold, current, original, make_hit(point, direction, depth, radius, seed), half_length);
 }
 
 PackedColorArray DHCrush::break_colors(const PackedVector3Array& vertices, const PackedColorArray& colors,
@@ -231,6 +248,10 @@ void DHCrush::_bind_methods() {
                                 D_METHOD("crush", "current", "original", "point", "direction", "depth", "radius",
                                          "seed", "half_length"),
                                 &DHCrush::crush);
+    ClassDB::bind_static_method("DHCrush",
+                                D_METHOD("fold", "current", "original", "point", "direction", "depth", "radius",
+                                         "seed", "half_length"),
+                                &DHCrush::fold);
     ClassDB::bind_static_method(
         "DHCrush", D_METHOD("break_colors", "vertices", "colors", "point", "direction", "depth", "radius", "threshold"),
         &DHCrush::break_colors);
