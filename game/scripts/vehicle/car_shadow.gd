@@ -75,7 +75,9 @@ func _process(delta: float) -> void:
 
 ## The coarsest version of a panel that's close enough, and the corners it uses.
 func _outline(entry: Dictionary) -> Dictionary:
-	var indices: PackedInt32Array = entry.arrays[Mesh.ARRAY_INDEX]
+	# Bumpers and extras from the shop list no corners: each three are a triangle.
+	var listed = entry.arrays[Mesh.ARRAY_INDEX]
+	var indices: PackedInt32Array = listed if listed != null else PackedInt32Array(range(entry.original.size()))
 	var best := -1.0
 	for error: float in entry.lods:
 		if error <= ROUGHLY and error > best:
