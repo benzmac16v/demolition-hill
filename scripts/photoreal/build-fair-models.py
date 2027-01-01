@@ -932,6 +932,44 @@ def cone():
     finish(OUT / "cone.glb", ao=0.2)
 
 
+def fuel_can():
+    """A 20-litre plastic can with a bent spout, knocked about."""
+    box((0.17, 0.36, 0.33), (0, 0.185, 0), "goods_red", bevel=0.035, segments=3, dirt=0.6)
+    for s in (-1, 1):  # the ribs pressed into its sides
+        for turn in (-42, 42):
+            box((0.008, 0.3, 0.022), (s * 0.085, 0.19, 0), "goods_red", turn=(turn, 0, 0), bevel=0.003, dirt=0.5)
+    for x in (-0.05, 0.05):
+        bar((x, 0.36, -0.07), (x, 0.425, -0.05), 0.022, 0.026, "goods_red", bevel=0.005)
+        bar((x, 0.36, 0.13), (x, 0.425, 0.11), 0.022, 0.026, "goods_red", bevel=0.005)
+        bar((x, 0.425, -0.06), (x, 0.425, 0.12), 0.024, 0.024, "goods_red", bevel=0.007)
+    tube((0, 0.35, -0.115), (0, 0.395, -0.125), 0.032, "underside", sides=14)
+    tube((0, 0.39, -0.124), (0, 0.5, -0.17), 0.016, "yellow", sides=10)
+    tube((0, 0.495, -0.168), (0, 0.54, -0.26), 0.014, "yellow", radius2=0.011, sides=10)
+    finish(OUT / "fuel_can.glb", ao=0.25)
+
+
+def site_fence():
+    """A panel of temporary fence on two rubber feet, 2.6 m, its mesh sprung."""
+    w, h, r = 1.3, 1.9, 0.02
+    for x in (-w, w):
+        tube((x, 0.06, 0), (x, h, 0), r, "galv", sides=8, dirt=0.4)
+        box((0.18, 0.11, 0.62), (x, 0.055, 0), "rubber", bevel=0.025, segments=2, dirt=1.0)
+    for y in (0.2, h - 0.01):
+        tube((-w, y, 0), (w, y, 0), r * 0.9, "galv", sides=8, dirt=0.3)
+    # Somebody backed into it.
+    sprung = lambda x, y: 0.09 * math.exp(-((x - 0.35) / 0.45) ** 2 - ((y - 0.75) / 0.4) ** 2)
+    rows = [0.2 + (h - 0.21) * k / 7 for k in range(8)]
+    for k in range(1, 26):
+        x = -w + 2 * w * k / 26
+        for a, b in zip(rows, rows[1:]):
+            tube((x, a, sprung(x, a)), (x, b, sprung(x, b)), 0.0025, "galv", sides=3, caps=False, dirt=0.3)
+    for y in rows[1:-1]:
+        for k in range(8):
+            a, b = -w + 2 * w * k / 8, -w + 2 * w * (k + 1) / 8
+            tube((a, y, sprung(a, y)), (b, y, sprung(b, y)), 0.0025, "galv", sides=3, caps=False, dirt=0.3)
+    finish(OUT / "site_fence.glb", ao=0.3)
+
+
 # --- Ferris wheel -----------------------------------------------------------
 
 def wheel():
@@ -1106,7 +1144,7 @@ def litter():
 
 MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
                                                                          "booth", "wheel", "wheel_frame", "gondola", "bale",
-                                                                         "clod", "litter", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "lot_lamp", "stock_rack", "tote", "cone", "barn"}}
+                                                                         "clod", "litter", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "lot_lamp", "stock_rack", "tote", "cone", "fuel_can", "site_fence", "barn"}}
 
 MODELS.update(parked_cars.builders(lambda: OUT))
 

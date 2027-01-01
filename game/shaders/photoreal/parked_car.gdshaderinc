@@ -10,10 +10,11 @@ uniform sampler2D macro_noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float snow = 0.0;
 
 // Albedo and roughness of each stuff; paint's own is the car's.
-const vec4 LOOKS[15] = vec4[](
+const vec4 LOOKS[16] = vec4[](
 	vec4(1.0, 1.0, 1.0, 0.3), vec4(0.018, 0.018, 0.019, 0.55), vec4(0.022, 0.021, 0.02, 0.85), vec4(0.56, 0.56, 0.55, 0.14), vec4(0.34, 0.34, 0.33, 0.38),
 	vec4(0.5, 0.52, 0.53, 0.08), vec4(0.55, 0.17, 0.012, 0.15), vec4(0.24, 0.008, 0.007, 0.15), vec4(0.42, 0.42, 0.4, 0.15), vec4(0.1, 0.1, 0.1, 0.95),
-	vec4(0.52, 0.53, 0.5, 0.4), vec4(0.006, 0.006, 0.006, 0.9), vec4(0.028, 0.028, 0.03, 0.7), vec4(0.012, 0.014, 0.014, 0.05), vec4(0.06, 0.057, 0.052, 0.95));
+	vec4(0.52, 0.53, 0.5, 0.4), vec4(0.006, 0.006, 0.006, 0.9), vec4(0.028, 0.028, 0.03, 0.7), vec4(0.012, 0.014, 0.014, 0.05), vec4(0.06, 0.057, 0.052, 0.95),
+	vec4(0.42, 0.075, 0.02, 0.45));
 
 varying flat vec4 car;
 varying flat float kind;
@@ -38,7 +39,7 @@ void vertex() {
 
 void fragment() {
 	int stuff = int(kind);
-	vec4 look = LOOKS[clamp(stuff, 0, 14)];
+	vec4 look = LOOKS[clamp(stuff, 0, 15)];
 	vec3 up = normalize(world_up);
 	vec3 shifted = at + vec3(car.a * 9.0);
 	float broad = texture(macro_noise, shifted.zy * vec2(0.23, 0.4) + shifted.x * 0.2).r;
