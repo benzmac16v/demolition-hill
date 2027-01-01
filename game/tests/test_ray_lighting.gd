@@ -237,3 +237,35 @@ func test_is_mobile_car_parts_are_and_walls_are_not() -> void:
 	assert_true(not RayScene.is_mobile(sign_post), "a wall stays put")
 	car.free()
 	wall.free()
+
+
+func test_parts_all_rays_go_in_one_full_run() -> void:
+	# Act
+	var parts := RayLighting.parts(Vector2i(3440, 1440), false)
+
+	# Assert
+	assert_true(parts == [Vector3i(430, 180, 0)], "sent as %s" % [parts])
+
+
+func test_parts_fewer_rays_cover_every_pixel_of_an_odd_sized_window() -> void:
+	# Arrange
+	var size := Vector2i(3441, 1441)
+
+	# Act
+	var parts := RayLighting.parts(size, true)
+
+	# Assert: a pixel each, then one of every two across, then one of every four.
+	assert_true(parts.map(func(part: Vector3i) -> int: return part.z) == [1, 2, 3], "runs are %s" % [parts])
+	assert_true(parts[0].x * 8 >= size.x and parts[0].y * 8 >= size.y, "first run stops short")
+	assert_true(parts[1].x * 16 >= size.x and parts[1].y * 8 >= size.y, "second run stops short")
+	assert_true(parts[2].x * 16 >= size.x and parts[2].y * 16 >= size.y, "third run stops short")
+
+
+func test_parts_fewer_rays_need_less_than_twice_the_work_of_one_run() -> void:
+	# Act
+	var groups := 0
+	for part in RayLighting.parts(Vector2i(3440, 1440), true):
+		groups += part.x * part.y
+
+	# Assert
+	assert_true(groups < 430 * 180 * 2, "%d groups" % groups)

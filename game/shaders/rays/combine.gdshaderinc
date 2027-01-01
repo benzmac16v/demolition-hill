@@ -16,6 +16,30 @@ vec3 mirrored(vec3 head_on, float roughness, float facing) {
 	return head_on * fit.x + fit.y;
 }
 
+// What a matt pixel whose turn it wasn't is made of: as those beside it on the
+// same thing, which all had theirs.
+vec4 borrowed_surface(ivec2 pixel, ivec2 size, float ahead, vec3 n) {
+	const ivec2 BESIDE[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+	vec4 sum = vec4(0.0);
+	float weight = 0.0;
+	for (int i = 0; i < 4; i++) {
+		ivec2 there = pixel + BESIDE[i];
+		if (any(lessThan(there, ivec2(0))) || any(greaterThanEqual(there, size))) {
+			continue;
+		}
+		float other = texelFetch(screen_depth, there, 0).r;
+		if (other <= 0.0) {
+			continue;
+		}
+		vec4 their = texelFetch(screen_normal, there, 0);
+		float w = exp(-abs(distance_ahead(other) - ahead) / (0.02 + ahead * 0.02)) * max(dot(unpack_normal(their), n), 0.0);
+		w = w * (mirror_share(unpack_roughness(their)) > 0.0 ? 0.1 : 1.0) + 1e-4;
+		sum += texelFetch(surface, there, 0) * w;
+		weight += w;
+	}
+	return weight > 0.0 ? sum / weight : vec4(0.3, 0.3, 0.3, 0.0);
+}
+
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(screen);
@@ -29,7 +53,8 @@ void main() {
 	vec4 packed = texelFetch(screen_normal, pixel, 0);
 	float roughness = unpack_roughness(packed);
 	vec3 at = view_position((vec2(pixel) + 0.5) / vec2(size), distance_ahead(raw));
-	vec4 made_of = texelFetch(surface, pixel, 0);
+	bool borrows = frame.sky.w > 0.5 && mirror_share(roughness) <= 0.0 && (pixel.x & 1) != turn_of_row(pixel.y);
+	vec4 made_of = borrows ? borrowed_surface(pixel, size, -at.z, unpack_normal(packed)) : texelFetch(surface, pixel, 0);
 	float facing = max(dot(unpack_normal(packed), -normalize(at)), 0.02);
 	vec3 shine = mirrored(mix(vec3(0.04), made_of.rgb, made_of.a), roughness, facing) * mirror_share(roughness);
 	vec3 light = texelFetch(mirror, pixel, 0).rgb * shine;

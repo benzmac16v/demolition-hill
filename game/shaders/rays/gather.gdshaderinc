@@ -36,12 +36,13 @@ vec3 keep_near(sampler2D now, ivec2 pixel, ivec2 size, vec3 old, float loose) {
 }
 
 // For a pixel whose turn it wasn't: what the ones beside it on the same thing got.
-vec3 borrow(ivec2 pixel, ivec2 size, float ahead) {
-	const ivec2 BESIDE[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+vec3 borrow(sampler2D now, ivec2 pixel, ivec2 size, float ahead, int beside) {
+	const ivec2 BESIDE[8] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
+			ivec2(1, 1), ivec2(-1, 1), ivec2(1, -1), ivec2(-1, -1));
 	vec4 sum = vec4(0.0);
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < beside; i++) {
 		ivec2 there = clamp(pixel + BESIDE[i], ivec2(0), size - 1);
-		vec4 c = texelFetch(bounce_now, there, 0);
+		vec4 c = texelFetch(now, there, 0);
 		float raw = texelFetch(screen_depth, there, 0).r;
 		if (raw > 0.0 && abs(distance_ahead(raw) - ahead) < 0.05 + ahead * 0.03) {
 			sum += vec4(c.rgb, 1.0) * c.a;
@@ -58,10 +59,17 @@ void main() {
 	}
 	float raw = texelFetch(screen_depth, pixel, 0).r;
 	float ahead = raw > 0.0 ? distance_ahead(raw) : 0.0;
-	vec4 mirror = vec4(texelFetch(mirror_now, pixel, 0).rgb, 1.0);
+	bool thrifty = frame.sky.w > 0.5;
+	vec4 mirror = texelFetch(mirror_now, pixel, 0);
+	float mirror_worth = 1.0;
+	if (thrifty && raw > 0.0 && mirror.a < 0.5) {
+		mirror.rgb = borrow(mirror_now, pixel, size, ahead, 4);
+		mirror_worth = 0.5;
+	}
+	mirror.a = 1.0;
 	vec4 bounce = texelFetch(bounce_now, pixel, 0);
 	bool traced = bounce.a > 0.5;
-	bounce = vec4(traced || raw <= 0.0 ? bounce.rgb : borrow(pixel, size, ahead), 1.0);
+	bounce = vec4(traced || raw <= 0.0 ? bounce.rgb : borrow(bounce_now, pixel, size, ahead, thrifty ? 8 : 4), 1.0);
 	vec2 uv = (vec2(pixel) + 0.5) / vec2(size) + texelFetch(motion, pixel, 0).xy;
 	if (raw > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
 		float was = textureLod(depth_before, uv, 0.0).r;
@@ -69,8 +77,8 @@ void main() {
 			float roughness = unpack_roughness(texelFetch(screen_normal, pixel, 0));
 			vec4 old = textureLod(mirror_before, uv, 0.0);
 			// Sharp reflections slide over the surface: trust them for less long.
-			float frames = min(old.a + 1.0, mix(6.0, LONGEST, smoothstep(0.05, 0.4, roughness)));
-			mirror = vec4(mix(keep_near(mirror_now, pixel, size, old.rgb, 1.5), mirror.rgb, 1.0 / frames), frames);
+			float frames = min(old.a + mirror_worth, mix(6.0, LONGEST, smoothstep(0.05, 0.4, roughness)));
+			mirror = vec4(mix(keep_near(mirror_now, pixel, size, old.rgb, 1.5), mirror.rgb, mirror_worth / frames), frames);
 			old = textureLod(bounce_before, uv, 0.0);
 			frames = min(old.a + (traced ? 1.0 : 0.5), LONGEST);
 			// Borrowed light has been counted beside this pixel: it weighs less.

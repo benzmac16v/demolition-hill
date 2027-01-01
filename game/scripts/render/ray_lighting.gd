@@ -17,11 +17,16 @@ const CONTEXT := &"DHRays"
 const MAX_LIGHTS := 32
 const FRAME_BYTES := (16 + 16 + 4 + 4 + 4 + 4 + 4 + 4 + MAX_LIGHTS * 12) * 4
 const SMOOTH_STEPS := [1, 2, 4]
+const FEWER_SMOOTH_STEPS := [1, 3]
 const LIGHT_USAGE := RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 
 var scene: RayScene
 ## Debugging: 1 what's reflected, 2 bounced light, 3 surface colours, 4 without any of it.
 var show := 0
+
+## Sends about half the rays and borrows the rest from the pixels beside. For
+## Ultra, where everything else costs more too.
+var thrifty := false
 
 var _device: RenderingDevice
 var _shaders := {}
@@ -57,6 +62,7 @@ static func attach(root: Node, world: WorldEnvironment) -> RayLighting:
 	if not effect._compile():
 		push_warning("Ray traced lighting did not start; using the normal lighting")
 		return null
+	effect.thrifty = Settings.ultra() and Photoreal.ultra()
 	var rays := RayScene.new()
 	rays.name = "RayScene"
 	root.add_child(rays)
@@ -162,6 +168,16 @@ static func sun_data(sun: DirectionalLight3D) -> PackedFloat32Array:
 	return [toward.x, toward.y, toward.z, tan(deg_to_rad(sun.light_angular_distance)), color.r, color.g, color.b, 0.0]
 
 
+## How the rays are sent: groups of 8x8 pixels across and down, and which rays
+## (as in trace.gdshaderinc). All of them at once, or the fewer in three runs.
+static func parts(size: Vector2i, fewer: bool) -> Array[Vector3i]:
+	var across := (size.x + 7) / 8
+	var down := (size.y + 7) / 8
+	if not fewer:
+		return [Vector3i(across, down, 0)]
+	return [Vector3i(across, down, 1), Vector3i((size.x + 15) / 16, down, 2), Vector3i((size.x + 15) / 16, (size.y + 15) / 16, 3)]
+
+
 # --- Every frame, while it's being drawn ----------------------------------------
 
 func _render_callback(_type: int, data: RenderData) -> void:
@@ -190,9 +206,10 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	rays.binding = 1
 	rays.add_id(scene.tlas)
 	var sky := _sky if _sky.is_valid() else color
-	_run("trace", groups, [rays, _buffer(2, scene.things_buffer), _buffer(3, scene.triangles_buffer),
-		_texture(4, color, _linear), _texture(5, depth, _nearest), _texture(6, normals, _nearest), _texture(7, sky, _wrapped),
-		_image(8, tex.call("mirror_raw")), _image(9, tex.call("bounce_raw")), _image(10, tex.call("surface"))])
+	for part: Vector3i in parts(size, thrifty):
+		_run("trace", Vector2i(part.x, part.y), [rays, _buffer(2, scene.things_buffer), _buffer(3, scene.triangles_buffer),
+			_texture(4, color, _linear), _texture(5, depth, _nearest), _texture(6, normals, _nearest), _texture(7, sky, _wrapped),
+			_image(8, tex.call("mirror_raw")), _image(9, tex.call("bounce_raw")), _image(10, tex.call("surface"))], part.z)
 
 	var old := 1 - now
 	_run("gather", groups, [_texture(1, tex.call("mirror_raw"), _nearest), _texture(2, tex.call("bounce_raw"), _nearest),
@@ -203,10 +220,11 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	# There and back between two spare pairs; the averages themselves stay as
 	# they are for the next frame.
 	var from := ["mirror%d" % now, "bounce%d" % now]
-	for i in SMOOTH_STEPS.size():
+	var steps: Array = FEWER_SMOOTH_STEPS if thrifty else SMOOTH_STEPS
+	for i in steps.size():
 		var to := ["mirror_raw", "bounce_raw"] if i % 2 == 0 else ["mirror_spare", "bounce_spare"]
 		_run("smooth", groups, [_texture(1, tex.call(from[0]), _nearest), _texture(2, tex.call(from[1]), _nearest),
-			_texture(3, depth, _nearest), _texture(4, normals, _nearest), _image(5, tex.call(to[0])), _image(6, tex.call(to[1]))], SMOOTH_STEPS[i])
+			_texture(3, depth, _nearest), _texture(4, normals, _nearest), _image(5, tex.call(to[0])), _image(6, tex.call(to[1]))], steps[i])
 		from = to
 
 	_run("combine", groups, [_texture(1, tex.call(from[0]), _nearest), _texture(2, tex.call(from[1]), _nearest),
@@ -240,7 +258,7 @@ func _write_frame(view: RenderSceneData) -> void:
 		data.append_array([at.origin.x, at.origin.y, at.origin.z, 1.0])
 	data.append_array([projection.x.x, projection.y.y, projection.z.x, projection.z.y])
 	data.append_array([projection.z.z, projection.w.z, float(_frame % 65536), float(_lamps.size())])
-	data.append_array([_sky_energy if _sky.is_valid() else 0.0, _ambient, _fog, 0.0])
+	data.append_array([_sky_energy if _sky.is_valid() else 0.0, _ambient, _fog, 1.0 if thrifty else 0.0])
 	data.append_array(_sun_data)
 	data.append_array([_ground.x, _ground.y, _ground.z, _ground.w])
 	data.append_array(_lamp_data)
