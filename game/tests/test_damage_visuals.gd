@@ -310,8 +310,9 @@ func test_engine_smoke_thins_out_round_the_camera() -> void:
 	await tree.process_frame
 
 	# Assert
+	# Not the glass: a lamp may burst on the same frame.
 	var plumes := car.find_children("*", "GPUParticles3D", true, false).filter(
-		func(p: GPUParticles3D) -> bool: return p.emitting and p.position.z < -1.0)
+		func(p: GPUParticles3D) -> bool: return p.emitting and not p.one_shot and p.position.z < -1.0)
 	assert_true(plumes.size() == 2, "%d plumes from a boiling, smoking engine" % plumes.size())
 	for plume: GPUParticles3D in plumes:
 		var look := (plume.draw_pass_1 as QuadMesh).material as BaseMaterial3D
