@@ -87,6 +87,8 @@ func _ready() -> void:
 	if hdr and not _hdr_arguments().is_empty():
 		_restart_for_hdr()
 		return
+	# The tests draw nothing, and ask for the photoreal parts they're about.
+	Photoreal.by_default = quality == Quality.HIGH and DisplayServer.get_name() != "headless"
 	apply()
 	apply_controls()
 

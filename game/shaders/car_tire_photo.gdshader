@@ -14,10 +14,12 @@ uniform sampler2D mud_map : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D mud_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform vec3 rim_color : source_color = vec3(0.2);
+// Mud and snow together, see caked_snow.gdshaderinc.
 instance uniform float dirt_amount = 0.4;
 instance uniform vec2 wheel_look = vec2(0.0);
 
 #include "res://shaders/include/tire_tread.gdshaderinc"
+#include "res://shaders/include/caked_snow.gdshaderinc"
 
 const float ROUND = 2.2;  // metres round the tyre
 
@@ -39,6 +41,8 @@ void vertex() {
 }
 
 void fragment() {
+	float mud_coat = mud_in(dirt_amount);
+	float snow = snow_in(dirt_amount);
 	float code = COLOR.a;
 	float open = COLOR.b;
 	float rubber = step(0.9, code);
@@ -55,6 +59,7 @@ void fragment() {
 	vec2 bump = vec2(0.0);
 	float mud;
 	float film;
+	float snowy;
 	if (rubber > 0.5) {
 		float a = COLOR.g * 2.0 - 1.0;
 		float soft = clamp(fwidth(UV.x) * 34.0, 0.03, 0.5);
@@ -79,10 +84,12 @@ void fragment() {
 		ROUGHNESS = mix(0.70, 0.86, mark.a);
 		SPECULAR = 0.28;
 		METALLIC = 0.0;
-		film = clamp((0.25 + dirt_amount) * mix(0.35, 0.95, broad * 0.5 + fine * 0.5) * mix(0.75, 1.0, shoulder), 0.0, 0.85);
+		film = clamp((0.25 + mud_coat) * mix(0.35, 0.95, broad * 0.5 + fine * 0.5) * mix(0.75, 1.0, shoulder), 0.0, 0.85);
 		// Packed between the lugs, worn off the tops of them, splashed up the side.
 		float packed = shoulder * (1.0 - height) * 1.3 + (1.0 - shoulder) * 0.32 + (broad - 0.5) * 1.1;
-		mud = smoothstep(0.0, 0.2, dirt_amount * (0.35 + packed) - 0.42 + (clod - 0.5) * 0.5);
+		// Snow stays in the grooves and dusts the sidewall.
+		snowy = snow * clamp((1.3 - height * 1.1) * shoulder + smoothstep(0.35, 0.7, fine) * 0.45 * (1.0 - shoulder), 0.0, 1.0);
+		mud = smoothstep(0.0, 0.2, mud_coat * (0.35 + packed) - 0.42 + (clod - 0.5) * 0.5);
 		if (shown > 0.0) {
 			const float STEP = 0.0016;
 			vec2 slope = vec2(tread(UV.x + STEP, a, soft) - block, tread(UV.x, a + STEP * 9.0, soft) - block);
@@ -122,16 +129,18 @@ void fragment() {
 		// Road grime bakes on over years: thick in every recess and round the rim,
 		// smeared across the bright faces.
 		float smear = smoothstep(0.30, 0.68, broad * 0.55 + fine * 0.45);
-		film = clamp((0.55 + dirt_amount * 0.75) * mix(0.55, 1.15, smear) * mix(1.9, 0.85, open) + smoothstep(0.150, 0.205, radius) * 0.18, 0.0, 0.93);
-		mud = smoothstep(0.0, 0.2, dirt_amount * (0.55 + (1.0 - open) * 0.7) + (broad - 0.5) * 0.9 - 0.52 + (clod - 0.5) * 0.5);
+		film = clamp((0.55 + mud_coat * 0.75) * mix(0.55, 1.15, smear) * mix(1.9, 0.85, open) + smoothstep(0.150, 0.205, radius) * 0.18, 0.0, 0.93);
+		mud = smoothstep(0.0, 0.2, mud_coat * (0.55 + (1.0 - open) * 0.7) + (broad - 0.5) * 0.9 - 0.52 + (clod - 0.5) * 0.5);
 		AO = open;
+		snowy = smoothstep(0.42, 0.5, caked_snow(snow, clamp(1.25 - open + edge * 0.6, 0.0, 1.0), broad * 0.5 + fine * 0.5)) * step(0.01, snow);
 	}
 	// Brake dust greys it on the wheels.
 	vec3 settled = mix(DUST, vec3(0.105, 0.085, 0.068), (1.0 - rubber) * 0.6);
 	ALBEDO = mix(ALBEDO, settled * mix(0.6, 1.1, fine), film);
 	ALBEDO = mix(ALBEDO, clay, mud);
-	ROUGHNESS = mix(mix(ROUGHNESS, 0.93, film), mix(0.95, 0.66, dirt_amount), mud);
-	METALLIC *= (1.0 - film) * (1.0 - mud);
+	ALBEDO = mix(ALBEDO, snow_color(0.55), snowy);
+	ROUGHNESS = mix(mix(mix(ROUGHNESS, 0.93, film), mix(0.95, 0.66, mud_coat), mud), 0.9, snowy);
+	METALLIC *= (1.0 - film) * (1.0 - mud) * (1.0 - snowy);
 	bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.9, mud * 0.7);
 	NORMAL_MAP = vec3(clamp(bump, vec2(-0.95), vec2(0.95)) * 0.5 + 0.5, 1.0);
 	AO_LIGHT_AFFECT = 0.6;

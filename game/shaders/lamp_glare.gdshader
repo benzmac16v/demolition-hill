@@ -21,7 +21,7 @@ void vertex() {
 	strength = (0.12 + 0.88 * pow(facing, 5.0)) * smoothstep(0.0, 0.25, facing);
 	strength *= VERTEX.x < 0.0 ? burning.x : burning.y;
 	// A point of light keeps some size on the screen however far off it is.
-	float size = (0.5 + 0.02 * away) * mix(1.0, 1.9, haze) * (0.6 + 0.4 * facing);
+	float size = (0.4 + 0.012 * away) * mix(1.0, 1.9, haze) * (0.6 + 0.4 * facing);
 	vec3 at = lamp * (1.0 - min(0.25 / max(away, 0.3), 0.5));  // clear of the lens
 	at.xy += (UV * 2.0 - 1.0) * size * step(0.001, strength);
 	POSITION = PROJECTION_MATRIX * vec4(at, 1.0);
@@ -31,9 +31,9 @@ void fragment() {
 	vec2 from = UV * 2.0 - 1.0;
 	float r = length(from);
 	float edge = smoothstep(1.0, 0.55, r);
-	float core = exp(-r * r * 60.0) * 3.0;
-	float halo = exp(-r * 5.0) * mix(0.6, 0.9, haze);
+	float core = exp(-r * r * 90.0) * 1.6;
+	float halo = exp(-r * 6.5) * mix(0.22, 0.6, haze);
 	// Dirt on the lens drags the light out sideways a little.
-	float streak = exp(-abs(from.y) * 34.0 - abs(from.x) * 3.2) * 0.4;
+	float streak = exp(-abs(from.y) * 34.0 - abs(from.x) * 4.0) * 0.14;
 	ALBEDO = color * (core + halo + streak) * edge * strength;
 }

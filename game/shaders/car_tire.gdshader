@@ -5,10 +5,13 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/include/caked_snow.gdshaderinc"
+
 uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 instance uniform vec3 rim_color : source_color = vec3(0.2);
+// Mud and snow together, see caked_snow.gdshaderinc.
 instance uniform float dirt_amount = 0.4;
 // x: 0 vented steel, 1 full cover with fins, 2 rally wheel with five slots,
 // 3 five-spoke alloy, 4 plastic cover with seven holes.
@@ -20,6 +23,8 @@ instance uniform vec2 wheel_look = vec2(0.0);
 const float VENTS = 10.0;
 
 void fragment() {
+	float mud_coat = mud_in(dirt_amount);
+	float snow = snow_in(dirt_amount);
 	vec4 grime = texture(macro_noise, UV * vec2(3.0, 0.7) + rim_color.rg);
 	if (COLOR.a < 0.5) {
 		float a = COLOR.g * 2.0 - 1.0;
@@ -31,15 +36,15 @@ void fragment() {
 		float rings = 0.5 + 0.5 * sin(abs(UV.y - 0.5) * 190.0);
 		h = mix(mix(0.75 + rings * 0.12 * shown, h, 0.25 * shoulder), h, COLOR.r);
 		float packed = clamp((1.15 - h) * COLOR.r + (0.3 + grime.r * 0.55) * (1.0 - COLOR.r), 0.0, 1.0);
-		float caked = smoothstep(0.75, 0.3, packed + 0.5 - dirt_amount * 1.05 + (grime.r - 0.5) * 0.5);
-		caked = clamp((1.0 - caked) * dirt_amount * 1.35 + packed * dirt_amount * 0.35, 0.0, 0.96);
+		float caked = smoothstep(0.75, 0.3, packed + 0.5 - mud_coat * 1.05 + (grime.r - 0.5) * 0.5);
+		caked = clamp((1.0 - caked) * mud_coat * 1.35 + packed * mud_coat * 0.35, 0.0, 0.96);
 		vec3 mud = texture(mud_albedo, UV * vec2(5.0, 1.0)).rgb * 0.75;
 		vec3 rubber = vec3(0.022) * mix(0.55, 1.25, h);
 		// A band of white rubber, gone yellow.
 		float band = 1.0 - smoothstep(0.012, 0.016, abs(abs(UV.y - 0.5) - 0.395));
 		rubber = mix(rubber, vec3(0.5, 0.47, 0.38) * mix(0.6, 1.0, grime.r), band * wheel_look.y);
 		ALBEDO = mix(rubber, mud, caked);
-		ROUGHNESS = mix(0.78, 0.62, caked * dirt_amount);
+		ROUGHNESS = mix(0.78, 0.62, caked * mud_coat);
 		SPECULAR = 0.3;
 		if (shown > 0.0) {
 			const float STEP = 0.0016;
@@ -53,6 +58,10 @@ void fragment() {
 				ROUGHNESS = mix(ROUGHNESS, 0.35, steel);
 			}
 		}
+		// Snow stays in the grooves and dusts the sidewall.
+		float snowy = snow * clamp((1.3 - h * 1.1) * COLOR.r + smoothstep(0.35, 0.7, texture(macro_noise, UV * vec2(9.0, 1.6)).r) * (0.25 + 0.4 * smoothstep(0.55, 1.0, abs(a))) * (1.0 - COLOR.r), 0.0, 1.0);
+		ALBEDO = mix(ALBEDO, snow_color(0.5), snowy);
+		ROUGHNESS = mix(ROUGHNESS, 0.9, snowy);
 		AO = mix(1.0, mix(0.45, 1.0, h), COLOR.r * shown);
 		AO_LIGHT_AFFECT = 0.6;
 	} else {
@@ -70,7 +79,7 @@ void fragment() {
 		vec3 steel = mix(rim_color * mix(1.0, 1.2, lip), rust, worn * 0.85);
 		// Clay settles in the corner of the dish and round the nuts.
 		float corner = smoothstep(0.72, 0.9, r) * smoothstep(0.99, 0.93, r) + smoothstep(0.5, 0.3, r) * 0.45;
-		float caked = clamp(dirt_amount * (0.22 + corner * 0.9 + (grime.r - 0.45) * 1.2), 0.0, 0.95) * (1.0 - hole);
+		float caked = clamp(mud_coat * (0.22 + corner * 0.9 + (grime.r - 0.45) * 1.2), 0.0, 0.95) * (1.0 - hole);
 		vec3 mud = texture(mud_albedo, UV * 1.5).rgb * 0.75;
 		float shine = 0.5;
 		float gloss = 0.42;
@@ -116,5 +125,11 @@ void fragment() {
 		ROUGHNESS = mix(mix(gloss, 0.85, worn), 0.75, max(caked, hole));
 		METALLIC = shine * (1.0 - worn) * (1.0 - caked) * (1.0 - hole);
 		SPECULAR = mix(0.5, 0.05, hole);
+		// It packs in the corner of the dish, where the spin holds it.
+		float thick = caked_snow(snow, clamp(corner * 1.1 + 0.25, 0.0, 1.0), grime.r);
+		float snowed = smoothstep(0.42, 0.5, thick) * step(0.01, snow) * (1.0 - hole);
+		ALBEDO = mix(ALBEDO, snow_color(thick), snowed);
+		ROUGHNESS = mix(ROUGHNESS, 0.9, snowed);
+		METALLIC *= 1.0 - snowed;
 	}
 }

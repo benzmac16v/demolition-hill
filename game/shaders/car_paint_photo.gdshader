@@ -13,6 +13,7 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 #include "res://shaders/include/weather.gdshaderinc"
 #include "res://shaders/include/body_twist.gdshaderinc"
+#include "res://shaders/include/caked_snow.gdshaderinc"
 
 uniform sampler2D sheet_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D sheet_mask : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -29,6 +30,7 @@ uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_e
 
 instance uniform vec3 paint : source_color = vec3(0.6, 0.1, 0.08);
 instance uniform float rust_amount = 0.3;
+// Mud and snow together, see caked_snow.gdshaderinc.
 instance uniform float dirt_amount = 0.3;
 instance uniform float wear = 0.0;
 instance uniform float seed = 0.0;
@@ -201,6 +203,8 @@ void vertex() {
 }
 
 void fragment() {
+	float mud_coat = mud_in(dirt_amount);
+	float snow = snow_in(dirt_amount);
 	vec3 n = normalize(local_normal);
 	float code = COLOR.a;
 	float solid = 1.0 - step(0.9, code);              // anything but paint
@@ -488,7 +492,7 @@ void fragment() {
 	}
 	fan *= upright * smoothstep(0.1, 0.5, road);
 	// No car here has been washed since it was towed in.
-	float dirty = mix(0.26, 1.0, dirt_amount);
+	float dirty = mix(0.26, 1.0, mud_coat);
 	float thrown = clamp(road * (1.0 - smoothstep(-0.45, 0.35, local_pos.y)) * 1.1 + low * 0.35, 0.0, 1.0) * dirty;
 	// Laid on by height: the clods show first, then the hollows fill.
 	// Who drove through what: one side or end has always caught more of it.
@@ -496,14 +500,14 @@ void fragment() {
 	thrown *= mix(0.55, 1.45, smoothstep(0.32, 0.68, caught));
 	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirty * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirty - 0.58;
 	float mud = smoothstep(0.0, 0.16, cover + (mud_tex.a - 0.5) * 0.75) * (1.0 - flat_top);
-	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * dirt_amount * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
+	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * mud_coat * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
 	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
 	// Drops land ragged, not round.
 	spat += vec2(noise_flat(flat_at * 9.0, px * 9.0) - 0.5, noise_flat(flat_at.yx * 9.0 + 0.4, px * 9.0) - 0.5) * 0.045 + (mud_tex.a - 0.5) * 0.006;
 	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), px < 0.010 ? drops(spat * 121.0 + 3.1, splash * 0.85) : 0.0));
 	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
 	// The scan has leaves in it: keep its light and dark, in the track's colour.
-	vec3 mud_color = mix(0.55, 1.25, smoothstep(0.02, 0.32, dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1)))) * vec3(0.262, 0.158, 0.094) * mix(1.1, 0.75, dirt_amount);
+	vec3 mud_color = mix(0.55, 1.25, smoothstep(0.02, 0.32, dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1)))) * vec3(0.262, 0.158, 0.094) * mix(1.1, 0.75, mud_coat);
 	// Dry film: settles on the flats, sticks low on the sides, wiped thin on edges.
 	float film = (0.10 + dirty * 0.85) * (low * 0.70 + flat_top * 0.38 + 0.10) * mix(0.45, 1.25, fine * 0.5 + mark.a * 0.5) * (1.0 - mask.b * 0.6);
 	// Thick in some places and brushed off in others, and on the sides drawn
@@ -513,7 +517,7 @@ void fragment() {
 	film *= mix(1.0, mix(0.35, 1.75, smoothstep(0.34, 0.66, streaked)), upright * (1.0 - solid));
 	// It gathers in the gaps, along the folds and under whatever overhangs.
 	float recess = clamp(mask.g * 0.8 + (1.0 - mask.r) * 0.9, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
-	film = clamp(film + recess * (0.12 + 0.55 * dirt_amount) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
+	film = clamp(film + recess * (0.12 + 0.55 * mud_coat) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
 	film *= mix(1.0, 0.7, chrome) * (1.0 - 0.55 * rust);
 	albedo = mix(albedo, vec3(0.255, 0.168, 0.106), film);
 	albedo = mix(albedo, mud_color, mud);
@@ -522,7 +526,7 @@ void fragment() {
 	mud *= 1.0 - max(gouged, scuff);
 	film *= 1.0 - gouged;
 	roughness = mix(roughness, 0.93, film * 0.95);
-	roughness = mix(roughness, mix(0.95, 0.62, dirt_amount), mud);
+	roughness = mix(roughness, mix(0.95, 0.62, mud_coat), mud);
 	roughness = mix(roughness, 0.8, scuff);
 	metal *= (1.0 - mud) * (1.0 - film * 0.9);
 	coat *= (1.0 - mud) * (1.0 - film * 1.25) * (1.0 - scuff);
@@ -556,6 +560,29 @@ void fragment() {
 	bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.9, mud * 0.85);
 	NORMAL_MAP = vec3(clamp(bump, vec2(-0.95), vec2(0.95)) * 0.5 + 0.5, 1.0);
 
+	// Snow, where the same wheels throw it (see car_paint.gdshaderinc).
+	if (snow > 0.0) {
+		float ring = min(length(local_pos.zy - vec2(heights.z, -0.3)), length(local_pos.zy - vec2(heights.w, -0.3)));
+		float place = exp(-max(ring - 0.43, 0.0) * 9.0) * upright;
+		place = max(place, 1.0 - smoothstep(-0.62, -0.18, local_pos.y));
+		place = max(place, road * upright * (1.0 - smoothstep(-0.35, 0.45, local_pos.y)));
+		place = max(place, smoothstep(0.5, 0.9, n.z) * 0.75 * (1.0 - 0.6 * smoothstep(0.0, 0.6, local_pos.y)));
+		place = max(place, smoothstep(0.5, 0.9, -n.z) * 0.6 * (1.0 - smoothstep(-0.2, 0.4, local_pos.y)));
+		place = max(place, flat_top * 0.16);
+		place = min(place + recess * 0.25, 1.0);
+		float lumps = broad * 0.35 + mid * 0.35 + (mud_tex.a * 0.5 + 0.25) * 0.3;
+		float thick = caked_snow(snow, place, lumps);
+		float snowed = smoothstep(0.42, 0.5, thick) * (1.0 - black);
+		float powder = clamp(snow * max(place, flat_top * 0.6) * 0.55, 0.0, 0.5) * smoothstep(0.3, 0.7, fine) * (1.0 - black);
+		albedo = mix(mix(albedo, vec3(0.6, 0.65, 0.72), powder), snow_color(thick), snowed);
+		roughness = mix(roughness, 0.9, max(powder, snowed));
+		NORMAL = mix(NORMAL, swell(NORMAL, VERTEX, clamp(thick - 0.42, 0.0, 0.4) * 0.07), snowed);
+		bump *= 1.0 - 0.8 * snowed;
+		NORMAL_MAP = vec3(clamp(bump, vec2(-0.95), vec2(0.95)) * 0.5 + 0.5, 1.0);
+		snowed = max(snowed, powder);
+		metal *= 1.0 - snowed;
+		coat *= 1.0 - snowed;
+	}
 	ALBEDO = albedo;
 	ROUGHNESS = clamp(roughness, 0.04, 1.0);
 	METALLIC = metal;

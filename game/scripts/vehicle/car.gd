@@ -14,6 +14,14 @@ const DIRT_PER_METRE := 1.0 / 800.0
 ## Wet clay sticks faster, by surface; pavement and grass leave cars alone.
 const MUD_RATE := {0: 0.7, 1: 1.0, 2: 2.2}
 
+## How fast snow packs on, per metre driven on packed (8) and loose (9) snow,
+## as a share of what there's still room for: most of a coat in two laps.
+const SNOW_PER_METRE := {8: 1.0 / 800.0, 9: 1.0 / 420.0}
+## A slide throws up this much more.
+const SLIDE_SNOW := 2.0
+## Share of it a hard hit knocks off.
+const KNOCKED_OFF := 0.35
+
 ## Damage zones (DHVehicle.get_zone_health).
 enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR }
 
@@ -43,7 +51,11 @@ var _wheels: Array[Node3D] = []
 var _damage_visuals: Node
 ## 0 (clean) to 1 (caked), shown by the paint and tyre shaders.
 var dirt := 0.2
+## 0 to 1 likewise: snow packed on.
+var snow := 0.0
 var _grime_timer := 0.0
+## Bumpers, liners and running gear, which take the snow but not the mud.
+var _snow_catchers: Array[GeometryInstance3D] = []
 
 
 func _ready() -> void:
@@ -63,6 +75,7 @@ func _ready() -> void:
 	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
 	if PhotorealCar.wanted(PhotorealCar.TRUCK if truck_body else body_style):
 		PhotorealCar.dress_wheels(self)
+	impacted.connect(_shake_off)
 	if audio_enabled:
 		var audio := CarAudio.new()
 		audio.name = "Audio"
@@ -178,13 +191,45 @@ func _apply_paint() -> void:
 		_damage_visuals.set_base_paint(paint)
 
 
-## Mud builds up as the car runs on the clay, from a lightly dusty start.
+## Mud and snow in one number, as the shaders want it (caked_snow.gdshaderinc).
+static func coat(mud: float, packed: float) -> float:
+	return roundf(clampf(packed, 0.0, 1.0) * 64.0) + clampf(mud, 0.0, 1.0) * 0.999
+
+
+## How much snow is on the car after another `metres` with a wheel on `surface`.
+static func snowed_on(packed: float, surface: int, metres: float, sliding: float) -> float:
+	var rate: float = SNOW_PER_METRE.get(surface, 0.0) * (1.0 + clampf(sliding, 0.0, 1.0) * SLIDE_SNOW)
+	return 1.0 - (1.0 - packed) * exp(-rate * metres)
+
+
+func _shake_off(_point: Vector3, _normal: Vector3, impulse: float, _damage: float) -> void:
+	snow *= 1.0 - KNOCKED_OFF * clampf(impulse / 30000.0, 0.0, 1.0)
+
+
+func _set_snow_catchers() -> void:
+	if _snow_catchers.is_empty():
+		for node in find_children("*", "MeshInstance3D", true, false):
+			var mesh := node as MeshInstance3D
+			var material := mesh.material_override as ShaderMaterial
+			if material == null and mesh.mesh != null and mesh.mesh.get_surface_count() > 0:
+				material = mesh.get_active_material(0) as ShaderMaterial
+			if material != null and material.shader.resource_path.get_file() in ["car_chrome.gdshader", "car_trim.gdshader", "running_gear.gdshader"]:
+				_snow_catchers.append(mesh)
+	for mesh in _snow_catchers:
+		if is_instance_valid(mesh):
+			mesh.set_instance_shader_parameter("snow", snow)
+
+
+## Mud builds up as the car runs on the clay, from a lightly dusty start, and
+## snow on the snow track from nothing.
 func _update_grime(delta: float) -> void:
 	var speed := absf(get_forward_speed())
 	if speed < 1.0:
 		return
 	var rate: float = MUD_RATE.get(get_wheel_surface(0), 0.0) if is_wheel_in_contact(0) else 0.0
 	dirt = minf(dirt + speed * delta * DIRT_PER_METRE * rate, 1.0)
+	if is_wheel_in_contact(0) and SNOW_PER_METRE.has(get_wheel_surface(0)):
+		snow = snowed_on(snow, get_wheel_surface(0), speed * delta, get_wheel_slip(0).length())
 	_grime_timer -= delta
 	if _grime_timer > 0.0:
 		return
@@ -192,10 +237,12 @@ func _update_grime(delta: float) -> void:
 	for path in ["Body", "Cabin", "Details/PaintTrim", "Details/FrontBumper/PaintTrim", "Details/RearBumper/PaintTrim"]:
 		var mesh := get_node_or_null(path) as MeshInstance3D
 		if mesh != null:
-			mesh.set_instance_shader_parameter("dirt_amount", dirt * (0.5 if path == "Cabin" else 1.0))
+			mesh.set_instance_shader_parameter("dirt_amount", coat(dirt * (0.5 if path == "Cabin" else 1.0), snow))
 	for panel in CarBodyBuilder.panels_of(self):
-		panel.set_instance_shader_parameter("dirt_amount", dirt)
+		panel.set_instance_shader_parameter("dirt_amount", coat(dirt, snow))
+	if snow > 0.0:
+		_set_snow_catchers()
 	for wheel in CarBodyBuilder.WHEEL_NAMES:
 		var tire := get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
 		if tire != null:
-			tire.set_instance_shader_parameter("dirt_amount", 0.3 + dirt * 0.7)
+			tire.set_instance_shader_parameter("dirt_amount", coat(0.3 + dirt * 0.7, snow))

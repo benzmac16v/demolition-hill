@@ -7,8 +7,8 @@ extends CanvasLayer
 const LENS_SHADER := preload("res://shaders/lens.gdshader")
 const DIRT_SIZE := Vector2i(480, 270)
 const DIRT_STRENGTH := 0.35
-## Glow per size, small to large: a tight core with a wide, faint halo.
-const BLOOM := [0.0, 0.7, 1.0, 0.55, 0.3, 0.16, 0.08]
+## Glow per size, small to large: it stays close to the lamp.
+const BLOOM := [0.0, 0.9, 0.7, 0.3, 0.1, 0.0, 0.0]
 
 static var _dirt: ImageTexture
 
