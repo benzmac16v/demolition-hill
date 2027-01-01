@@ -340,6 +340,10 @@ func _build_reflections() -> void:
 	probe.size = half * 2.0
 	probe.position = Vector3(bounds.get_center().x, 4.0, bounds.get_center().y)
 	probe.origin_offset = Vector3.ZERO
+	if Photoreal.on("car"):
+		# Seen from the road: from the middle of the infield all there is below
+		# is grass, and chrome looked like brass.
+		probe.origin_offset = _track.point_at(_track.lap_length() * 0.25, 0.0) + Vector3.UP * 1.6 - probe.position
 	probe.max_distance = 400.0
 	probe.box_projection = false
 	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
