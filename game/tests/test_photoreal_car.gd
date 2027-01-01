@@ -292,3 +292,24 @@ func test_photoreal_car_snow_lands_on_lamps_and_mirrors() -> void:
 	for path: String in ["Details/Lamps", "Details/FrontBumper/Lamps", "Details/MirrorL/PaintTrim", "Details/Exhaust/PaintTrim"]:
 		var coat = (car.get_node(path) as MeshInstance3D).get_instance_shader_parameter("dirt_amount")
 		assert_true(coat != null and coat >= 20.0, "%s has %s on it" % [path, coat])
+
+
+func test_photoreal_car_prepared_reads_its_files_once() -> void:
+	# Arrange
+	var style: int = CarBodyBuilder.Style.VAN
+	PhotorealCar._meshes.erase(PhotorealCar.BODIES[style].model)
+
+	# Act
+	PhotorealCar.prepare([style, style, 999])
+	var reading := PhotorealCar._reading.duplicate()
+	PhotorealCar.prepared()
+
+	# Assert
+	assert_true(reading == PhotorealCar.files_of(style), "reads %s" % [reading])
+	assert_true(PhotorealCar._reading.is_empty(), "still reading")
+
+
+func test_photoreal_car_every_style_has_its_files() -> void:
+	for style: int in PhotorealCar.BODIES:
+		for path in PhotorealCar.files_of(style):
+			assert_true(ResourceLoader.exists(path), "no %s" % path)
