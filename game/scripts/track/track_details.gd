@@ -364,6 +364,9 @@ func _build_bales() -> void:
 			d += 1.35 / maxf(1.0 + lateral * stretch[2], 0.3)
 	if places.is_empty():
 		return
+	if PhotorealFair.on():
+		PhotorealBales.stack(self, places)
+		return
 	var box := BoxMesh.new()
 	box.size = Vector3(0.5, 0.48, 1.05)
 	var multimesh := MultiMesh.new()
@@ -374,9 +377,7 @@ func _build_bales() -> void:
 	for i in places.size():
 		multimesh.set_instance_transform(i, places[i])
 		multimesh.set_instance_color(i, Color.from_hsv(_rng.randf_range(0.1, 0.13), _rng.randf_range(0.45, 0.6), _rng.randf_range(0.6, 0.85)))
-	if PhotorealFair.on():
-		multimesh.mesh = PhotorealFair.model("bale")
-	_add_multimesh("HayBales", multimesh, null if PhotorealFair.on() else _straw())
+	_add_multimesh("HayBales", multimesh, _straw())
 
 
 ## Straw: short streaks along the bale, dark between flakes, two strings.

@@ -104,6 +104,8 @@ const SURFACES := {
 	"horn": {"scan": "rusty_metal_04", "tint": Color(0.5, 0.5, 0.46), "painted": 1.0, "gloss": 0.4, "wear": 0.25, "dirt": 0.3},
 	"carton": {"scan": "dirty_concrete", "tint": Color(0.36, 0.24, 0.13), "painted": 1.0, "gloss": 0.05, "wear": 0.0, "dirt": 0.1},
 	"straw": {"scan": "thatch_roof_angled", "tile": 1.1, "tint": Color(1.35, 1.15, 0.8), "wear": 0.0, "dirt": 0.5},
+	"hay": {"scan": "thatch_roof_angled", "tile": 1.1, "tint": Color(1.35, 1.15, 0.8), "wear": 0.0, "dirt": 0.6},
+	"tarpaulin": {"scan": "dirty_concrete", "tint": Color(0.11, 0.2, 0.24), "painted": 1.0, "wooden": 1.0, "bump": 0.2, "gloss": 0.07, "wear": 0.0, "dirt": 0.5, "stains": 0.6},
 	"underside": {"scan": "rusty_metal_04", "tint": Color(0.012, 0.012, 0.012), "painted": 1.0, "gloss": 0.3, "wear": 0.0, "dirt": 0.4},
 	"chrome": {"scan": "corrugated_iron", "bump": 0.0, "tint": Color(1.2, 1.2, 1.2), "metal": 1.0, "wear": 0.0, "dirt": 0.5},
 	"rubber": {"scan": "rusty_metal_04", "tint": Color(0.022, 0.022, 0.022), "painted": 1.0, "gloss": 0.15, "wear": 0.0, "dirt": 0.8},
@@ -179,7 +181,7 @@ static func surface(title: String) -> Material:
 
 
 ## What stands out in the open and keeps its snow.
-const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote", "parked_car", "parked_car_far", "parked_glass", "service_car", "service_car_far", "service_glass"]
+const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote", "tarpaulin", "hay", "parked_car", "parked_car_far", "parked_glass", "service_car", "service_car_far", "service_glass"]
 const UNDER_CAR_SHADER := preload("res://shaders/photoreal/under_car.gdshader")
 ## Trucks that work the track: a parked car's stuffs, but worn like a derby car.
 const SERVICE := ["parked_wrecker", "parked_ambulance", "parked_fire"]

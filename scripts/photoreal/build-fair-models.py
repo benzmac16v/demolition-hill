@@ -1189,46 +1189,206 @@ def gondola():
     finish(OUT / "gondola.glb", ao=0.7)
 
 
-def bale():
-    """Half a metre by 1.05: pressed straw, two strings, and what sticks out."""
-    rng = random.Random(8)
-    size = (0.5, 0.48, 1.05)
+BALE = (0.5, 0.48, 1.05)
+GROUND = -0.24  # bales have their middle at 0
+
+
+def pressed(rng, size=BALE, place=None, strings=(-0.27, 0.27), loose=0.0, straws=260):
+    """Pressed straw: bent, sagging, in flakes, with what sticks out of it.
+    `loose`: 0 as it left the baler, 1 about to come apart."""
+    from mathutils import noise
+    place = place or turned()
+    own = Vector([rng.uniform(0, 90) for _ in range(3)])
+    bend, twist = rng.uniform(-0.05, 0.05), rng.uniform(-0.07, 0.07)
+    bulge = rng.uniform(0.015, 0.04) + 0.05 * loose
+
+    def shape(p):
+        u = [2 * c / e for c, e in zip(p, size)]
+        pinch = sum(math.exp(-((p.z - s) / 0.04) ** 2) for s in strings)
+        round_off = 0.085 * max(0, abs(u[0]) * abs(u[1]) - 0.55) / 0.45 + (0.05 if abs(u[2]) > 0.9 else 0.0)
+        fat = 1 + bulge * 2 * (1 - u[2] ** 2) - 0.06 * pinch - round_off * (0.6 + loose)
+        # The baler packs it in flakes a hand wide, none quite as the next.
+        flake = math.floor((p.z + own.x) / 0.085)
+        slip = Vector((noise.noise(Vector((flake * 3.7, own.y, 0))), noise.noise(Vector((flake * 3.7, own.z, 5))), 0)) * (0.022 + 0.05 * loose)
+        rough = noise.noise_vector(p * 9 + own) * 0.022 + noise.noise_vector(p * 31 + own) * 0.011
+        q = Vector((p.x * fat, p.y * fat, p.z)) + slip + rough * (1 + loose)
+        q.x += bend * u[2] ** 2
+        turn = twist * u[2]
+        q = Vector((q.x * math.cos(turn) - q.y * math.sin(turn), q.x * math.sin(turn) + q.y * math.cos(turn), q.z))
+        q.y -= 0.02 * (1 + loose) * (u[1] + 1) * (1 - u[0] ** 2) * 0.5  # sags on top
+        return q
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-    subdivide(bm, 0.09)
+    subdivide(bm, 0.075)
     for v in bm.verts:
-        p = v.co
-        # Squeezed in where the strings are, frayed along the edges.
-        pinch = sum(math.exp(-((p.z - s) / 0.035) ** 2) for s in (-0.27, 0.27))
-        near = sum(abs(abs(c) - e / 2) < 1e-4 for c, e in zip(p, size))
-        flake = 0.006 * math.sin(p.z * 60.0)
-        shrink = 1.0 - 0.05 * pinch - (0.05 if near > 1 else 0.0) + flake + rng.uniform(-0.018, 0.014)
-        v.co = Vector((p.x * shrink, p.y * shrink, p.z * (1.0 + rng.uniform(-0.012, 0.004) - (0.012 if near > 1 else 0.0))))
-    add(bm, "straw", smooth=True, dirt=lambda p: 0.55 if p.y < -0.18 else 0.0)
-    for z in (-0.27, 0.27):
-        hw, hh = size[0] / 2 * 0.955, size[1] / 2 * 0.955
-        loop = [(-hw, -hh, z), (hw, -hh, z), (hw, hh, z), (-hw, hh, z)]
+        v.co = shape(v.co.copy())
+    bm.normal_update()
+    add(bm, "hay", place, smooth=True, dirt=lambda p: 0.7 * max(0.0, 1 - (p.y - GROUND) / 0.16) if p.y < 0 else 0.0)
+    for z in strings:
+        hw, hh = size[0] / 2, size[1] / 2
+        loop = [(-hw, -hh), (0, -hh), (hw, -hh), (hw, 0), (hw, hh), (0, hh), (-hw, hh), (-hw, 0)]
+        loop = [place @ (shape(Vector((x * 0.97, y * 0.97, z))) * 1.015) for x, y in loop]
         for a, b in zip(loop, loop[1:] + loop[:1]):
-            tube(a, b, 0.004, "twine", sides=5, caps=False)
+            tube(a, b, 0.0035, "twine", sides=4, caps=False)
     bm = bmesh.new()
-    for _ in range(260):
+    for _ in range(int(straws * (1 + loose))):
         axis = rng.choice((0, 0, 1, 1, 1, 2))
-        side = rng.choice((-1, 1))
-        if axis == 1 and side < 0:
-            side = 1
+        side = rng.choice((-1, 1)) if axis != 1 else 1
         p = [rng.uniform(-e / 2, e / 2) * 0.98 for e in size]
         p[axis] = side * size[axis] / 2 * 0.95
         out = [rng.uniform(-1, 1) for _ in range(3)]
-        out[axis] = side * rng.uniform(0.12, 0.8)
-        way = Vector(out).normalized() * rng.uniform(0.04, 0.12)
-        thick = way.cross(Vector([rng.uniform(-1, 1) for _ in range(3)])).normalized() * 0.0022
-        a, b = Vector(p), Vector(p) + way
-        quad = [bm.verts.new(q) for q in (a - thick, a + thick, b + thick, b - thick)]
-        bm.faces.new(quad)
+        out[axis] = side * rng.uniform(0.08, 0.7)
+        strand(bm, rng, shape(Vector(p)), Vector(out).normalized() * rng.uniform(0.05, 0.15))
+    bm.normal_update()
+    add(bm, "straws", place)
+
+
+def strand(bm, rng, a, way, thick=0.0022):
+    wide = way.cross(Vector([rng.uniform(-1, 1) for _ in range(3)])).normalized() * thick
+    bm.faces.new([bm.verts.new(q) for q in (a - wide, a + wide, a + way + wide, a + way - wide)])
+
+
+def strewn(rng, middle, radius, count, floor=GROUND):
+    """Loose straw on the ground, thick in the middle."""
+    bm = bmesh.new()
+    for _ in range(count):
+        out, turn = radius * rng.random() ** 0.8, rng.uniform(0, math.tau)
+        a = Vector((middle[0] + out * math.cos(turn), floor + rng.uniform(0.004, 0.02) + 0.03 * max(0.0, 1 - out / radius * 2), middle[1] + out * math.sin(turn)))
+        way = Vector((rng.uniform(-1, 1), rng.uniform(-0.06, 0.1), rng.uniform(-1, 1))).normalized() * rng.uniform(0.06, 0.2)
+        wide = Vector((-way.z, 0, way.x)).normalized() * rng.uniform(0.0018, 0.0034)
+        bm.faces.new([bm.verts.new(q) for q in (a - wide, a + way - wide, a + way + wide, a + wide)])
     bm.normal_update()
     add(bm, "straws")
+
+
+def heap(rng, middle, size, high, floor=GROUND, straws=300):
+    """A low pile of loose straw."""
+    from mathutils import noise
+    own = Vector((rng.uniform(0, 50), 0, rng.uniform(0, 50)))
+    bm = bmesh.new()
+    rings, around = 7, 26
+    rows = []
+    for i in range(rings + 1):
+        r = i / rings
+        row = []
+        for j in range(around):
+            way = Vector((math.cos(j * math.tau / around), 0, math.sin(j * math.tau / around)))
+            edge = 1 + 0.45 * noise.noise(way * 1.6 + own)
+            at = Vector((way.x * size[0] * r * edge, 0, way.z * size[1] * r * edge))
+            up = high * (1 - r * r) ** 1.3 * (1 + 0.7 * noise.noise(at * 6 + own)) + 0.03 * noise.noise(at * 22 + own) * (1 - r)
+            row.append(bm.verts.new((middle[0] + at.x, floor + max(0.0, up) - 0.015 * r, middle[1] + at.z)))
+        rows.append(row)
+    for low, out in zip(rows, rows[1:]):
+        for j in range(around):
+            k = (j + 1) % around
+            bm.faces.new((low[j], low[k], out[k], out[j]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.normal_update()
+    add(bm, "hay", smooth=True, dirt=0.2)
+    strands = bmesh.new()
+    for _ in range(straws):
+        r, turn = math.sqrt(rng.random()), rng.uniform(0, math.tau)
+        at = Vector((middle[0] + size[0] * r * math.cos(turn), floor + high * (1 - r * r) ** 1.3 + 0.01, middle[1] + size[1] * r * math.sin(turn)))
+        strand(strands, rng, at, Vector((rng.uniform(-1, 1), rng.uniform(-0.1, 0.45), rng.uniform(-1, 1))).normalized() * rng.uniform(0.06, 0.18))
+    strands.normal_update()
+    add(strands, "straws")
+
+
+def bale():
+    """Half a metre by 1.05: pressed straw, two strings, and what sticks out."""
+    pressed(random.Random(8))
     finish(OUT / "bale.glb", ao=0.3)
+
+
+def bale_loose():
+    """One of its strings has gone, and that end has fanned out."""
+    rng = random.Random(31)
+    pressed(rng, strings=(-0.25,), loose=0.55)
+    strewn(rng, (0.05, 0.55), 0.5, 160)
+    finish(OUT / "bale_loose.glb", ao=0.3)
+
+
+def bale_open():
+    """Broken open: a stump, flakes fallen over like books, and a heap."""
+    rng = random.Random(12)
+    pressed(rng, size=(0.5, 0.46, 0.42), place=turned((0, -0.01, -0.32), (3, 4, 0)), strings=(), loose=0.6, straws=160)
+    for k, (x, y, z, lean, turn) in enumerate(((0.02, -0.035, 0.02, 24, 5), (-0.03, -0.085, 0.2, 48, -8), (0.05, -0.165, 0.46, 78, 14))):
+        pressed(rng, size=(0.48, 0.45, 0.09), place=turned((x, y, z), (lean, turn, rng.uniform(-6, 6))), strings=(), loose=0.5, straws=90)
+    heap(rng, (0.12, 0.62), (0.42, 0.36), 0.13)
+    strewn(rng, (0.05, 0.4), 1.05, 520)
+    finish(OUT / "bale_open.glb", ao=0.3)
+
+
+def bales_tarped():
+    """Three of them under a tarpaulin: it hangs in folds, hollow where nothing
+    holds it up, and two ropes pull it in."""
+    from mathutils import noise
+    rng = random.Random(5)
+    for x, y in ((-0.26, 0), (0.27, 0), (-0.31, 0.455)):
+        pressed(rng, place=turned((x, y, 0), (0, rng.uniform(-3, 3), 0)), straws=0)
+    half, around, rings = (0.6, 0.63), 168, 34
+    ropes = (-0.25, 0.29)
+
+    def over(x, z):
+        """How high it lies, taut from the upper bale down to the lower."""
+        t = min(1, max(0, (x - 0.1) / 0.34))
+        y = 0.765 + (0.285 - 0.765) * (0.35 * t + 0.65 * t * t * (3 - 2 * t))
+        return y - 0.03 * math.exp(-((x - 0.14) / 0.1) ** 2) * math.cos(z * 2.2)
+    bm = bmesh.new()
+    rows = []
+    for i in range(rings + 1):
+        t = i / rings
+        row = []
+        for j in range(around):
+            turn = j * math.tau / around
+            c, s = math.cos(turn), math.sin(turn)
+            edge = 1 / (abs(c) ** 5 + abs(s) ** 5) ** 0.2
+            x, z = c * edge * half[0], s * edge * half[1]
+            r = min(1, t / 0.45)
+            at = Vector((x * r, 0, z * r))
+            at.y = over(at.x, at.z) - 0.05 * r ** 10
+            # Creases run out from the middle and deepen down the sides.
+            fold = 1 - 2 * abs(noise.noise(Vector((c * 3.1, s * 3.1, 4)))) ** 0.7 * 1.6
+            fine = 1 - 2 * abs(noise.noise(Vector((c * 8, s * 8, 2 + t)))) ** 0.8 * 1.5
+            d = max(0, (t - 0.45) / 0.55)
+            if d > 0:
+                hem = -0.1 + 0.16 * noise.noise(Vector((c * 1.3, s * 1.3, 8))) + 0.04 * fold
+                out = 1 + (0.03 + 0.1 * fold + 0.03 * fine) * d ** 0.7 + 0.1 * d * d * abs(c * s) * 2
+                at = Vector((x * out, over(x, z) * (1 - d) - 0.05 * (1 - d) + hem * d, z * out))
+            at.y += (0.014 * fold + 0.008 * fine) * r * (1 - d)
+            tied = max(math.exp(-((at.z - q) / 0.05) ** 2) for q in ropes)
+            at.x *= 1 - 0.05 * tied * d
+            at.y -= 0.016 * tied * (1 - d)
+            at += noise.noise_vector(at * 7) * 0.014 + noise.noise_vector(at * 21) * 0.005
+            at.y = max(at.y, GROUND + 0.02)
+            row.append(bm.verts.new(at))
+        rows.append(row)
+    for low, out in zip(rows, rows[1:]):
+        for j in range(around):
+            k = (j + 1) % around
+            bm.faces.new((low[j], low[k], out[k], out[j]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    add(bm, "tarpaulin", smooth=True, dirt=lambda p: 0.35 * max(0.0, 1 - (p.y + 0.1) / 0.3))
+    for z in ropes:
+        for side in (-1, 1):
+            top = over(side * 0.56, z)
+            way = [(0, over(0, z) + 0.012, z), (side * 0.3, over(side * 0.3, z) + 0.012, z), (side * 0.585, top - 0.05, z), (side * 0.63, -0.02, z), (side * 0.66, GROUND, z + 0.03 * side)]
+            for a, b in zip(way, way[1:]):
+                tube(a, b, 0.006, "twine", sides=5, caps=False)
+    strewn(rng, (0, 0), 1.1, 420)
+    finish(OUT / "bales_tarped.glb", ao=0.4)
+
+
+def straw_litter():
+    """What's left where one lay."""
+    rng = random.Random(3)
+    heap(rng, (0.1, -0.2), (0.5, 0.62), 0.05, floor=0.0, straws=160)
+    strewn(rng, (0, 0), 1.25, 900, 0.0)
+    strewn(rng, (0.35, 0.5), 0.5, 260, 0.0)
+    finish(OUT / "straw_litter.glb", bake=False)
 
 
 # --- What people came in: no make in particular, from when cars were square ---
@@ -1287,7 +1447,7 @@ def litter_mixed():
 
 
 MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_aisle", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
-                                                                         "booth", "wheel", "wheel_frame", "gondola", "bale",
+                                                                         "booth", "wheel", "wheel_frame", "gondola", "bale", "bale_loose", "bale_open", "bales_tarped", "straw_litter",
                                                                          "clod", "litter", "litter_mixed", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "lot_lamp", "stock_rack", "tote", "cone", "fuel_can", "site_fence", "barn"}}
 
 MODELS.update(parked_cars.builders(lambda: OUT))
