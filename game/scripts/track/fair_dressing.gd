@@ -133,6 +133,7 @@ func _process(delta: float) -> void:
 ## How thick the air round the lamps is, by weather. Neither the sky nor the
 ## ground shows it, so much of it cuts everything far off out in pale grey.
 const LAMPLIT_HAZE := [0.0004, 0.0004, 0.006]
+const PHOTOREAL_HAZE := [0.00006, 0.00012, 0.006]
 ## How much light spills round whatever burns out white: a soft edge, no halo.
 const GLOW := 0.16
 ## Share of their light the sun and the floodlights mirror in paint and wet
@@ -194,9 +195,11 @@ func _set_sky() -> void:
 		# Haze around the tower lamps (Settings turns it off on lower presets).
 		env.volumetric_fog_enabled = _look.lamps >= 0.5
 		env.volumetric_fog_density = LAMPLIT_HAZE[weather]
-		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
-			# Clear air: a glow round the lamps, not a veil over what's far off.
-			env.volumetric_fog_density = 0.00025
+		if Photoreal.on("light"):
+			# A glow round the lamps, not a veil over what's far off. It adds
+			# up over a whole infield: four times this much turned the stand
+			# and the barns beyond it into one pale grey.
+			env.volumetric_fog_density = PHOTOREAL_HAZE[weather]
 		env.volumetric_fog_albedo = Color(0.85, 0.85, 0.85)
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_length = 160.0
