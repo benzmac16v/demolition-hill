@@ -19,6 +19,8 @@ const TYRE_PIXELS := 3.0
 
 var track: RaceTrack
 var enabled := true
+## The fine lines of the photorealistic look, or null.
+var lines: TyreLines
 var _canvas: _WearCanvas
 var _last := {}  # wheel key -> Vector2 map position
 
@@ -93,6 +95,8 @@ func _process(delta: float) -> void:
 
 func _mark_wheel(vehicle: DHVehicle, wheel: int) -> void:
 	var key := vehicle.get_instance_id() * 8 + wheel
+	if lines != null:
+		_leave_line(vehicle, wheel, key)
 	var surface := vehicle.get_wheel_surface(wheel)
 	if not vehicle.is_wheel_in_contact(wheel) or (surface >= FIRST_HARD_SURFACE and surface != SURFACE_ASPHALT and not surface in SNOWS):
 		_last.erase(key)
@@ -116,3 +120,11 @@ func _mark_wheel(vehicle: DHVehicle, wheel: int) -> void:
 		add_mark(previous, here, 0.003 + sliding * 0.05, sliding * 0.45)
 		return
 	add_mark(previous, here, 0.012 + sliding * 0.08, sliding * 0.25)
+
+
+func _leave_line(vehicle: DHVehicle, wheel: int, key: int) -> void:
+	var here := map_position(vehicle.get_wheel_contact_point(wheel), vehicle) if vehicle.is_wheel_in_contact(wheel) else Vector2(-1.0, -1.0)
+	if here.x < 0.0:
+		lines.lift(key)
+		return
+	lines.roll(key, here / Vector2(SIZE) * lines.metres, vehicle.get_wheel_surface(wheel), vehicle.get_wheel_slip(wheel))

@@ -207,6 +207,11 @@ func _set_sky() -> void:
 		env.ssao_enabled = true
 		env.ssao_radius = 1.2
 		env.ssao_intensity = 1.6
+		if Photoreal.on("light"):
+			# Deeper under the cars and along the walls, or they seem to float.
+			env.ssao_radius = 1.6
+			env.ssao_intensity = 2.8
+			env.ssao_light_affect = 0.1
 		env.ssr_enabled = true
 		env.ssr_max_steps = 48
 		env.ssil_enabled = true

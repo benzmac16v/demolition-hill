@@ -41,9 +41,9 @@ ambient occlusion, roughness and displacement maps into `albedo.jpg`,
 `normal.jpg` and `orh.jpg` (R = AO, G = roughness, B = height), at 2K for the
 ground layers and 1K for the rest. Large binaries are stored with Git LFS.
 
-## Photorealistic assets trial: the fair
+## Photorealistic look: the fair
 
-Used only with `--photoreal=fair`. Scans were repacked by
+Used only on the High preset. Scans were repacked by
 `scripts/photoreal/pack-fair-textures.py`, props thinned out by
 `scripts/photoreal/pack-fair-props.py`.
 
@@ -87,17 +87,17 @@ What the people wear and are made of, all CC0 from the asset packs on the
 
 They're made from sliders and resemble nobody in particular.
 
-### Photoreal dust trial
+### Photorealistic look: dust
 
-Only used with `--photoreal=dust`.
+Only used on the High preset.
 
 | Path | Author | Source | License |
 | --- | --- | --- | --- |
 | `game/assets/photoreal/dust/` | This project | Computed by `scripts/photoreal/build-dust.py` | CC-BY-SA 4.0 |
 
-### Photoreal light trial
+### Photorealistic look: light
 
-Only used with `--photoreal=light`.
+Only used on the High preset.
 
 | Path | Author | Source | License |
 | --- | --- | --- | --- |
@@ -105,9 +105,9 @@ Only used with `--photoreal=light`.
 | `game/assets/sky/photoreal/table_mountain_1_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 1 (Pure Sky)](https://polyhaven.com/a/table_mountain_1_puresky) | CC0 1.0 |
 | `game/assets/sky/photoreal/table_mountain_2_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 2 (Pure Sky)](https://polyhaven.com/a/table_mountain_2_puresky) | CC0 1.0 |
 
-### Photoreal ground trial
+### Photorealistic look: ground
 
-Only used with `--photoreal=ground`. The ground scans were packed by
+Only used on the High preset. The ground scans were packed by
 `scripts/pack-ground-textures.py`, the trees photographed from sixteen sides by
 `scripts/bake-tree-views.py` and `scripts/pack-tree-views.sh` (the bare_ ones
 without their leaves, for December, in the winter_ files), and the plants

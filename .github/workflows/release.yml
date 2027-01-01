@@ -45,6 +45,7 @@ jobs:
         with:
           path: .git/lfs
           key: lfs-${{ hashFiles('.lfs-files') }}
+          restore-keys: lfs-
       - name: Fetch the big files
         run: rm .lfs-files && git lfs pull
 
