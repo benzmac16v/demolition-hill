@@ -12,7 +12,7 @@ extends Node
 ## Shaders that open holes where the vertex colour is clear.
 const HOLED := ["car_paint", "car_paint_lite", "car_panel", "car_panel_lite", "car_paint_photo"]
 ## Shaders whose vertex colours are a code for something else, not a colour.
-const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "parked_car_near", "track_dirt_photo", "ground_photo", "driver_photo", "car_tire_photo", "track_asphalt_photo", "track_snow_photo", "snowfield_photo", "snow_cap_photo"]
+const CODED := ["spectator", "track_dirt", "track_asphalt", "track_snow", "terrain_ground", "surface", "wall", "parked_car_near", "track_dirt_photo", "ground_photo", "driver_photo", "car_tire_photo", "track_asphalt_photo", "track_snow_photo", "snowfield_photo", "snow_cap_photo"]
 ## Marks the detailed one of two figures; rays make do with the other.
 const FINER := &"finer"
 ## Set on what's too far off to throw light on anything here, or get any, and on

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A sponsor's sign painted by hand on the concrete barrier, worn off where the
-// wall is broken and under the same dirt, for the photoreal trial. The gantry's banner is
-// printed vinyl instead. INSTANCE_CUSTOM as in wall_sign.gdshader.
+// A sponsor's sign on sheets of tin, screwed to the concrete barrier and under
+// the same dirt, for the photoreal trial (most are painted on the wall itself,
+// see wall.gdshader). The gantry's banner is printed vinyl instead.
+// INSTANCE_CUSTOM as in the other wall_sign.gdshader.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -39,23 +40,38 @@ void fragment() {
 		ROUGHNESS = mix(0.42, 0.2, dh_wet);
 		NORMAL = normalize((VIEW_MATRIX * vec4(facing + tangent * (ripple - beyond) * 4.0, 0.0)).xyz);
 	} else {
-		Wall w = bare_wall(at, 0.5);
-		// Brushed on thin: gone where the concrete has, worn on high spots.
+		// Sheets of tin, lettered by hand, screwed to the concrete.
 		float old = sign_data.y;
-		float loss = w.broken * 0.55 + (w.height - 0.45) * 0.5 + wall_noise(at * vec2(0.42, 0.5) + sign_data.z) * 0.55 + wall_noise(at * 3.4) * 0.3;
-		float gone = smoothstep(0.98, 1.06, loss + old * 0.3);
+		Wall w = bare_wall(at, 0.5);
+		float fine = wall_noise(at * 3.4 + sign_data.z);
+		float sheet = fract(UV.x * 3.0);
+		float seam = min(sheet, 1.0 - sheet) * size.x / 3.0;
+		float rim = min(seam, min(UV.y, 1.0 - UV.y) * size.y);
+		vec2 screw = vec2((abs(seam - 0.04)), abs(abs(UV.y - 0.5) - 0.44) * size.y);
+		float bolt = length(screw);
+		float eaten = wall_noise(at * vec2(0.5, 0.6) + sign_data.z) * 0.6 + fine * 0.35 + smoothstep(0.09, 0.0, rim) * 0.2 + smoothstep(0.07, 0.0, bolt) * 0.25 + old * 0.12;
+		float gone = smoothstep(0.79, 0.83, eaten);
+		float run = smoothstep(0.5, 0.75, wall_noise(vec2(at.x * 3.3 + sign_data.z, at.y * 0.12))) * smoothstep(0.0, 0.6, UV.y);
 		float faded = wall_noise(at * vec2(0.3, 0.9) + sign_data.z);
-		vec3 weathered = mix(paint, vec3(dot(paint, vec3(0.33))) + 0.03, 0.12 + old * 0.3) * mix(0.7, 1.05, faded);
-		float edge = min(min(UV.x, 1.0 - UV.x) * size.x, min(UV.y, 1.0 - UV.y) * size.y);
-		gone = max(gone, smoothstep(0.012, 0.0, edge + (faded - 0.5) * 0.02));
-		w.albedo = mix(weathered * mix(0.85, 1.0, w.ao), w.albedo, gone);
-		w.roughness = mix(0.58, w.roughness, gone);
-		w.bump *= mix(0.75, 1.0, gone);
-		dirty_wall(w, at, 0.5, top);
+		paint = mix(paint, vec3(dot(paint, vec3(0.33))) + 0.03, 0.1 + old * 0.3) * mix(0.7, 1.05, faded);
+		vec3 rust = mix(vec3(0.06, 0.026, 0.016), vec3(0.26, 0.11, 0.05), wall_noise(at * 5.1));
+		w.albedo = mix(paint, paint * vec3(0.55, 0.38, 0.27), run * 0.6);
+		w.albedo = mix(w.albedo, rust, gone);
+		w.albedo *= mix(0.3, 1.0, smoothstep(0.001, 0.006, seam));
+		w.albedo = mix(w.albedo, vec3(0.2, 0.19, 0.18), smoothstep(0.011, 0.008, bolt));
+		w.roughness = mix(0.5, 0.88, gone);
+		w.specular = 0.4;
+		w.height = 0.6;
+		w.ao = 1.0;
+		// Buckled between its screws.
+		float buckle = wall_noise(at * vec2(0.35, 0.3) + sign_data.z);
+		w.bump = vec2(wall_noise((at + vec2(0.06, 0.0)) * vec2(0.35, 0.3) + sign_data.z) - buckle, wall_noise((at + vec2(0.0, 0.06)) * vec2(0.35, 0.3) + sign_data.z) - buckle) * 1.1;
+		dirty_wall(w, at, 0.5, top, 1.0);
 		ALBEDO = w.albedo;
 		ROUGHNESS = w.roughness;
 		SPECULAR = w.specular;
 		AO = w.ao;
+		AO_LIGHT_AFFECT = 0.3;
 		NORMAL = normalize((VIEW_MATRIX * vec4(facing + tangent * w.bump.x + vec3(0.0, w.bump.y, 0.0), 0.0)).xyz);
 	}
 }

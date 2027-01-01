@@ -7,11 +7,7 @@ class_name PhotorealFair
 extends RefCounted
 
 const FOLDER := "res://assets/photoreal/fair/"
-const WALL_SHADER := preload("res://shaders/photoreal/wall.gdshader")
 const SIGN_SHADER := preload("res://shaders/photoreal/wall_sign.gdshader")
-## Panels are cast this much short of each other.
-const JOINT := 0.012
-const CHAMFER := 0.03
 
 ## For tests: true or false instead of asking the command line.
 static var forced: Variant = null
@@ -28,70 +24,28 @@ static func texture(set_name: String, map: String) -> Texture2D:
 
 # --- Walls ------------------------------------------------------------------
 
-static func _wall_material(shader: Shader, tall: float) -> ShaderMaterial:
+## What the barrier and the boards on it are made of: see wall_common. The walls
+## themselves are PhotorealWalls'.
+static func wall_material(shader: Shader, tall: float, paving := RaceTrack.Paving.DIRT) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	for map in ["albedo", "normal", "orm"]:
 		material.set_shader_parameter(map + "_tex", texture("concrete_wall_007", map))
 	for map in ["albedo", "normal"]:
 		material.set_shader_parameter("worn_" + map, texture("dirty_concrete", map))
-		material.set_shader_parameter("mud_" + map, load(SurfaceMaterials.TEXTURES + "muddytracks/%s.jpg" % map))
-	material.set_shader_parameter("mud_height", load(SurfaceMaterials.TEXTURES + "muddytracks/orh.jpg"))
+	var clay := PhotoGround.TEXTURES + "brown_mud_dry/"
+	material.set_shader_parameter("clay_surface", load(clay + "surface.webp"))
+	material.set_shader_parameter("clay_detail", load(clay + "detail.jpg"))
+	material.set_shader_parameter("clay_tint", PhotoGround.CLODS / PhotoGround.MEANS.brown_mud_dry)
+	material.set_shader_parameter("clay_thrown", [1.0, 0.35, 0.85][paving])
+	material.set_shader_parameter("winter", float(paving == RaceTrack.Paving.SNOW))
 	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	material.set_shader_parameter("top", tall)
 	return material
 
 
-## The barrier as separate panels. `places` are the solid boxes, as
-## RaceTrack stands them: a metre long, scaled to length.
-static func walls(places: Array[Transform3D], thickness: float, tall: float, footing: float) -> MultiMeshInstance3D:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = _panel(thickness, tall + footing)
-	multimesh.instance_count = places.size()
-	for i in places.size():
-		var length := places[i].basis.z.length()
-		# The solid ones overlap by 15 cm, these stop just short.
-		multimesh.set_instance_transform(i, places[i].scaled_local(Vector3(1.0, 1.0, (length - 0.15 - JOINT) / length)))
-	var walls := MultiMeshInstance3D.new()
-	walls.multimesh = multimesh
-	var material := _wall_material(WALL_SHADER, tall)
-	material.set_shader_parameter("footing", footing)
-	walls.material_override = material
-	return walls
-
-
-## A metre of barrier with its corners taken off, never outside the solid box,
-## and a narrower core that's seen through the joints.
-static func _panel(thickness: float, height: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var x := thickness * 0.5
-	var y := height * 0.5
-	var outline := [Vector2(-x, -y), Vector2(-x, y - CHAMFER), Vector2(-x + CHAMFER, y), Vector2(x - CHAMFER, y), Vector2(x, y - CHAMFER), Vector2(x, -y)]
-	_extrude(st, outline, 0.5)
-	var inner := x - 0.05
-	_extrude(st, [Vector2(-inner, -y), Vector2(-inner, y - 0.05), Vector2(inner, y - 0.05), Vector2(inner, -y)], 0.53)
-	st.generate_normals()
-	return st.commit()
-
-
-static func _extrude(st: SurfaceTool, outline: Array, half: float) -> void:
-	st.set_smooth_group(-1)
-	for i in outline.size() - 1:
-		var a: Vector2 = outline[i]
-		var b: Vector2 = outline[i + 1]
-		for corner in [[a, half], [a, -half], [b, -half], [a, half], [b, -half], [b, half]]:
-			st.add_vertex(Vector3(corner[0].x, corner[0].y, corner[1]))
-	for end: float in [-1.0, 1.0]:
-		for i in range(1, outline.size() - 1):
-			var fan := [outline[0], outline[i], outline[i + 1]] if end > 0.0 else [outline[0], outline[i + 1], outline[i]]
-			for point: Vector2 in fan:
-				st.add_vertex(Vector3(point.x, point.y, end * half))
-
-
-static func signs(tall: float) -> ShaderMaterial:
-	var material := _wall_material(SIGN_SHADER, tall)
+static func signs(tall: float, paving := RaceTrack.Paving.DIRT) -> ShaderMaterial:
+	var material := wall_material(SIGN_SHADER, tall, paving)
 	material.set_shader_parameter("signs", load(FOLDER + "signs/signs.jpg"))
 	material.set_shader_parameter("middle", tall * 0.54)
 	material.set_shader_parameter("size", TrackDetails.SIGN_SIZE)

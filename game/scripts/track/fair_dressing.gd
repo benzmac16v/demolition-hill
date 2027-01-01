@@ -574,7 +574,7 @@ const FENCE_HEIGHT := 2.8
 const FENCE_POST_SPACING := 3.0
 
 
-## The fence, post to post: [from, to, metres along it], on top of every wall
+## The fence, post to post: [from, to, metres along it, side], on top of every wall
 ## with spectators behind it.
 func _fence_bays() -> Array:
 	var bays := []
@@ -586,7 +586,7 @@ func _fence_bays() -> Array:
 			if not (_track.faces_out(d, side) and _track.has_wall(d, side)):
 				continue
 			var step := _track.lap_length() / count
-			bays.append([_track.point_at(i * step, lateral), _track.point_at((i + 1) * step, lateral), i * step])
+			bays.append([_track.point_at(i * step, lateral), _track.point_at((i + 1) * step, lateral), i * step, side])
 	return bays
 
 
@@ -595,6 +595,9 @@ func _fence_bays() -> Array:
 func _build_catch_fence() -> void:
 	var bottom := _track.wall_height
 	var bays := _fence_bays()
+	if PhotorealFair.on():
+		PhotorealFence.build(self, bays, bottom, FENCE_HEIGHT)
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for bay in bays:
@@ -609,8 +612,6 @@ func _build_catch_fence() -> void:
 			st.set_normal((b - a).cross(Vector3.UP).normalized())
 			st.set_uv(uv / 0.32)  # one texture tile = 4 diamonds = 32 cm
 			st.add_vertex(c[0] + Vector3.UP * (bottom + uv.y))
-	if PhotorealFair.on():
-		st.generate_tangents()
 	var fence := MeshInstance3D.new()
 	fence.name = "CatchFence"
 	fence.mesh = st.commit()
@@ -624,7 +625,7 @@ func _build_catch_fence() -> void:
 	material.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	fence.material_override = PhotorealFairground.chain_link() if PhotorealFair.on() else material
+	fence.material_override = material
 	fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fence)
 	# Posts and top rail.
@@ -647,17 +648,6 @@ func _build_catch_fence() -> void:
 		var along := (q - p)
 		var basis := Basis(Quaternion(Vector3.UP, along.normalized())) * Basis.from_scale(Vector3(1.0, along.length(), 1.0))
 		rail_mm.set_instance_transform(i, Transform3D(basis, (p + q) * 0.5 + Vector3.UP * (bottom + FENCE_HEIGHT)))
-	if PhotorealFair.on():
-		post_mm.mesh = PhotorealFair.model("fence_post")
-		rail_mm.mesh = PhotorealFair.model("rail")
-		for i in bays.size():
-			var from: Vector3 = bays[i][0]
-			var to: Vector3 = bays[i][1]
-			post_mm.set_instance_transform(i, Transform3D(Basis.looking_at(to - from, Vector3.UP), from + Vector3.UP * bottom))
-			rail_mm.set_instance_transform(i, TrackDetails._bar(from + Vector3.UP * (bottom + FENCE_HEIGHT), to + Vector3.UP * (bottom + FENCE_HEIGHT), 0.05))
-		_add_along_lap("FencePosts", post_mm, null, 250.0)
-		_add_along_lap("FenceRail", rail_mm, null, 250.0)
-		return
 	var steel := _material(Color(0.55, 0.56, 0.57), 0.4)
 	steel.metallic = 0.8
 	_add_along_lap("FencePosts", post_mm, steel, 250.0)

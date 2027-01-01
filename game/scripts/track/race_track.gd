@@ -544,7 +544,7 @@ func _build_walls(lateral: float, wall_name: String) -> void:
 		places.append(xform.scaled_local(Vector3(1.0, 1.0, seg_len)))
 	wall_places.append_array(places)
 	if PhotorealFair.on():
-		body.add_child(PhotorealFair.walls(places, wall_thickness, wall_height, WALL_FOOTING))
+		body.add_child(PhotorealWalls.build(places, signf(lateral), wall_thickness, wall_height, WALL_FOOTING, TrackDetails.lettered(self), paving))
 		add_child(body)
 		return
 	var box := BoxMesh.new()
