@@ -53,7 +53,7 @@ def bumpers():
     # Rear step, with the pattern worn off it.
     block(parts["RearBumper"], (0.80, 0.012, 0.120), np.array([0.0, -0.166, 2.610]), STEEL, 0.004)
     at = S.face(1)(np.array([-0.36]), np.array([0.020]))[0]
-    block(parts["Fittings"], (0.31, 0.155, 0.006), at + [0, 0, 0.006], (0.42, 0.42, 0.39, 0.6), 0.002)
+    number_plate(parts["Fittings"], at + [0, 0, 0.006])
 
 
 def front():

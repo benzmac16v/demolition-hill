@@ -98,7 +98,7 @@ def rear():
         lamp.pane(0.03, 0.55, REVERSE, side_, 0.27, 0.50, columns=9, rows=4)
         lamp.pane(0.58, 1.97, TURN, side_, 0.27, 0.50, columns=20, rows=4)
         lamp.pane(0.03, 1.97, TAILLIGHT, side_, 0.0, 0.25, columns=24, rows=4)
-    number_plate(fit, 0.112, 0.006)
+    tail_plate(fit, 0.112, 0.006)
     # The painted brow over the plate, where the handle is.
     xs = np.linspace(-0.300, 0.300, 15)
     p = face(xs, np.full(15, 0.236))

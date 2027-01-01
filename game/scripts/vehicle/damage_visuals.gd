@@ -258,18 +258,33 @@ func _apply_next() -> bool:
 		var moved := false
 		for hit in hits:
 			if hit.has("fit"):
-				current = DHCrush.apply_fit(current, entry.original, entry.to_car, hit.fit, hit.half)
+				var beam: Dictionary = entry.beam
+				if beam.is_empty():
+					current = DHCrush.apply_fit(current, entry.original, entry.to_car, hit.fit, hit.half)
+				else:
+					var line := DHCrush.apply_fit(beam.line, beam.straight, entry.to_car, hit.fit, hit.half)
+					current = BumperBeam.moved(current, beam.line, line)
+					beam.line = line
 				bent = true
 				moved = true
 				continue
 			var point: Vector3 = to_mesh * (hit.point as Vector3)
 			var push: Vector3 = (to_mesh.basis * (hit.push as Vector3)).normalized()
 			if hit.has("depth"):
+				var crushed: PackedVector3Array
 				if entry.lamps:
 					# Lenses in the thick of it shatter and go dark.
 					colors = DHCrush.break_colors(current, colors, point, push, hit.depth, hit.radius, 0.45)
-				var bend := DHCrush.fold if _modelled else DHCrush.crush
-				var crushed: PackedVector3Array = bend.call(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
+				if not (entry.beam as Dictionary).is_empty():
+					var bowed := _bow(entry.beam, current, point, push, hit)
+					if not bowed.is_empty():
+						current = bowed
+						bent = true
+						moved = true
+					crushed = PackedVector3Array()
+				else:
+					var bend := DHCrush.fold if _modelled else DHCrush.crush
+					crushed = bend.call(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
 				if not crushed.is_empty():
 					current = crushed if (entry.give as PackedFloat32Array).is_empty() else DHCrush.give(current, crushed, entry.give)
 					bent = true
@@ -284,6 +299,8 @@ func _apply_next() -> bool:
 		hits.clear()
 		_next_mesh = (index + 1) % _meshes.size()
 		if moved:
+			if bent:
+				current = NumberPlate.stiffen(current, entry.original, entry.plate)
 			entry.current = current
 			entry.colors = colors
 			entry.wear = wear
@@ -322,6 +339,9 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 	var reference_normals := DHCrush.normals(vertices, indices)
 	# Body and cabin carry the damage mask for the paint shader.
 	var painted := instance.name in ["Body", "Cabin", "Hood", "TrunkLid", "Wing"]
+	var beam := _beam_of(instance, vertices)
+	if not beam.is_empty() and not lamps:
+		painted = true  # a modelled bumper shows creases, scrapes and cracks too
 	var wear := PackedFloat32Array()
 	if painted:
 		wear.resize(vertices.size())
@@ -343,10 +363,46 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 		"give": PackedFloat32Array(),  # how far each vertex goes along, if not all the way
 		"hits": [],
 		"painted": painted,
+		"beam": beam,
+		"plate": NumberPlate.find(colors) if instance.has_meta("photoreal") else PackedInt32Array(),
 		"wear": wear,
 		"rebuilt_at": 0,
 		"cost": 0,  # usec, the last time
 	}
+
+
+## What a modelled bumper, or the lamps in it, bends along (BumperBeam).
+func _beam_of(instance: MeshInstance3D, points: PackedVector3Array) -> Dictionary:
+	var holder := instance.get_parent()
+	if not (holder.name in ["FrontBumper", "RearBumper"]):
+		return {}
+	var skin := holder.get_node_or_null(^"PaintTrim") as MeshInstance3D
+	if skin == null or not skin.has_meta("photoreal"):
+		return {}
+	var style: int = skin.get_meta("photoreal")
+	var line := BumperBeam.line_of(PhotorealCar.mesh_of(holder.name, style))
+	var cover: bool = PhotorealCar.BODIES[style].get("cover", false)
+	var straight := BumperBeam.spine(points, line, BumperBeam.PLASTIC if cover else BumperBeam.METAL)
+	return {"line": straight, "straight": straight.duplicate(),
+		# A cover's ends let go of the wings, and stay out.
+		"sprung": BumperBeam.sprung(points, line, hash(str(_car.name) + holder.name) % 2 == 0) if cover else PackedVector3Array(), "loose": 0.0}
+
+
+## Where a bumper's points are after a hit; empty if it missed them.
+func _bow(beam: Dictionary, current: PackedVector3Array, point: Vector3, push: Vector3, hit: Dictionary) -> PackedVector3Array:
+	var line := DHCrush.crush(beam.line, beam.straight, point, push, hit.depth * BumperBeam.HOLDS, hit.radius, hit.seed, half_length)
+	if line.is_empty():
+		return line
+	var bowed := BumperBeam.moved(current, beam.line, line)
+	beam.line = line
+	var sprung: PackedVector3Array = beam.sprung
+	if not sprung.is_empty():
+		var looser := minf(beam.loose + maxf(hit.depth - 0.12, 0.0) * 2.5, 1.0)
+		var so_far := Transform3D(Basis.from_scale(Vector3.ONE * maxf(beam.loose, 1e-6)), Vector3.ZERO)
+		var now := Transform3D(Basis.from_scale(Vector3.ONE * maxf(looser, 1e-6)), Vector3.ZERO)
+		bowed = BumperBeam.moved(bowed, so_far * sprung, now * sprung)
+		beam.loose = looser
+	return bowed
 
 
 ## The instance's transform relative to the car (it may sit under Details).

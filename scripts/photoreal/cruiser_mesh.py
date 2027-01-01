@@ -88,7 +88,7 @@ def rear():
         face_strip(1, -wide, wide, low + tall * (i + 0.5), rib, RED, steps=23)
     for y in (low, high):
         face_strip(1, -wide, wide, y, [[-0.010, -0.0035], [0.003, -0.0035], [0.005, 0.0], [0.003, 0.0035], [-0.010, 0.0035]], CHROME, steps=23)
-    number_plate(fit, 0.020, 0.006)
+    tail_plate(fit, 0.020, 0.006)
     disc(fit, face(np.array([0.0]), np.array([0.206]))[0] - [0, 0, 0.002], [0, 0.2, 1], 0.015, 0.006, CHROME, 16, 0.002)
     for i, tall in enumerate([0.020, 0.014, 0.014, 0.020, 0.014, 0.014, 0.014]):
         block(fit, (0.009, tall, 0.004), face(np.array([0.370 + i * 0.017]), np.array([0.196 + tall / 2]))[0], CHROME, 0.002)

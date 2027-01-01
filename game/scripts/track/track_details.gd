@@ -20,6 +20,10 @@ const CLOD_RANGE := 55.0
 var sign_places: Array[Transform3D] = []
 var gantry_bars: Array[Transform3D] = []
 
+## The photoreal trial's, which its clods lie on as well.
+static var OUTER_BERM := PhotorealBerm.new(0.23, 1.45)
+static var INNER_BERM := PhotorealBerm.new(0.17, 1.05)
+
 var _track: RaceTrack
 var _rng := RandomNumberGenerator.new()
 
@@ -31,9 +35,10 @@ func build(track: RaceTrack) -> void:
 		var half := track.track_width * 0.5
 		var snow := track.paving == RaceTrack.Paving.SNOW
 		var dirt := (track.get_node("TrackSurface") as MeshInstance3D).material_override
-		_add_mesh("OuterBerm", _berm(half, -1.0, 0.34 if snow else 0.26, 1.5), dirt)
+		var scanned := PhotoGround.covers(track.paving)
+		_add_mesh("OuterBerm", OUTER_BERM.mesh(track, half, -1.0) if scanned else _berm(half, -1.0, 0.34 if snow else 0.26, 1.5), dirt)
 		if track.layout != RaceTrack.Layout.ARENA:
-			_add_mesh("InnerBerm", _berm(-half, 1.0, 0.26 if snow else 0.17, 1.0), dirt)
+			_add_mesh("InnerBerm", INNER_BERM.mesh(track, -half, 1.0) if scanned else _berm(-half, 1.0, 0.26 if snow else 0.17, 1.0), dirt)
 		_build_clods()
 	_build_signs()
 	if _has_start_line():
@@ -140,7 +145,8 @@ func _build_scanned_clods() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 43
 	const CRUMB_RANGE := 26.0
-	const AT_THE_WALL := 420  # spilled along the foot of it, on the berm
+	const AT_THE_WALL := 620  # spilled along the foot of it, on the berm
+	const LARGE_AT_THE_WALL := 190  # of those, the ones you'd see from a car
 	var material := PhotoCover.clod_material()
 	var half := _track.track_width * 0.5
 	var sectors := maxi(CLOD_SECTORS, int(_track.lap_length() / 20.0))
@@ -150,20 +156,28 @@ func _build_scanned_clods() -> void:
 		var big := []
 		var crumbs := []
 		for i in 900 + AT_THE_WALL:
-			var crumb := i >= 260
+			var spilled := i >= 900
+			var crumb := i >= 260 and i < 900 + AT_THE_WALL - LARGE_AT_THE_WALL
 			var from_wall := minf(0.25 + (7.0 if crumb else 8.0) * pow(rng.randf(), 1.5 if crumb else 2.2), half)
-			if i >= 900:
-				from_wall = 0.02 + 0.5 * pow(rng.randf(), 1.6)
+			if spilled:
+				from_wall = 0.02 + (0.9 if crumb else 1.2) * pow(rng.randf(), 1.5)
 			var lateral := (half - from_wall) * (1.0 if rng.randf() < 0.62 else -1.0)
-			var size := rng.randf_range(0.015, 0.04) * (2.0 if i >= 900 else 1.0) if crumb else rng.randf_range(0.04, 0.1) * (1.6 if rng.randf() < 0.07 else 1.0)
-			if not crumb and from_wall < 1.4 and rng.randf() < 0.16:
+			var size := rng.randf_range(0.015, 0.04) * (2.0 if spilled else 1.0) if crumb else rng.randf_range(0.04, 0.1) * (1.6 if rng.randf() < 0.07 else 1.0)
+			if not crumb and from_wall < 1.4 and rng.randf() < (0.14 if spilled else 0.16):
 				size = rng.randf_range(0.12, 0.24)  # where no wheel has broken it up
 			var along := sector * (s + rng.randf())
 			if not _track.has_wall(along, signf(lateral)):
 				continue
+			var at := _track.point_at(along, lateral)
+			var foot := _track.point_at(along, half * signf(lateral))
+			var berm := OUTER_BERM if lateral > 0.0 else INNER_BERM
+			var lies := berm.rise(Vector2(foot.x, foot.z), Vector2(at.x, at.z), from_wall) if lateral > 0.0 or _track.layout != RaceTrack.Layout.ARENA else 0.0
+			# Half sunk into what came down with it.
 			var place := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))).scaled(Vector3.ONE * size),
-				_track.point_at(along, lateral) - center + Vector3.UP * (size * 0.12 + maxf(0.0, 0.16 - from_wall * 0.14)))
+				at - center + Vector3.UP * (size * 0.12 + lies))
 			var shade := rng.randf_range(0.6, 1.1) * lerpf(0.7, 1.0, clampf(1.0 - from_wall / 5.0, 0.0, 1.0))
+			if spilled:
+				shade *= 0.72  # from underneath, and still damp
 			(crumbs if crumb else big).append([place, Color(shade, shade, shade)])
 		# One shape for each lot: turned every way and in every size nobody can
 		# tell, and each node costs the processor whether it's in sight or not.

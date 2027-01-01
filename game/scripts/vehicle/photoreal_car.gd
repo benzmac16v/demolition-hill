@@ -24,6 +24,8 @@ const CAB_SHADER := preload("res://shaders/car_interior_photo.gdshader")
 ## `capped` wheels are steel ones with a hub cap, `wood` is where a wagon has
 ## printed wood: from which z, between which heights, how wide on the tailgate.
 ## `lid` is half the width of the hood, 0.8 if not given.
+## `cover`: its bumpers are plastic skins on clips (BumperBeam), which a hard hit
+## cracks and pops loose long before a steel one lets go.
 const BODIES := {
 	CarBodyBuilder.Style.SEDAN: {"model": "sedan", "sheets": "sheet", "joints": Vector4(-1.03, -0.926, 0.25, 1.13), "heights": Vector4(0.36, 0.72, -1.5, 1.5),
 		"door_number": -0.33, "roof_number": 0.37, "bumper": -0.215, "wheel": "WheelCover", "stripes": 0.0},
@@ -42,21 +44,21 @@ const BODIES := {
 	CarBodyBuilder.Style.HATCH: {"model": "hatch", "sheets": "hatch", "joints": Vector4(-0.808, -0.704, 0.496, 0.496), "heights": Vector4(0.39, 0.76, -1.2, 1.2),
 		"door_number": -0.11, "roof_number": 0.44, "bumper": -0.24, "wheel": "WheelCap", "capped": true, "stripes": 0.0, "lid": 0.625},
 	CarBodyBuilder.Style.WEDGE: {"model": "wedge", "sheets": "wedge", "joints": Vector4(-0.83, -0.696, 0.69, 0.69), "heights": Vector4(0.44, 0.70, -1.275, 1.275),
-		"door_number": -0.02, "roof_number": 0.36, "bumper": -0.235, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.70},
+		"door_number": -0.02, "roof_number": 0.36, "bumper": -0.235, "wheel": "WheelAlloy", "cover": true, "stripes": 0.0, "lid": 0.70},
 	CarBodyBuilder.Style.ECONOBOX: {"model": "econobox", "sheets": "econobox", "joints": Vector4(-0.993, -0.892, 0.183, 1.135), "heights": Vector4(0.39, 0.74, -1.25, 1.25),
-		"door_number": -0.34, "roof_number": 0.32, "bumper": -0.235, "wheel": "WheelPlastic", "stripes": 0.0, "lid": 0.672},
+		"door_number": -0.34, "roof_number": 0.32, "bumper": -0.235, "wheel": "WheelPlastic", "cover": true, "stripes": 0.0, "lid": 0.672},
 	CarBodyBuilder.Style.COMPACT: {"model": "compact", "sheets": "compact", "joints": Vector4(-1.045, -0.89, 0.47, 0.47), "heights": Vector4(0.43, 0.74, -1.315, 1.315),
-		"door_number": -0.20, "roof_number": 0.30, "bumper": -0.225, "wheel": "WheelPlastic", "stripes": 0.0, "lid": 0.64},
+		"door_number": -0.20, "roof_number": 0.30, "bumper": -0.225, "wheel": "WheelPlastic", "cover": true, "stripes": 0.0, "lid": 0.64},
 	CarBodyBuilder.Style.MINIVAN: {"model": "minivan", "sheets": "minivan", "joints": Vector4(-1.360, -0.971, 0.162, 1.180), "heights": Vector4(0.40, 1.02, -1.48, 1.48),
-		"door_number": -0.40, "roof_number": 0.90, "bumper": -0.22, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.715,
+		"door_number": -0.40, "roof_number": 0.90, "bumper": -0.22, "wheel": "WheelAlloy", "cover": true, "stripes": 0.0, "lid": 0.715,
 		"cab_sheet": Vector4(0, 2046, 2795, 2725), "small_sheet": Vector4(1465, 2725, 2395, 3325), "small_scale": 0.4},
 	CarBodyBuilder.Style.SUV: {"model": "suv", "sheets": "suv", "joints": Vector4(-0.998, -0.843, 0.255, 1.187), "heights": Vector4(0.46, 1.01, -1.425, 1.425),
-		"door_number": -0.29, "roof_number": 0.90, "bumper": -0.20, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.745,
+		"door_number": -0.29, "roof_number": 0.90, "bumper": -0.20, "wheel": "WheelAlloy", "cover": true, "stripes": 0.0, "lid": 0.745,
 		"cab_sheet": Vector4(0, 2046, 2795, 2725), "small_sheet": Vector4(1465, 2725, 2395, 3325), "small_scale": 0.4},
 	CarBodyBuilder.Style.CRUISER: {"model": "cruiser", "sheets": "cruiser", "joints": Vector4(-1.147, -1.042, 0.214, 1.19), "heights": Vector4(0.42, 0.71, -1.46, 1.46),
-		"door_number": -0.41, "roof_number": 0.34, "bumper": -0.235, "wheel": "WheelPlastic", "stripes": 0.0, "lid": 0.735},
+		"door_number": -0.41, "roof_number": 0.34, "bumper": -0.235, "wheel": "WheelPlastic", "cover": true, "stripes": 0.0, "lid": 0.735},
 	CarBodyBuilder.Style.MIDSIZE: {"model": "midsize", "sheets": "midsize", "joints": Vector4(-1.165, -1.06, 0.196, 1.12), "heights": Vector4(0.47, 0.75, -1.36, 1.36),
-		"door_number": -0.43, "roof_number": 0.35, "bumper": -0.235, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.69},
+		"door_number": -0.43, "roof_number": 0.35, "bumper": -0.235, "wheel": "WheelAlloy", "cover": true, "stripes": 0.0, "lid": 0.69},
 	TRUCK: {"model": "truck", "sheets": "truck", "joints": Vector4(-1.545, -1.345, 0.150, 0.376), "heights": Vector4(0.40, 1.19, -1.75, 1.75),
 		"wheel": "WheelSteel", "stripes": 0.0,
 		"cab_sheet": Vector4(1395, 995, 2895, 1675), "small_sheet": Vector4(2525, 0, 4096, 822), "small_scale": 0.73},
@@ -128,7 +130,7 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 		if bumper[0] == "FrontBumper" and has_mesh("FrontBumperLamps", style):
 			meshes.append(_lamps(style, "FrontBumperLamps"))
 		_piece(details, bumper[0], meshes, {"zone": bumper[1], "hinge": Vector3(span, made.bumper, bumper[2]), "reach": Vector3(-2.0 * span, 0.0, 0.0),
-			"axis": Vector3.BACK, "dangle_at": 50.0, "drop_at": 12.0, "max_angle": 1.0})
+			"axis": Vector3.BACK, "dangle_at": 68.0 if made.get("cover", false) else 50.0, "drop_at": 12.0, "max_angle": 1.0})
 	for mirror: String in ["MirrorL", "MirrorR"]:
 		if not has_mesh(mirror, style):
 			continue  # only later cars have one on the right
@@ -215,11 +217,32 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 			if look.has(value):
 				made.set_shader_parameter(value, look[value])
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		made.set_shader_parameter("plate_glyphs", load(FOLDER + "plate.png"))
 		made.set_shader_parameter("digits", load("res://assets/textures/numbers/digits.png"))
 		if art != null:
 			made.set_shader_parameter("art", art)
 		_materials[key] = made
 	return _materials[key]
+
+
+## What else of a modelled car takes the mud and snow, by its path from the car:
+## its lamps, mirrors and exhaust are drawn with these shaders too.
+static func also_dirty(car: Node3D) -> Array:
+	var body := car.get_node_or_null(^"Body")
+	if body == null or not body.has_meta("photoreal"):
+		return []
+	return ["Details/Lamps", "Details/FrontBumper/Lamps", "Details/MirrorL/PaintTrim", "Details/MirrorR/PaintTrim", "Details/Exhaust/PaintTrim"]
+
+
+## A modelled car's plastic bumpers: in the car's colour, whoever painted it
+## didn't stop at them.
+static func covers_of(car: Node3D) -> Array[MeshInstance3D]:
+	var covers: Array[MeshInstance3D] = []
+	for path in ["Details/FrontBumper/PaintTrim", "Details/RearBumper/PaintTrim"]:
+		var skin := car.get_node_or_null(path) as MeshInstance3D
+		if skin != null and skin.has_meta("photoreal") and BODIES[skin.get_meta("photoreal")].get("cover", false):
+			covers.append(skin)
+	return covers
 
 
 static func forget_art(art: Texture2D) -> void:
