@@ -38,7 +38,7 @@ const CLEAR := [
 ## proportion they have outdoors (about five to one by day), and no more
 ## contrast or colour than a camera would give.
 const PHOTOREAL := [
-	{"sky_energy": 0.1, "ambient": 2.2, "contrast": 1.12, "saturation": 0.96},
+	{"sky_energy": 0.1, "ambient": 2.2, "fog": 0.0016, "contrast": 1.12, "saturation": 0.96},
 	{"sky": "res://assets/sky/photoreal/table_mountain_2_puresky_4k.hdr", "sky_energy": 2.0, "sun": Vector2(0.638, 0.455), "sun_color": Color(1.0, 0.66, 0.4),
 		"sun_energy": 3.1, "ambient": 0.8, "lowered": 0.5, "contrast": 1.12, "saturation": 0.98},
 	{"sky": "res://assets/sky/photoreal/kloppenheim_05_puresky_4k.hdr", "sky_energy": 2.1, "lowered": 0.5, "sun_energy": 5.7, "sun_color": Color(1.0, 0.91, 0.78), "ambient": 0.52, "fog": 0.0009, "contrast": 1.19, "saturation": 1.08},

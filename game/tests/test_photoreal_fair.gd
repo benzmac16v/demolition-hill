@@ -428,3 +428,12 @@ func test_roof_bays_side_by_side_age_apart() -> void:
 	for title: String in ["roofing", "primer"]:
 		var material := PhotorealFair.surface(title) as ShaderMaterial
 		assert_true(material.get_shader_parameter("chipped") > 0.0, "every bay's %s wears the same" % title)
+
+
+func test_haze_at_night_leaves_the_far_side_its_colour() -> void:
+	# The stand across the infield is the far side: it mustn't turn grey.
+	for weather: int in [Conditions.Weather.CLEAR, Conditions.Weather.RAIN]:
+		var haze: float = FairDressing.PHOTOREAL_HAZE[weather]
+		var hidden := 1.0 - exp(-haze * 160.0)
+		assert_true(haze > 0.0, "no glow round the lamps")
+		assert_true(hidden < 0.02, "haze covers %.1f%% of what's far off" % (hidden * 100.0))
