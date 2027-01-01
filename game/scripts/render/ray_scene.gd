@@ -18,6 +18,9 @@ const FINER := &"finer"
 ## Set on what's too far off to throw light on anything here, or get any, and on
 ## small or hidden parts of cars: each costs time every frame to keep up with.
 const APART := &"apart"
+## Names of a node's materials that rays pass by: rails and edgings so thin
+## that no reflection shows them, in the way of every ray that goes near.
+const TOO_THIN := &"too_thin"
 ## Not worth a ray: too small, too many.
 ## The photoreal trial's people are only in their seats once their shader has
 ## bent them, and its fence is blended, so what's behind it fills the pixel.
@@ -262,7 +265,7 @@ func _add(node: GeometryInstance3D) -> void:
 		elif material == null:
 			material = mesh.surface_get_material(surface)
 		var mask := mask_of(material)
-		if mask == 0:
+		if mask == 0 or (material != null and material.resource_name in node.get_meta(TOO_THIN, [])):
 			continue
 		if triangles_buffer.is_valid() and _thing_count >= _thing_room:
 			return  # a huge pile of scrap: the rest goes without
