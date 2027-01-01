@@ -646,7 +646,7 @@ void fragment() {
 	// Window openings: no glass on a derby car, just a dark cab.
 	albedo = mix(albedo, vec3(0.012), window);
 
-	float roughness = mix(0.38 + n1 * 0.2 + faded * 0.2, 0.24 + n1 * 0.12, clearcoat);
+	float roughness = mix(0.52 + n1 * 0.2 + faded * 0.15, 0.4 + n1 * 0.16, clearcoat);
 	roughness = mix(roughness, 0.78, max(chalk * 0.85, max(peel, clad)));
 	roughness = mix(roughness, 0.7, max(max(runs * 0.5, film * 0.6), blister));
 	roughness = mix(roughness, 0.75, primer);
@@ -664,21 +664,21 @@ void fragment() {
 	// Rain fills the grain of old paint and darkens what soaks it up.
 	float soaked = dh_wet * (1.0 - max(window, seam));
 	albedo *= 1.0 - soaked * 0.35 * max(max(rust, mud), max(primer, max(chalk, dust)));
-	roughness = mix(roughness, 0.12 + roughness * 0.3, soaked);
+	roughness = mix(roughness, 0.2 + roughness * 0.35, soaked);
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	// Bare steel scuffed matt: half metallic, so it catches the lamps
 	// instead of mirroring the night sky.
 	METALLIC = max(scrape * 0.55, max(chrome_trim * (1.0 - mud), bright));
-	SPECULAR = mix(0.5, 0.3, max(chalk, clad));
+	SPECULAR = mix(0.4, 0.25, max(chalk, clad));
 	// Little light gets in under the sills and into the wheel openings.
 	if (arches.w > 0.0) {
 		AO = mix(1.0, 0.45, max(1.0 - smoothstep(-0.55, -0.2, local_pos.y), lip * 0.5));
 		AO_LIGHT_AFFECT = 0.35;
 	}
 #ifndef LITE
-	CLEARCOAT = painted * (1.0 - vinyl) * (1.0 - rust) * (1.0 - mud) * (1.0 - faded * (1.0 - clearcoat)) * (1.0 - max(chalk * 0.9, max(peel, clad))) * (1.0 - film * 0.7) * (1.0 - max(trim, seam)) * (1.0 - max(seal, bright)) * (1.0 - dust) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.6;
-	CLEARCOAT_ROUGHNESS = 0.25 + n1 * 0.3;
+	CLEARCOAT = painted * (1.0 - vinyl) * (1.0 - rust) * (1.0 - mud) * (1.0 - faded * (1.0 - clearcoat)) * (1.0 - max(chalk * 0.9, max(peel, clad))) * (1.0 - film * 0.7) * (1.0 - max(trim, seam)) * (1.0 - max(seal, bright)) * (1.0 - dust) * (1.0 - max(scrape, max(scuff, min(1.0, dent * 1.5)))) * 0.3;
+	CLEARCOAT_ROUGHNESS = 0.34 + n1 * 0.3;
 	// Years of dings: panels are never quite flat, so lamps wobble in them.
 	float ding_x = body_noise(local_pos + vec3(0.05), 0.55) - body_noise(local_pos - vec3(0.05), 0.55);
 	float ding_y = body_noise(local_pos + vec3(0.05, -0.05, 0.05), 0.8) - body_noise(local_pos - vec3(0.05, -0.05, 0.05), 0.8);

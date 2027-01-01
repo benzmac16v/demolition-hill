@@ -31,6 +31,6 @@ void fragment() {
 	float bloom = smoothstep(0.52, 0.72, fine * 0.62 + cloud * 0.45) * metal;
 	vec3 rust = mix(vec3(0.15, 0.06, 0.025), vec3(0.3, 0.13, 0.05), fine);
 	ALBEDO = mix(COLOR.rgb * mix(1.0, 0.72, bloom), rust, pits);
-	ROUGHNESS = mix(mix(0.8, 0.16 + 0.2 * cloud + 0.16 * bloom, metal), 0.9, pits);
+	ROUGHNESS = mix(mix(0.8, 0.25 + 0.2 * cloud + 0.16 * bloom, metal), 0.9, pits);
 	METALLIC = metal * (1.0 - pits);
 }

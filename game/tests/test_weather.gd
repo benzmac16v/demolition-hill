@@ -133,3 +133,30 @@ func test_lobby_says_what_the_weather_will_be() -> void:
 	var text: String = LOBBY.describe({"contest": 1, "daytime": 1, "weather": 1, "bots": 0})
 
 	assert_true("at sunset, rain" in text, text)
+
+
+func test_floodlights_at_night_are_racks_of_lamps_with_a_soft_shine() -> void:
+	# Arrange
+	var round_node := _round({"daytime": Conditions.Daytime.NIGHT})
+
+	# Act
+	var tower: Node = round_node.find_child("Tower0", true, false)
+
+	# Assert
+	var rack := (tower.find_child("Lamps", true, false) as MeshInstance3D).material_override as StandardMaterial3D
+	var shine := rack.emission_texture.get_image()
+	var spot := tower.find_children("*", "SpotLight3D", true, false)[0] as SpotLight3D
+	assert_true(shine.get_pixel(0, 0).r < 0.01, "the whole panel glows")
+	assert_true(shine.get_pixel(24, 24).r > 0.9, "no bulb in the first reflector")
+	assert_true(spot.light_specular < 0.5, "paint mirrors the lamp at %.2f" % spot.light_specular)
+	round_node.free()
+
+
+func test_glow_never_spreads_wide_round_the_lamps() -> void:
+	for daytime in Conditions.Daytime.values():
+		var round_node := _round({"daytime": daytime})
+		var env: Environment = round_node.get_node("WorldEnvironment").environment
+		assert_true(env.glow_intensity <= 0.2, "glow of %.2f" % env.glow_intensity)
+		for level in [5, 6]:
+			assert_true(env.get_glow_level(level) == 0.0, "halos at level %d" % level)
+		round_node.free()
