@@ -13,6 +13,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/include/scanned_ground.gdshaderinc"
 #include "res://shaders/include/weather.gdshaderinc"
 #include "res://shaders/include/ruts.gdshaderinc"
+#include "res://shaders/include/tyre_lines.gdshaderinc"
 
 uniform sampler2D packed_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D packed_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -22,8 +23,6 @@ uniform sampler2D mud_surface : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D mud_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D loose_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D loose_detail : filter_linear_mipmap_anisotropic, repeat_enable;
-// Tread prints: normal x, normal y, height, running along V.
-uniform sampler2D tread_prints : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 // R: rubbered-in tyre tracks, G: freshly scuffed dirt.
 uniform sampler2D wear_map : hint_default_black, filter_linear, repeat_enable;
@@ -35,7 +34,6 @@ uniform vec3 packed_tint = vec3(1.0);
 uniform vec3 damp_tint = vec3(1.0);
 uniform vec3 mud_tint = vec3(1.0);
 uniform vec3 loose_tint = vec3(1.0);
-uniform float tread_tile = 7.0;
 uniform float groove_center = 0.38;
 uniform float groove_width = 0.32;
 uniform float wetness : hint_range(0.0, 1.0) = 0.62;
@@ -71,10 +69,12 @@ float streaks(float across, float along) {
 	return clamp(broad * 0.55 + fine * 0.65 - 0.1, 0.0, 1.0);
 }
 
-// The relief of what shows here: the clay's own, or the clods over it.
-float relief(vec2 at, float in_groove, Patch p, float lod) {
+// The relief of what shows here. `lap_at`: metres across and along the lap.
+float relief(vec2 at, vec2 lap_at, float in_groove, Patch p, float lod) {
 	float h = in_groove > 0.5 ? soil_height(damp_surface, at, tiles.y, p, lod) : soil_height(packed_surface, at, tiles.x, p, lod);
-	return h;
+	// A tyre flattens it, and leaves its own shape.
+	vec2 line = textureLod(tyre_lines, lap_at / vec2(track_width, lap_length), 0.0).rg;
+	return mix(h, 0.45, min(line.r * 1.3, 0.9)) + (line.g * line_heap - line.r * line_depth) / RELIEF;
 }
 
 // Water between the grains makes earth darker and its colour deeper.
@@ -127,7 +127,7 @@ void fragment() {
 	// Then into the scan's own relief, close by.
 	Patch place = patch_of(middling, length(VERTEX));
 	Patch other = patch_of(fract(middling + 0.37), length(VERTEX));
-	float near = smoothstep(16.0, 6.0, dist) * step(0.5, dh_terrain_detail);
+	float near = smoothstep(26.0, 10.0, dist) * step(0.5, dh_terrain_detail);
 	float per_pixel = max(length(dx), length(dy));
 	float self_shade = 0.0;
 	if (near > 0.01) {
@@ -137,10 +137,12 @@ void fragment() {
 		float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 		float deep = 0.0;
 		float over = 0.0;
+		vec2 lap_at = vec2(across, along) + vec2(dot(shift, right), dot(shift, onward));
+		vec2 lap_lean = vec2(dot(lean, right), dot(lean, onward));
 		float last_deep = 0.0;
 		for (int i = 0; i <= STEPS; i++) {
 			deep = clamp((float(i) + jitter * 0.5) / float(STEPS), 0.0, 1.0);
-			float gap = (1.0 - relief(world_pos.xz + shift - lean * deep, groove, place, lod)) - deep;
+			float gap = (1.0 - relief(world_pos.xz + shift - lean * deep, lap_at - lap_lean * deep, groove, place, lod)) - deep;
 			if (gap <= 0.0) {
 				deep = mix(deep, last_deep, gap / min(gap - over, -1e-4));
 				break;
@@ -153,10 +155,12 @@ void fragment() {
 			// A lump between here and the sun throws a shadow.
 			vec2 to_sun = sun_direction.xz / max(sun_direction.y, 0.2) * RELIEF;
 			float mine = 1.0 - deep;
+			lap_at -= lap_lean * deep;
+			vec2 lap_sun = vec2(dot(to_sun, right), dot(to_sun, onward));
 			float covered = 0.0;
 			for (int i = 1; i <= 4; i++) {
 				float up_there = float(i) * 0.14;
-				covered = max(covered, relief(world_pos.xz + shift + to_sun * up_there, groove, place, lod) - mine - up_there);
+				covered = max(covered, relief(world_pos.xz + shift + to_sun * up_there, lap_at + lap_sun * up_there, groove, place, lod) - mine - up_there);
 			}
 			self_shade = smoothstep(0.02, 0.2, covered) * near * sun_share;
 		}
@@ -164,6 +168,8 @@ void fragment() {
 	vec2 at = world_pos.xz + shift;
 	across += dot(shift, right);
 	along += dot(shift, onward);
+
+	vec3 line = lines_in(vec2(across, along), vec2(dot(dx, right), dot(dx, onward)), vec2(dot(dy, right), dot(dy, onward)), track_size);
 
 	// Damp patches, just where the tyres find them (TrackGround.damp_map).
 	float patchy = texture(macro_noise, vec2(across * 0.035, along * 0.012) + 0.21).r;
@@ -175,7 +181,7 @@ void fragment() {
 	float muddy = clamp(smoothstep(0.25, 0.9, wet) * 0.8 + max(rut, 0.0) * 0.75 + wear.g * 0.5 + smoothstep(0.62, 0.8, small) * 0.35 * groove, 0.0, 1.0);
 	muddy *= smoothstep(0.1, 0.5, groove + wet);
 	float clods = clamp(cushion * 1.1 + smoothstep(0.52, 0.75, middling) * (1.0 - groove) * 0.75
-		+ smoothstep(0.55, 0.8, 1.0 - streak) * 0.45 * (1.0 - groove * 0.6) + max(-rut, 0.0) * 0.8, 0.0, 1.0);
+		+ smoothstep(0.55, 0.8, 1.0 - streak) * 0.45 * (1.0 - groove * 0.6) + max(-rut, 0.0) * 0.8 + line.g * 0.6 - line.r * 0.9, 0.0, 1.0);
 
 	Soil soil;
 	if (groove < 0.9) {
@@ -212,14 +218,17 @@ void fragment() {
 	// Clay packed by traffic is smoother than what nobody has driven on.
 	slope *= mix(1.0, 0.7, wear.r * (1.0 - muddy));
 
-	// Tyre treads pressed into the clay, clearest where it's wet and driven.
+	// The lines tyres have left: flattened grain, the print of the tread, and
+	// crumbs along both sides.
 	float print_near = smoothstep(40.0, 14.0, dist) * groove;
-	if (print_near > 0.01) {
-		vec3 prints = texture(tread_prints, vec2(across / tread_tile, UV.y * round(lap_length / tread_tile))).rgb;
-		float printed = print_near * mix(0.3, 0.85, max(wet, wear.r)) * smoothstep(0.32, 0.62, middling + wear.r * 0.4);
-		height = mix(height, prints.z, printed * 0.45);
-		slope -= (right * (prints.x - 0.5) - onward * (prints.y - 0.5)) * printed * 1.4;
-		albedo *= mix(1.0, mix(0.72, 1.16, prints.z), printed);
+	float packed = min(line.r * 1.5, 0.92) * (1.0 - muddy * 0.35);
+	slope *= 1.0 - packed * 0.85;
+	albedo = mix(albedo, textureLod(damp_surface, at / tiles.y, 7.0).rgb * damp_tint * mix(0.85, 1.1, height), packed * 0.75);
+	height = mix(height, 0.4, packed) + line.g * 0.25;
+	float lines_near = smoothstep(45.0, 20.0, dist);
+	if (lines_near > 0.01) {
+		vec2 edge = line_slope(vec2(across, along), track_size);
+		slope += (right * edge.x + onward * edge.y) * 0.9 * lines_near;
 	}
 
 	// Broad patches and long streaks: what stops it looking like one material
@@ -231,6 +240,10 @@ void fragment() {
 	float damp = clamp(groove * wetness * mix(0.55, 1.15, macro) * mix(1.2, 0.8, height) * mix(1.25, 0.8, streak) + wet * 0.6 + raining * 0.5 + max(rut, 0.0) * 0.25, 0.0, 1.0);
 	albedo = soaked(albedo, damp);
 	float roughness = mix(soil.roughness, soil.roughness * 0.62, damp);
+
+	// Pressed clay is darker and, with water in it, polished; crumbs are pale.
+	albedo *= mix(1.0, 0.6, line.r) * (1.0 + line.g * 0.3 * (1.0 - damp));
+	roughness = mix(roughness, 0.42, clamp(line.r * (0.35 + line.b * 0.4) * (0.3 + damp), 0.0, 0.8));
 
 	// Rubber and compaction darken the racing lines; fresh scuffs are lighter.
 	albedo *= 1.0 - wear.r * 0.3;
