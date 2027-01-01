@@ -536,14 +536,15 @@ void fragment() {
 			vec2 shake = vec2(noise_flat(on * 0.9 + history.w * 3.0, px * 0.9), noise_flat(on.yx * 0.9 + history.w * 5.0 + 0.4, px * 0.9)) - 0.5;
 			on += shake * 0.032;
 			float field = number_field(on, size);
-			// Too much paint in one spot runs down.
-			if (on_door) {
+			// Too much paint in one spot runs down. Only from the foot of a
+			// figure: higher up it would close the loops of an 8.
+			if (on_door && on.y < size.y * -0.22) {
 				float lane = noise_flat(vec2(on.x * 11.0 + history.w * 7.0, 0.63), px * 11.0);
 				float run = smoothstep(0.56, 0.66, lane) * (sprayed ? 0.13 : 0.05);
 				field = max(field, min(number_field(on + vec2(0.0, run), size), smoothstep(0.55, 0.64, lane) * 0.60));
 			}
 			field += (fine - 0.5) * (sprayed ? 0.09 : 0.05);
-			float weight = mix(0.45, 0.51, fract(hand.x * 7.3 + knack.w * 0.2));
+			float weight = mix(0.45, 0.51, fract(hand.x * 7.3 + knack.w * 0.2)) + (sprayed ? 0.09 : 0.0);
 			float soft = max(px * 9.0, sprayed ? 0.050 : 0.014);
 			float figure = smoothstep(weight - soft, weight + soft, field);
 			float lit = dot(base, vec3(0.3, 0.6, 0.1));
