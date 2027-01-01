@@ -58,6 +58,9 @@ const PARKED := {
 	"parked_car": preload("res://shaders/photoreal/parked_car_near.gdshader"),
 	"parked_car_far": preload("res://shaders/photoreal/parked_car_far.gdshader"),
 	"parked_glass": preload("res://shaders/photoreal/parked_glass.gdshader"),
+	"service_car": preload("res://shaders/photoreal/service_truck_near.gdshader"),
+	"service_car_far": preload("res://shaders/photoreal/service_truck_far.gdshader"),
+	"service_glass": preload("res://shaders/photoreal/service_glass.gdshader"),
 }
 const SURFACE_SHADER := preload("res://shaders/photoreal/surface.gdshader")
 ## Materials by the name they have in the models. `scan` is a folder of
@@ -131,7 +134,8 @@ static func model(title: String) -> ArrayMesh:
 			found.append(scene)
 		var mesh := (found[0] as MeshInstance3D).mesh as ArrayMesh
 		for i in mesh.get_surface_count():
-			mesh.surface_set_material(i, surface(made_of(mesh, i)))
+			var stuff := made_of(mesh, i)
+			mesh.surface_set_material(i, surface(stuff.replace("parked_", "service_") if title.trim_suffix("_far") in SERVICE else stuff))
 		scene.free()
 		_cache[key] = mesh
 	return _cache[key]
@@ -140,6 +144,23 @@ static func model(title: String) -> ArrayMesh:
 ## What a surface of a model is made of, by the names above.
 static func made_of(mesh: Mesh, index: int) -> String:
 	return mesh.surface_get_material(index).resource_name
+
+
+## A metre of ground with the shade of whatever's parked over it.
+static func under_car() -> ArrayMesh:
+	if not _cache.has("under_car"):
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			tool.set_uv(corner)
+			tool.set_normal(Vector3.UP)
+			tool.add_vertex(Vector3(corner.x * 0.5, 0.0, corner.y * 0.5))
+		var mesh := tool.commit()
+		var shade := ShaderMaterial.new()
+		shade.shader = UNDER_CAR_SHADER
+		mesh.surface_set_material(0, shade)
+		_cache["under_car"] = mesh
+	return _cache["under_car"]
 
 
 static func surface(title: String) -> Material:
@@ -151,7 +172,9 @@ static func surface(title: String) -> Material:
 
 
 ## What stands out in the open and keeps its snow.
-const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote", "parked_car", "parked_car_far", "parked_glass"]
+const SNOWED_ON := ["trailer_skin", "barn_tin", "toilet_roof", "tent_red", "tent_white", "tote", "parked_car", "parked_car_far", "parked_glass", "service_car", "service_car_far", "service_glass"]
+## Trucks that work the track: a parked car's stuffs, but worn like a derby car.
+const SERVICE := ["parked_wrecker", "parked_ambulance", "parked_fire"]
 
 
 ## Dresses the crowd, the tents and the trailers for the snow track, or back
@@ -176,6 +199,9 @@ static func _surface(title: String) -> Material:
 		var paint := ShaderMaterial.new()
 		paint.shader = PARKED[title]
 		paint.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		if title.begins_with("service_car"):
+			for map: String in PhotorealCar.MAPS:
+				paint.set_shader_parameter(map, load(PhotorealCar.FOLDER + PhotorealCar.MAPS[map] + ".png"))
 		return paint
 	if THREADS.has(title):
 		var thread := StandardMaterial3D.new()
@@ -259,6 +285,7 @@ const CROWD_FOLDER := FOLDER + "people/"
 const CROWD_SECTION := 7.0
 const CROWD_RANGES := [16.0, 36.0]
 const FAR_SHADER := preload("res://shaders/photoreal/person_far.gdshader")
+const UNDER_CAR_SHADER := preload("res://shaders/photoreal/under_car.gdshader")
 const CONTACT_SHADER := preload("res://shaders/photoreal/contact.gdshader")
 ## Metres of the picture of one person; it reaches from under their feet to
 ## their hands in the air.

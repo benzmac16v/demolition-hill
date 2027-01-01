@@ -257,6 +257,20 @@ static func park(fair: Node3D, title: String, cars: Array[Array], rng: RandomNum
 		# Until the last of them has swapped.
 		near.visibility_range_end = CAR_SWAP + near.get_aabb().size.length() * 0.5
 		fair.add_child(near)
+	if not cars.is_empty():
+		fair.add_child(_under_cars(title, cars))
+
+
+## The dark under each of `cars`, on the ground.
+static func _under_cars(title: String, cars: Array[Array]) -> MultiMeshInstance3D:
+	const ROUND := 1.3  # times the car's own size
+	var places: Array[Transform3D] = []
+	for car: Array in cars:
+		var size := PhotorealFair.model("parked_%s_far" % car[0]).get_aabb().size
+		places.append((car[1] as Transform3D).translated_local(Vector3.UP * 0.015).scaled_local(Vector3(size.x * ROUND, 1.0, size.z * ROUND)))
+	var node := many(title + "_under", PhotorealFair.under_car(), places)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
 
 
 static func _cars(node_name: String, model: String, cars: Array) -> MultiMeshInstance3D:
