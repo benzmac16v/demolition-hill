@@ -190,7 +190,7 @@ def bed_ends():
         edge_ = S.rounded([[x - 0.060, 0.466], [x + 0.060, 0.466], [x + 0.060, 0.756], [x - 0.060, 0.756]], 0.012, 3)
         ring_ = np.stack([edge_[:, 0], edge_[:, 1], np.full(len(edge_), S.END)], 1)
         sweep(fit, ring_, np.tile([0, 0, 1.0], (len(ring_), 1)), [[-0.004, -0.007], [0.010, -0.007], [0.013, 0.0], [0.010, 0.006], [-0.004, 0.006]], CHROME, True)
-    block(fit, (0.31, 0.155, 0.006), np.array([-0.40, 0.200, S.END - 0.006]), (0.42, 0.42, 0.39, 0.6), 0.002)
+    number_plate(fit, np.array([-0.40, 0.200, S.END - 0.006]))
 
 
 def sunk(x, y):

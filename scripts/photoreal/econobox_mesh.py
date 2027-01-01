@@ -95,7 +95,7 @@ def rear():
         ring = S.rounded([[0.345, 0.012], [0.770, 0.012], [0.770, 0.200], [0.345, 0.200]], 0.016, 4)
         p = face(ring[:, 0] * side_, ring[:, 1])
         sweep(fit, p, np.tile([0, 0, 1.0], (len(p), 1)), [[-0.010, -0.006], [0.003, -0.006], [0.005, 0.0], [0.003, 0.006], [-0.010, 0.006]], DULL, True)
-    number_plate(fit, 0.092)
+    tail_plate(fit, 0.092)
     disc(fit, face(np.array([0.0]), np.array([0.222]))[0] - [0, 0, 0.002], [0, 0, 1], 0.014, 0.008, CHROME, 16, 0.002)
     for i, tall in enumerate([0.020, 0.013, 0.013, 0.020, 0.013, 0.013]):
         block(fit, (0.008, tall, 0.005), face(np.array([0.560 + i * 0.015]), np.array([0.220 + tall / 2]))[0], CHROME, 0.002)

@@ -275,6 +275,8 @@ func _apply_next() -> bool:
 		hits.clear()
 		_next_mesh = (index + 1) % _meshes.size()
 		if moved:
+			if bent:
+				current = NumberPlate.stiffen(current, entry.original, entry.plate)
 			entry.current = current
 			entry.colors = colors
 			entry.wear = wear
@@ -334,6 +336,7 @@ func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
 		"give": PackedFloat32Array(),  # how far each vertex goes along, if not all the way
 		"hits": [],
 		"painted": painted,
+		"plate": NumberPlate.find(colors) if instance.has_meta("photoreal") else PackedInt32Array(),
 		"wear": wear,
 		"rebuilt_at": 0,
 		"cost": 0,  # usec, the last time

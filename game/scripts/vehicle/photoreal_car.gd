@@ -211,6 +211,7 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 			if look.has(value):
 				made.set_shader_parameter(value, look[value])
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+		made.set_shader_parameter("plate_glyphs", load(FOLDER + "plate.png"))
 		made.set_shader_parameter("digits", load("res://assets/textures/numbers/digits.png"))
 		if art != null:
 			made.set_shader_parameter("art", art)

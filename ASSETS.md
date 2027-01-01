@@ -20,6 +20,7 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/planks023a/` | ambientCG | [Planks023A](https://ambientcg.com/a/Planks023A) | CC0 1.0 |
 | `game/assets/textures/muddytracks/` (`tread.jpg` aside) | Poly Haven | [Muddy Tracks](https://polyhaven.com/a/muddy_tracks) | CC0 1.0 |
 | `game/assets/textures/muddytracks/tread.jpg` | Poly Haven | [Aerial Mud 1](https://polyhaven.com/a/aerial_mud_1) | CC0 1.0 |
+| `game/assets/photoreal/plate.png` | Drawn by `scripts/photoreal/build-plate.py` from Noto Sans Mono Condensed Bold (The Noto Project Authors) | [Noto Fonts](https://github.com/notofonts/latin-greek-cyrillic) | Font: SIL OFL 1.1; image: CC-BY-SA 4.0 |
 | `game/assets/textures/numbers/digits.png` | Drawn from Noto Sans Condensed Black (The Noto Project Authors) | [Noto Fonts](https://github.com/notofonts/latin-greek-cyrillic) | Font: SIL OFL 1.1; image: CC-BY-SA 4.0 |
 | `game/assets/mods/example/**/*.glb` | This project | Made by `scripts/build-example-models.gd` | CC-BY-SA 4.0 |
 | `game/assets/mods/example/paint/pepperoni.png` | This project | Drawn by a script for the example mod | CC-BY-SA 4.0 |

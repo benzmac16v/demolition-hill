@@ -5,7 +5,8 @@
 // number, rust, mud, dents and scrapes come from the same code.
 //
 // Vertex alpha says what a surface is: 1 paint, 0.94 paint on plastic, 0.8 chrome, 0.6 plastic or
-// rubber (rgb its colour), 0.33 bare rust, 0 flat black. UVs lie on the car's
+// rubber (rgb its colour), 0.53 a number plate (UVs across its face), 0.33 bare
+// rust, 0 flat black. UVs lie on the car's
 // own sheet (scripts/photoreal/sedan_shape.py), which is 5.5 m across, so they
 // give metres for the tiling maps too: those stay put when the metal bends.
 shader_type spatial;
@@ -24,6 +25,7 @@ uniform sampler2D rust_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mud_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mud_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D plate_glyphs : filter_linear_mipmap, repeat_disable, hint_default_black;
 uniform sampler2D digits : filter_linear_mipmap, repeat_disable, hint_default_black;
 // A paint job (PaintSheet), laid over the paint.
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_transparent;
@@ -208,6 +210,30 @@ vec3 crumple(vec2 p) {
 	return vec3(fract(sin(vec2(dot(own, vec2(41.3, 97.1)), dot(own, vec2(73.9, 21.7)))) * 9371.3) * 2.0 - 1.0, fold);
 }
 
+// The raised characters of a number plate at `at`, metres right of and above its
+// middle: three of AEFO and three digits, and a line of small print over them.
+float plate_raised(vec2 at, float px) {
+	const float CELLS = 13.0;
+	bool small = at.y > 0.040;
+	float pitch = small ? 0.0125 : 0.0415;
+	vec2 size = small ? vec2(0.0095, 0.0165) : vec2(0.036, 0.074);
+	if (!small && abs(at.x) < 0.007) {
+		return 0.0;  // the gap between the letters and the digits
+	}
+	float x = at.x - (small ? 0.0 : 0.007 * sign(at.x));
+	float count = small ? 8.0 : 6.0;
+	float place = x / pitch + count * 0.5;
+	float which = floor(place);
+	vec2 cell = vec2((fract(place) - 0.5) * pitch / size.x, (at.y - (small ? 0.056 : -0.010)) / size.y) + 0.5;
+	if (which < 0.0 || which >= count || any(lessThan(cell, vec2(0.0))) || any(greaterThan(cell, vec2(1.0)))) {
+		return 0.0;
+	}
+	float pick = fract(sin(which * 78.233 + fract(seed * 1.37) * 91.3 + (small ? 17.0 : 2.0)) * 43758.55);
+	float glyph = small || which < 3.0 ? floor(pick * 4.0) : 4.0 + floor(pick * 9.0);
+	float lod = log2(max(px * 128.0 / size.y, 1.0));
+	return textureLod(plate_glyphs, vec2((glyph + clamp(cell.x, 0.03, 0.97)) / CELLS, 1.0 - cell.y), lod).r;
+}
+
 void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
@@ -218,6 +244,11 @@ void vertex() {
 		// further than the trim stands proud, or it'd bury the door handles.
 		float buckle = textureLod(macro_noise, UV * 9.0 + seed * 0.31, 0.0).r;
 		VERTEX += NORMAL * CUSTOM0.x * smoothstep(0.42, 0.72, buckle) * 0.012;
+	}
+	if (abs(COLOR.a - 0.53) < 0.03) {
+		// The metal behind folds its own way in a wreck and would come through the
+		// plate: draw it a little nearer, which from where you stand moves nothing.
+		VERTEX += normalize((inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX) * 0.03;
 	}
 	twist_body(VERTEX, NORMAL, tear_zone.zw);
 }
@@ -481,6 +512,7 @@ void fragment() {
 	float metal = steel * 0.75 * (1.0 - moulded);
 	float coat = (1.0 - bled * 0.6) * (1.0 - chalk) * (1.0 - primer) * (1.0 - rust) * (1.0 - lifting) * (1.0 - halo * 0.7) * (1.0 - steel) * (1.0 - runs * 0.6) * (1.0 - min(1.0, dent * 1.3)) * painted;
 
+	vec2 plate_bump = vec2(0.0);
 	// --- What isn't paint ---------------------------------------------------------
 	if (solid > 0.5) {
 		float pits = smoothstep(0.66, 0.72, flake.b * 0.55 + broad * 0.32 + fine * 0.22 + rust_amount * 0.05);
@@ -496,6 +528,36 @@ void fragment() {
 			roughness = 0.95;
 		}
 		coat = 0.0;
+		if (abs(code - 0.53) < 0.03) {
+			vec2 at = (vec2(UV.x, 1.0 - UV.y) - 0.5) * vec2(0.306, 0.153);
+			vec2 in_from = vec2(0.153, 0.0765) - abs(at);
+			float border = smoothstep(0.0018, 0.0034, abs(min(in_from.x, in_from.y) - 0.0065));
+			float raised = plate_raised(at, px);
+			plate_bump = vec2(raised - plate_raised(at - vec2(0.0012, 0.0), px), raised - plate_raised(at - vec2(0.0, 0.0012), px));
+			// The paint on the raised parts is what has been rubbed off first.
+			float rubbed_off = smoothstep(0.54, 0.66, mark.r * 0.45 + fine * 0.35 + mid * 0.2 + own.y * 0.08);
+			float soft = clamp(px * 90.0, 0.06, 0.4);
+			float inked = smoothstep(0.45 - soft, 0.45 + soft, raised) * (1.0 - 0.75 * rubbed_off);
+			vec3 sheet = own.x < 0.4 ? COLOR.rgb : (own.x < 0.75 ? vec3(0.64, 0.64, 0.61) : vec3(0.60, 0.44, 0.10));
+			vec3 dye = own.z < 0.45 ? vec3(0.020, 0.035, 0.115) : (own.z < 0.75 ? vec3(0.022, 0.075, 0.040) : vec3(0.030, 0.028, 0.026));
+			vec3 print = at.y > 0.040 && own.x < 0.75 ? vec3(0.32, 0.040, 0.030) : dye;
+			sheet *= mix(0.66, 1.02, mid * 0.5 + mark.a * 0.5);
+			sheet = mix(sheet, print, inked * 0.93);
+			sheet = mix(sheet, dye * 1.4, (1.0 - border) * 0.75 * (1.0 - 0.6 * rubbed_off));
+			// Scraped to bare steel in places, rusting from there and the screws.
+			vec2 to_screw = vec2(abs(at.x) - 0.089, at.y - 0.063);
+			float stain = exp(-length(to_screw * vec2(1.0, to_screw.y < 0.0 ? 0.30 : 1.0)) * 75.0) * mix(0.5, 1.2, fine);
+			float gone = smoothstep(0.600, 0.625, flake.b * 0.30 + mid * 0.24 + fine * 0.34 + smoothstep(0.012, 0.0, min(in_from.x, in_from.y)) * 0.11 + rust_amount * 0.07);
+			sheet = mix(sheet, sheet * 0.5 + vec3(0.105, 0.045, 0.012), clamp(stain, 0.0, 0.85));
+			sheet = mix(sheet, rust_color, gone);
+			albedo = mix(sheet, vec3(0.34), mark.g * 0.5 * (1.0 - gone));
+			float screw = smoothstep(0.0068, 0.0060, length(to_screw));
+			albedo = mix(albedo, vec3(0.13, 0.105, 0.085), screw);
+			plate_bump += vec2(to_screw.x * sign(at.x), to_screw.y) * -90.0 * screw;
+			roughness = mix(mix(0.42, 0.62, mark.a), 0.9, gone);
+			metal = 0.0;
+			rust = gone;
+		}
 	}
 	// Dirt no wash reaches, in the gaps.
 	float slot = smoothstep(0.35, 1.0, mask.g);
@@ -586,6 +648,7 @@ void fragment() {
 			bump -= (dings(metres * 34.0, 0.7) + dings(metres * 61.0 + 2.7, 0.6)) * 0.9 * smoothstep(ROT - 0.17, ROT - 0.03, rot) * (1.0 - rust);
 		}
 	}
+	bump += plate_bump * vec2(-1.1, -1.1) * smoothstep(0.006, 0.001, px);
 	bump = mix(bump, rust_bump.rg * 2.0 - 1.0, rust * 0.75);
 	bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.9, mud * 0.85);
 	NORMAL_MAP = vec3(clamp(bump, vec2(-0.95), vec2(0.95)) * 0.5 + 0.5, 1.0);

@@ -71,10 +71,7 @@ def build_bumpers():
             for side_ in (-1, 1):
                 at = np.array([0.66 * side_, -0.215, -(2.755 - 0.014) - 0.032])
                 parts["FrontBumperLamps"].add(*plain_lens(at + [0, -0.052, 0], (0.075, 0.017), -1), TURN, PLAIN_LENS)
-    # Number plate: a dented blank.
-    block(parts["RearBumper"], (0.31, 0.155, 0.006), np.array([0.0, -0.085 + 0.012, 2.672]), (0.42, 0.42, 0.39, 0.6), 0.002)
-    for x in (-0.09, 0.09):
-        disc(parts["RearBumper"], np.array([x, -0.012, 2.675]), [0, 0, 1], 0.006, 0.003, CHROME, 8)
+    number_plate(parts["RearBumper"], np.array([0.0, -0.085 + 0.012, 2.672]))
 
 
 def bezel(fit, side_, x):
