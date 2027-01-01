@@ -50,6 +50,16 @@ float pick(float seed, float n) {
 	return fract(sin(seed * 91.7 + n * 17.3) * 4375.85);
 }
 
+// These two the game decides (PhotorealCrowd.somebody), so the number says it
+// outright: pick() comes out differently there, with more decimals.
+bool is_up(float seed) {
+	return seed < 0.07;
+}
+
+bool is_mirrored(float seed) {
+	return fract(seed * 50.0) < 0.5;
+}
+
 float sits_how(float at) {
 	return at < 0.17 ? SIT_KNEES : (at < 0.32 ? SIT_LAP : (at < 0.48 ? SIT_DRINK : (at < 0.62 ? SIT_FOLDED : (at < 0.74 ? SIT_TALK
 		: (at < 0.79 ? SIT_PHONE : (at < 0.86 ? SIT_CHIN : (at < 0.91 ? SIT_BACK : (at < 0.97 ? SIT_ANKLE : SIT_FILM))))))));
@@ -66,8 +76,8 @@ bool is_on_feet(float clip) {
 // `about`: on their feet away from the stand.
 Habits habits_of(float seed, bool about, float excitement, float rush, float time) {
 	Habits h;
-	h.stands = about || pick(seed, 30.0) < 0.07;
-	h.mirrored = pick(seed, 40.0) < 0.5;
+	h.stands = about || is_up(seed);
+	h.mirrored = is_mirrored(seed);
 	// The keen ones are up first; at full pelt nearly everyone is, and it runs
 	// along the stand as the cars go by. A few never are.
 	float stirred = about ? 0.0 : max(excitement, excitement * 0.4 + 0.65 * rush);
