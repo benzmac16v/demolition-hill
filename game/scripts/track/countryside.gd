@@ -38,6 +38,7 @@ var _reach: Vector2
 var _shape := FastNoiseLite.new()
 var _folds: FastNoiseLite  # smaller valleys, in the photoreal trial
 var _keep_clear: Array[Rect2] = []
+var _far_trees := {}  # the scanned ones of each sector, for deepen()
 
 
 ## `plenty` is for graphics cards that can take twice the trees.
@@ -73,6 +74,63 @@ static func sky(panorama: Texture2D, energy: float, lowered_degrees: float) -> S
 	material.set_shader_parameter("energy", energy)
 	material.set_shader_parameter("lowered", deg_to_rad(lowered_degrees))
 	return material
+
+
+## What Ultra adds (see PhotoSky), after build(): woods and hedgerows filled
+## out, thicker air, and in the dark the lamps of farms. Needs the ground trial.
+func deepen(daytime: Conditions.Daytime, weather: Conditions.Weather, snowy: bool, toward_sun: Vector3) -> void:
+	_add_woods(snowy)
+	var hills := (get_node("Hills") as MeshInstance3D).material_override as ShaderMaterial
+	hills.shader = load(PhotoSky.HILLS)
+	var dark := daytime == Conditions.Daytime.NIGHT and weather == Conditions.Weather.CLEAR
+	hills.set_shader_parameter("edge_light", Vector3(0.006, 0.008, 0.013) if dark else Vector3.ZERO)
+	for material: ShaderMaterial in [hills, PhotoTrees.material(true)]:
+		PhotoSky.air(material, daytime, weather, toward_sun)
+	var lamps: float = PhotoSky.mood(daytime, weather).lamps
+	if lamps > 0.0:
+		add_child(PhotoSky.lamps(self, lamps))
+
+
+## More trees on the hills, in the beds of the far ones that are there, so
+## nothing more is drawn for them but the cards.
+func _add_woods(snowy: bool) -> void:
+	var woods := _woods(snowy)
+	for sector: int in woods:
+		var trees: Array = _far_trees.get(sector, []) + woods[sector]
+		var there := get_node_or_null("Trees0_1_%d" % sector) as MultiMeshInstance3D
+		if there == null:
+			add_child(PhotoTrees.bed("Trees0_1_%d" % sector, trees, true))
+		else:
+			_fill(there.multimesh, trees)
+
+
+## Thick where the woods are (PhotoSky.wood_at), and in rows where the fields
+## meet: lists of PhotoTrees.pick() by sector.
+func _woods(snowy: bool) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 53
+	var woods := {}
+	var left := PhotoSky.MORE_TREES / (2 if snowy else 1)  # bare ones cost more
+	for attempt in left * 20:
+		if left == 0:
+			break
+		var turn := rng.randf() * TAU
+		var out := lerpf(FAR, 850.0, rng.randf())
+		var at := ground_at(turn, out)
+		var flat := Vector2(at.x, at.z)
+		if attempt % 4 == 0:
+			if PhotoGround.hedge_at(flat) > 4.0:
+				continue
+		elif PhotoSky.wood_at(flat) < 0.7:
+			continue
+		left -= 1
+		planted.append(at)
+		var kind := Kind.CONIFER if _shape.get_noise_2d(at.x * 2.0 + 300.0, at.z * 2.0) > 0.1 else Kind.BROADLEAF
+		var sector := int(turn / TAU * SECTORS)
+		if not woods.has(sector):
+			woods[sector] = []
+		woods[sector].append(PhotoTrees.pick(standing(at, kind, rng), kind, rng))
+	return woods
 
 
 static func _set_haze(material: ShaderMaterial, look: Dictionary) -> void:
@@ -183,6 +241,8 @@ func _plant(snowy: bool, plenty: bool, daylight: bool) -> void:
 		add_child(bed)
 	for key: Array in beds:
 		if scanned:
+			if key[1]:
+				_far_trees[key[2]] = beds[key]
 			add_child(PhotoTrees.bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], beds[key], true, daylight and not key[1] and not snowy))
 			continue
 		add_child(bed("Trees%d_%d_%d" % [key[0], int(key[1]), key[2]], tree(key[0], key[1]), beds[key], true))
@@ -207,10 +267,7 @@ static func bed(title: String, mesh: Mesh, trees: Array, beyond := false) -> Mul
 	all.transform_format = MultiMesh.TRANSFORM_3D
 	all.use_custom_data = true
 	all.mesh = mesh
-	all.instance_count = trees.size()
-	for i in trees.size():
-		all.set_instance_transform(i, trees[i][0])
-		all.set_instance_custom_data(i, trees[i][1])
+	_fill(all, trees)
 	var instance := MultiMeshInstance3D.new()
 	instance.name = title
 	instance.multimesh = all
@@ -218,6 +275,13 @@ static func bed(title: String, mesh: Mesh, trees: Array, beyond := false) -> Mul
 	instance.set_meta(RayScene.APART, true)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return instance
+
+
+static func _fill(all: MultiMesh, trees: Array) -> void:
+	all.instance_count = trees.size()
+	for i in trees.size():
+		all.set_instance_transform(i, trees[i][0])
+		all.set_instance_custom_data(i, trees[i][1])
 
 
 ## One metre tall, for bed().

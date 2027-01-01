@@ -22,6 +22,9 @@ uniform float needles_from = 100.0;
 uniform vec3 haze_color : source_color = vec3(0.5);
 uniform float haze = 0.0007;
 #endif
+#ifdef ULTRA
+#include "res://shaders/include/aerial.gdshaderinc"
+#endif
 
 #include "res://shaders/include/spill.gdshaderinc"
 #include "res://shaders/include/tree_near.gdshaderinc"
@@ -155,10 +158,17 @@ void fragment() {
 	// A crown is deep: light bounces on from leaf to leaf inside it.
 	EMISSION = spilled(ALBEDO, n, place, 1.0) * 2.8 * light;
 #ifdef FAR_OFF
+#ifdef ULTRA
+	vec4 between = aerial(place, CAMERA_POSITION_WORLD, 1.0 - exp(-haze * length(VERTEX)), haze_color);
+	float hazy = between.a;
+	vec3 air_colour = between.rgb;
+#else
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
+	vec3 air_colour = haze_color;
+#endif
 	ALBEDO *= 1.0 - hazy;
 	SPECULAR *= 1.0 - hazy;
 	BACKLIGHT *= 1.0 - hazy;
-	EMISSION = EMISSION * (1.0 - hazy) + haze_color * hazy;
+	EMISSION = EMISSION * (1.0 - hazy) + air_colour * hazy;
 #endif
 }

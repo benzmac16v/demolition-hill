@@ -71,6 +71,8 @@ func _ready() -> void:
 		var countryside := Countryside.new()
 		add_child(countryside)
 		countryside.build(_track, _look, _snowy(), _light_budget() >= 64)
+		if PhotoSky.wanted() and Photoreal.on("ground"):
+			countryside.deepen(daytime, weather, _snowy(), panorama_direction(_look.sun))
 	PhotorealCrowd.season = PhotorealCrowd.Season.WINTER if _snowy() else (PhotorealCrowd.Season.RAIN if _track.is_raining() else PhotorealCrowd.Season.SUMMER)
 	_build_towers()
 	_build_catch_fence()
@@ -157,6 +159,8 @@ func _set_sky() -> void:
 		if weather == Conditions.Weather.CLEAR and daytime == Conditions.Daytime.NIGHT:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", PHOTOREAL_MOON_BLOT if Photoreal.on("light") else MOON_BLOT)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
+		if PhotoSky.wanted() and Photoreal.on("light"):
+			PhotoSky.dress(sky.sky_material, daytime, weather, panorama_direction(_look.sun))
 		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("brightest", 65504.0 if daytime == Conditions.Daytime.NIGHT else 8.0)
