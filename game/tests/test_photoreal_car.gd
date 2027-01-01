@@ -67,7 +67,7 @@ func test_photoreal_car_has_every_part_that_can_come_off() -> void:
 
 
 func test_photoreal_car_later_styles_right_mirror_comes_off_on_the_right() -> void:
-	for style: int in [CarBodyBuilder.Style.WEDGE, CarBodyBuilder.Style.ECONOBOX, CarBodyBuilder.Style.COMPACT]:
+	for style: int in [CarBodyBuilder.Style.WEDGE, CarBodyBuilder.Style.ECONOBOX, CarBodyBuilder.Style.COMPACT, CarBodyBuilder.Style.MINIVAN]:
 		var car := _car(style)
 		await physics_frames(2)
 
