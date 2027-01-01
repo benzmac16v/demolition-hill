@@ -28,7 +28,9 @@ classic last-car-running demo derby too.
   on the racing line, drifts at the walls and patches of bare ice.
 - Pick your paint, body style and number in the menu. **Settings** has
   quality presets (a Steam Deck preset is chosen automatically on a Deck),
-  render scale, fullscreen, vsync and volume. On High there's also **ray
+  render scale, fullscreen, vsync and volume. High has the photorealistic
+  cars, track and fairground, and wants a graphics card with at least 4 GB of
+  its own memory; Medium runs on much less. On High there's also **ray
   tracing** (off to begin with): real reflections in paint, chrome and
   puddles, and light bouncing off the ground. It needs a graphics card and
   driver with Vulkan ray tracing, and costs about a third of the frame rate.

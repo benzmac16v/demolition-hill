@@ -10,6 +10,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/scanned_ground.gdshaderinc"
 #include "res://shaders/include/ruts.gdshaderinc"
+#include "res://shaders/include/tyre_lines.gdshaderinc"
 
 uniform sampler2D loose_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D loose_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -20,7 +21,6 @@ uniform sampler2D mud_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 loose_tint = vec3(1.0);
 uniform vec3 trampled_tint = vec3(1.0);
 uniform vec3 mud_tint = vec3(1.0);
-uniform sampler2D tread_prints : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 // R: driven over, G: freshly scuffed.
 uniform sampler2D wear_map : hint_default_black, filter_linear, repeat_enable;
@@ -138,13 +138,19 @@ void fragment() {
 	// Down in a rut less of the sky shows.
 	albedo *= mix(1.0, 0.7, clamp(ruts.depth / DEEPEST, 0.0, 1.0));
 
-	// Tread prints, clearest in fresh snow that somebody has just crossed.
-	float near = smoothstep(40.0, 12.0, dist);
-	float printed = near * (1.0 - cushion) * mix(0.25, 1.0, groove) * smoothstep(0.25, 0.6, detail + wear.r * 0.5);
-	if (printed > 0.01) {
-		vec3 prints = texture(tread_prints, vec2(across / tread_tile, UV.y * round(lap_length / tread_tile))).rgb;
-		slope -= (right * (prints.x - 0.5) - onward * (prints.y - 0.5)) * printed * 1.3;
-		albedo *= mix(1.0, mix(0.72, 1.06, prints.z), printed);
+	// The lines tyres have left: packed, blue-grey snow with crumbs beside it.
+	vec3 line = lines_in(vec2(across, along), vec2(dot(dx, right), dot(dx, onward)), vec2(dot(dy, right), dot(dy, onward)), track_size);
+	float pressed = min(line.r * 2.4, 0.92);
+	slope *= 1.0 - pressed * 0.85;
+	// Squeezed to a grey glaze that lets the mud through where it's thinnest.
+	vec3 glaze = mix(vec3(0.43, 0.47, 0.52), vec3(0.24, 0.21, 0.185), clamp(slush * 0.9 + groove * 0.15, 0.0, 1.0));
+	albedo = mix(albedo, glaze * mix(0.8, 1.15, soil.height), pressed * 0.9);
+	albedo = mix(albedo, vec3(0.6, 0.64, 0.69), line.g * 0.75);
+	roughness = mix(roughness, 0.55, line.r * (0.3 + line.b * 0.5));
+	float near = smoothstep(45.0, 20.0, dist);
+	if (near > 0.01) {
+		vec2 edge = line_slope(vec2(across, along), track_size);
+		slope += (right * edge.x + onward * edge.y) * 0.9 * near;
 	}
 
 	// Ice: dark, glassy, with snow blown over its edges.

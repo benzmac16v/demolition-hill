@@ -65,7 +65,6 @@ static func track(wear_map: Texture2D = null) -> ShaderMaterial:
 	_layer(material, "damp", "brown_mud_02", DAMP_CLAY)
 	_layer(material, "mud", "brown_mud_03", MUD)
 	_layer(material, "loose", "brown_mud_dry", CLODS)
-	material.set_shader_parameter("tread_prints", load(SurfaceMaterials.TEXTURES + "muddytracks/tread.jpg"))
 	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	if wear_map != null:
 		material.set_shader_parameter("wear_map", wear_map)
@@ -92,7 +91,6 @@ static func snow_track(wear_map: Texture2D = null) -> ShaderMaterial:
 	_layer(material, "loose", "snow_02", FRESH_SNOW)
 	_layer(material, "trampled", "snow_03", TRAMPLED_SNOW)
 	_layer(material, "mud", "brown_mud_03", THAWED_MUD)
-	material.set_shader_parameter("tread_prints", load(SurfaceMaterials.TEXTURES + "muddytracks/tread.jpg"))
 	material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	if wear_map != null:
 		material.set_shader_parameter("wear_map", wear_map)

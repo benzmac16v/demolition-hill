@@ -98,6 +98,10 @@ void fragment() {
 		// these are finer, for the anti-aliasing to deal with.
 		dx *= 0.5;
 		dy *= 0.5;
+	} else {
+		// And leaves to a wash of green.
+		dx *= 0.62;
+		dy *= 0.62;
 	}
 	vec2 at = picture(uv, next < 0.5 ? from : from + 1.0, rim);
 	vec4 seen = textureGrad(look, vec3(at, kind), dx, dy);
@@ -108,7 +112,7 @@ void fragment() {
 		seen = vec4(mix(seen.rgb, other.rgb, share), mix(seen.a, other.a, share));
 	}
 	// The far mipmaps average in the gaps between the leaves.
-	ALPHA = clamp(seen.a * (1.0 + (bare ? max(level - 1.0, 0.0) * 0.12 : level * 0.25)), 0.0, 1.0);
+	ALPHA = clamp(seen.a * (1.0 + (bare ? max(level - 1.0, 0.0) * 0.12 : level * 0.16)), 0.0, 1.0);
 	// Most of a card is air, which needs nothing more worked out.
 	if (ALPHA < 0.05) {
 		discard;
@@ -131,9 +135,10 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	float green = smoothstep(0.0, 0.03, seen.g - seen.r * 0.95);
-	float light = mix(0.45, 1.0, faces.b);
+	// Deep in the crown hardly any light gets through.
+	float light = mix(0.16, 1.0, faces.b * faces.b * (3.0 - 2.0 * faces.b));
 	// The pictures leave out the light leaves pass on to one another.
-	ALBEDO = 0.95 * seen.rgb * tints[int(kind + 0.5)] * mix(vec3(1.0), leaf_tint, green) * mix(0.7, 1.0, light);
+	ALBEDO = 0.95 * seen.rgb * tints[int(kind + 0.5)] * mix(vec3(1.0), leaf_tint, green) * mix(0.5, 1.06, light);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25;
 	BACKLIGHT = ALBEDO * vec3(1.15, 1.35, 0.6) * green * light;
@@ -146,9 +151,9 @@ void fragment() {
 	AO = light;
 	ALBEDO *= shade;
 	BACKLIGHT *= shade;
-	AO_LIGHT_AFFECT = 0.3;
+	AO_LIGHT_AFFECT = 0.75;
 	// A crown is deep: light bounces on from leaf to leaf inside it.
-	EMISSION = spilled(ALBEDO, n, place, 1.0) * 2.8;
+	EMISSION = spilled(ALBEDO, n, place, 1.0) * 2.8 * light;
 #ifdef FAR_OFF
 	float hazy = 1.0 - exp(-haze * length(VERTEX));
 	ALBEDO *= 1.0 - hazy;
