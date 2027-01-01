@@ -142,9 +142,9 @@ A model without vertex colours is painted all over.
 - **Details:** at most about 5,000 triangles, ideally in one or two
   materials (each material is a draw call, and there can be 16 cars).
 
-## The photoreal trial
+## The photorealistic look
 
-`-- --photoreal=car` swaps the sedan, the muscle car, the van and the tow truck
+The High preset (or `-- --photoreal=car`) swaps the sedan, the muscle car, the van and the tow truck
 for modelled ones with
 scanned materials (`PhotorealCar`, `car_paint_photo.gdshader`), with a
 softer-edged cab and one of four people from MakeHuman at the wheel
