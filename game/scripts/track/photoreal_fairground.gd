@@ -35,6 +35,9 @@ static func grandstand(root: Node3D, place: Transform3D, length: float, lamps :=
 	root.add_child(many("Seating", PhotorealFair.model("stand_bay"), seating))
 	if not steps.is_empty():
 		root.add_child(many("Aisles", PhotorealFair.model("stand_aisle"), steps))
+	for tiers in root.get_children():
+		if tiers.name in [&"Seating", &"Aisles"]:
+			tiers.set_meta(RayScene.TOO_THIN, ["nosing", "galv", "primer"])
 	_light_up("strip_lamp", Color(0.9, 0.96, 1.0), 5.0 * lamps)
 	_light_up("skylight", daylight, 1.5)
 	# Moss and leaves lie on them.
