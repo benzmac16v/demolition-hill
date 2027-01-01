@@ -250,6 +250,34 @@ func test_tail_light_sits_at_the_red_lenses_of_every_style() -> void:
 		car.free()
 
 
+func test_ultra_floodlights_make_narrower_pools_than_high() -> void:
+	# Arrange
+	var before: int = Settings.quality
+	var cones := {}
+	for quality in [SETTINGS.Quality.HIGH, SETTINGS.Quality.ULTRA]:
+		Settings.quality = quality
+
+		# Act
+		var root := Node3D.new()
+		var track := RaceTrack.new()
+		track.name = "Track"
+		root.add_child(track)
+		var dressing := FairDressing.new()
+		root.add_child(dressing)
+		spawn(root)
+		var spot: SpotLight3D = dressing.get_node("Tower0").find_children("*", "SpotLight3D", true, false)[0]
+		cones[quality] = [spot.spot_angle, spot.light_energy, spot.light_energy * spot.light_volumetric_fog_energy]
+		cleanup()
+	Settings.quality = before
+
+	# Assert
+	var high: Array = cones[SETTINGS.Quality.HIGH]
+	var ultra: Array = cones[SETTINGS.Quality.ULTRA]
+	assert_true(high[0] == 58.0 and ultra[0] < 50.0, "cones %s and %s" % [high[0], ultra[0]])
+	assert_true(ultra[1] > high[1], "narrower but no brighter")
+	assert_almost(ultra[2], high[2], "bigger halos round Ultra's lamps", 1e-3)
+
+
 func _parked_car(style := 0) -> Car:
 	CarLights.lit = true
 	var car: Car = SEDAN.instantiate()
