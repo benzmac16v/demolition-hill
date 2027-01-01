@@ -341,6 +341,12 @@ func _rebuild() -> void:
 	wear.name = "Wear"
 	wear.track = self
 	add_child(wear)
+	if paving != Paving.PAVED and Photoreal.on("ground"):
+		wear.lines = TyreLines.create(track_width, lap_length())
+		wear.add_child(wear.lines)
+		var earlier := RandomNumberGenerator.new()
+		earlier.seed = 7
+		wear.lines.drive_in(groove(), layout == Layout.ARENA, 8 if paving == Paving.SNOW else 1, earlier)
 	ruts = null
 	_build_ground()
 	_build_track_surface()
@@ -493,6 +499,8 @@ func _build_track_surface() -> void:
 		SurfaceMaterials.soak(material, paving)
 	if ruts != null:
 		ruts.apply(material)
+	if wear.lines != null:
+		wear.lines.apply(material)
 	visual.material_override = material
 	add_child(visual)
 
@@ -543,6 +551,10 @@ func _build_walls(lateral: float, wall_name: String) -> void:
 		body.add_child(collider)
 		places.append(xform.scaled_local(Vector3(1.0, 1.0, seg_len)))
 	wall_places.append_array(places)
+	if PhotorealFair.on():
+		body.add_child(PhotorealFair.walls(places, wall_thickness, wall_height, WALL_FOOTING))
+		add_child(body)
+		return
 	var box := BoxMesh.new()
 	box.size = Vector3(wall_thickness, tall, 1.0)
 	var multimesh := MultiMesh.new()

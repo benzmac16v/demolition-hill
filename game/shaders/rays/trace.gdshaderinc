@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Traces one reflected and one bounced ray per pixel. Both results are what
-// the ray saw less the sky light Godot already put there, so a ray that
-// reaches the sky changes nothing.
+// Traces a reflected ray per pixel and a bounced one for every other pixel,
+// taking turns: bounced light is soft, and averaged over many of both. The
+// results are what the ray saw less the sky light Godot already put there, so
+// a ray that reaches the sky changes nothing. Alpha is 1 where one was sent.
 layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
 
 struct Thing {
@@ -41,7 +42,8 @@ vec3 sky_light(vec3 dir) {
 	// add or take away; the scene has a light of its own for it.
 	// All channels alike, or a bright blue sky would leave blue behind.
 	vec3 light = textureLod(sky_panorama, vec2(fract(uv.x), uv.y), 0.0).rgb;
-	return light * min(1.0, SKY_CAP / max(max(light.r, max(light.g, light.b)), 1e-4)) * frame.sky.x;
+	light *= min(1.0, SKY_CAP / max(max(light.r, max(light.g, light.b)), 1e-4)) * frame.sky.x;
+	return mix(light, frame.ground.rgb, frame.ground.w * smoothstep(0.0, -0.06, dir.y)); // as lowered_sky
 }
 
 // Roughly the sky's light on a surface facing `n`: a few directions, weighed
@@ -222,6 +224,7 @@ void main() {
 		vec3 from = at + n * (0.012 + far * 0.0008);
 		mat3 around = basis_round(n);
 		bool found;
+		mirror.a = 1.0;
 		if (mirror_share(roughness) > 0.0) {
 			vec3 v = -dir * around;
 			v.z = max(v.z, 0.02);
@@ -235,15 +238,18 @@ void main() {
 				mirror.rgb = min(seen, vec3(MIRROR_CAP)) - sky_light(out_dir);
 			}
 		}
-		float r = sqrt(random());
-		float phi = 2.0 * PI * random();
-		vec3 up = around * vec3(r * cos(phi), r * sin(phi), sqrt(max(1.0 - r * r, 0.0)));
-		vec3 seen = look(from, up, BOUNCE_REACH, found);
-		if (found) {
-			bounce.rgb = min(seen, vec3(BOUNCE_CAP)) - sky_light(up) * frame.sky.y;
+		if (((pixel.x + pixel.y + int(frame.depth.z)) & 1) == 0) {
+			bounce.a = 1.0;
+			float r = sqrt(random());
+			float phi = 2.0 * PI * random();
+			vec3 up = around * vec3(r * cos(phi), r * sin(phi), sqrt(max(1.0 - r * r, 0.0)));
+			vec3 seen = look(from, up, BOUNCE_REACH, found);
+			if (found) {
+				bounce.rgb = min(seen, vec3(BOUNCE_CAP)) - sky_light(up) * frame.sky.y;
+			}
 		}
 	}
-	imageStore(mirror_out, pixel, vec4(sound(mirror.rgb), 0.0));
-	imageStore(bounce_out, pixel, vec4(sound(bounce.rgb), 0.0));
+	imageStore(mirror_out, pixel, vec4(sound(mirror.rgb), mirror.a));
+	imageStore(bounce_out, pixel, vec4(sound(bounce.rgb), bounce.a));
 	imageStore(surface_out, pixel, surface);
 }

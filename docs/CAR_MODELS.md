@@ -142,6 +142,49 @@ A model without vertex colours is painted all over.
 - **Details:** at most about 5,000 triangles, ideally in one or two
   materials (each material is a draw call, and there can be 16 cars).
 
+## The photorealistic look
+
+The High preset (or `-- --photoreal=car`) swaps the sedan, the muscle car, the van and the tow truck
+for modelled ones with
+scanned materials (`PhotorealCar`, `car_paint_photo.gdshader`), with a
+softer-edged cab and one of four people from MakeHuman at the wheel
+(`PhotorealDriver`). They break the budgets above on purpose: `Body` and `Cabin`
+have about 14,000 to 20,000 triangles between them, though
+coarser versions for a distance come with them. What the cast gives a driver
+(hat, beard, long hair, sunglasses, cigarette) is a mesh of its own per person,
+named after them: `YoungBeerHelmet`, `OldMoustache`. The bodywork casts its
+shadow through one joined shape (`CarShadow`); a part that comes loose casts its
+own again.
+
+The tow truck (`PhotorealCar.TRUCK`) never dents or sheds parts, so its metal is
+two meshes and its trim one.
+
+How bent the metal is comes from `DamageVisuals`' mask. The paint shader makes
+creases, buckled edges and sprung paint out of it, which adds no work for the CPU
+when a car is hit.
+
+A car's `seed` decides where it has rusted and which side has caught the mud.
+
+To rebuild them, with Blender, numpy, scipy and Pillow (`AO.png` is made by the
+first command and read by the second), with `sedan`, `muscle`, `van` or `truck`
+for STYLE:
+
+```sh
+blender -b -P scripts/photoreal/STYLE_mesh.py -- game/assets/photoreal/STYLE.glb AO.png
+python3 scripts/photoreal/car_maps.py STYLE game/assets/photoreal AO.png
+python3 scripts/photoreal/wear_maps.py SCANS game/assets/photoreal   # the ambientCG sets in ASSETS.md
+# MAKEHUMAN: base.obj, default.mhskel, default_weights.mhw and the .target files
+# named in the script; SYSTEM: the unpacked system assets. Both are in ASSETS.md.
+blender -b -P scripts/photoreal/driver_mesh.py -- MAKEHUMAN SYSTEM game/assets/photoreal
+```
+
+To add another style, start from `muscle_shape.py` (measurements and curves) and
+`muscle_mesh.py` (face, tail and trim); the rest is in `car_mesh.py`. Keep the
+cab's size and lean from `CarBodyBuilder.STYLES`, or the cage and driver won't
+fit, copy the import settings of the sedan's files, and add a line to
+`PhotorealCar.BODIES`. `van_shape.py` shows how to do without a trunk and how to
+lay the sheet out for a longer roof.
+
 ## Licensing and look
 
 - **Licence:** CC0, CC-BY 4.0 or CC-BY-SA 4.0. Record the author, source and

@@ -29,6 +29,8 @@ func _ready() -> void:
 	_build_deck()
 	_build_ramp()
 	_build_tongue()
+	if PhotorealFair.on():
+		PhotorealFair.dress_trailer(self)
 	_build_wheels()
 
 

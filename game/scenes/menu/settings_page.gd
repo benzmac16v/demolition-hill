@@ -56,7 +56,10 @@ func _init() -> void:
 		rays.disabled = index != Settings.Quality.HIGH or not RayLighting.is_supported()
 		blur.disabled = not _can_blur(index)
 		scale.set_value_no_signal(Settings.render_scale)
-		_apply())
+		_apply()
+		if (index == Settings.Quality.HIGH) != Photoreal.by_default:
+			note.emit("The photorealistic cars, track and fairground come with High. %s the next time you open the game." \
+				% ("They appear" if index == Settings.Quality.HIGH else "They go away")))
 	scale.value_changed.connect(func(value):
 		Settings.render_scale = value
 		_apply())

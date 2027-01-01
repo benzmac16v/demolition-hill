@@ -15,7 +15,7 @@ var _shown := 0.0
 
 func _ready() -> void:
 	_car = get_parent() as DHVehicle
-	for path: NodePath in [^"Body", ^"Cabin", ^"Details"]:
+	for path: NodePath in [^"Body", ^"Cabin", ^"Details", ^"Shadow"]:
 		var node := _car.get_node_or_null(path) as Node3D
 		if node == null:
 			continue
@@ -59,7 +59,7 @@ func _add(mesh: MeshInstance3D) -> void:
 		return
 	var path := material.shader.resource_path.get_file()
 	var painted := path.begins_with("car_paint") or path.begins_with("car_panel") or path.begins_with("car_art")
-	var bends := path in ["car_chrome.gdshader", "car_lamp.gdshader", "car_trim.gdshader", "car_interior.gdshader"]
+	var bends := path in ["car_chrome.gdshader", "car_lamp.gdshader", "car_lamp_photo.gdshader", "car_trim.gdshader", "car_interior.gdshader", "car_interior_photo.gdshader", "car_shadow.gdshader"]
 	if not painted and not bends:
 		return
 	var at := mesh.transform

@@ -14,6 +14,9 @@ add_library(demohill SHARED
     src/crush_node.cpp
     src/ray_mesh_node.cpp
 )
+if(NOT MSVC)  # see native/core/CMakeLists.txt
+    set_source_files_properties(src/crush_node.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+endif()
 target_link_libraries(demohill PRIVATE dh_core dh_link godot-cpp)
 target_compile_options(demohill PRIVATE ${DH_WARNINGS})
 

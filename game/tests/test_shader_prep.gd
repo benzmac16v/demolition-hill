@@ -75,6 +75,21 @@ func test_the_list_of_kinds_is_there_and_usable() -> void:
 		thing.free()
 
 
+func test_kinds_of_the_photoreal_trial_are_only_there_with_it() -> void:
+	var usual := ShaderKinds.all(false)
+	var trial := ShaderKinds.all(true).slice(usual.size())
+	assert_true(trial.size() > 50, "only %d kinds" % trial.size())
+	var shaders := trial.map(func(kind: Dictionary) -> String: return str(kind.material.get("shader", "")).get_file())
+	for file in ["track_dirt_photo", "track_asphalt_photo", "track_snow_photo", "ground_photo", "grass_photo", "tree_near", "tree_views", "farmland_photo", "snowfield_photo", "snow_cap_photo"]:
+		assert_true(shaders.any(func(shader: String) -> bool: return shader == file + ".gdshader"), "%s is compiled in the middle of a round" % file)
+	for foggy in [ShaderKinds.FOGGY_PHOTO_GROUND, ShaderKinds.FOGGY_SNOWFIELD]:
+		assert_true(shaders.has(foggy), "%s is compiled in the middle of a round" % foggy)
+	for kind: Dictionary in trial:
+		var thing := ShaderKinds.sample(kind)
+		assert_true(ShaderPrep.mesh_of(thing).get_surface_count() == 1, "can't make %s" % kind)
+		thing.free()
+
+
 func test_loading_screen_shows_how_far_it_is() -> void:
 	# Arrange
 	var screen := spawn(LoadingScreen.new()) as LoadingScreen

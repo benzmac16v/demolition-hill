@@ -26,11 +26,118 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/snow006/` | ambientCG | [Snow006](https://ambientcg.com/a/Snow006) | CC0 1.0 |
 | `game/assets/textures/snow010a/` | ambientCG | [Snow010A](https://ambientcg.com/a/Snow010A) | CC0 1.0 |
 | `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
+| `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py`, `muscle_mesh.py`, `van_mesh.py` and `truck_mesh.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/flakes.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal009](https://ambientcg.com/a/PaintedMetal009) | CC0 1.0 |
+| `game/assets/photoreal/marks.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal004](https://ambientcg.com/a/PaintedMetal004), [PaintedMetal012](https://ambientcg.com/a/PaintedMetal012), [Scratches003](https://ambientcg.com/a/Scratches003), [Leaking001](https://ambientcg.com/a/Leaking001) | CC0 1.0 |
+| `game/assets/photoreal/rust.png`, `rust_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Rust005](https://ambientcg.com/a/Rust005) | CC0 1.0 |
+| `game/assets/photoreal/mud.png`, `mud_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Ground023](https://ambientcg.com/a/Ground023) | CC0 1.0 |
+| `game/assets/photoreal/vinyl.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Leather028](https://ambientcg.com/a/Leather028) | CC0 1.0 |
+| `game/assets/photoreal/weave.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Fabric030](https://ambientcg.com/a/Fabric030) | CC0 1.0 |
+| `game/assets/photoreal/drivers.glb`, `driver_*_color.png`, `driver_*_normal.png`, `driver_hair.png`, `driver_bristles.png` (posed, dressed and packed by `scripts/photoreal/driver_mesh.py`; harness, hats, beards, sunglasses and cigarettes are this project's) | MakeHuman team | [MakeHuman](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data) base mesh, skeleton, weights and body shapes, and the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | CC0 1.0 |
 
 Each texture set was repacked from the source's colour, OpenGL normal,
 ambient occlusion, roughness and displacement maps into `albedo.jpg`,
 `normal.jpg` and `orh.jpg` (R = AO, G = roughness, B = height), at 2K for the
 ground layers and 1K for the rest. Large binaries are stored with Git LFS.
+
+## Photorealistic look: the fair
+
+Used only on the High preset. Scans were repacked by
+`scripts/photoreal/pack-fair-textures.py`, props thinned out by
+`scripts/photoreal/pack-fair-props.py`.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/photoreal/fair/textures/concrete_wall_007/` | Dario Barresi, Rico Cilliers, Charlotte Baglioni | [Poly Haven: Concrete Wall 007](https://polyhaven.com/a/concrete_wall_007) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/dirty_concrete/` | Rob Tuytel | [Poly Haven: Dirty Concrete](https://polyhaven.com/a/dirty_concrete) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/rusty_metal_04/` | Amal Kumar | [Poly Haven: Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/corrugated_iron/` | Jenelle van Heerden, Dimitrios Savva | [Poly Haven: Corrugated Iron](https://polyhaven.com/a/corrugated_iron) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/weathered_planks/` | Dario Barresi, Dimitrios Savva | [Poly Haven: Weathered Planks](https://polyhaven.com/a/weathered_planks) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/thatch_roof_angled/` | Rob Tuytel, Dimitrios Savva | [Poly Haven: Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/diamondplate008c/` | ambientCG | [DiamondPlate008C](https://ambientcg.com/a/DiamondPlate008C) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/old_tyre*` | MP | [Poly Haven: old tyre](https://polyhaven.com/a/old_tyre) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/covered_car*` | MP | [Poly Haven: covered car](https://polyhaven.com/a/covered_car) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/barrel_01*` | Jorge Camacho | [Poly Haven: Barrel 01](https://polyhaven.com/a/Barrel_01) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/barrel_03*` | Serhii Khromov | [Poly Haven: barrel 03](https://polyhaven.com/a/barrel_03) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/metal_trash_can*` | GurJas Studios | [Poly Haven: metal trash can](https://polyhaven.com/a/metal_trash_can) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/wooden_picnic_table*` | Ulan Cabanilla | [Poly Haven: wooden picnic table](https://polyhaven.com/a/wooden_picnic_table) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/portable_generator*` | James Ray Cock | [Poly Haven: portable generator](https://polyhaven.com/a/portable_generator) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/plastic_monobloc_chair_01*` | Kuutti Siitonen | [Poly Haven: plastic monobloc chair 01](https://polyhaven.com/a/plastic_monobloc_chair_01) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/utility_box_01*` | James Ray Cock | [Poly Haven: utility box 01](https://polyhaven.com/a/utility_box_01) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/wooden_crate_02*` | James Ray Cock, Jurita Burger | [Poly Haven: wooden crate 02](https://polyhaven.com/a/wooden_crate_02) | CC0 1.0 |
+| `game/assets/photoreal/fair/props/trashbag*` | Benny Weimer | [Poly Haven: trashbag](https://polyhaven.com/a/trashbag) | CC0 1.0 |
+| `game/assets/photoreal/fair/textures/chain_link.webp` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/textures/stand_name.jpg` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/textures/stalls.jpg` | This project | Drawn by `scripts/photoreal/pack-fair-textures.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/signs/signs.jpg` | This project | Drawn by `scripts/build-signs.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/models/` | This project | Made by `scripts/photoreal/build-fair-models.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, clothes, hair and skins below, put together by `scripts/photoreal/build-crowd.py` (clothes hung by `drape.py`) and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped). `far.webp` and `far_detail.webp` are pictures of them, taken by `bake-crowd-views.gd` and `pack-crowd-views.py` | CC0 1.0 |
+
+What the people wear and are made of, all CC0 from the asset packs on the
+[MakeHuman community site](https://static.makehumancommunity.org/assets/assetpacks.html):
+
+| Part | Author | Source |
+| --- | --- | --- |
+| Base mesh, casual suits, work suit, shoes, hair, eyes, eyebrows, most skins | MakeHuman team | System assets pack |
+| Freckled skin | MargaretToigo | [node 1134](http://www.makehumancommunity.org/node/1134) |
+| Fisherman's sweater, wool trousers | MargaretToigo | [node 1187](http://www.makehumancommunity.org/node/1187), [node 1194](http://www.makehumancommunity.org/node/1194) |
+| Two bearded skins | jartur69 | [node 1508](http://www.makehumancommunity.org/node/1508), [node 1507](http://www.makehumancommunity.org/node/1507) |
+
+They're made from sliders and resemble nobody in particular.
+
+### Photorealistic look: dust
+
+Only used on the High preset.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/photoreal/dust/` | This project | Computed by `scripts/photoreal/build-dust.py` | CC-BY-SA 4.0 |
+
+### Photorealistic look: light
+
+Only used on the High preset.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/sky/photoreal/kloppenheim_05_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Kloppenheim 05 (Pure Sky)](https://polyhaven.com/a/kloppenheim_05_puresky) | CC0 1.0 |
+| `game/assets/sky/photoreal/table_mountain_1_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 1 (Pure Sky)](https://polyhaven.com/a/table_mountain_1_puresky) | CC0 1.0 |
+| `game/assets/sky/photoreal/table_mountain_2_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 2 (Pure Sky)](https://polyhaven.com/a/table_mountain_2_puresky) | CC0 1.0 |
+
+### Photorealistic look: ground
+
+Only used on the High preset. The ground scans were packed by
+`scripts/pack-ground-textures.py`, the trees photographed from sixteen sides by
+`scripts/bake-tree-views.py` and `scripts/pack-tree-views.sh` (the bare_ ones
+without their leaves, for December, in the winter_ files), and the plants
+and stones cut down by `scripts/build-ground-cover.py` and
+`scripts/pack-plant-texture.py`.
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/textures/photoreal/rocky_trail_02/` | Amal Kumar | [Poly Haven: Rocky Trail 02](https://polyhaven.com/a/rocky_trail_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/brown_mud_02/` | Rob Tuytel | [Poly Haven: Brown Mud 02](https://polyhaven.com/a/brown_mud_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/brown_mud_03/` | Rob Tuytel | [Poly Haven: Brown Mud 03](https://polyhaven.com/a/brown_mud_03) | CC0 1.0 |
+| `game/assets/textures/photoreal/brown_mud_dry/` | Rob Tuytel | [Poly Haven: Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) | CC0 1.0 |
+| `game/assets/textures/photoreal/asphalt_04/` | Sergej Majboroda, Jenelle van Heerden | [Poly Haven: Asphalt 04](https://polyhaven.com/a/asphalt_04) | CC0 1.0 |
+| `game/assets/textures/photoreal/asphalt_02/` | Rob Tuytel | [Poly Haven: Asphalt 02](https://polyhaven.com/a/asphalt_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/asphalt_track/` | Dimitrios Savva | [Poly Haven: Asphalt Track](https://polyhaven.com/a/asphalt_track) | CC0 1.0 |
+| `game/assets/textures/photoreal/snow_02/` | Rob Tuytel | [Poly Haven: Snow 02](https://polyhaven.com/a/snow_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/snow_03/` | Rob Tuytel | [Poly Haven: Snow 03](https://polyhaven.com/a/snow_03) | CC0 1.0 |
+| `game/assets/textures/photoreal/grass_ground/` | Charlotte Baglioni | [Poly Haven: Grass Ground](https://polyhaven.com/a/grass_ground) | CC0 1.0 |
+| `game/assets/textures/photoreal/gravel_ground_01/` | Rob Tuytel | [Poly Haven: Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_a, bare_a) | Rico Cilliers | [Poly Haven: Tree Small 02](https://polyhaven.com/a/tree_small_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_b, bare_b, and in the near_ files) and `broad_b.glb` and `bare_b.glb` in `game/assets/models/photoreal/trees/` | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 01](https://polyhaven.com/a/island_tree_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_c, bare_c, and in the near_ files) and `broad_c.glb` and `bare_c.glb` in `game/assets/models/photoreal/trees/` | Rob Tuytel, Rico Cilliers | [Poly Haven: Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_d, bare_d, and in the near_ files) and `game/assets/models/photoreal/trees/broad_d.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 02](https://polyhaven.com/a/island_tree_02) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (broad_e, bare_e, and in the near_ files) and `broad_e.glb` and `bare_e.glb` in `game/assets/models/photoreal/trees/` | Rob Tuytel, Rico Cilliers | [Poly Haven: Island Tree 03](https://polyhaven.com/a/island_tree_03) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (bush_a, bush_b) | James Ray Cock, Jenelle van Heerden | [Poly Haven: Searsia Burchellii](https://polyhaven.com/a/searsia_burchellii) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (fir_a, fir_b, and in winter_near_ files) | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/trees/` (fir_c) | Rob Tuytel, Rico Cilliers | [Poly Haven: Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | CC0 1.0 |
+| `game/assets/textures/photoreal/plants/grass.webp` and the grass in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/plants/dandelion.webp` and the weeds in `game/assets/models/photoreal/ground_cover.glb` | Rob Tuytel, Rico Cilliers | [Poly Haven: Dandelion 01](https://polyhaven.com/a/dandelion_01) | CC0 1.0 |
+| `game/assets/models/photoreal/ground_cover.glb` (clods) | Greg Zaal, Jenelle van Heerden | [Poly Haven: Namaqualand Stones 01](https://polyhaven.com/a/namaqualand_stones_01) | CC0 1.0 |
+| `game/assets/textures/photoreal/grass004/` | ambientCG | [Grass004](https://ambientcg.com/a/Grass004) | CC0 1.0 |
 
 ## Fonts
 

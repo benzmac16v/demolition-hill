@@ -368,7 +368,9 @@ static func build(car: Node3D, style: int, number: int, seed_value: int) -> void
 	car.add_child(details)
 	var arch := arch_for(car)
 	var model := CarModels.find(STYLE_NAMES[style].to_lower()) if CarCatalog.is_ours(style) else ModModels.car(style)
-	if not model.is_empty():
+	if PhotorealCar.wanted(style) and body != null and cabin != null:
+		PhotorealCar.build(car as DHVehicle, body, cabin, details, p, arch, number, rng)
+	elif not model.is_empty():
 		_apply_model(model, body, cabin, details, p, arch, number, rng)
 	else:
 		if body != null:
@@ -416,6 +418,16 @@ static func build_pickup(car: Node3D, seed_value: int) -> void:
 	var arch := arch_for(car)
 	var body := car.get_node_or_null("Body") as MeshInstance3D
 	var cabin := car.get_node_or_null("Cabin") as MeshInstance3D
+	if PhotorealCar.wanted(PhotorealCar.TRUCK) and body != null and cabin != null:
+		var kit := Node3D.new()
+		kit.name = "Details"
+		car.add_child(kit)
+		PhotorealCar.build_truck(car, body, cabin, kit, p, arch, rng)
+		for skin: MeshInstance3D in [body, cabin, kit.get_node("PaintTrim")]:
+			# Kept under a roof between fairs, but it works for its living.
+			skin.set_instance_shader_parameter("rust_amount", 0.22)
+			skin.set_instance_shader_parameter("seed", 3.7)
+		return
 	if body != null:
 		# The organisers' truck: clean paint all over.
 		body.mesh = body_mesh(p, arch, bed_from)
@@ -2009,6 +2021,8 @@ static func panel_material() -> ShaderMaterial:
 
 ## The same with a modelled panel's picture laid over the paint, if it has one.
 static func art_material(skin: MeshInstance3D) -> ShaderMaterial:
+	if skin.has_meta("photoreal"):
+		return PhotorealCar.material(skin.get_meta("art") if skin.has_meta("art") else null, skin.get_meta("photoreal"))
 	if not skin.has_meta("art"):
 		return panel_material()
 	var art: Texture2D = skin.get_meta("art")
@@ -2024,6 +2038,7 @@ static func art_material(skin: MeshInstance3D) -> ShaderMaterial:
 
 static func forget_art(art: Texture2D) -> void:
 	_art_materials.erase(art)
+	PhotorealCar.forget_art(art)
 
 
 ## Swaps the scene's plain cylinders for tyres with sidewalls and tread on
@@ -2054,6 +2069,7 @@ static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rn
 		var hub := car.get_node_or_null("Wheels/%s/Spoke" % wheel) as Node3D
 		if hub != null:
 			hub.visible = false
+			hub.set_meta(RayScene.APART, true)
 
 
 ## A tyre turned on a lathe around X: rounded shoulders and bulging

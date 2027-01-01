@@ -13,6 +13,9 @@
 class_name LooseParts
 extends Node
 
+## A piece came loose, fell off or was put back.
+signal changed
+
 ## Physics layer debris lives on, kept out of the wheel raycasts.
 const DEBRIS_LAYER := 1 << 15
 ## Pieces lying on the track at once, across all cars; the oldest goes.
@@ -196,12 +199,14 @@ func _enter(piece: Dictionary, state: int) -> void:
 			piece.speed = 0.0
 		State.DANGLING:
 			node.visible = true
+			node.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.001, 0.0))  # no longer in its place
 			piece.speed = RELEASE_KICK
 		State.GONE:
 			_break_off(piece)
 			node.visible = false
 	piece.state = state
 	_tell_accessories(node, state != State.GONE)
+	changed.emit()
 
 
 ## For a car that arrives damaged: what it lost earlier isn't lying about here,
@@ -215,6 +220,7 @@ func already_lost() -> void:
 				piece.state = State.GONE
 				(piece.node as Node3D).visible = false
 				_tell_accessories(piece.node, false)
+				changed.emit()
 			State.DANGLING:
 				_enter(piece, State.DANGLING)
 				for step in 180:
@@ -334,7 +340,7 @@ func _break_off(piece: Dictionary) -> void:
 		copy.mesh.set_meta(DamageVisuals.LENT, true)
 		copy.material_override = mesh_instance.material_override
 		copy.transform = mesh_instance.transform
-		copy.cast_shadow = mesh_instance.cast_shadow
+		copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mesh_instance.has_meta(CarShadow.CASTS_FOR) else mesh_instance.cast_shadow
 		if mesh_instance.material_override is ShaderMaterial:
 			# Painted panels keep their colour and weathering.
 			for param in PAINT_PARAMS:

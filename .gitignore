@@ -22,3 +22,6 @@ game/.godot/
 .env.*
 dist/
 /.ccache/
+
+# Python
+__pycache__/

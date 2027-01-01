@@ -34,6 +34,17 @@ const CLEAR := [
 	{"sky": "res://assets/sky/spruit_sunrise_2k.hdr", "sky_energy": 1.0, "sun": Vector2(0.599, 0.44), "sun_color": Color(1.0, 0.8, 0.55),
 		"sun_energy": 2.2, "ambient": 1.0, "fog_color": Color(0.5, 0.46, 0.38), "fog": 0.0022, "lamps": 0.0, "contrast": 1.05, "lowered": 6.0},
 ]
+## What the photoreal light trial changes in CLEAR: sun and sky in the
+## proportion they have outdoors (about five to one by day), and no more
+## contrast or colour than a camera would give.
+const PHOTOREAL := [
+	{"contrast": 1.04, "saturation": 0.96},
+	{"sky": "res://assets/sky/photoreal/table_mountain_2_puresky_4k.hdr", "sky_energy": 2.0, "sun": Vector2(0.638, 0.455), "sun_color": Color(1.0, 0.66, 0.4),
+		"sun_energy": 2.4, "ambient": 1.1, "lowered": 0.5, "contrast": 1.03, "saturation": 0.96},
+	{"sky": "res://assets/sky/photoreal/kloppenheim_05_puresky_4k.hdr", "lowered": 0.5, "sun_energy": 4.0, "sun_color": Color(1.0, 0.93, 0.82), "ambient": 1.55, "fog": 0.0009, "contrast": 1.07, "saturation": 1.0},
+	{"sky": "res://assets/sky/photoreal/table_mountain_1_puresky_4k.hdr", "sky_energy": 2.0, "sun": Vector2(0.637, 0.429), "sun_color": Color(1.0, 0.86, 0.68),
+		"sun_energy": 3.0, "ambient": 1.4, "lowered": 0.5, "contrast": 1.02, "saturation": 0.95},
+]
 ## Under cloud the sky does the lighting: its energy, the haze's colour and
 ## how much of the fair's lighting is on, by Daytime.
 const CLOUDY := [
@@ -56,6 +67,8 @@ const RAIN_GRIP := [0.88, 0.7, 1.0]
 ## `fog_over_sky`, how far the haze covers the sky.
 static func look(daytime: Daytime, weather: Weather) -> Dictionary:
 	var found: Dictionary = CLEAR[daytime].duplicate()
+	if Photoreal.on("light"):
+		found.merge(PHOTOREAL[daytime], true)
 	found.fog_over_sky = 0.15
 	if weather != Weather.CLEAR:
 		found.merge(CLOUDY[daytime], true)

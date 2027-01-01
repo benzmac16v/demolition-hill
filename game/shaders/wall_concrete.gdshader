@@ -15,6 +15,10 @@ uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform float tile = 2.0;
 uniform vec3 tint : source_color = vec3(0.78, 0.77, 0.74);
 
+// Dried clay, for the photoreal ground: a ragged, dusty edge in its colour.
+// Black: the usual mud.
+uniform vec3 dust = vec3(0.0);
+
 // Metres above the track surface (the box runs from 0.35 m below it).
 varying float above;
 varying vec3 world_pos;
@@ -44,6 +48,13 @@ void fragment() {
 	float mud_line = 0.25 + noise * 0.55;
 	float mud = smoothstep(mud_line + 0.12, mud_line - 0.1, above) * step(n.y, 0.7);
 	vec3 mud_col = texture(mud_albedo, uv * 1.7).rgb * vec3(0.55, 0.42, 0.32);
+	if (dust.r > 0.0) {
+		float grain = texture(macro_noise, vec2(along, above) * 0.9).r;
+		float clumps = texture(macro_noise, vec2(along, above) * 0.23 + 0.4).r;
+		float ragged = above + (grain - 0.5) * 0.3 + (clumps - 0.5) * 0.45;
+		mud = max(smoothstep(0.42, 0.3, ragged), smoothstep(0.95, 0.2, ragged) * 0.45) * step(n.y, 0.7);
+		mud_col = dust * mix(0.6, 1.15, grain);
+	}
 	albedo = mix(albedo, mud_col, mud * 0.9);
 	// Rubber rubs around bumper height (0.3-0.7 m), patchy along the wall.
 	float rub = smoothstep(0.62, 0.8, streak) * smoothstep(0.2, 0.35, above) * smoothstep(0.85, 0.6, above);
