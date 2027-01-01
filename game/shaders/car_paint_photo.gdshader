@@ -53,6 +53,9 @@ uniform vec4 heights = vec4(0.36, 0.72, -1.5, 1.5);
 uniform float stripes = 0.0;
 // Below this height, in metres, the car is cream whatever its colour.
 uniform float two_tone = -9.0;
+// Printed wood on a wagon's sides: from this z back, between these heights, and
+// half its width on the tailgate. None without a height to fill.
+uniform vec4 wood = vec4(0.0);
 // Where on the sheet, in texels, the sides of the cab lie (once for both sides of
 // the car), and what is drawn smaller there than the rest, by how much.
 uniform vec4 cab_sheet = vec4(0.0, 2048.0, 1940.0, 2500.0);
@@ -127,6 +130,21 @@ float number_field(vec2 at, vec2 size) {
 	}
 	float digit = figures > 1.5 && cell.x < 1.0 ? number.z : number.w;
 	return textureLod(digits, vec2((digit + clamp(fract(cell.x), 0.02, 0.98)) / 10.0, cell.y), 0.0).r;
+}
+
+// A vinyl sheet printed to look like walnut boards, faded by the sun.
+vec3 printed_wood(vec2 p, float px) {
+	float board = floor(p.y / 0.0905);
+	float shift = fract(sin(board * 91.7) * 437.5);
+	// Grain lies along the boards and wanders; here and there it rounds a knot.
+	vec2 at = vec2(p.x * 0.55 + shift * 7.0, p.y);
+	at.y += (noise_flat(at * vec2(0.22, 0.9), px) - 0.5) * 0.11;
+	float rings = noise_flat(at * vec2(0.10, 4.2) + shift, px * 4.2);
+	float pores = noise_flat(at * vec2(0.9, 21.0), px * 21.0);
+	vec3 tone = mix(vec3(0.118, 0.052, 0.024), vec3(0.265, 0.137, 0.066), smoothstep(0.30, 0.70, rings));
+	tone *= mix(0.72, 1.12, smoothstep(0.32, 0.62, pores)) * mix(0.82, 1.14, shift);
+	float seam = abs(fract(p.y / 0.0905) - 0.5) * 2.0;
+	return tone * (1.0 - 0.55 * smoothstep(1.0 - 0.05 - px * 12.0, 1.0, seam));
 }
 
 // Round drops, one per cell, for `share` of the cells.
@@ -263,6 +281,13 @@ void fragment() {
 #endif
 	if (local_pos.y < two_tone && painted > 0.5) {
 		base = vec3(0.60, 0.565, 0.47);
+	}
+	float printed = 0.0;
+	if (wood.z > wood.y && painted > 0.5 && local_pos.y > wood.y && local_pos.y < wood.z && local_pos.z > wood.x && (abs(n.x) > 0.6 || (n.z > 0.7 && abs(local_pos.x) < wood.w && local_pos.y > -0.15))) {
+		// Scuffed through to the paint, and lifting where the glue let go.
+		printed = 1.0 - smoothstep(0.60, 0.63, mark.r * 0.5 + mid * 0.3 + fine * 0.2);
+		primer *= 1.0 - printed;
+		base = mix(base, printed_wood(flat_at + vec2(0.0, 0.31), px), printed);
 	}
 	if (stripes > 0.5 && painted > 0.5 && (n.y > 0.35 || abs(n.z) > 0.5)) {
 		float off = abs(local_pos.x);
@@ -516,7 +541,7 @@ void fragment() {
 	float streaked = noise_flat(vec2(flat_at.x * 5.3 + seed, flat_at.y * 0.30), px * 5.3) * 0.6 + noise_flat(vec2(flat_at.x * 14.0 - seed, flat_at.y * 0.55), px * 14.0) * 0.4;
 	film *= mix(1.0, mix(0.35, 1.75, smoothstep(0.34, 0.66, streaked)), upright * (1.0 - solid));
 	// It gathers in the gaps, along the folds and under whatever overhangs.
-	float recess = clamp(mask.g * 0.8 + (1.0 - mask.r) * 0.9, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
+	float recess = clamp(mask.g * 0.8 + smoothstep(0.30, 0.95, 1.0 - mask.r) * 0.75, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
 	film = clamp(film + recess * (0.12 + 0.55 * mud_coat) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
 	film *= mix(1.0, 0.7, chrome) * (1.0 - 0.55 * rust);
 	albedo = mix(albedo, vec3(0.255, 0.168, 0.106), film);

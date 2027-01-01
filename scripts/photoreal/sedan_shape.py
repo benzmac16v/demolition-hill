@@ -97,6 +97,12 @@ def arch_line(rear, steps=44):
     return np.stack([AXLES[1 if rear else 0] + c * reach, AXLE_Y + np.where(y > 0, y * tall, y)], 1)
 
 
+def side_folds():
+    """Lines on the side drawing the metal is folded along, over and above the
+    crease: the mesh gets edges there."""
+    return []
+
+
 def crease_height(z):
     return 0.150 + 0.012 * np.asarray(z, float) / 2.6
 
