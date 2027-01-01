@@ -7,9 +7,10 @@
 # 16-car round holds a locked 60.
 extends Node
 
-enum Quality { LOW, MEDIUM, HIGH, DECK }
+# Saved by number: new ones go at the end.
+enum Quality { LOW, MEDIUM, HIGH, DECK, ULTRA }
 
-const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck"]
+const QUALITY_NAMES := ["Low", "Medium", "High", "Steam Deck", "Ultra"]
 const PATH := "user://settings.cfg"
 const CONTROL_DEFAULTS := {"look_speed": 110.0, "camera_shake": 0.6, "vibration": 0.7, "engine_vibration": 0.5,
 	"steering_deadzone": 0.15, "steering_curve": 1.0, "gyro_degrees": 35.0}
@@ -88,7 +89,8 @@ func _ready() -> void:
 		_restart_for_hdr()
 		return
 	# The tests draw nothing, and ask for the photoreal parts they're about.
-	Photoreal.by_default = quality == Quality.HIGH and DisplayServer.get_name() != "headless"
+	Photoreal.by_default = high() and DisplayServer.get_name() != "headless"
+	Photoreal.ultra_by_default = ultra() and DisplayServer.get_name() != "headless"
 	apply()
 	apply_controls()
 
@@ -119,15 +121,25 @@ func set_quality(value: Quality) -> void:
 			max_fps = 0
 
 
-## Whether rounds should be lit by ray tracing: asked for, on the High preset,
+## The photorealistic look: High, and Ultra, which spends twice the time on a
+## frame (60 frames a second where High aims for 120).
+func high() -> bool:
+	return quality == Quality.HIGH or quality == Quality.ULTRA
+
+
+func ultra() -> bool:
+	return quality == Quality.ULTRA
+
+
+## Whether rounds should be lit by ray tracing: asked for, on High or Ultra,
 ## and the graphics card can.
 func ray_traced() -> bool:
-	return ray_tracing and quality == Quality.HIGH and RayLighting.is_supported()
+	return ray_tracing and high() and RayLighting.is_supported()
 
 
 ## Whether rounds get motion blur: it costs too much for the lower presets.
 func motion_blurred() -> bool:
-	return motion_blur and (quality == Quality.HIGH or quality == Quality.MEDIUM)
+	return motion_blur and (high() or quality == Quality.MEDIUM)
 
 
 ## What the HDR setting can do here.
@@ -166,7 +178,7 @@ func hdr_news() -> String:
 		return ""
 	_hdr_told = true
 	return hdr_cost(hdr, RenderingServer.get_current_rendering_driver_name(), hdr_offer() == HdrOffer.YES,
-		ray_tracing and quality == Quality.HIGH)
+		ray_tracing and high())
 
 
 ## `showing` is whether the monitor is in HDR mode. Only Direct3D 12 costs
@@ -212,28 +224,28 @@ func apply() -> void:
 	print_verbose("Display: %s, HDR %s" % [DisplayServer.get_name(), "asked for" if hdr else "off"])
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if render_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
-	var multisampled := quality == Quality.HIGH and not ray_traced()  # rays start from single samples
+	var multisampled := high() and not ray_traced()  # rays start from single samples
 	viewport.msaa_3d = Viewport.MSAA_2X if multisampled else Viewport.MSAA_DISABLED
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if multisampled \
-		else (Viewport.SCREEN_SPACE_AA_SMAA if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_FXAA)
+		else (Viewport.SCREEN_SPACE_AA_SMAA if high() else Viewport.SCREEN_SPACE_AA_FXAA)
 	# Fences, wheels and leaves are thinner than a pixel: only pictures taken a
 	# little apart and put together show them whole.
 	viewport.use_taa = Photoreal.on("light") and ray_traced()
 	if viewport.use_taa:
 		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	viewport.anisotropic_filtering_level = anisotropy()
-	var shadow_size := 4096 if quality == Quality.HIGH else 2048
-	RenderingServer.directional_shadow_atlas_set_size(shadow_size, quality == Quality.HIGH)
+	var shadow_size := 4096 if high() else 2048
+	RenderingServer.directional_shadow_atlas_set_size(shadow_size, high())
 	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality == Quality.HIGH else RenderingServer.SHADOW_QUALITY_HARD)
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if high() else RenderingServer.SHADOW_QUALITY_HARD)
 	# The floodlights share this one; soft edges, as from a rack of big lamps.
-	viewport.positional_shadow_atlas_size = 8192 if quality == Quality.HIGH else 4096
+	viewport.positional_shadow_atlas_size = 8192 if high() else 4096
 	viewport.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	viewport.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	viewport.positional_shadow_atlas_quad_2 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	viewport.positional_shadow_atlas_quad_3 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	RenderingServer.positional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if quality == Quality.HIGH else RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if high() else RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	var bus := AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_volume_db(bus, linear_to_db(clampf(master_volume, 0.0, 1.0)))
 	AudioServer.set_bus_mute(bus, master_volume <= 0.001)
@@ -307,12 +319,12 @@ static func _set_bus_level(bus_name: StringName, level: float) -> void:
 func apply_to_environment(env: Environment) -> void:
 	if env == null:
 		return
-	var high := quality == Quality.HIGH
+	var fine := high()
 	# SSAO costs about a sixth of the Deck's GPU frame for little at 800p.
 	env.ssao_enabled = env.ssao_enabled and quality != Quality.LOW and quality != Quality.DECK
-	env.ssil_enabled = env.ssil_enabled and high
-	env.ssr_enabled = env.ssr_enabled and high
-	env.volumetric_fog_enabled = env.volumetric_fog_enabled and (high or quality == Quality.MEDIUM)
+	env.ssil_enabled = env.ssil_enabled and fine
+	env.ssr_enabled = env.ssr_enabled and fine
+	env.volumetric_fog_enabled = env.volumetric_fog_enabled and (fine or quality == Quality.MEDIUM)
 	env.glow_enabled = env.glow_enabled and quality != Quality.LOW
 	env.sdfgi_enabled = false
 	if quality == Quality.MEDIUM:
@@ -338,7 +350,7 @@ func anisotropy() -> Viewport.AnisotropicFiltering:
 ## Floodlights that cast shadows: each one redraws the cars in its beam.
 func shadowed_lights() -> int:
 	match quality:
-		Quality.HIGH:
+		Quality.HIGH, Quality.ULTRA:
 			return 64
 		Quality.MEDIUM:
 			return 4
@@ -356,7 +368,7 @@ func wants_betas() -> bool:
 ## Whether every car lights the road ahead of it, or only the one
 ## the camera follows.
 func headlights() -> bool:
-	return quality == Quality.HIGH or quality == Quality.MEDIUM
+	return high() or quality == Quality.MEDIUM
 
 
 func save() -> void:

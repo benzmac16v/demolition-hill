@@ -29,8 +29,8 @@ func _init() -> void:
 	var rays := CheckBox.new()
 	rays.text = "Ray tracing"
 	rays.button_pressed = Settings.ray_tracing
-	rays.disabled = Settings.quality != Settings.Quality.HIGH or not RayLighting.is_supported()
-	rays.tooltip_text = "Real reflections and bounced light. Needs High quality." if RayLighting.is_supported() \
+	rays.disabled = not Settings.high() or not RayLighting.is_supported()
+	rays.tooltip_text = "Real reflections and bounced light. Needs High or Ultra quality." if RayLighting.is_supported() \
 		else ("Not together with HDR on Windows. Switch HDR off and open the game again." if RenderingServer.get_current_rendering_driver_name() == "d3d12" \
 		else "Your graphics card or its driver can't do this.")
 	rays.toggled.connect(func(on):
@@ -40,7 +40,7 @@ func _init() -> void:
 	blur.text = "Motion blur"
 	blur.button_pressed = Settings.motion_blur
 	blur.disabled = not _can_blur(Settings.quality)
-	blur.tooltip_text = "Streaks at speed. Needs Medium or High quality."
+	blur.tooltip_text = "Streaks at speed. Needs Medium quality or better."
 	blur.toggled.connect(func(on):
 		Settings.motion_blur = on
 		_apply())
@@ -53,13 +53,16 @@ func _init() -> void:
 		_apply())
 	quality.item_selected.connect(func(index):
 		Settings.set_quality(index)
-		rays.disabled = index != Settings.Quality.HIGH or not RayLighting.is_supported()
+		rays.disabled = not Settings.high() or not RayLighting.is_supported()
 		blur.disabled = not _can_blur(index)
 		scale.set_value_no_signal(Settings.render_scale)
 		_apply()
-		if (index == Settings.Quality.HIGH) != Photoreal.by_default:
-			note.emit("The photorealistic cars, track and fairground come with High. %s the next time you open the game." \
-				% ("They appear" if index == Settings.Quality.HIGH else "They go away")))
+		if Settings.high() != Photoreal.by_default:
+			note.emit("The photorealistic cars, track and fairground come with High and Ultra. %s the next time you open the game." \
+				% ("They appear" if Settings.high() else "They go away"))
+		elif Settings.ultra() != Photoreal.ultra_by_default:
+			note.emit("%s the next time you open the game." % ("Ultra's finer light and detail appear" if Settings.ultra() \
+				else "Ultra's finer light and detail go away")))
 	scale.value_changed.connect(func(value):
 		Settings.render_scale = value
 		_apply())
@@ -126,7 +129,7 @@ func offer_channels(updater: Updater) -> void:
 
 
 static func _can_blur(quality: int) -> bool:
-	return quality == Settings.Quality.HIGH or quality == Settings.Quality.MEDIUM
+	return quality in [Settings.Quality.HIGH, Settings.Quality.ULTRA, Settings.Quality.MEDIUM]
 
 
 func _row(text: String, control: Control) -> void:
