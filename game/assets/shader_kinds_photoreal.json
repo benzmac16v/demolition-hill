@@ -74,6 +74,7 @@
 {"format":"34359742519","many":[false,true],"material":{"shader":"res://shaders/tree_near.gdshader"},"shadow":false},
 {"format":"34359742527","material":{"shader":"res://shaders/car_interior_photo.gdshader"},"shadow":false},
 {"format":"34359742559","material":{"shader":"res://shaders/car_paint_photo.gdshader"},"shadow":false},
+{"format":"34359783551","material":{"shader":"res://shaders/photoreal/racer.gdshader"},"shadow":false},
 {"format":"34359799935","many":[false,true],"material":{"shader":"bulbs"},"shadow":true},
 {"format":"34359799935","many":[false,true],"material":{"shader":"crew"},"shadow":false},
 {"format":"34359799935","many":[false,true],"material":{"shader":"res://shaders/photoreal/person.gdshader"},"shadow":false},

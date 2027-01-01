@@ -156,6 +156,13 @@ named after them: `YoungBeerHelmet`, `OldMoustache`. The bodywork casts its
 shadow through one joined shape (`CarShadow`); a part that comes loose casts its
 own again.
 
+On Ultra one of six people in a helmet and a harness drives instead
+(`PhotorealRacer`), made like the crowd (`scripts/photoreal/build-drivers.py`).
+Real joints move them: the shader takes them from a texture with a row for every
+turn of the wheel, sitting up and thrown four ways, and for every height of the
+floor. The car's number picks who it is and their colours. The tow truck keeps
+High's driver, who has no race to win.
+
 The tow truck (`PhotorealCar.TRUCK`) never dents or sheds parts, so its metal is
 two meshes and its trim one.
 
