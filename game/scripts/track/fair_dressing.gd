@@ -136,6 +136,8 @@ const GLOW := 0.16
 ## whose mirror image is spread out and far dimmer.
 ## Where the glare round the moon starts in the photo of the night sky.
 const MOON_BLOT := 0.05
+## The darker photoreal sky shows more of the haze round the moon.
+const PHOTOREAL_MOON_BLOT := 0.012
 const SUN_SHINE := 0.5
 const TOWER_SHINE := 0.22
 
@@ -148,7 +150,7 @@ func _set_sky() -> void:
 		var sky := Sky.new()
 		sky.sky_material = Countryside.sky(panorama, _look.sky_energy, _look.lowered)
 		if weather == Conditions.Weather.CLEAR and daytime == Conditions.Daytime.NIGHT:
-			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", MOON_BLOT)
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", PHOTOREAL_MOON_BLOT if Photoreal.on("light") else MOON_BLOT)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
