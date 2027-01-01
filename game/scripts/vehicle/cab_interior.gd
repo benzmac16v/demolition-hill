@@ -36,7 +36,15 @@ static var _material: ShaderMaterial
 
 var layout := {}
 var driver: Driver
-var _st := SurfaceTool.new()
+## The mesh so far, three corners to a triangle.
+var _points := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedColorArray()
+var _uvs := PackedVector2Array()
+var _uv2s := PackedVector2Array()
+## Heights between which it gets light.
+var _dark_below := 0.0
+var _light_above := 1.0
 ## Whether the boxes being built are to bend with the body round them.
 var _bends := false
 var _part := Part.FIXED
@@ -213,14 +221,29 @@ func _build(truck: bool, rng: RandomNumberGenerator) -> void:
 
 
 func _start(rng: RandomNumberGenerator) -> void:
-	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_dark_below = layout.floor - 0.02
+	_light_above = layout.deck + 0.06
 	var trims: Array = TRIMS[layout.era]
 	_trim = trims[rng.randi_range(0, trims.size() - 1)]
 
 
 func _finish() -> void:
-	_st.index()
-	mesh = _st.commit()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _points
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_TEX_UV] = _uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = _uv2s
+	var tool := SurfaceTool.new()
+	tool.create_from_arrays(arrays)
+	tool.index()
+	mesh = tool.commit()
+	_points.clear()
+	_normals.clear()
+	_colors.clear()
+	_uvs.clear()
+	_uv2s.clear()
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
@@ -262,24 +285,31 @@ func _soft_box(size: Vector3, centre: Vector3, color: Color) -> void:
 		for i in rim.size():
 			along.append(-rim[-1 - i])
 		return along
+	var inner := half - Vector3.ONE * radius
 	for axis in 3:
 		var u: Array = steps.call(half[(axis + 1) % 3])
 		var v: Array = steps.call(half[(axis + 2) % 3])
-		for side in [-1.0, 1.0]:
+		var down := v.size()
+		for side: float in [-1.0, 1.0]:
+			var points := PackedVector3Array()
+			var normals := PackedVector3Array()
+			for a: float in u:
+				for b: float in v:
+					var outer := Vector3.ZERO
+					outer[axis] = side * half[axis]
+					outer[(axis + 1) % 3] = a
+					outer[(axis + 2) % 3] = b
+					var core := outer.clamp(-inner, inner)
+					var normal := (outer - core).normalized()
+					normals.append(normal)
+					points.append(centre + core + normal * radius)
+			# Clockwise from outside.
+			var order := [0, 1, down, down, 1, down + 1] if side > 0.0 else [0, down, 1, down, down + 1, 1]
 			for i in u.size() - 1:
-				for j in v.size() - 1:
-					var at := []
-					var normals := []
-					for corner in [[0, 0], [1, 0], [0, 1], [1, 1]]:
-						var outer := Vector3.ZERO
-						outer[axis] = side * half[axis]
-						outer[(axis + 1) % 3] = u[i + corner[0]]
-						outer[(axis + 2) % 3] = v[j + corner[1]]
-						var core := outer.clamp(Vector3.ONE * radius - half, half - Vector3.ONE * radius)
-						normals.append((outer - core).normalized())
-						at.append(centre + core + normals[-1] * radius)
-					_triangle([at[0], at[1], at[2]], [normals[0], normals[1], normals[2]], color, [0.0, 0.0, 0.0])
-					_triangle([at[1], at[3], at[2]], [normals[1], normals[3], normals[2]], color, [0.0, 0.0, 0.0])
+				for j in down - 1:
+					var from := i * down + j
+					for step: int in order:
+						_vertex(points[from + step], normals[from + step], color)
 
 
 func _build_shell(rng: RandomNumberGenerator) -> void:
@@ -862,22 +892,23 @@ func _build_wheel() -> void:
 func _vertex(at: Vector3, normal: Vector3, color: Color, along := 0.0) -> void:
 	# Light comes in at the windows, so it gets darker toward the floor.
 	if _part == Part.FIXED:
-		var lit := lerpf(0.42, 1.0, smoothstep(layout.floor - 0.02, layout.deck + 0.06, at.y))
+		var lit := lerpf(0.42, 1.0, smoothstep(_dark_below, _light_above, at.y))
 		color = Color(color.r * lit, color.g * lit, color.b * lit, color.a)
-	_st.set_color(color)
-	_st.set_normal(normal)
-	_st.set_uv(Vector2(float(_part), along))
-	_st.set_uv2(Vector2(0.0, float(_stuff)))
-	_st.add_vertex(at)
+	_points.append(at)
+	_normals.append(normal)
+	_colors.append(color)
+	_uvs.append(Vector2(float(_part), along))
+	_uv2s.append(Vector2(0.0, float(_stuff)))
 
 
 func _triangle(points: Array, normals: Array, color: Color, along: Array) -> void:
-	var order := [0, 1, 2]
 	# Clockwise from outside.
-	if (points[1] - points[0]).cross(points[2] - points[0]).dot(normals[0] + normals[1] + normals[2]) > 0.0:
-		order = [0, 2, 1]
-	for i in order:
-		_vertex(points[i], normals[i], color, along[i])
+	var turned: bool = (points[1] - points[0]).cross(points[2] - points[0]).dot(normals[0] + normals[1] + normals[2]) > 0.0
+	var second := 2 if turned else 1
+	var third := 1 if turned else 2
+	_vertex(points[0], normals[0], color, along[0])
+	_vertex(points[second], normals[second], color, along[second])
+	_vertex(points[third], normals[third], color, along[third])
 
 
 ## Skin over a row of rounded sections, each [centre, half axis u, half axis
