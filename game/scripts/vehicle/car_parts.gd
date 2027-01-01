@@ -241,5 +241,6 @@ static func _ensure_materials() -> void:
 	_chrome_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	_dark_material = ShaderMaterial.new()
 	_dark_material.shader = TRIM_SHADER
+	_dark_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	_lamp_material = ShaderMaterial.new()
 	_lamp_material.shader = LAMP_SHADER

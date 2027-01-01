@@ -7,10 +7,14 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
+#include "res://shaders/include/caked_snow.gdshaderinc"
+
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_orh : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 instance uniform vec4 travel = vec4(0.0);  // each wheel above rest, metres
+// 0-1, see Car.coat().
+instance uniform float snow = 0.0;
 instance uniform float steer = 0.0;        // front wheels, radians
 instance uniform vec2 hub = vec2(0.8, -1.5); // front wheels' |x| and z
 
@@ -47,4 +51,12 @@ void fragment() {
 	ROUGHNESS = mix(mix(0.8, 0.32, COLOR.a), orh.g, rust) - oily * 0.15;
 	AO = mix(1.0, orh.r, rust);
 	SPECULAR = 0.4;
+	if (snow > 0.0) {
+		// It sticks to whatever hangs in the wheel wells; the engine is hot.
+		float thick = caked_snow(snow, mix(1.0 - smoothstep(-0.5, 0.0, local_pos.y), 1.0, step(0.5, UV.x)), grime);
+		float snowed = smoothstep(0.42, 0.5, thick);
+		ALBEDO = mix(ALBEDO, snow_color(thick), snowed);
+		ROUGHNESS = mix(ROUGHNESS, 0.9, snowed);
+		METALLIC *= 1.0 - snowed;
+	}
 }
