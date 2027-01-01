@@ -68,6 +68,9 @@ def number_plate(part, at):
     """A blank, as the sheriff kept the real one."""
     at = np.asarray(at, float)
     block(part, (0.31, 0.155, 0.006), at, PLATE, 0.002)
+    # Its face in small squares, so that it bends with the metal behind it.
+    xs, ys = np.meshgrid(np.linspace(-0.153, 0.153, 13), np.linspace(-0.0755, 0.0755, 7))
+    ribbon(part, at + np.stack([xs, ys, np.full(xs.shape, 0.0036)], -1), np.tile([0, 0, 1.0], xs.shape + (1,)), PLATE, False)
     for x in (-0.09, 0.09):
         disc(part, at + [x, 0.062, 0.003], [0, 0, 1], 0.006, 0.003, CHROME, 8)
 
