@@ -78,6 +78,7 @@ const TOO_SMALL := ["FrontBumper/Lamps", "MirrorL/PaintTrim", "MirrorR/PaintTrim
 ## Test hook: as if started with --photoreal=car.
 static var forced := false
 static var _meshes := {}     # model -> {name: ArrayMesh}
+static var _reading: Array[String] = []  # files, see prepare()
 static var _materials := {}  # [style, paint job or null] -> ShaderMaterial
 static var _lamp_material: ShaderMaterial
 static var _wheel_material: ShaderMaterial
@@ -288,26 +289,60 @@ static func _model(style: int) -> Dictionary:
 	return _meshes[model]
 
 
+## Starts reading the files of these body styles in the background, while
+## something else is being built. Call prepared() when the cars are done.
+static func prepare(styles: Array) -> void:
+	for style in styles:
+		if not BODIES.has(style) or _meshes.has(BODIES[style].model):
+			continue
+		for path in files_of(style):
+			if path not in _reading and ResourceLoader.load_threaded_request(path) == OK:
+				_reading.append(path)
+
+
+## Takes in what prepare() began; cars built since share it.
+static func prepared() -> void:
+	for path in _reading:
+		ResourceLoader.load_threaded_get(path)
+	_reading.clear()
+
+
+static func files_of(style: int) -> Array[String]:
+	var look: Dictionary = BODIES[style]
+	return ["%s%s.glb" % [FOLDER, look.model], "%s%s_normal.png" % [FOLDER, look.sheets], "%s%s_mask.png" % [FOLDER, look.sheets]]
+
+
 static func meshes_in(model: String) -> Dictionary:
-	var found := {}
+	var names: Array[String] = []
+	var shapes := []
 	var scene := (load(model) as PackedScene).instantiate()
 	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		found[str(node.name)] = _with_lods(node.mesh.surface_get_arrays(0))
+		names.append(str(node.name))
+		shapes.append(node.mesh.surface_get_arrays(0))
 	scene.free()
+	# Coarser versions take a while to work out, and need nothing of the
+	# graphics card, so every core can do some.
+	var lods: Array[Dictionary] = []
+	for i in shapes.size():
+		lods.append({})
+	var work := WorkerThreadPool.add_group_task(func(i: int) -> void: _find_lods(shapes[i], lods[i]), shapes.size(), -1, true, "Coarser car parts")
+	WorkerThreadPool.wait_for_group_task_completion(work)
+	var found := {}
+	for i in shapes.size():
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shapes[i], [], lods[i])
+		mesh.set_meta("lods", lods[i])
+		found[names[i]] = mesh
 	return found
 
 
-static func _with_lods(arrays: Array) -> ArrayMesh:
+## Adds to `lods` by how far off each may be, as a mesh takes them.
+static func _find_lods(arrays: Array, lods: Dictionary) -> void:
 	var maker := ImporterMesh.new()
 	maker.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	maker.generate_lods(25.0, 60.0, [])
-	var lods := {}
 	for i in maker.get_surface_lod_count(0):
 		lods[maker.get_surface_lod_size(0, i)] = maker.get_surface_lod_indices(0, i)
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
-	mesh.set_meta("lods", lods)
-	return mesh
 
 
 static func _wear(instance: MeshInstance3D, style: int, title: String, kinds: Array[int]) -> void:

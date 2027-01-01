@@ -9,6 +9,7 @@
 #include "crush_node.hpp"
 #include "engine_sound.hpp"
 #include "hill_rules_node.hpp"
+#include "ground_cover_node.hpp"
 #include "ground_map.hpp"
 #include "internet_link.hpp"
 #include "ray_mesh_node.hpp"
@@ -27,6 +28,7 @@ void initialize_demohill(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(dh::DHLapProgress);
     GDREGISTER_CLASS(dh::DHTrackPath);
     GDREGISTER_CLASS(dh::DHGroundMap);
+    GDREGISTER_CLASS(dh::DHGroundCover);
     GDREGISTER_CLASS(dh::DHVehicle);
     GDREGISTER_CLASS(dh::DHHillRules);
     GDREGISTER_CLASS(dh::DHSnapshotCodec);
