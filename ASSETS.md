@@ -74,17 +74,18 @@ Used only on the High preset. Scans were repacked by
 | `game/assets/photoreal/fair/signs/signs.jpg` | This project | Drawn by `scripts/build-signs.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/models/` | This project | Made by `scripts/photoreal/build-fair-models.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/walls/` | This project | Made by `scripts/photoreal/build-wall-panels.py` | CC-BY-SA 4.0 |
-| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, clothes, hair and skins below, put together by `scripts/photoreal/build-crowd.py` (clothes hung by `drape.py`) and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped). `far.webp` and `far_detail.webp` are pictures of them, taken by `bake-crowd-views.gd` and `pack-crowd-views.py` | CC0 1.0 |
+| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, shoes, glasses and skins below, put together by `scripts/photoreal/build-crowd.py` and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped). Their clothes, hair, beards, hats, poses, cups and phones are this project's (`tailor.py`, `crowd_hair.py`, `crowd_poses.py`, `crowd_cast.py`). `far_*.webp` are pictures of them, taken by `bake-crowd-views.gd` and `pack-crowd-views.py` | CC0 1.0 |
 
 What the people wear and are made of, all CC0 from the asset packs on the
 [MakeHuman community site](https://static.makehumancommunity.org/assets/assetpacks.html):
 
 | Part | Author | Source |
 | --- | --- | --- |
-| Base mesh, casual suits, work suit, shoes, hair, eyes, eyebrows, most skins | MakeHuman team | System assets pack |
-| Freckled skin | MargaretToigo | [node 1134](http://www.makehumancommunity.org/node/1134) |
-| Fisherman's sweater, wool trousers | MargaretToigo | [node 1187](http://www.makehumancommunity.org/node/1187), [node 1194](http://www.makehumancommunity.org/node/1194) |
-| Two bearded skins | jartur69 | [node 1508](http://www.makehumancommunity.org/node/1508), [node 1507](http://www.makehumancommunity.org/node/1507) |
+| Base mesh, shoes, eyes, eyebrows, most skins | MakeHuman team | System assets pack |
+| Bronze, freckled and ginger skins | MargaretToigo | [node 1130](http://www.makehumancommunity.org/node/1130), [node 1133](http://www.makehumancommunity.org/node/1133), [node 1134](http://www.makehumancommunity.org/node/1134), [node 1135](http://www.makehumancommunity.org/node/1135), [node 1136](http://www.makehumancommunity.org/node/1136), [node 1137](http://www.makehumancommunity.org/node/1137) |
+| Two bearded skins | jartur69 | [node 1507](http://www.makehumancommunity.org/node/1507), [node 1508](http://www.makehumancommunity.org/node/1508) |
+| Two darker women's skins | CutOff3D, OnlyTheGhosts | [node 3013](http://www.makehumancommunity.org/node/3013), [node 1579](http://www.makehumancommunity.org/node/1579) |
+| Glasses | Sagerfrog, adapted by spamrakuen | [node 3331](http://www.makehumancommunity.org/node/3331), [node 3332](http://www.makehumancommunity.org/node/3332), [node 3333](http://www.makehumancommunity.org/node/3333), [node 3334](http://www.makehumancommunity.org/node/3334) |
 
 They're made from sliders and resemble nobody in particular.
 
