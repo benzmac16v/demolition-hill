@@ -426,12 +426,7 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 	for title: String in places:
 		var at: Array[Transform3D] = []
 		at.assign(places[title])
-		var some := many("Back_" + title, PhotorealFair.model(title) if ResourceLoader.exists(PhotorealFair.FOLDER + "models/%s.glb" % title) else PhotorealFair.prop(title), at)
-		if title == "lot_lamp" and lamps > 0.0:
-			some.multimesh.mesh = some.multimesh.mesh.duplicate()
-			for i in some.multimesh.mesh.get_surface_count():
-				if PhotorealFair.made_of(some.multimesh.mesh, i) == "tent_lamp":
-					some.multimesh.mesh.surface_set_material(i, _lamp(Color(1.0, 0.72, 0.4), 9.0 * lamps))
+		var some := stock("Back_" + title, title, at, lamps)
 		# Small things are gone in the grass long before trailers are.
 		some.visibility_range_end = 260.0 if title in ["box_trailer", "toilet"] else 130.0
 		fair.add_child(some)
@@ -455,6 +450,17 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 	runs.visibility_range_end = 60.0
 	runs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fair.add_child(runs)
+
+
+## Any number of one model or scanned prop; `lamps` lights the work lamps.
+static func stock(node_name: String, title: String, at: Array[Transform3D], lamps: float) -> MultiMeshInstance3D:
+	var some := many(node_name, PhotorealFair.model(title) if ResourceLoader.exists(PhotorealFair.FOLDER + "models/%s.glb" % title) else PhotorealFair.prop(title), at)
+	if title == "lot_lamp" and lamps > 0.0:
+		some.multimesh.mesh = some.multimesh.mesh.duplicate()
+		for i in some.multimesh.mesh.get_surface_count():
+			if PhotorealFair.made_of(some.multimesh.mesh, i) == "tent_lamp":
+				some.multimesh.mesh.surface_set_material(i, _lamp(Color(1.0, 0.72, 0.4), 9.0 * lamps))
+	return some
 
 
 ## One laying out of a lot, as [thing, where] each: as it's written down or the

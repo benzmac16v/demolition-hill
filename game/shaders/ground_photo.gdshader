@@ -25,6 +25,11 @@ uniform vec3 bare_tint = vec3(1.0);
 uniform float worn = 0.3;
 uniform bool use_edge_mask = false;
 uniform float field_radius = 0.0;
+// Where the infield has been driven, walked and stood on (PhotorealInfield): r
+// how bare, g how deep wheels have sunk, b how long water stands. plan_box: its
+// corner and one over its size; 0: there's none.
+uniform sampler2D plan : filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform vec4 plan_box = vec4(0.0);
 // It does its own haze, like terrain_ground.gdshader: the engine would lay the
 // lamplit air of the fair over it as far as the hills.
 uniform vec3 fog_color : source_color = vec3(0.035, 0.04, 0.05);
@@ -50,7 +55,23 @@ void fragment() {
 	float path = texture(macro_noise, at * 0.0045 + vec2(0.7, 0.1)).r;
 	wear += smoothstep(0.035, 0.008, abs(path - 0.5)) * 0.42;
 	if (use_edge_mask) {
-		wear += smoothstep(0.82, 1.0, UV.x) * 0.75;
+		wear += smoothstep(4.5, 0.3, (1.0 - UV.x) * 40.0 + (small - 0.5) * 5.0) * 0.5;
+	}
+	// The plan, and how the ground slopes in its ruts.
+	vec3 used = vec3(0.0);
+	vec2 sunk = vec2(0.0);
+	vec2 on = (at - plan_box.xy) * plan_box.zw;
+	if (plan_box.z > 0.0 && all(greaterThan(on, vec2(0.0))) && all(lessThan(on, vec2(1.0)))) {
+		vec2 px = dx * plan_box.zw;
+		vec2 py = dy * plan_box.zw;
+		used = textureGrad(plan, on, px, py).rgb;
+		if (used.g + used.r > 0.01 && length(VERTEX) < 60.0) {
+			const float STEP = 0.14;
+			sunk = (vec2(textureGrad(plan, on + vec2(STEP, 0.0) * plan_box.zw, px, py).g - textureGrad(plan, on - vec2(STEP, 0.0) * plan_box.zw, px, py).g,
+					textureGrad(plan, on + vec2(0.0, STEP) * plan_box.zw, px, py).g - textureGrad(plan, on - vec2(0.0, STEP) * plan_box.zw, px, py).g)) / (STEP * 2.0) * -0.11;
+		}
+		// Crumbling, not cut with a knife.
+		wear += used.r * mix(0.55, 1.15, smoothstep(0.3, 0.7, small * 0.5 + texture(macro_noise, at * 0.9).r * 0.5)) + used.g * 0.5;
 	}
 	if (field_radius > 0.0) {
 		float out_there = smoothstep(field_radius * 0.8, field_radius * 1.3, length(at) + (macro - 0.5) * 60.0);
@@ -102,6 +123,14 @@ void fragment() {
 	vec2 rise = vec2(texture(macro_noise, (at + vec2(step_by, 0.0)) * 0.24).r, texture(macro_noise, (at + vec2(0.0, step_by)) * 0.24).r) - tussock;
 	albedo *= mix(mix(0.68, 1.2, smoothstep(0.3, 0.7, tussock)), 1.0, bare);
 	vec2 slope = soil.slope + rise / step_by * 0.5 * (1.0 - bare);
+	slope += sunk;
+	// Ruts are damp at the bottom, and the deepest hold water after a dry week.
+	float damp = smoothstep(0.35, 0.9, used.g) * 0.5 + smoothstep(0.02, 0.3, used.b) * 0.5;
+	albedo *= mix(vec3(1.0), vec3(0.52, 0.47, 0.43), clamp(damp, 0.0, 1.0));
+	float water = smoothstep(mix(0.62, 0.3, dh_wet), mix(0.72, 0.42, dh_wet), used.b + (0.5 - soil.height) * 0.25);
+	roughness = mix(roughness, mix(0.55, 0.06, water), max(water, damp * 0.5));
+	albedo = mix(albedo, vec3(0.05, 0.035, 0.023), water * 0.75);
+	slope *= 1.0 - water * 0.97;
 	if (dh_wet > 0.0) {
 		// Soaked, with puddles in the hollows of what's bare.
 		float lie = soil.height * 0.35 + small * 0.55 + middling * 0.4;
@@ -117,7 +146,7 @@ void fragment() {
 	ALBEDO = albedo;
 	EMISSION = spilled(albedo, normal, world_pos, 0.3);
 	ROUGHNESS = roughness;
-	SPECULAR = mix(0.2, 0.5, dh_wet * bare);
+	SPECULAR = mix(0.2, 0.5, max(dh_wet * bare, water));
 	AO = mix(0.5, 1.0, smoothstep(0.05, 0.6, soil.height));
 	AO_LIGHT_AFFECT = 0.25;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);

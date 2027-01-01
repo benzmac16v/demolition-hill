@@ -31,6 +31,8 @@ var weather := Conditions.Weather.CLEAR
 var _look := {}
 var _track: RaceTrack
 var _wheel: Node3D
+## The photoreal trial's, where there is an infield.
+var _infield: PhotorealInfield
 var _bulb_material: ShaderMaterial
 var _gondolas: Array[MultiMeshInstance3D] = []
 
@@ -81,6 +83,8 @@ func _ready() -> void:
 	_build_ferris_wheel()
 	if PhotorealFair.on():
 		PhotorealFair.set_winter(_snowy())
+		if _infield != null:
+			_infield.furnish(self, _look.lamps if _light_budget() >= 16 else 0.0)
 		_build_clutter()
 		if daytime == Conditions.Daytime.NIGHT:
 			_spare_the_lamps()
@@ -295,11 +299,13 @@ func _build_infield() -> void:
 					# UV.x: 1 at the track's edge, where the grass wears away.
 					st.set_uv(Vector2(1.0 - clampf(depths[k] / 40.0, 0.0, 1.0), 0.0))
 					st.add_vertex(corners[k])
+	if any and (Photoreal.on("ground") or PhotorealFair.on()):
+		_infield = PhotorealInfield.of(_track, _snowy())
 	if Photoreal.on("ground") and _light_budget() >= 16:
 		var cover := PhotoCover.new()
 		cover.name = "Grass"
 		add_child(cover)
-		cover.build(_track, _snowy())
+		cover.build(_track, _snowy(), _infield)
 	if not any:
 		return  # an arena has no infield
 	st.generate_tangents()
@@ -307,6 +313,8 @@ func _build_infield() -> void:
 	mesh.name = "Infield"
 	mesh.mesh = st.commit()
 	mesh.material_override = SurfaceMaterials.fairground(true) if _snowy() else SurfaceMaterials.infield()
+	if Photoreal.on("ground"):
+		_infield.show_on(mesh.material_override)
 	add_child(mesh)
 	if _light_budget() >= 16 and not _snowy() and not Photoreal.on("ground"):  # not on the Low and Deck presets
 		var grass := InfieldGrass.new()
@@ -709,7 +717,37 @@ func _build_tyre_stacks() -> void:
 			# its rubber is dark already: this is what lifts it to white paint.
 			multimesh.set_instance_transform(i, multimesh.get_instance_transform(i).translated_local(Vector3.DOWN * 0.1).scaled_local(Vector3(1.0, 0.87, 1.0)))
 			multimesh.set_instance_color(i, Color(11.0, 10.5, 9.5) if multimesh.get_instance_color(i).r > 0.2 else Color.WHITE)
+		_knock_about(multimesh, rng)
 	_add_along_lap("TyreStacks", multimesh, material, 180.0)
+
+
+## Nobody has put the stacks back in line for years: some are short of a tyre
+## or two, which lie beside them or lean on the wall.
+func _knock_about(tyres: MultiMesh, rng: RandomNumberGenerator) -> void:
+	for i in range(0, tyres.instance_count, 3):
+		var at := tyres.get_instance_transform(i).origin
+		var coords := _track.track_coords(at)
+		var side := signf(coords.y)
+		var out := (_track.point_at(coords.x, side * (absf(coords.y) + 1.0)) - _track.point_at(coords.x, side * absf(coords.y))).normalized()
+		var along := out.cross(Vector3.UP)
+		var moved := along * rng.randf_range(-1.5, 1.5) + out * rng.randf_range(-0.1, 0.35)
+		var left := 3 - int(rng.randf() < 0.45) - int(rng.randf() < 0.3)
+		for k in 3:
+			var place := tyres.get_instance_transform(i + k)
+			place.origin += moved
+			if k >= left:
+				var beside := at + moved + along * rng.randf_range(0.75, 1.3) * (1.0 if k == 1 else -1.0)
+				if rng.randf() < 0.5:
+					place.origin = Vector3(beside.x, at.y, beside.z) + out * rng.randf_range(0.0, 0.5)
+				else:
+					# On its tread, its top against the wall.
+					var lean := rng.randf_range(0.2, 0.3)
+					var radius := tyres.mesh.get_aabb().size.x * 0.5
+					var axis := out * cos(lean) + Vector3.UP * sin(lean)
+					place.basis = Basis(along, axis, along.cross(axis))
+					var wall := _track.track_width * 0.5 + _track.wall_thickness
+					place.origin = _track.point_at(coords.x, side * (wall + 0.03 + radius * sin(lean))) + along * along.dot(beside - at) + Vector3.UP * (radius * cos(lean) - 0.02)
+			tyres.set_instance_transform(i + k, place)
 
 
 static func _tyre_mesh() -> TorusMesh:
