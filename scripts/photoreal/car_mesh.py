@@ -374,7 +374,7 @@ def build_side():
     bottom = np.stack([zs, S.bottom(np.clip(zs, -S.END, S.END))], 1)
     pts = []
     zr = zs[::-1]
-    steps = S.STRIP
+    steps = [s for s in S.STRIP if abs(s) < S.U_END]      # past the end: no step there
     marks = np.sort(np.concatenate([zr, [s - 1e-4 for s in steps], [s + 1e-4 for s in steps]]))[::-1]
     for u in marks:
         z = float(np.clip(u, -S.END, S.END))
@@ -417,11 +417,16 @@ def build_side():
     lines += [(gap, False) for gap in gaps]
     lines += [(np.array([[u, S.bottom(S.END) + 0.02 + 0.045 * i] for i in range(14)]), False) for u in (-S.U_END + 0.012, -S.END + S.ROUND, S.END - S.ROUND, S.U_END - 0.012)]
 
+    cuts = [spaced(cut, 0.05, True) for cut in S.side_cuts()]
+    lines += [(cut, True) for cut in cuts]
+
     def sort(m):
         gap = np.interp(m[:, 1], rear_line[:, 1], rear_line[:, 0])
         cut = S.arch_reach(m[:, 0], m[:, 1]) < 0
         name = np.where(m[:, 0] < S.DOOR_FRONT, "WingF", np.where(m[:, 0] > gap, "WingR", np.where(m[:, 0] < (S.DOOR_MIDDLE if S.DOOR_MIDDLE is not None else 9.0), "Body.front", "Body.rear"))).astype(object)
         name[cut] = ""
+        for hole in cuts:
+            name[inside(m, hole)] = ""
         return name
     # Rows that follow the crease, closest where the side curves most: a grid
     # that cut across it would make its highlight ragged.
@@ -510,11 +515,12 @@ def build_ends(tail=True):
         left = rightside[::-1] * [-1, 1]
         low = np.stack([np.linspace(-edge[0, 0], edge[0, 0], 26)[1:-1], np.full(24, edge[0, 1])], 1)
         outline = np.concatenate([rightside, lid, left, low])
-        loops = [(spaced(o, 0.06, True), True) for o in openings]
+        cuts = [spaced(o, 0.06, True) for o in S.face_cuts(end)]
+        loops = [(spaced(o, 0.06, True), True) for o in openings] + [(cut, True) for cut in cuts]
 
         def sort(m):
             keep = np.ones(len(m), bool)
-            for o in openings:
+            for o in [*openings, *cuts]:
                 keep &= ~inside(m, np.asarray(o))
             return np.where(keep, "Body", "")
         skin(name, S.face(end), outline, loops, toward(end), sort)
@@ -531,7 +537,7 @@ def build_ends(tail=True):
             back = p - [0, 0, end * depth]
             ribbon(parts["Body"], np.array([p, back]), np.array([inward, inward]), BLACK)
             # Chrome frame standing a little proud, except round mere slots.
-            if np.ptp(p[:, 1]) > 0.1:
+            if np.ptp(p[:, 1]) > 0.1 and S.CHROMED:
                 sweep(parts["Fittings"], p + inward * 0.004, n, [[-0.02, -0.011], [0.004, -0.011], [0.010, -0.006], [0.010, 0.006], [0.004, 0.011], [-0.02, 0.011]], CHROME, True)
             lo, hi = loop.min(0), loop.max(0)
             gx, gy = np.meshgrid(np.linspace(lo[0], hi[0], 25 if end < 0 else 9), np.linspace(lo[1], hi[1], 4), indexing="ij")
@@ -558,6 +564,7 @@ def inward_of(p, n):
 
 
 def build_cab():
+    trim = CHROME if S.CHROMED else RUBBER
     top_y = S.cab_y(S.ROOF_AT)
     fs = np.linspace(S.CAB_FOOT, S.ROOF_AT, 12)
     front, back = S.cab_side_range(fs)
@@ -580,17 +587,17 @@ def build_cab():
         into = inward_of(p, n)
         reveal(part, p, n, 0.034, into, RUBBER)
         # Bright moulding round the glass, with the rubber channel inside it.
-        sweep(part, p - into * 0.007, n, [[-0.002, -0.0065], [0.004, -0.0065], [0.0065, 0.0], [0.004, 0.0065], [-0.002, 0.0065]], CHROME, True)
+        sweep(part, p - into * 0.007, n, [[-0.002, -0.0065], [0.004, -0.0065], [0.0065, 0.0], [0.004, 0.0065], [-0.002, 0.0065]], trim, True)
     # Drip rail along the edge of the roof, down both screen pillars.
     zs = np.linspace(front[-1] + 0.01, back[-1] - 0.01, 22)
     line = np.concatenate([np.stack([front[2:] + 0.012, ys[2:]], 1)[:-1], np.stack([zs, np.full(22, top_y - 0.004)], 1), np.stack([back[2:] - 0.012, ys[2:]], 1)[::-1][1:]])
     p, n = outline_on(S.cab_side, line, right)
-    sweep(part, p, n, [[-0.003, -0.006], [0.011, -0.006], [0.014, 0.0], [0.011, 0.005], [-0.003, 0.006]], CHROME)
+    sweep(part, p, n, np.array([[-0.003, -0.006], [0.011, -0.006], [0.014, 0.0], [0.011, 0.005], [-0.003, 0.006]]) * [S.RAIL, 1.0], trim)
     # Moulding where the cab meets the body, over the join.
     zs = np.linspace(front[0] + 0.02, min(back[0] - 0.03, S.BELT_ENDS), 30)
     line = np.stack([zs, np.full(30, S.cab_y(0.028))], 1)
     p, n = outline_on(S.cab_side, line, right)
-    sweep(part, p, n, [[-0.004, -0.009], [0.004, -0.009], [0.008, -0.004], [0.008, 0.005], [0.003, 0.009], [-0.004, 0.009]], CHROME)
+    sweep(part, p, n, [[-0.004, -0.009], [0.004, -0.009], [0.008, -0.004], [0.008, 0.005], [0.003, 0.009], [-0.004, 0.009]], trim)
     for end, chart in ((-1, "front_glass"), (1, "rear_glass")):
         edge = S.cab_half(fs) - 0.55 * S.PILLAR
         xs = np.linspace(-edge[-1], edge[-1], 25)[1:-1]
@@ -604,7 +611,7 @@ def build_cab():
         p, n = outline_on(S.cab_glass(end), hole, toward(end))
         into = inward_of(p, n)
         reveal(parts["Cabin"], p, n, 0.03, into, RUBBER)
-        sweep(parts["Cabin"], p - into * 0.010, n, [[-0.002, -0.011], [0.004, -0.011], [0.008, -0.003], [0.008, 0.004], [0.003, 0.011], [-0.002, 0.011]], CHROME, True)
+        sweep(parts["Cabin"], p - into * 0.010, n, [[-0.002, -0.011], [0.004, -0.011], [0.008, -0.003], [0.008, 0.004], [0.003, 0.011], [-0.002, 0.011]], trim, True)
         if end > 0 and S.TRUNK_FRONT < S.END:
             # What's left of the high shelf behind the seat.
             shelf = np.linspace(-0.72, 0.72, 9)

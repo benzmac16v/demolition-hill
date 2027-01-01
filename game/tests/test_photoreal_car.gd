@@ -77,6 +77,15 @@ func test_photoreal_car_has_every_part_that_can_come_off() -> void:
 		assert_true(car.get_node_or_null("Details/Lamps") != null, "%s: no lamps" % title)
 
 
+func test_photoreal_car_later_styles_right_mirror_comes_off_on_the_right() -> void:
+	for style: int in [CarBodyBuilder.Style.WEDGE, CarBodyBuilder.Style.ECONOBOX, CarBodyBuilder.Style.COMPACT, CarBodyBuilder.Style.MINIVAN, CarBodyBuilder.Style.SUV, CarBodyBuilder.Style.FLEET, CarBodyBuilder.Style.CRUISER, CarBodyBuilder.Style.MIDSIZE]:
+		var car := _car(style)
+		await physics_frames(2)
+
+		var mirror := car.get_node_or_null("Details/MirrorR") as Node3D
+		assert_true(mirror != null and mirror.get_meta("loose_zone") == Car.Zone.RIGHT, "%s: no mirror to lose on the right" % CarBodyBuilder.style_name(style))
+
+
 func test_photoreal_car_hit_dents_and_keeps_its_coarser_versions() -> void:
 	for style: int in _styles():
 		# Arrange
