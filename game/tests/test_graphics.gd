@@ -72,6 +72,26 @@ func test_wear_map_position_track_centre_maps_to_map_centre_column() -> void:
 	cleanup()
 
 
+func test_where_asked_again_after_the_car_moved_returns_the_new_place() -> void:
+	# Arrange
+	var track := _track()
+	var body := Node3D.new()
+	spawn(body)
+	body.global_position = track.to_global(track.point_at(10.0, 1.0))
+	track.where(body)
+	var same := track.where(body)
+
+	# Act
+	body.global_position = track.to_global(track.point_at(14.0, -2.0))
+	var moved := track.where(body)
+
+	# Assert
+	assert_almost(same.x, 10.0, "asked twice in one place", 1e-3)
+	assert_almost(moved.x, 14.0, "along the lap after moving", 1e-3)
+	assert_almost(moved.y, -2.0, "across the track after moving", 1e-3)
+	cleanup()
+
+
 func test_panorama_direction_horizon_centre_points_forward() -> void:
 	# Arrange / Act
 	var direction: Vector3 = FAIR_DRESSING.panorama_direction(Vector2(0.0, 0.5))
