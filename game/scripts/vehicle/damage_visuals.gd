@@ -61,8 +61,8 @@ var _smoke: GPUParticles3D
 var _hit := false
 ## Seconds until the drawn dents are fitted to the metal's, or 0 for no need.
 var _fit_in := 0.0
-## Engine and radiator health and alive, as last shown by smoke and steam.
-var _shown_health := Vector3(-1.0, -1.0, -1.0)
+## Engine, radiator and front health and alive, as last shown by smoke and steam.
+var _shown_health := Vector4(-1.0, -1.0, -1.0, -1.0)
 var _steam: GPUParticles3D
 var _smoke_material: ParticleProcessMaterial
 var _base_paint := Color.WHITE
@@ -84,9 +84,15 @@ func _ready() -> void:
 			if instance is CabInterior:
 				entry.give = (instance as CabInterior).give()
 			_meshes.append(entry)
-	_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 48, 2.6)
+	if Photoreal.on("dust"):
+		_smoke = PhotoPlume.smoke(hood_point, CLEAR_OF_SMOKE)
+		_steam = PhotoPlume.steam(hood_point, CLEAR_OF_SMOKE)
+		add_child(_smoke)
+		add_child(_steam)
+	else:
+		_smoke = _make_particles(Color(0.35, 0.35, 0.35, 0.6), 48, 2.6)
+		_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 32, 1.2)
 	_smoke_material = _smoke.process_material
-	_steam = _make_particles(Color(0.95, 0.95, 0.95, 0.5), 32, 1.2)
 	_car.impacted.connect(_on_impacted)
 	_car.destroyed.connect(_refresh_effects)
 
@@ -436,17 +442,28 @@ func _make_particles(color: Color, amount: int, lifetime: float) -> GPUParticles
 func _refresh_effects() -> void:
 	var engine := _car.get_zone_health(ZONE_ENGINE)
 	var alive := _car.is_alive()
-	var now := Vector3(engine, _car.get_zone_health(ZONE_RADIATOR), 1.0 if alive else 0.0)
+	var radiator := _car.get_zone_health(ZONE_RADIATOR)
+	var front := _car.get_zone_health(ZONE_FRONT)
+	var now := Vector4(engine, radiator, front, 1.0 if alive else 0.0)
 	if now == _shown_health:
 		return
 	_shown_health = now
-	_smoke.emitting = engine < 60.0 or not alive
-	if _smoke.emitting:
+	var smokes := engine < 60.0 or not alive
+	if not _smoke is PhotoPlume:
+		_smoke.emitting = smokes
+		_steam.emitting = alive and radiator <= 0.0
+	else:
+		(_steam as PhotoPlume).flow = PhotoPlume.steam_flow(radiator, front) if alive else 0.0
+		(_smoke as PhotoPlume).flow = 0.0
+	if smokes:
 		var darkness := clampf(1.0 - engine / 60.0, 0.0, 1.0)
 		var grey := lerpf(0.45, 0.08, darkness if alive else 1.0)
 		_smoke_material.color = Color(grey, grey, grey, 0.55 + 0.3 * darkness)
-		_smoke.amount_ratio = 1.0 if not alive else clampf(0.3 + darkness, 0.3, 1.0)
-	_steam.emitting = alive and _car.get_zone_health(ZONE_RADIATOR) <= 0.0
+		var share := 1.0 if not alive else clampf(0.3 + darkness, 0.3, 1.0)
+		if _smoke is PhotoPlume:
+			(_smoke as PhotoPlume).flow = share
+		else:
+			_smoke.amount_ratio = share
 
 
 func _refresh_paint() -> void:
