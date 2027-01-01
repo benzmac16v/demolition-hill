@@ -276,7 +276,7 @@ func test_parked_cars_each_drawn_near_and_far() -> void:
 		if String(node.name).ends_with("_far"):
 			far += node.multimesh.instance_count
 			assert_true(node.visibility_range_end > PhotorealFairground.CAR_SWAP * 2.0, "%s gone too soon" % node.name)
-		else:
+		elif not String(node.name).ends_with("_under"):  # the shade beneath them all
 			near += node.multimesh.instance_count
 			assert_true(node.visibility_range_end >= PhotorealFairground.CAR_SWAP, "%s gone before its cars have swapped" % node.name)
 	assert_true(near == 40 and far == 40, "40 cars, but %d near and %d far" % [near, far])

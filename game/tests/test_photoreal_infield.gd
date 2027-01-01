@@ -63,6 +63,39 @@ func test_infield_trucks_do_not_stand_in_each_other() -> void:
 				assert_true(nearest > 2.0, "layout %d: two trucks %.1f m apart" % [layout, nearest])
 
 
+func test_service_trucks_dressed_wear_the_derby_cars_maps() -> void:
+	for title: String in PhotorealFair.SERVICE:
+		for level: String in ["", "_far"]:
+			var mesh := PhotorealFair.model(title + level)
+			for i in mesh.get_surface_count():
+				var material := mesh.surface_get_material(i) as ShaderMaterial
+				assert_true(material.shader.resource_path.get_file().begins_with("service_"), "%s%s is dressed as a spectator's car" % [title, level])
+				if not material.shader.resource_path.contains("glass"):
+					for map: String in PhotorealCar.MAPS:
+						assert_true(material.get_shader_parameter(map) is Texture2D, "%s%s has no %s" % [title, level, map])
+
+
+func test_service_trucks_side_by_side_have_cabs_of_their_own() -> void:
+	var panes := {}
+	for title: String in PhotorealFair.SERVICE:
+		var mesh := PhotorealFair.model(title)
+		var glass := AABB()
+		for point: Vector3 in mesh.surface_get_arrays(mesh.get_surface_count() - 1)[Mesh.ARRAY_VERTEX]:
+			glass = AABB(point, Vector3.ZERO) if glass.size == Vector3.ZERO and glass.position == Vector3.ZERO else glass.expand(point)
+		panes[glass.size.snapped(Vector3.ONE * 0.02)] = title
+		var box := mesh.get_aabb()
+		assert_true(absf(box.position.y) < 0.02, "a %s stands %.2f m off the ground" % [title, box.position.y])
+	assert_true(panes.size() == PhotorealFair.SERVICE.size(), "two trucks share a cab")
+
+
+func test_parked_cars_all_have_shade_under_them() -> void:
+	var fair: Node3D = spawn(Node3D.new())
+	var rng := RandomNumberGenerator.new()
+	var cars: Array[Array] = [["saloon", Transform3D.IDENTITY, Color.WHITE], ["pickup", Transform3D(Basis.IDENTITY, Vector3(9.0, 0.0, 0.0)), Color.WHITE]]
+	PhotorealFairground.park(fair, "Two", cars, rng)
+	assert_true((fair.get_node("Two_under") as MultiMeshInstance3D).multimesh.instance_count == 2, "no shade under parked cars")
+
+
 func test_arena_without_an_infield_stays_empty() -> void:
 	var infield := PhotorealInfield.of(_track(RaceTrack.Layout.ARENA))
 	assert_true(infield.yards.is_empty() and infield.things.is_empty(), "things in the arena")
