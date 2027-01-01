@@ -32,6 +32,8 @@ const BODIES := {
 		"two_tone": 0.0, "cab_sheet": Vector4(955, 3195, 4096, 4000), "small_sheet": Vector4(0, 2048, 1300, 2600), "small_scale": 0.4},
 	CarBodyBuilder.Style.WEDGE: {"model": "wedge", "sheets": "wedge", "joints": Vector4(-0.83, -0.696, 0.69, 0.69), "heights": Vector4(0.44, 0.70, -1.275, 1.275),
 		"door_number": -0.02, "roof_number": 0.36, "bumper": -0.235, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.70},
+	CarBodyBuilder.Style.ECONOBOX: {"model": "econobox", "sheets": "econobox", "joints": Vector4(-0.993, -0.892, 0.183, 1.135), "heights": Vector4(0.39, 0.74, -1.25, 1.25),
+		"door_number": -0.34, "roof_number": 0.32, "bumper": -0.235, "wheel": "WheelPlastic", "stripes": 0.0, "lid": 0.672},
 	TRUCK: {"model": "truck", "sheets": "truck", "joints": Vector4(-1.545, -1.345, 0.150, 0.376), "heights": Vector4(0.40, 1.19, -1.75, 1.75),
 		"wheel": "WheelSteel", "stripes": 0.0,
 		"cab_sheet": Vector4(1395, 995, 2895, 1675), "small_sheet": Vector4(2525, 0, 4096, 822), "small_scale": 0.73},
