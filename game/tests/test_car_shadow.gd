@@ -6,10 +6,11 @@ const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 const ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
-func _sedan(photoreal := true) -> Car:
+func _sedan(photoreal := true, accessories: Array = []) -> Car:
 	PhotorealCar.forced = photoreal
 	var car: Car = SEDAN.instantiate()
 	car.body_style = CarBodyBuilder.Style.SEDAN
+	car.accessories = accessories
 	car.audio_enabled = false
 	car.show_damage = true
 	car.freeze = true
@@ -44,6 +45,21 @@ func _assert_fits(car: Car) -> void:
 
 func test_car_shadow_covers_what_the_panels_did() -> void:
 	_assert_fits(_sedan())
+
+
+func test_car_shadow_every_extra_from_the_shop_is_covered() -> void:
+	for extra in AccessoryCatalog.count():
+		# Act
+		var car := _sedan(true, [extra])
+
+		# Assert
+		var casting := AABB()
+		for entry in (car.get_node("DamageVisuals") as DamageVisuals)._meshes:
+			if entry.instance.has_meta(CarShadow.CASTS_FOR):
+				casting = casting.merge(entry.to_car * entry.instance.mesh.get_aabb())
+		var shape := _shape(car)
+		assert_true((shape.position - casting.position).length() < 0.05 and (shape.end - casting.end).length() < 0.05, "%s: shadow %s of %s" % [AccessoryCatalog.recipe(extra).name, shape, casting])
+		car.free()
 
 
 func test_car_shadow_dented_nose_shortens_the_shadow() -> void:
