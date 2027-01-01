@@ -11,14 +11,15 @@ colours' alpha (see STUFF and parked_car.gdshader).
 Axes as in fairkit: Y up, the nose toward -Z, metres.
 """
 import math
+import random
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 import fairkit
-from fairkit import add, bar, box, finish, ring, tube, turned
+from fairkit import TURN, add, bar, box, finish, ring, tube, turned
 
 STUFF = ["paint", "black", "tyre", "bright", "alloy", "lamp", "amber", "red", "white", "seat", "plate", "gap", "bed", "pane", "lining", "stripe"]
 
@@ -488,6 +489,7 @@ class Car:
     def inside(self):
         half, floor, z0, z1 = self.tub
         wide = 0.5
+        up = max(0.0, self.belt - 1.055)  # who sits in a truck sits higher
         # Dashboard, wheel, seats.
         box((half * 2, 0.24, 0.32), (0, self.belt - 0.13, z0 + 0.12), "black", bevel=0.05, segments=3)
         ring((-0.36, self.belt - 0.03, z0 + 0.42), 0.18, 0.014, "black", axis="Z", around=24, sides=6)
@@ -497,10 +499,10 @@ class Car:
         for k, z in enumerate(rows):
             seats = [(-0.36, wide), (0.36, wide)] if k == 0 and not self.bed else [(0.0, half * 2 - 0.16)]
             for x, w in seats:
-                box((w, 0.17, 0.5), (x, 0.52, z - 0.28), "seat", bevel=0.05, segments=3)
-                box((w, 0.56, 0.15), (x, 0.82, z + 0.03), "seat", turn=(-14, 0, 0), bevel=0.055, segments=3)
+                box((w, 0.17, 0.5), (x, 0.52 + up, z - 0.28), "seat", bevel=0.05, segments=3)
+                box((w, 0.56, 0.15), (x, 0.82 + up, z + 0.03), "seat", turn=(-14, 0, 0), bevel=0.055, segments=3)
             for x in (-0.36, 0.36):
-                box((0.25, 0.15, 0.09), (x, 1.15, z + 0.13), "seat", turn=(-14, 0, 0), bevel=0.035, segments=3)
+                box((0.25, 0.15, 0.09), (x, 1.15 + up, z + 0.13), "seat", turn=(-14, 0, 0), bevel=0.035, segments=3)
         if not self.bed and self.tail - rows[-1] > 0.35:
             box((half * 2, 0.03, self.tail - rows[-1] - 0.12), (0, self.belt - 0.06, (self.tail + rows[-1]) / 2 + 0.06), "lining")
         box((0.2, 0.055, 0.03), (0, self.roof - 0.09, self.roof0 + 0.12), "black", bevel=0.01, segments=2)
@@ -611,6 +613,11 @@ class Car:
             count = 2 if self.lamp[2] == "pair" else 1
             for k in range(count):
                 cx = s * (x + (k - (count - 1) / 2) * w / count)
+                if self.lamp[2] == "round":
+                    p = self.end_at(-1, cx, y)
+                    for r, out, mat in ((w * 0.47, 0.02, "bright"), (w * 0.4, 0.03, "lamp")):
+                        tube((p.x, p.y, p.z + 0.03), (p.x, p.y, p.z - out), r, mat, radius2=r * 0.94, sides=24)
+                    continue
                 self.on_end(-1, cx, y, w / count - 0.022, high - 0.022, 0.02, "lamp", bevel=0.014)
             self.on_end(-1, s * (x + w / 2 + 0.035), y, 0.06, high, 0.012, "amber", bevel=0.01)
         if self.grille == "bars":
@@ -687,7 +694,41 @@ class Car:
         self.extras()
         if self.fitted:
             self.fitted(self, True)
+            self.knock_about()
         finish(out / ("parked_%s.glb" % self.name), ao=0.5, stuff=STUFF, least={"paint": 0.5, "glass": 1.0, "bright": 0.6, "lamp": 0.7, "seat": 0.35, "lining": 0.3})
+
+    def knock_about(self):
+        """Dents in the flanks, the corners and the tail, in whatever's there:
+        trim goes in with the sheet metal it's on."""
+        rng = random.Random(self.name)
+        dents = []
+        for k in range(11):
+            s, way = rng.choice((-1, 1)), rng.choice((-1, 1))
+            if k < 8:
+                at, push = (s * self.half, rng.uniform(0.5, 1.25), rng.uniform(self.front + 0.2, self.back - 0.1)), (-s, rng.uniform(-0.3, 0.1), 0)
+            else:
+                at, push = (s * rng.uniform(0.3, self.half), rng.uniform(0.5, 0.85), self.front if way < 0 else self.back), (0, -0.2, -way)
+            dents.append((TURN.to_3x3() @ Vector(at), (TURN.to_3x3() @ Vector(push)).normalized() * rng.uniform(0.018, 0.05), rng.uniform(0.16, 0.4)))
+        for thing in fairkit.parts:
+            mesh = thing.data
+            if mesh.materials[0].name in ("glass", "tyre", "seat", "lining"):
+                continue
+            normals = [Vector(n.vector) for n in mesh.corner_normals] if mesh.has_custom_normals else None
+            turns = [Matrix.Identity(3) for _ in mesh.vertices] if normals else None
+            for i, v in enumerate(mesh.vertices):
+                start = v.co.copy()
+                for at, push, radius in dents:
+                    off = start - at
+                    near = off.length / radius
+                    if near >= 1.0:
+                        continue
+                    v.co += push * (1 - near * near) ** 2
+                    if turns:
+                        slope = off * (-4 * (1 - near * near) / radius ** 2)
+                        turns[i] += Matrix([[push[a] * slope[b] for b in range(3)] for a in range(3)])
+            if normals:
+                # Light has to run into the dent as well.
+                mesh.normals_split_custom_set([(turns[loop.vertex_index].inverted_safe().transposed() @ n).normalized() for loop, n in zip(mesh.loops, normals)])
 
     def build_far(self, out):
         """Across the lot: the same outline in a tenth of the triangles."""
@@ -721,14 +762,14 @@ def beacons(y, z, half, lens, rich):
 
 def wrecker(car, rich):
     """Lockers either side of a deck, and an A-shaped boom with its winch."""
-    z0, z1, half = 0.66, car.back + 0.02, car.half + 0.07
+    z0, z1, half = car.tail + 0.46, car.back + 0.02, car.half + 0.07
     fine = 0.012 if rich else 0.0
     box((2 * half - 0.1, 0.1, z1 - z0), (0, 1.0, (z0 + z1) / 2), "bed", bevel=fine, cut=0.4 if rich else 0.0, dirt=0.8)
     axle, arch = car.axles[1], car.arch + 0.05
     for s in (-1, 1):
         # Lockers before and behind the wheel, and along over it.
         for a, b, low in ((z0, axle - arch, 0.52), (axle + arch, z1, 0.55), (axle - arch, axle + arch, 1.0)):
-            box((0.34, 1.32 - low, b - a), (s * (half - 0.17), (1.32 + low) / 2, (a + b) / 2), "paint", bevel=fine, segments=2, dirt=car.mud)
+            box((0.34, 1.32 - low, b - a), (s * (half - 0.17), (1.32 + low) / 2, (a + b) / 2), "paint", bevel=fine, segments=2, cut=0.16 if rich else 0.0, dirt=car.mud)
             if rich and low < 0.9:
                 box((0.008, 1.22 - low, b - a - 0.1), (s * (half + 0.001), (1.3 + low) / 2, (a + b) / 2), "paint", bevel=0.004, dirt=car.mud)
                 box((0.014, 0.05, 0.1), (s * (half + 0.007), 1.1, (a + b) / 2), "bright", bevel=0.004)
@@ -769,17 +810,17 @@ def wrecker(car, rich):
 
 def ambulance(car, rich):
     """A box body behind the cab, a stripe round it and lights on its corners."""
-    z0, z1, half, low, high = 0.55, car.back + 0.14, 1.0, 0.62, 2.5
+    z0, z1, half, low, high = car.tail + 0.35, car.back + 0.14, 1.04, 0.62, 2.55
     fine = 0.035 if rich else 0.0
     middle, long = (z0 + z1) / 2, z1 - z0
     axle, arch = car.axles[1], car.arch + 0.06
-    box((2 * half, high - 1.02, long), (0, (high + 1.02) / 2, middle), "paint", bevel=fine, segments=3, cut=0.5 if rich else 0.0, dirt=car.mud)
+    box((2 * half, high - 1.02, long), (0, (high + 1.02) / 2, middle), "paint", bevel=fine, segments=3, cut=0.15 if rich else 0.0, dirt=car.mud)
     for a, b in ((z0, axle - arch), (axle + arch, z1)):
         box((2 * half, 1.06 - low, b - a), (0, (1.06 + low) / 2, (a + b) / 2), "paint", bevel=0.01 if rich else 0.0, dirt=car.mud)
     for s in (-1, 1):
         x = s * (half + 0.003)
-        box((0.006, 0.24, long - 0.08), (x, 1.34, middle), "stripe", bevel=0.0, dirt=car.mud)
-        box((0.006, 0.05, long - 0.08), (x, 1.55, middle), "stripe", bevel=0.0)
+        box((0.006, 0.24, long - 0.08), (x, 1.34, middle), "stripe", bevel=0.0, cut=0.15 if rich else 0.0, dirt=car.mud)
+        box((0.006, 0.05, long - 0.08), (x, 1.55, middle), "stripe", bevel=0.0, cut=0.15 if rich else 0.0)
         # Slanted bars. Not a cross: that emblem is protected by law.
         for k in range(3):
             box((0.007, 0.4, 0.09), (x, 2.02, z0 + 0.32 + k * 0.18), "stripe", turn=(28, 0, 0), bevel=0.0)
@@ -867,11 +908,19 @@ CARS = {
 }
 
 
-# The same pickup works for the fair, with a longer frame where it needs one.
+# What works for the fair, on longer frames.
 _LONG = dict(CARS["pickup"], long=5.9, overhang=(0.92, 1.3), bed=None, tails=(0.12, 0.2, 0.72),
              top=[(-2.95, 0.92), (-2.8, 0.955), (-2.15, 1.0), (-1.45, 1.04), (-0.2, 1.05), (0.5, 1.05), (0.62, 0.9), (2.95, 0.88)], foot=-1.36, tail=0.2, roof0=-0.78, roof1=0.08, doors=[(-1.12, 0.0)])
-CARS["wrecker"] = dict(_LONG, fitted=wrecker, rub=False)
-CARS["ambulance"] = dict(_LONG, fitted=ambulance, rub=False)
+# An older, heavier truck with a tall square cab and round lamps.
+CARS["wrecker"] = dict(CARS["pickup"], long=6.0, half=0.99, overhang=(0.98, 1.3), bed=None, tails=(0.12, 0.2, 0.74), fitted=wrecker, rub=False,
+                       top=[(-3.0, 1.1), (-2.88, 1.15), (-2.1, 1.19), (-1.3, 1.215), (-0.2, 1.215), (0.5, 1.215), (0.62, 0.95), (3.0, 0.93)], belt=1.22, foot=-1.22, tail=0.35, sill=0.37,
+                       roof=1.87, roof0=-0.86, roof1=0.24, wide_roof=0.77, doors=[(-1.02, 0.16)], c_post=(0.12, 0.11), bump_at=0.6, bump_high=0.2, lamps_at=0.92, lamp=(0.25, 0.25, "round"), grille="bars",
+                       wheel=0.4, arch=0.47, crown=0.05, shoulder=0.07, round_end=0.07, bow=0.04, rake=(0.03, 0.1), taper=0.02, roof_up=0.08, handles="bright", mirrors="bright", plate=(0.6, 0.085))
+# A van's front: hardly any bonnet, and the driver over the wheels.
+CARS["ambulance"] = dict(_LONG, long=6.1, half=0.99, overhang=(0.84, 1.35), fitted=ambulance, rub=False,
+                         top=[(-3.05, 0.94), (-2.93, 1.03), (-2.5, 1.12), (-2.05, 1.175), (-0.3, 1.195), (0.3, 1.195), (0.42, 0.9), (3.05, 0.88)], belt=1.2, foot=-2.08, tail=0.1, sill=0.33,
+                         roof=2.02, roof0=-1.36, roof1=0.0, wide_roof=0.8, doors=[(-1.5, -0.2)], c_post=(0.16, 0.14), bumpers="black", bump_at=0.52, bump_high=0.2, lamps_at=0.8, lamp=(0.25, 0.16, "one"), grille="eggs",
+                         round_end=0.09, bow=0.12, rake=(0.16, 0.1), taper=0.05, shoulder=0.08, roof_up=0.1)
 CARS["fire"] = dict(CARS["pickup"], fitted=fire_pickup, rub=False)
 
 

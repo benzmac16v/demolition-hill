@@ -97,9 +97,7 @@ def bumpers():
                 at = np.array([0.585 * side_, -0.272, -(reach - 0.085)])
                 block(part, (0.150, 0.060, 0.045), at, DULL, 0.010)
                 parts["FrontBumperLamps"].add(*plain_lens(at + [0, 0, -0.024], (0.064, 0.021), -1), TURN, PLAIN_LENS)
-    block(parts["RearBumper"], (0.31, 0.155, 0.006), np.array([0.0, 0.004, 2.545]), (0.42, 0.42, 0.39, 0.6), 0.002)
-    for x in (-0.09, 0.09):
-        disc(parts["RearBumper"], np.array([x, 0.066, 2.548]), [0, 0, 1], 0.006, 0.003, CHROME, 8)
+    number_plate(parts["RearBumper"], np.array([0.0, 0.004, 2.545]))
 
 
 def front():

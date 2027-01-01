@@ -11,7 +11,6 @@ from car_mesh import *  # noqa: F401,F403
 DULL = (0.030, 0.030, 0.031, 0.6)
 IRON = (0.10, 0.052, 0.030, 0.6)
 PIPE = (0.16, 0.10, 0.07, 0.6)
-PLATE = (0.42, 0.42, 0.39, 0.6)
 FLAT = [[-0.02, -0.005], [0.004, -0.005], [0.007, 0.0], [0.004, 0.005], [-0.02, 0.005]]     # a slim bright bar
 
 
@@ -62,17 +61,6 @@ def bumper(end, reach, wide, wrap, y, section, strip=None, guards=(), guard_high
         q = np.array([f, f + m * (filler - 0.008) + [0, 0.004, 0]])
         q[..., 0] = np.clip(q[..., 0], *(np.array([-1, 1]) * (float(S.half_width(end * (S.END - 0.12))) + 0.006)))
         ribbon(part, q, np.tile([0.0, 1.0, 0.0], q.shape[:2] + (1,)), PLASTIC, False)
-
-
-def number_plate(part, at):
-    """A blank, as the sheriff kept the real one."""
-    at = np.asarray(at, float)
-    block(part, (0.31, 0.155, 0.006), at, PLATE, 0.002)
-    # Its face in small squares, so that it bends with the metal behind it.
-    xs, ys = np.meshgrid(np.linspace(-0.153, 0.153, 13), np.linspace(-0.0755, 0.0755, 7))
-    ribbon(part, at + np.stack([xs, ys, np.full(xs.shape, 0.0036)], -1), np.tile([0, 0, 1.0], xs.shape + (1,)), PLATE, False)
-    for x in (-0.09, 0.09):
-        disc(part, at + [x, 0.062, 0.003], [0, 0, 1], 0.006, 0.003, CHROME, 8)
 
 
 def tailpipe(x, y, back, radius=0.030):

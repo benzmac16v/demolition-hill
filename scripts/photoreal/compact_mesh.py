@@ -66,7 +66,7 @@ def rear():
         lamp.pane(0.03, 1.97, TAILLIGHT, side_, 0.46, 1.0, columns=24, rows=6)
         lamp.pane(0.03, 0.46, REVERSE, side_, 0.0, 0.44, columns=8, rows=5)
         lamp.pane(0.49, 1.97, TURN, side_, 0.0, 0.44, columns=20, rows=5)
-    number_plate(fit, 0.080, 0.006)
+    tail_plate(fit, 0.080, 0.006)
     disc(fit, face(np.array([0.0]), np.array([0.196]))[0] - [0, 0, 0.002], [0, 0.1, 1], 0.014, 0.006, CHROME, 16, 0.002)
     for i, tall in enumerate([0.018, 0.012, 0.012, 0.018, 0.012]):
         block(fit, (0.009, tall, 0.004), face(np.array([0.290 + i * 0.016]), np.array([0.196 + tall / 2]))[0], CHROME, 0.002)

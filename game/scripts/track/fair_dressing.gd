@@ -68,6 +68,7 @@ func _ready() -> void:
 		var countryside := Countryside.new()
 		add_child(countryside)
 		countryside.build(_track, _look, _snowy(), _light_budget() >= 64)
+	PhotorealCrowd.season = PhotorealCrowd.Season.WINTER if _snowy() else (PhotorealCrowd.Season.RAIN if _track.is_raining() else PhotorealCrowd.Season.SUMMER)
 	_build_towers()
 	_build_catch_fence()
 	_build_string_lights()
@@ -136,6 +137,8 @@ const GLOW := 0.16
 ## whose mirror image is spread out and far dimmer.
 ## Where the glare round the moon starts in the photo of the night sky.
 const MOON_BLOT := 0.05
+## The darker photoreal sky shows more of the haze round the moon.
+const PHOTOREAL_MOON_BLOT := 0.012
 const SUN_SHINE := 0.5
 const TOWER_SHINE := 0.22
 
@@ -148,7 +151,7 @@ func _set_sky() -> void:
 		var sky := Sky.new()
 		sky.sky_material = Countryside.sky(panorama, _look.sky_energy, _look.lowered)
 		if weather == Conditions.Weather.CLEAR and daytime == Conditions.Daytime.NIGHT:
-			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", MOON_BLOT)
+			(sky.sky_material as ShaderMaterial).set_shader_parameter("blot", PHOTOREAL_MOON_BLOT if Photoreal.on("light") else MOON_BLOT)
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
@@ -245,9 +248,11 @@ func _set_sky() -> void:
 ## Color: Godot would take it for sRGB on its way to the shader.)
 func _ground_light() -> Vector4:
 	const GROUND_SHARE := 0.6
-	var bare: Color = {RaceTrack.Paving.SNOW: Color(0.75, 0.77, 0.8), RaceTrack.Paving.PAVED: Color(0.12, 0.12, 0.12)}.get(_track.paving, Color(0.24, 0.17, 0.115))
+	var bare: Color = {RaceTrack.Paving.SNOW: Color(0.75, 0.77, 0.8), RaceTrack.Paving.PAVED: Color(0.12, 0.12, 0.12)}.get(_track.paving, Color(0.225, 0.18, 0.142))
 	var height := maxf(panorama_direction(_look.sun).y, 0.0)
 	var light: Color = (_look.sun_color as Color).srgb_to_linear() * _look.sun_energy * height * GROUND_SHARE
+	# The blue sky lights the ground as well, not the sun alone.
+	light = light.lerp(Color.WHITE * light.get_luminance(), 0.35)
 	return Vector4(bare.r * light.r, bare.g * light.g, bare.b * light.b, 0.0 if daytime == Conditions.Daytime.NIGHT else 1.0)
 
 
@@ -423,7 +428,8 @@ func _light_from_the_track() -> void:
 	var stand := _track.stand()
 	var bounce := SpotLight3D.new()
 	bounce.name = "TrackBounce"
-	bounce.light_color = (_look.sun_color as Color) * Color(1.0, 0.86, 0.7)
+	# Warm, but only just: in the shade shirts keep their own colours.
+	bounce.light_color = (_look.sun_color as Color).lerp(Color.WHITE, 0.65) * Color(1.0, 0.96, 0.9)
 	bounce.light_energy = _look.sun_energy * SHARE
 	bounce.light_specular = 0.0
 	bounce.light_volumetric_fog_energy = 0.0
@@ -817,19 +823,37 @@ func _seat_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first
 		_seat_people("CrowdSmoke", Driver.wisp(), smokers, Driver.smoke_material(), root).visibility_range_end = CROWD_NEAR * 2.0
 
 
+## What the sun and the sky send through a clear sheet of roofing.
+func _through_the_roof() -> Color:
+	if daytime == Conditions.Daytime.NIGHT:
+		return Color.BLACK
+	return (_look.sun_color as Color) * Color(0.95, 1.0, 0.78) * (0.12 + 0.17 * float(_look.sun_energy))
+
+
+## How far down the stand each seat of a row is. Nobody sits on the steps (the
+## stand has its left where the track has its right).
+static func seats_in_a_row(rng: RandomNumberGenerator, stand_length: float) -> PackedFloat32Array:
+	var steps := Array(PhotorealFairground.aisles(stand_length))
+	var per_row := int(stand_length / 0.62)
+	var row := PackedFloat32Array()
+	for s in per_row:
+		var offset := (s + rng.randf_range(0.4, 0.6)) * stand_length / per_row
+		if not steps.any(func(x: float) -> bool: return absf(offset - stand_length * 0.5 + x) < 0.82):
+			row.append(offset)
+	return row
+
+
 func _seat_photoreal_crowd(root: Node3D, mid: Vector3, out: Vector3, along: Vector3, first: float, stand_length: float, tiers: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 98
-	var per_row := int(stand_length / 0.62)
 	var seats: Array[Transform3D] = []
 	var down_the_stand := PackedFloat32Array()
 	for tier in tiers:
-		for s in per_row:
-			var offset := (s + rng.randf_range(0.4, 0.6)) * stand_length / per_row
-			var at := mid + out * (first + tier * 1.2 + 0.27) + along * (offset - stand_length * 0.5) + Vector3.UP * (_seat_height(tier) + PhotorealFair.SEAT)
+		for offset in seats_in_a_row(rng, stand_length):
+			var at := mid + out * (first + tier * 1.2 + 0.27) + along * (offset - stand_length * 0.5) + Vector3.UP * (_seat_height(tier) + PhotorealCrowd.SEAT)
 			seats.append(Transform3D(Basis.looking_at(-out, Vector3.UP) * Basis(Vector3.UP, rng.randf_range(-0.22, 0.22)), at))
 			down_the_stand.append(offset)
-	PhotorealFair.seat_crowd(root, seats, down_the_stand)
+	PhotorealCrowd.seat(root, seats, down_the_stand)
 
 
 func _seat_people(node_name: String, mesh: Mesh, seats: Array, material: Material, root: Node3D) -> MultiMeshInstance3D:
@@ -876,7 +900,7 @@ func _build_grandstand() -> void:
 	var facing := Basis.looking_at(along, Vector3.UP)
 	var roof_height := _seat_height(tiers) + 3.5
 	if PhotorealFair.on():
-		PhotorealFairground.grandstand(root, Transform3D(Basis.looking_at(-out, Vector3.UP), mid + out * first), stand_length)
+		PhotorealFairground.grandstand(root, Transform3D(Basis.looking_at(-out, Vector3.UP), mid + out * first), stand_length, _look.lamps, _through_the_roof())
 	else:
 		var concrete := SurfaceMaterials.pbr("concrete034", 0.0, 0.5, Color(0.7, 0.69, 0.66))
 		var aluminium := _material(Color(0.66, 0.67, 0.68), 0.35)
