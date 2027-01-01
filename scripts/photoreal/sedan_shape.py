@@ -30,6 +30,8 @@ ARCH_POWER = (2.5, 2.7)  # how square the front and rear openings are; 2 is roun
 ARCH_TALL = (1.0, 0.78)  # and how tall for their width
 LIP = (0.013, 0.034)    # how far their edge flares out, and over how much
 BRIGHT = True           # chrome round them
+CHROMED = True          # and round windows, roof and grille; black rubber if not
+RAIL = 1.0              # how far the drip rail stands out; later cars had next to none
 HOOD_FOLDS = (-0.375, -0.335, -0.012, 0.012, 0.335, 0.375)
 TRUNK_FOLDS = (-0.50, -0.46, 0.46, 0.50)
 BELT_ENDS = 9.0         # how far back the moulding at the foot of the cab runs
@@ -349,6 +351,17 @@ NOSE_OPENING = rounded([[-0.872, -0.105], [0.872, -0.105], [0.872, 0.158], [-0.8
 
 def nose_openings():
     return [NOSE_OPENING]
+
+
+def side_cuts():
+    """Holes in the sides and the corners, as outlines on the side drawing. They
+    may run on past its edge. Nothing is put in them, unlike nose_openings."""
+    return []
+
+
+def face_cuts(end):
+    """The same for the nose (-1) or tail (1)."""
+    return []
 
 
 def side_details(z, v):
