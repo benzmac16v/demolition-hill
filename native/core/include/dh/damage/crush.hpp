@@ -45,6 +45,12 @@ struct CrushParams {
 double apply_crush(Float3* vertices, const Float3* original, std::size_t count, const CrushHit& hit,
                    const CrushParams& params);
 
+// The same for finely modelled bodies, whose metal must look like sheet: it
+// folds in long, rounded waves that the mesh can follow and never parts or
+// turns inside out. Same reach and bounds as apply_crush.
+double apply_fold(Float3* vertices, const Float3* original, std::size_t count, const CrushHit& hit,
+                  const CrushParams& params);
+
 // How far the bodywork as drawn may differ from the metal as crushed: a hit is
 // drawn before the metal has finished folding, by a rule of thumb. For each
 // strip of the outline (Crumple's nodes: front, rear, left, right, five each)

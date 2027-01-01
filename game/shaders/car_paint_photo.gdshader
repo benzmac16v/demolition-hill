@@ -42,6 +42,7 @@ instance uniform vec4 art_place = vec4(0.0);
 instance uniform vec4 side_panels = vec4(0.0);
 instance uniform vec4 panel = vec4(0.0);
 
+const float TEAR_FOLDS = 1.1;
 const float SHEET_METRES = 5.5;
 // Where this body's panels part along the car (PhotorealCar.BODIES): back of the
 // hood, front of the door, between the doors, back of the last one.
@@ -208,6 +209,22 @@ vec3 crumple(vec2 p) {
 	return vec3(fract(sin(vec2(dot(own, vec2(41.3, 97.1)), dot(own, vec2(73.9, 21.7)))) * 9371.3) * 2.0 - 1.0, fold);
 }
 
+// A bend in sheet metal: round over its radius, and flat to either side. Folds
+// run where a field of noise crosses its middle, so they wander and join like
+// real ones. Gives the slope (xy) and the distance to the fold's crest, metres.
+vec3 fold(vec2 p, float often, float radius) {
+	// The noise's broad swells only, or it's creased all over like foil.
+	const float SWELLS = 4.0;
+	const float ASIDE = 0.02;
+	float here = textureLod(macro_noise, p * often, SWELLS).r - 0.5;
+	vec2 rise = vec2(textureLod(macro_noise, p * often + vec2(ASIDE, 0.0), SWELLS).r, textureLod(macro_noise, p * often + vec2(0.0, ASIDE), SWELLS).r) - 0.5 - here;
+	rise *= often / ASIDE;
+	float steep = max(length(rise), 0.3 * often);
+	float off = here / steep;
+	float x = off / radius;
+	return vec3(rise / steep * x * exp(0.5 - 0.5 * x * x), abs(off));
+}
+
 void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
@@ -235,18 +252,19 @@ void fragment() {
 	float moulded = painted * (1.0 - step(0.97, code));
 	vec4 mask = mix(texture(sheet_mask, UV), vec4(1.0, 0.0, 0.0, 0.25), solid);
 
-	// Torn metal: the worst-bent skin rips open in jagged holes.
+	// Torn metal: here and there the sheet splits along its worst fold, no
+	// longer than a hand.
 	float dent = damage_mask.x;
 	vec2 flat_at = flat_on(local_pos, n);
 	float px = length(fwidth(local_pos));
 	float torn_edge = 0.0;
-	if (dent > 0.86 && painted > 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
-		float rip = noise2(flat_at * 1.4 + seed) * 0.8 + noise2(flat_at * 9.0) * 0.2;
-		float reach = mix(0.25, 0.45, smoothstep(0.86, 1.0, dent));
-		if (rip < reach) {
+	if (dent > 0.9 && painted > 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
+		float crest = fold(flat_at + seed, TEAR_FOLDS, 0.03).z;
+		float gape = 0.007 * smoothstep(0.66, 0.74, noise2(flat_at * 2.3 + seed * 1.9)) * smoothstep(0.9, 1.0, dent);
+		if (crest < gape) {
 			discard;
 		}
-		torn_edge = 1.0 - smoothstep(0.0, 0.035, rip - reach);
+		torn_edge = (1.0 - smoothstep(0.0, 0.004, crest - gape)) * step(0.001, gape);
 	}
 
 	// Metres on the sheet. Its sides serve both sides of the car: shift one, or
@@ -425,35 +443,32 @@ void fragment() {
 	float crazed = 0.0;
 	float flaked = 0.0;
 	vec2 facet = vec2(0.0);
-	float valley = 0.0;
 	if (dent > 0.15) {
 		float line_w = 0.006 + 0.016 * dent;
 		crazed = (1.0 - smoothstep(line_w * 0.4, line_w, abs(noise2(metres * 5.1) - 0.5))) * smoothstep(0.15, 0.6, dent);
 		flaked = smoothstep(0.60, 0.63, mark.r * 0.6 + flake.b * 0.25 + (dent - 0.45) * 0.22) * step(0.4, dent);
-		// Folds, with the paint sprung off along them; smaller ones between where
-		// it's bent double.
+		// Folds and, where it's bent further, smaller ones between, with the
+		// paint cracked and sprung off along their crests.
 		float bent = smoothstep(0.12, 0.60, dent);
-		vec2 on = metres + (vec2(mid, fine) - 0.5) * 0.05;
-		vec3 big = crumple(on * vec2(4.2, 5.6));
-		facet = big.xy * 0.52 * bent;
-		float fold = big.z / 4.9;
-		if (dent > 0.40) {
-			vec3 small = crumple(on * vec2(11.0, 13.0) + 3.7);
-			float tight = smoothstep(0.40, 0.85, dent);
-			facet += small.xy * 0.36 * tight;
-			fold = min(fold, small.z / 12.0 + 0.012 * (1.0 - tight));
+		vec3 big = fold(metres, 0.75, 0.045);
+		facet = big.xy * 0.38 * bent;
+		float crest = big.z;
+		if (dent > 0.35) {
+			float tight = smoothstep(0.35, 0.9, dent);
+			vec3 small = fold(metres + 3.7, 1.9, 0.014);
+			facet += small.xy * 0.20 * tight;
+			crest = min(crest, small.z + 0.01 * (1.0 - tight));
 		}
-		float sprung = (mark.r * 0.45 + flake.b * 0.35 + mid * 0.35 - 0.44) * 0.036 * bent;
+		float sprung = (mark.r * 0.45 + flake.b * 0.35 + mid * 0.35 - 0.43) * 0.032 * bent;
 		float soft = max(px, 0.0008);
-		flaked = max(flaked, (1.0 - smoothstep(sprung - soft, sprung + soft, fold)) * smoothstep(0.0, 0.004, sprung));
-		valley = (1.0 - smoothstep(0.001, 0.006 + soft, fold)) * bent * step(0.0, facet.x + facet.y);
+		flaked = max(flaked, (1.0 - smoothstep(sprung - soft, sprung + soft, crest)) * smoothstep(0.0, 0.004, sprung));
 	}
 	gouged *= 1.0 - black;
 	scuff *= 1.0 - black;
 	crazed *= painted;
 	flaked *= painted;
-	valley *= painted;
-	facet *= painted;
+	// Plastic covers don't crease.
+	facet *= painted * (1.0 - moulded);
 	float scratch = mark.g * smoothstep(0.15, 0.6, mid) * (0.35 + 0.65 * smoothstep(0.0, 0.3, wear)) * painted * (1.0 - rust);
 	float steel = max(max(torn_edge, gouged), max(chip, flaked * 0.8));
 
@@ -468,7 +483,6 @@ void fragment() {
 	albedo = mix(albedo, albedo * 0.25, crazed * 0.8);
 	// Under the paint is steel, or a bumper's black plastic.
 	albedo = mix(albedo, mix(vec3(0.36, 0.36, 0.37), vec3(0.035), moulded), chip * 0.85);
-	albedo *= 1.0 - 0.55 * valley;
 	albedo = mix(albedo, mix(vec3(0.33), vec3(0.05), moulded) * mix(0.7, 1.35, mark.a), flaked);
 	albedo = mix(albedo, vec3(0.56), torn_edge);
 	albedo = mix(albedo, rust_color, rust);

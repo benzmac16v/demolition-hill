@@ -66,6 +66,8 @@ var _shown_health := Vector4(-1.0, -1.0, -1.0, -1.0)
 var _steam: GPUParticles3D
 var _smoke_material: ParticleProcessMaterial
 var _base_paint := Color.WHITE
+## The modelled cars' metal folds like sheet; the plain ones' creases.
+var _modelled := Photoreal.on("car")
 
 
 func _ready() -> void:
@@ -266,7 +268,8 @@ func _apply_next() -> bool:
 				if entry.lamps:
 					# Lenses in the thick of it shatter and go dark.
 					colors = DHCrush.break_colors(current, colors, point, push, hit.depth, hit.radius, 0.45)
-				var crushed := DHCrush.crush(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
+				var bend := DHCrush.fold if _modelled else DHCrush.crush
+				var crushed: PackedVector3Array = bend.call(current, entry.original, point, push, hit.depth, hit.radius, hit.seed, half_length)
 				if not crushed.is_empty():
 					current = crushed if (entry.give as PackedFloat32Array).is_empty() else DHCrush.give(current, crushed, entry.give)
 					bent = true
