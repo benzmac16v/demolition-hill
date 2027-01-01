@@ -242,7 +242,31 @@ func test_somebody_stands_and_turns_as_asked() -> void:
 	for on_feet: bool in [false, true]:
 		for mirrored: bool in [false, true]:
 			var who := PhotorealCrowd.somebody(rng, on_feet, mirrored)
-			assert_true((PhotorealCrowd.pick(who, 30.0) < 0.07) == on_feet and (PhotorealCrowd.pick(who, 40.0) < 0.5) == mirrored, "somebody does as they like")
+			# As the shaders read it.
+			assert_true((who < 0.07) == on_feet and (fposmod(who * 50.0, 1.0) < 0.5) == mirrored, "somebody does as they like")
+
+
+func test_somebody_with_lettering_is_always_mirrored_so_it_reads() -> void:
+	# Arrange
+	PhotorealCrowd.season = PhotorealCrowd.Season.SUMMER
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var places := {}
+
+	# Act: nobody is asked to be mirrored
+	var seated: Array[Dictionary] = []
+	var contacts: Array = []
+	for i in 200:
+		PhotorealCrowd._sit(rng, Transform3D(Basis.IDENTITY, Vector3(i * 0.6, 0.0, 0.0)), i * 0.6, false, false, seated, places, contacts)
+
+	# Assert
+	var lettered := 0
+	for key: Vector2i in places:
+		if PhotorealCrowd.people()[key.y].lettered:
+			for one: Array in places[key]:
+				lettered += 1
+				assert_true(fposmod(one[1].a * 50.0, 1.0) < 0.5, "a shirt reads backwards")
+	assert_true(lettered > 0, "nobody wears any lettering")
 
 
 func test_people_dress_for_the_weather() -> void:

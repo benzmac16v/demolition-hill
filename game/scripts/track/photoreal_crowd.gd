@@ -131,20 +131,12 @@ static func set_excitement(amount: float) -> void:
 
 # --- Who sits where -----------------------------------------------------------
 
-## The shaders' pick(): what somebody's number says about them.
-static func pick(who: float, n: float) -> float:
-	var x := sin(who * 91.7 + n * 17.3) * 4375.85
-	return x - floorf(x)
-
-
 ## A number for someone who stands or sits, and turns this way or that.
 static func somebody(rng: RandomNumberGenerator, on_feet: bool, mirrored: bool) -> float:
-	var who := 0.5
-	for tries in 400:
-		who = snappedf(rng.randf_range(0.002, 0.998), 0.0001)
-		if (pick(who, 30.0) < 0.07) == on_feet and (pick(who, 40.0) < 0.5) == mirrored:
-			break
-	return who
+	# As is_up() and is_mirrored() read it: under 0.07 stands, and the first
+	# half of each fiftieth is mirrored. Kept off the edges, for rounding.
+	var fiftieth := rng.randi_range(0, 2) if on_feet else rng.randi_range(4, 49)
+	return (fiftieth + rng.randf_range(0.03, 0.47) + (0.0 if mirrored else 0.5)) / 50.0
 
 
 static func by_odds(rng: RandomNumberGenerator, from: Array) -> int:
@@ -249,7 +241,7 @@ static func _sit(rng: RandomNumberGenerator, at: Transform3D, along: float, on_f
 	# Sized from the feet, which stay on the step.
 	place.origin += Vector3.UP * SEAT * (size - 1.0)
 	place.basis = place.basis.scaled_local(Vector3(girth, size, girth))
-	var who := Color((DYES[dye][0] as Color) * rng.randf_range(0.8, 1.15), somebody(rng, on_feet, mirrored and not people()[person].lettered))
+	var who := Color((DYES[dye][0] as Color) * rng.randf_range(0.8, 1.15), somebody(rng, on_feet, mirrored or people()[person].lettered))
 	places.get_or_add(Vector2i(int(along / SECTION), person), []).append([place, who])
 	contacts.append([at, who])
 
@@ -369,9 +361,8 @@ static func stand_about(root: Node3D, spots: Array[Transform3D]) -> void:
 		var person := someone_else(rng, [])
 		var size := rng.randf_range(0.94, 1.04)
 		var at := spots[i].translated(Vector3.UP * SEAT * size).scaled_local(Vector3.ONE * size)
-		var who := rng.randf_range(0.01, 0.99)
-		while people()[person].lettered and pick(who, 40.0) < 0.5:
-			who = rng.randf_range(0.01, 0.99)
+		var mirrored: bool = rng.randf() < 0.5 or people()[person].lettered
+		var who := somebody(rng, rng.randf() < 0.07, mirrored)
 		places.get_or_add(Vector2i(int(spots[i].origin.x / 20.0) * 100 + int(spots[i].origin.z / 20.0), person), []).append(
 			[at, Color(DYES[by_odds(rng, DYES)][0], 1.0 + who)])
 	_draw(root, "Folk", places)

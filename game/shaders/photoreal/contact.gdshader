@@ -11,7 +11,7 @@ varying flat float there;
 
 void vertex() {
 	bool seat = VERTEX.y > -0.2;
-	bool stands = pick(fract(INSTANCE_CUSTOM.a), 30.0) < 0.07;
+	bool stands = is_up(fract(INSTANCE_CUSTOM.a));
 	// Nobody's on that seat if they're standing.
 	there = seat && stands ? 0.0 : 1.0;
 	float away = distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD);
