@@ -162,66 +162,152 @@ def seat(tier):
     return 0.8 + tier * 0.6
 
 
-def stand_bay():
-    """Three metres of seating."""
-    wide = 3.0
+# Where the boards of the weathered_planks scan have their middles, 0-1.
+SCANNED_BOARDS = (0.114, 0.224, 0.336, 0.449, 0.56, 0.672, 0.784, 0.895)
+
+
+def plank(x0, x1, y, z, deep, thick, mat, rng, dirt):
+    """A board laid by hand along X: no two quite level or quite as long. Each
+    wears one board of the scan, whose own joints stay out of it."""
+    gap = rng.uniform(0.002, 0.007)
+    middle, along, tall = 2.0 * rng.choice(SCANNED_BOARDS), rng.uniform(0, 2), y - thick / 2
+
+    def grain(bm, layer):
+        for face in bm.faces:
+            level = abs(face.normal.y) > 0.5
+            across = deep if level else thick
+            fit = 0.2 / max(across, 0.2)
+            for loop in face.loops:
+                p = loop.vert.co
+                loop[layer].uv = (middle + (p.z - z if level else p.y - tall) * fit, p.x + along)
+
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(x1 - x0 - gap, thick, deep), verts=bm.verts)
+    subdivide(bm, 0.75)
+    place = turned(((x0 + x1) / 2, tall + rng.uniform(-0.003, 0.003), z), (rng.uniform(-0.5, 0.5), 0, rng.uniform(-0.07, 0.07)))
+    add(bm, mat, place, 0.005, uv=grain, dirt=dirt)
+
+
+def angle(a, b, size, mat, flip=1, **more):
+    """Angle iron, a corner of it along a to b."""
+    t = 0.007
+    extrude([(0, 0), (flip * size, 0), (flip * size, t), (flip * t, t), (flip * t, size), (0, size)], a, b, mat, **more)
+
+
+def stand_frame(x, rng):
+    """One of the steel frames that carry it, across the rows at x."""
+    back = TIERS * 1.2 - 0.66
     for tier in range(TIERS):
         z, top = tier * 1.2, seat(tier)
-        deep = top if tier == 0 else 0.68
-        worn = lambda p, top=top, z=z: 0.35 + 0.5 * max(0.0, (p.z - z) / 0.6) * (p.y > top - 0.05) + (0.4 if p.y < 0.3 else 0.0)
-        box((wide - 0.012, deep, 1.21), (0, top - deep / 2, z + 0.005), "concrete", bevel=0.018, segments=2, cut=0.6, dirt=worn)
-        # A painted edge to see the step by.
-        box((wide - 0.05, 0.004, 0.05), (0, top + 0.0005, z - 0.55), "yellow", bevel=0.0, cut=0.5, dirt=0.75)
-        # Two ribbed aluminium planks on folded brackets.
-        for k in (-1, 1):
-            zp = z + 0.3 + k * 0.088
-            half, t, y = 0.082, 0.038, top + 0.445
-            outline = [(-half, y - t), (-half, y - 0.004), (-half + 0.004, y)]
-            for r in range(6):
-                x = -half + 0.016 + r * (2 * half - 0.032) / 5
-                outline += [(x - 0.004, y), (x - 0.003, y - 0.0025), (x + 0.003, y - 0.0025), (x + 0.004, y)]
-            outline += [(half - 0.004, y), (half, y - 0.004), (half, y - t)]
-            place = [(p[0] + zp, p[1]) for p in outline]
-            bm = bmesh.new()
-            ends = [[bm.verts.new((x, p[1], p[0])) for p in place] for x in (-wide / 2 + 0.003, wide / 2 - 0.003)]
-            count = len(place)
-            for i in range(count):
-                n = (i + 1) % count
-                bm.faces.new((ends[0][i], ends[0][n], ends[1][n], ends[1][i]))
-            bm.faces.new(ends[0][::-1])
-            bm.faces.new(ends[1])
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-            bm.normal_update()
-            add(bm, "aluminium", dirt=0.12)
-        for x in (-0.75, 0.75):
-            y = top + 0.405
-            box((0.045, 0.03, 0.34), (x, y - 0.012, z + 0.3), "galv", dirt=0.3)
-            for zl in (z + 0.18, z + 0.42):
-                box((0.04, 0.39, 0.03), (x, top + 0.195, zl), "galv", dirt=0.4)
-            box((0.09, 0.008, 0.36), (x, top + 0.004, z + 0.3), "galv", bevel=0.001, dirt=0.7)
-    # A rail behind the last row.
-    back, top = TIERS * 1.2 - 0.66, seat(TIERS - 1)
+        # The treads' bearer, and the bracket for the seat.
+        angle((x, top - 0.1, z - 0.6), (x, top - 0.1, z + 0.6), 0.06, "primer", dirt=0.5)
+        for zl, lean in ((z + 0.16, 0.0), (z + 0.45, 0.05)):
+            angle((x, top - 0.04, zl), (x, top + 0.4, zl - lean), 0.045, "primer", dirt=0.5)
+        angle((x, top + 0.362, z + 0.12), (x, top + 0.362, z + 0.5), 0.045, "primer", dirt=0.3)
+        bolts([((x + 0.01, top + 0.03, zl - 0.012), (0, 0, -1)) for zl in (z + 0.16, z + 0.45)], size=0.011)
+        # A leg, a plate under it, and a brace to the next.
+        if tier % 2 or tier == 0:
+            tube((x, 0.0, z + 0.5), (x, top - 0.1, z + 0.5), 0.03, "primer", sides=8, caps=False, dirt=lambda p: max(0.3, 1.0 - p.y))
+            box((0.16, 0.012, 0.16), (x, 0.012, z + 0.5), "galv", bevel=0.002, dirt=1.0)
+    low = lambda z: 0.8 + 0.5 * z - 0.24
+    angle((x + 0.035, low(-0.55), -0.55), (x + 0.035, low(back), back), 0.075, "primer", dirt=0.5)
+    for a, b in ((0.5, 1.7), (1.7, 4.1), (4.1, 6.5)):
+        angle((x - 0.035, 0.15, a), (x - 0.035, low(b) - 0.05, b), 0.04, "primer", dirt=0.6)
+
+
+def stand_rows(wide, rng, gap=0.0):
+    """Treads, kick boards and seats; `gap`: an aisle up the middle."""
+    half = wide / 2
+    for tier in range(TIERS):
+        z, top = tier * 1.2, seat(tier)
+        # Feet wear the middle clean; what falls stays at the back.
+        worn = lambda p, z=z: 0.25 + 0.55 * max(0.0, (p.z - z) / 0.6)
+        for k in range(5):
+            plank(-half, half, top, z - 0.475 + k * 0.243, 0.232, 0.04, "treads", rng, worn)
+        # A strip of ribbed steel on the edge, rubbed bright.
+        box((wide - 0.006, 0.045, 0.006), (0, top - 0.02, z - 0.598), "nosing", bevel=0.001, cut=0.5, dirt=0.3)
+        box((wide - 0.006, 0.005, 0.045), (0, top + 0.003, z - 0.577), "nosing", bevel=0.001, cut=0.5, dirt=0.25)
+        # Under the next row's feet: boards, then the gap bottles fall through.
+        if tier:
+            plank(-half, half, top - 0.05, z - 0.575, 0.03, 0.3, "kicks", rng, lambda p, top=top: 0.35 + 1.2 * max(0.0, top - 0.3 - p.y))
+        for x0, x1 in (((-half, half),) if not gap else ((-half, -gap / 2), (gap / 2, half))):
+            for k, deep in ((-1, 0.185), (1, 0.185)):
+                plank(x0, x1, top + 0.446, z + 0.3 + k * 0.1, deep, 0.042, "seat_boards", rng, 0.12)
+            y = top + 0.446
+            bolts([((x, y, z + 0.3 + k * 0.1 + dz), (0, 1, 0)) for x in (x0 + 0.06, x1 - 0.06) for k in (-1, 1) for dz in (-0.045, 0.045)], size=0.009)
+
+
+def stand_back(wide, rng):
+    """What's behind and in front: no daylight through it, and a skirt."""
+    half, back, top = wide / 2, TIERS * 1.2 - 0.66, seat(TIERS - 1)
     for y in (0.35, 0.72, 1.08):
-        tube((-wide / 2, top + y, back), (wide / 2, top + y, back), 0.022, "galv", caps=False)
+        tube((-half, top + y, back), (half, top + y, back), 0.021, "galv", caps=False)
+    for x in (-wide / 4, wide / 4):
+        tube((x, top - 0.25, back), (x, top + 1.08, back), 0.024, "galv")
+        for y in (0.35, 0.72, 1.08):
+            ring((x, top + y, back), 0.0245, 0.0045, "galv", axis="X", around=10, sides=5, dirt=0.3)
+    box((wide + 0.01, top - 0.02, 0.03), (0, (top - 0.02) / 2, back + 0.035), "kicks", cut=0.8, dirt=lambda p: 0.8 - p.y * 0.2)
+    for k in range(3):
+        y = 0.14 + k * 0.235
+        plank(-half, half, y + 0.112, -0.585, 0.028, 0.225, "skirt", rng, lambda p: max(0.25, 0.95 - p.y * 1.3))
+
+
+def stand_bay():
+    """Three metres of seating: boards on steel frames."""
+    rng = random.Random(3)
+    stand_rows(3.0, rng)
     for x in (-0.75, 0.75):
-        tube((x, top - 0.25, back), (x, top + 1.08, back), 0.025, "galv")
-    # What's behind: the frame that carries it all.
-    # Whole width, or daylight shows through the joints.
-    box((wide + 0.01, seat(TIERS - 1) - 0.1, 0.12), (0, (seat(TIERS - 1) - 0.1) / 2, TIERS * 1.2 - 0.67), "concrete", cut=0.8, dirt=lambda p: 0.8 - p.y * 0.2)
-    finish(OUT / "stand_bay.glb", ao=0.8)
+        stand_frame(x, rng)
+    stand_back(3.0, rng)
+    finish(OUT / "stand_bay.glb", ao=1.2)
+
+
+def stand_aisle():
+    """A bay with steps up the middle and a rail to hold."""
+    rng = random.Random(8)
+    gap = 1.1
+    stand_rows(3.0, rng, gap)
+    for x in (-0.95, 0.95):
+        stand_frame(x, rng)
+    for tier in range(1, TIERS):
+        z, top = tier * 1.2, seat(tier)
+        # Half a step up to each row, its edge painted to be seen.
+        box((gap - 0.06, 0.04, 0.34), (0, top - 0.3, z - 0.78), "treads", bevel=0.005, cut=0.4, dirt=0.4)
+        box((gap - 0.06, 0.005, 0.05), (0, top - 0.2775, z - 0.925), "yellow", bevel=0.0, cut=0.4, dirt=0.7)
+        box((gap - 0.06, 0.005, 0.05), (0, top + 0.007, z - 0.575), "yellow", bevel=0.0, cut=0.4, dirt=0.7)
+        for x in (-gap / 2 + 0.05, gap / 2 - 0.05):
+            box((0.03, 0.28, 0.32), (x, top - 0.46, z - 0.78), "primer", dirt=0.6)
+    for tier in range(0, TIERS - 1, 2):
+        z, top = tier * 1.2 + 0.25, seat(tier)
+        # A hoop to hold, bent from one pipe and welded to a plate.
+        rise = 0.6
+        points = [(0, top, z), (0, top + 0.78, z), (0, top + 0.88, z + 0.06), (0, top + 0.9 + rise * 0.55, z + 1.2), (0, top + 0.82 + rise * 0.55, z + 1.27), (0, top + rise, z + 1.27)]
+        for a, b in zip(points, points[1:]):
+            tube(a, b, 0.021, "galv", sides=10, dirt=0.15)
+        box((0.12, 0.01, 0.12), (0, top + 0.006, z), "galv", bevel=0.002, dirt=0.7)
+        box((0.12, 0.01, 0.12), (0, top + rise + 0.006, z + 1.27), "galv", bevel=0.002, dirt=0.7)
+        ring((0, top + 0.014, z), 0.0225, 0.006, "galv", axis="Y", around=10, sides=5, dirt=0.5)
+    stand_back(3.0, rng)
+    finish(OUT / "stand_aisle.glb", ao=1.2)
 
 
 def stand_end():
-    """The wall and rail that close it off, on the -X end."""
+    """The boarded side and rail that close it off, on the -X end."""
+    rng = random.Random(4)
     for tier in range(TIERS):
         z, top = tier * 1.2, seat(tier)
-        box((0.14, top + 0.12, 1.2), (-0.07, (top + 0.12) / 2, z), "concrete", bevel=0.012, cut=0.6, dirt=lambda p: max(0.15, 0.7 - p.y * 0.5))
-        tube((-0.07, top + 0.05, z - 0.5), (-0.07, top + 1.2, z - 0.5), 0.024, "galv")
+        for k in range(int((top + 0.1) / 0.24) + 1):
+            y = 0.13 + k * 0.24
+            if y < top + 0.16:
+                box((0.03, 0.232, 1.2), (-0.03 + rng.uniform(-0.002, 0.002), y, z), "kicks", bevel=0.004, cut=0.6, dirt=lambda p: max(0.2, 0.8 - p.y * 0.6))
+        tube((-0.09, 0.0, z - 0.5), (-0.09, top + 1.2, z - 0.5), 0.024, "galv", dirt=lambda p: max(0.1, 0.9 - p.y))
+        ring((-0.09, top + 0.45, z - 0.5), 0.025, 0.005, "galv", axis="X", around=10, sides=5, dirt=0.3)
     rise = (seat(TIERS - 1) - seat(0)) / (TIERS * 1.2 - 0.16)
     for y in (0.45, 0.8, 1.17):
         z0, z1 = -0.5, TIERS * 1.2 - 0.66
-        tube((-0.07, seat(0) + y, z0), (-0.07, seat(0) + y + rise * (z1 - z0), z1), 0.021, "galv", rings=4)
-    finish(OUT / "stand_end.glb", ao=0.8, least={"concrete": 0.7})
+        tube((-0.09, seat(0) + y, z0), (-0.09, seat(0) + y + rise * (z1 - z0), z1), 0.021, "galv", rings=4)
+    finish(OUT / "stand_end.glb", ao=0.8, least={"kicks": 0.7})
 
 
 def roof_bay():
@@ -239,10 +325,21 @@ def roof_bay():
         rows = [[bm.verts.new((px, y + 0.06 + py - (0.0 if up > 0 else 0.002), front + (back - front) * k / 5)) for px, py in line] for k in range(6)]
         for a, b in zip(rows, rows[1:]):
             for i in range(len(line) - 1):
+                if line[i][0] >= 0.99 and line[i + 1][0] <= 2.01 and a is not rows[0] and b is not rows[-1]:
+                    continue  # clear sheet, below
                 face = (a[i], b[i], b[i + 1], a[i + 1])
                 bm.faces.new(face if up > 0 else face[::-1])
         bm.normal_update()
         add(bm, "roofing", dirt=0.25 if up > 0 else 0.1)
+    # A sheet that lets some light in, gone yellow and green.
+    clear = [p for p in line if 0.99 <= p[0] <= 2.01]
+    bm = bmesh.new()
+    rows = [[bm.verts.new((px, y + 0.059 + py, front + (back - front) * k / 15)) for px, py in clear] for k in range(3, 13)]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(len(clear) - 1):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    bm.normal_update()
+    add(bm, "skylight", dirt=0.3)
     # Purlins on a rafter that deepens toward its column.
     for k in range(9):
         z = front + 0.12 + k * (back - front - 0.24) / 8
@@ -261,6 +358,28 @@ def roof_bay():
     box((0.4, 0.025, 0.4), (0, 0.03, col), "primer", dirt=1.0)
     bolts([((x, 0.045, col + z), (0, 1, 0)) for x in (-0.15, 0.15) for z in (-0.15, 0.15)], size=0.022)
     bar((0, y - 1.7, col - 0.08), (0, y - 0.62, col - 1.3), 0.08, 0.08, "primer", dirt=0.3)
+    # Two lamps in wire guards, and the cable that feeds them, clipped up.
+    for z in (1.2, 5.2):
+        under = y - 0.17
+        box((1.25, 0.055, 0.11), (-1.5, under - 0.04, z), "lining", bevel=0.006, dirt=0.4)
+        for zl in (z - 0.03, z + 0.03):
+            tube((-2.08, under - 0.085, zl), (-0.92, under - 0.085, zl), 0.014, "strip_lamp", sides=8, caps=False)
+        for k in range(6):
+            x = -2.05 + k * 0.22
+            path = [(x, under - 0.02, z - 0.07), (x, under - 0.12, z - 0.045), (x, under - 0.12, z + 0.045), (x, under - 0.02, z + 0.07)]
+            for a, b in zip(path, path[1:]):
+                tube(a, b, 0.0025, "galv", sides=4, caps=False)
+        for x in (-2.0, -1.0):
+            tube((x, under - 0.02, z), (x, y - 0.08, z), 0.006, "galv", sides=5, caps=False)
+        last = None
+        for k in range(13):
+            x = -3.0 + k * 0.5
+            here = (x, y - 0.1 - 0.05 * abs(math.sin(k * math.pi / 4)), z + 0.16)
+            if last:
+                tube(last, here, 0.007, "rubber", sides=5, caps=False)
+            last = here
+    tube((0.07, y - 0.2, col - 0.13), (0.07, 1.4, col - 0.13), 0.012, "galv", sides=6, caps=False)
+    box((0.16, 0.24, 0.09), (0.09, 1.35, col - 0.15), "lining", bevel=0.008, dirt=0.5)
     # Gutter and fascia.
     box((6.0, 0.26, 0.03), (0, y + 0.0, front - 0.015), "fascia", bevel=0.004, cut=0.7, dirt=0.35)
     box((6.0, 0.03, 0.07), (0, y + 0.135, front - 0.005), "fascia", bevel=0.004, dirt=0.3)
@@ -1302,9 +1421,34 @@ def litter():
     finish(OUT / "litter.glb", bake=False)
 
 
-MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
+def litter_mixed():
+    """What else gets left: a trodden can, a bottle, a popcorn bag and ends."""
+    rng = random.Random(9)
+    tube((-0.1, 0.026, 0.02), (0.005, 0.03, 0.05), 0.029, "galv", sides=12)
+    tube((-0.104, 0.026, 0.019), (-0.1, 0.026, 0.02), 0.025, "galv", sides=12)
+    tube((0.1, 0.031, -0.05), (0.2, 0.031, 0.05), 0.03, "bottle", sides=12)
+    tube((0.2, 0.031, 0.05), (0.235, 0.031, 0.085), 0.029, "bottle", radius2=0.012, sides=12)
+    tube((0.235, 0.031, 0.085), (0.26, 0.031, 0.11), 0.012, "bottle", sides=8)
+    # The bag, flat and crumpled.
+    bm = bmesh.new()
+    grid = [[bm.verts.new((-0.03 + i * 0.026 + rng.uniform(-0.006, 0.006), 0.004 + rng.uniform(0, 0.03) * (1 - abs(i - 3) / 4), -0.24 + j * 0.03)) for i in range(7)] for j in range(7)]
+    for j in range(6):
+        for i in range(6):
+            bm.faces.new((grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]))
+    bm.normal_update()
+    add(bm, "goods_red")
+    for _ in range(14):
+        x, z = rng.uniform(-0.2, 0.25), rng.uniform(-0.28, 0.2)
+        box((0.013, 0.01, 0.012), (x, 0.005, z), "goods_white", turn=(rng.uniform(0, 90), rng.uniform(0, 360), 0), bevel=0.004)
+    for _ in range(5):
+        x, z, a = rng.uniform(-0.25, 0.3), rng.uniform(-0.3, 0.25), rng.uniform(0, 6.28)
+        tube((x, 0.004, z), (x + 0.028 * math.cos(a), 0.004, z + 0.028 * math.sin(a)), 0.004, "goods_white", sides=6)
+    finish(OUT / "litter_mixed.glb", bake=False)
+
+
+MODELS = {name: made for name, made in list(globals().items()) if callable(made) and name in {"trailer", "ramp", "tongue", "stand_bay", "stand_aisle", "stand_end", "roof_bay", "tower", "tower_head", "fence_post", "rail",
                                                                          "booth", "wheel", "wheel_frame", "gondola", "bale", "bale_loose", "bale_open", "bales_tarped", "straw_litter",
-                                                                         "clod", "litter", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "lot_lamp", "stock_rack", "tote", "cone", "fuel_can", "site_fence", "barn"}}
+                                                                         "clod", "litter", "litter_mixed", "press_box", "pennant", "tent", "toilet", "box_trailer", "barrier", "spool", "lot_lamp", "stock_rack", "tote", "cone", "fuel_can", "site_fence", "barn"}}
 
 MODELS.update(parked_cars.builders(lambda: OUT))
 

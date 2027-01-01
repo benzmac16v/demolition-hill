@@ -5,10 +5,13 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/body_twist.gdshaderinc"
+#include "res://shaders/include/caked_snow.gdshaderinc"
 
 uniform float energy = 3.0;
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_enable;
 
+// Mud and snow together, see caked_snow.gdshaderinc.
+instance uniform float dirt_amount = 0.3;
 instance uniform vec2 body_twist = vec2(0.0);
 instance uniform float headlight = 1.0;
 instance uniform vec2 battered = vec2(0.0);
@@ -30,7 +33,7 @@ void fragment() {
 	vec3 look = normalize(local_view);
 	float white = smoothstep(0.5, 0.9, COLOR.g);
 	vec4 mark = texture(marks, local_pos.xy * 1.3 + local_pos.z);
-	float dirt = 0.25 + 0.5 * mark.b + 0.25 * mark.a;
+	float dirt = clamp((0.25 + 0.5 * mark.b + 0.25 * mark.a) * mix(0.75, 1.55, mud_in(dirt_amount)), 0.0, 1.3);
 	vec2 bump = vec2(0.0);
 	// Round lamps have 4.5 added to their UV (muscle_mesh.py).
 	float ring = step(2.0, UV.x) * step(UV.x, 7.0);
@@ -89,6 +92,22 @@ void fragment() {
 	SPECULAR = 0.55;
 	CLEARCOAT = 0.8;
 	CLEARCOAT_ROUGHNESS = 0.05 + 0.2 * mark.a;
+	// Snow cakes what hangs low, the tail worst; headlamps melt their middles.
+	float snow = snow_in(dirt_amount);
+	float snowed = 0.0;
+	if (snow > 0.0) {
+		float lumps = texture(marks, local_pos.xy * 0.43 + 0.3).a * 0.65 + mark.a * 0.35;
+		float place = (local_pos.z > 0.0 ? 0.68 : 0.50) * (1.0 - smoothstep(-0.30, 0.34, local_pos.y + (lumps - 0.5) * 0.25));
+		float thick = caked_snow(snow, place, lumps) - 0.18 * headlight * step(abs(glass.x), 2.0) * (1.0 - dot(glass, glass) * 0.5);
+		snowed = smoothstep(0.34, 0.44, thick);
+		float powder = snow * 0.35 * smoothstep(0.35, 0.7, mark.a);
+		ALBEDO = mix(ALBEDO, snow_color(thick), max(snowed, powder * 0.6));
+		EMISSION *= 1.0 - 0.75 * snowed;
+		ROUGHNESS = mix(ROUGHNESS, 0.9, snowed);
+		METALLIC *= 1.0 - snowed;
+		CLEARCOAT *= 1.0 - snowed;
+		bump *= 1.0 - snowed;
+	}
 	// Only bends light across the lens; there are no tangents to go by.
 	vec3 across = (VIEW_MATRIX * MODEL_MATRIX * vec4(bump.x, bump.y, 0.0, 0.0)).xyz;
 	NORMAL = normalize(NORMAL + across * 0.55);

@@ -75,8 +75,22 @@ jobs:
       - name: Install Godot
         run: echo "GODOT=$(scripts/install-godot.sh /opt/godot)" >> "$GITHUB_ENV"
 
+      # Converting every texture takes nearly half an hour; Godot compares
+      # contents and redoes only what changed. Only main keeps them, because
+      # the caches of a few pull requests would push everything else out.
+      - uses: actions/cache/restore@v4
+        id: imported
+        with:
+          path: game/.godot/imported
+          key: imported-${{ env.GODOT_VERSION }}-${{ hashFiles('game/assets/**') }}
+          restore-keys: imported-${{ env.GODOT_VERSION }}-
       - name: Import project
         run: scripts/import-project.sh "$GODOT"
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && steps.imported.outputs.cache-hit != 'true'
+        with:
+          path: game/.godot/imported
+          key: ${{ steps.imported.outputs.cache-primary-key }}
 
       - name: GDScript tests
         run: scripts/run-tests.sh "$GODOT"

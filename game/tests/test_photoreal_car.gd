@@ -43,12 +43,23 @@ func test_photoreal_car_off_keeps_the_generated_sedan() -> void:
 	assert_true(_shader_of(car, "Wheels/FL/Tire") == "car_tire.gdshader", "photoreal wheels without being asked for")
 
 
-func test_photoreal_car_on_leaves_other_styles_alone() -> void:
-	var car := _car(CarBodyBuilder.Style.COUPE)
-	await physics_frames(2)
+func test_photoreal_car_wanted_without_a_model_says_no() -> void:
+	PhotorealCar.forced = true
+	var ours := PhotorealCar.wanted(CarBodyBuilder.Style.COUPE)
+	var modded := PhotorealCar.wanted(CarBodyBuilder.Style.size() + 100)
+	PhotorealCar.forced = false
 
-	assert_true(_shader_of(car, "Body") != "car_paint_photo.gdshader", "the coupe is photoreal too")
-	assert_true(_shader_of(car, "Wheels/FL/Tire") == "car_tire.gdshader", "the coupe has photoreal wheels")
+	assert_true(ours, "there is a model of the coupe")
+	assert_true(not modded, "a car from a mod has none")
+
+
+func test_photoreal_wagon_has_wood_and_the_sedan_has_none() -> void:
+	var wagon := PhotorealCar.material(null, CarBodyBuilder.Style.WAGON)
+	var sedan := PhotorealCar.material(null, CarBodyBuilder.Style.SEDAN)
+
+	var wood: Vector4 = wagon.get_shader_parameter("wood")
+	assert_true(wood.z > wood.y, "nowhere to put the wood")
+	assert_true(sedan.get_shader_parameter("wood") == null, "the sedan is panelled too")
 
 
 func test_photoreal_car_has_every_part_that_can_come_off() -> void:
@@ -64,6 +75,15 @@ func test_photoreal_car_has_every_part_that_can_come_off() -> void:
 				var same := car.get_node_or_null("Details/" + str(part.name))
 				assert_true(same != null and same.has_meta("loose_zone"), "%s: %s can't come off" % [title, part.name])
 		assert_true(car.get_node_or_null("Details/Lamps") != null, "%s: no lamps" % title)
+
+
+func test_photoreal_car_later_styles_right_mirror_comes_off_on_the_right() -> void:
+	for style: int in [CarBodyBuilder.Style.WEDGE, CarBodyBuilder.Style.ECONOBOX, CarBodyBuilder.Style.COMPACT, CarBodyBuilder.Style.MINIVAN, CarBodyBuilder.Style.SUV, CarBodyBuilder.Style.FLEET, CarBodyBuilder.Style.CRUISER, CarBodyBuilder.Style.MIDSIZE]:
+		var car := _car(style)
+		await physics_frames(2)
+
+		var mirror := car.get_node_or_null("Details/MirrorR") as Node3D
+		assert_true(mirror != null and mirror.get_meta("loose_zone") == Car.Zone.RIGHT, "%s: no mirror to lose on the right" % CarBodyBuilder.style_name(style))
 
 
 func test_photoreal_car_hit_dents_and_keeps_its_coarser_versions() -> void:
@@ -101,6 +121,19 @@ func test_photoreal_car_stays_within_the_size_of_the_generated_one() -> void:
 		var title := CarBodyBuilder.style_name(style)
 		assert_true(absf(boxes[0].size.x - boxes[1].size.x) < 0.12, "%s: %.2f m wide, not %.2f" % [title, boxes[1].size.x, boxes[0].size.x])
 		assert_true(absf(boxes[0].end.y - boxes[1].end.y) < 0.08, "%s: the roof is at %.2f m, not %.2f" % [title, boxes[1].end.y, boxes[0].end.y])
+
+
+func test_photoreal_fleet_car_has_some_hub_caps_left() -> void:
+	var car := _car(CarBodyBuilder.Style.FLEET)
+	var cap := PhotorealCar.mesh_of("WheelDish", CarBodyBuilder.Style.FLEET)
+
+	var capped := 0
+	for i in 10:  # which ones are lost goes by the car's name
+		car.name = "Taxi%d" % i
+		PhotorealCar.dress_wheels(car)
+		capped += CarBodyBuilder.WHEEL_NAMES.filter(func(wheel: String) -> bool: return (car.get_node("Wheels/%s/Tire" % wheel) as MeshInstance3D).mesh == cap).size()
+
+	assert_true(capped > 10 and capped < 40, "%d of 40 wheels have their cap" % capped)
 
 
 func test_photoreal_car_wheels_have_the_radius_the_physics_uses() -> void:
@@ -212,3 +245,50 @@ func test_photoreal_truck_is_drawn_in_fewer_parts() -> void:
 		counts.append(truck.get_node("Details").find_children("*", "MeshInstance3D", true, false).filter(func(part: Node) -> bool: return not "/Driver/" in str(truck.get_path_to(part))).size())
 
 	assert_true(counts[1] < counts[0] / 2, "%d parts instead of %d" % [counts[1], counts[0]])
+
+
+func test_photoreal_car_neighbours_wear_different_plates() -> void:
+	# Act
+	var seeds := {}
+	for i in 4:
+		var car := _car(CarBodyBuilder.Style.SEDAN)
+		seeds[(car.get_node("Details/PaintTrim") as MeshInstance3D).get_instance_shader_parameter("seed")] = true
+
+	# Assert
+	assert_true(seeds.size() > 1 and not seeds.has(null), "four sedans' plates come from %s" % [seeds.keys()])
+
+
+func test_photoreal_car_paint_job_covers_the_plastic_bumpers() -> void:
+	# Arrange
+	PhotorealCar.forced = true
+	var car: Car = SEDAN.instantiate()
+	car.body_style = CarBodyBuilder.Style.MINIVAN
+	car.job = 0
+
+	# Act
+	spawn(car)
+	PhotorealCar.forced = false
+
+	# Assert
+	var body := car.get_node("Body") as MeshInstance3D
+	var bumper := car.get_node("Details/FrontBumper/PaintTrim") as MeshInstance3D
+	assert_true(bumper.material_override == body.material_override, "the bumper isn't drawn with the job's sheet")
+	assert_true(bumper.get_instance_shader_parameter("art_place") == body.get_instance_shader_parameter("art_place"), "the sheet lies elsewhere on the bumper")
+
+
+func test_photoreal_car_snow_lands_on_lamps_and_mirrors() -> void:
+	# Arrange
+	var car := _car(CarBodyBuilder.Style.SEDAN)
+	car.gravity_scale = 0.0
+	car.snow = 0.5
+
+	# Act
+	car.linear_velocity = Vector3(0.0, 0.0, -10.0)
+	await physics_frames(5)
+	car._grime_timer = 0.0
+	await physics_frames(5)
+
+	# Assert
+	for path: String in ["Details/Lamps", "Details/FrontBumper/Lamps", "Details/MirrorL/PaintTrim", "Details/Exhaust/PaintTrim"]:
+		var coat = (car.get_node(path) as MeshInstance3D).get_instance_shader_parameter("dirt_amount")
+		assert_true(coat != null and coat >= 20.0, "%s has %s on it" % [path, coat])

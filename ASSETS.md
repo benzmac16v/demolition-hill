@@ -20,14 +20,15 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/planks023a/` | ambientCG | [Planks023A](https://ambientcg.com/a/Planks023A) | CC0 1.0 |
 | `game/assets/textures/muddytracks/` (`tread.jpg` aside) | Poly Haven | [Muddy Tracks](https://polyhaven.com/a/muddy_tracks) | CC0 1.0 |
 | `game/assets/textures/muddytracks/tread.jpg` | Poly Haven | [Aerial Mud 1](https://polyhaven.com/a/aerial_mud_1) | CC0 1.0 |
+| `game/assets/photoreal/plate.png` | Drawn by `scripts/photoreal/build-plate.py` from Noto Sans Mono Condensed Bold (The Noto Project Authors) | [Noto Fonts](https://github.com/notofonts/latin-greek-cyrillic) | Font: SIL OFL 1.1; image: CC-BY-SA 4.0 |
 | `game/assets/textures/numbers/digits.png` | Drawn from Noto Sans Condensed Black (The Noto Project Authors) | [Noto Fonts](https://github.com/notofonts/latin-greek-cyrillic) | Font: SIL OFL 1.1; image: CC-BY-SA 4.0 |
 | `game/assets/mods/example/**/*.glb` | This project | Made by `scripts/build-example-models.gd` | CC-BY-SA 4.0 |
 | `game/assets/mods/example/paint/pepperoni.png` | This project | Drawn by a script for the example mod | CC-BY-SA 4.0 |
 | `game/assets/textures/snow006/` | ambientCG | [Snow006](https://ambientcg.com/a/Snow006) | CC0 1.0 |
 | `game/assets/textures/snow010a/` | ambientCG | [Snow010A](https://ambientcg.com/a/Snow010A) | CC0 1.0 |
 | `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
-| `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py`, `muscle_mesh.py`, `van_mesh.py` and `truck_mesh.py` | CC-BY-SA 4.0 |
-| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb`, `coupe.glb`, `wagon.glb`, `fleet.glb`, `hatch.glb`, `wedge.glb`, `econobox.glb`, `compact.glb`, `minivan.glb`, `suv.glb`, `cruiser.glb`, `midsize.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py` and the `*_mesh.py` beside it named after each | CC-BY-SA 4.0 |
+| `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png`, and `*_normal.png` and `*_mask.png` of `coupe`, `wagon`, `fleet`, `hatch`, `wedge`, `econobox`, `compact`, `minivan`, `suv`, `cruiser` and `midsize` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/flakes.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal009](https://ambientcg.com/a/PaintedMetal009) | CC0 1.0 |
 | `game/assets/photoreal/marks.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [PaintedMetal004](https://ambientcg.com/a/PaintedMetal004), [PaintedMetal012](https://ambientcg.com/a/PaintedMetal012), [Scratches003](https://ambientcg.com/a/Scratches003), [Leaking001](https://ambientcg.com/a/Leaking001) | CC0 1.0 |
 | `game/assets/photoreal/rust.png`, `rust_normal.png` (packed by `scripts/photoreal/wear_maps.py`) | ambientCG | [Rust005](https://ambientcg.com/a/Rust005) | CC0 1.0 |
@@ -73,17 +74,18 @@ Used only on the High preset. Scans were repacked by
 | `game/assets/photoreal/fair/signs/signs.jpg` | This project | Drawn by `scripts/build-signs.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/models/` | This project | Made by `scripts/photoreal/build-fair-models.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/fair/walls/` | This project | Made by `scripts/photoreal/build-wall-panels.py` | CC-BY-SA 4.0 |
-| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, clothes, hair and skins below, put together by `scripts/photoreal/build-crowd.py` (clothes hung by `drape.py`) and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped). `far.webp` and `far_detail.webp` are pictures of them, taken by `bake-crowd-views.gd` and `pack-crowd-views.py` | CC0 1.0 |
+| `game/assets/photoreal/fair/people/` | The MakeHuman community | Bodies, shoes, glasses and skins below, put together by `scripts/photoreal/build-crowd.py` and `paint-crowd.py` with [MPFB](https://static.makehumancommunity.org/mpfb.html) (the add-on is GPL-3.0 and isn't shipped). Their clothes, hair, beards, hats, poses, cups and phones are this project's (`tailor.py`, `crowd_hair.py`, `crowd_poses.py`, `crowd_cast.py`). `far_*.webp` are pictures of them, taken by `bake-crowd-views.gd` and `pack-crowd-views.py` | CC0 1.0 |
 
 What the people wear and are made of, all CC0 from the asset packs on the
 [MakeHuman community site](https://static.makehumancommunity.org/assets/assetpacks.html):
 
 | Part | Author | Source |
 | --- | --- | --- |
-| Base mesh, casual suits, work suit, shoes, hair, eyes, eyebrows, most skins | MakeHuman team | System assets pack |
-| Freckled skin | MargaretToigo | [node 1134](http://www.makehumancommunity.org/node/1134) |
-| Fisherman's sweater, wool trousers | MargaretToigo | [node 1187](http://www.makehumancommunity.org/node/1187), [node 1194](http://www.makehumancommunity.org/node/1194) |
-| Two bearded skins | jartur69 | [node 1508](http://www.makehumancommunity.org/node/1508), [node 1507](http://www.makehumancommunity.org/node/1507) |
+| Base mesh, shoes, eyes, eyebrows, most skins | MakeHuman team | System assets pack |
+| Bronze, freckled and ginger skins | MargaretToigo | [node 1130](http://www.makehumancommunity.org/node/1130), [node 1133](http://www.makehumancommunity.org/node/1133), [node 1134](http://www.makehumancommunity.org/node/1134), [node 1135](http://www.makehumancommunity.org/node/1135), [node 1136](http://www.makehumancommunity.org/node/1136), [node 1137](http://www.makehumancommunity.org/node/1137) |
+| Two bearded skins | jartur69 | [node 1507](http://www.makehumancommunity.org/node/1507), [node 1508](http://www.makehumancommunity.org/node/1508) |
+| Two darker women's skins | CutOff3D, OnlyTheGhosts | [node 3013](http://www.makehumancommunity.org/node/3013), [node 1579](http://www.makehumancommunity.org/node/1579) |
+| Glasses | Sagerfrog, adapted by spamrakuen | [node 3331](http://www.makehumancommunity.org/node/3331), [node 3332](http://www.makehumancommunity.org/node/3332), [node 3333](http://www.makehumancommunity.org/node/3333), [node 3334](http://www.makehumancommunity.org/node/3334) |
 
 They're made from sliders and resemble nobody in particular.
 

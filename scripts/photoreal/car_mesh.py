@@ -33,6 +33,9 @@ TAILLIGHT = (0.9, 0.04, 0.03, 0.4)
 REVERSE = (0.95, 0.95, 0.9, 0.03)
 TURN = (1.0, 0.5, 0.08, 0.15)
 PLAIN_LENS = (9.0, 9.0)
+# What alpha says: see car_paint_photo.gdshader.
+PLATE = (0.62, 0.60, 0.53, 0.5333)
+PLATE_EDGE = (0.002, 0.5)
 BLANK = tuple(S.uv("blank", 0.15, 0.15))
 
 
@@ -257,6 +260,29 @@ def disc(part, at, axis, radius, height, color, sides=20, dome=0.0):
     ribbon(part, p, n, color)
 
 
+def number_plate(part, at, turn=None):
+    """Thin sheet, screwed on by its top corners and knocked about since. All one
+    grid: with a stiff block behind, the block came through it in a wreck. The
+    game draws what's on it, screws and all, from its UVs: 0-1 across and down the face."""
+    turn = np.eye(3) if turn is None else np.asarray(turn)
+    w, h = 0.153, 0.0765
+    across = np.concatenate([[-1.0], np.linspace(-0.97, 0.97, 15), [1.0]])
+    down = np.concatenate([[1.0], np.linspace(0.94, -0.94, 9), [-1.0]])
+    x, y = np.meshgrid(across, down)
+    # Somebody's tow bar leaned on it; the free corners have been curled.
+    bow = -0.0035 * np.exp(-((x - 0.25) ** 2 * 5 + (y + 0.35) ** 2 * 3)) + 0.0025 * np.sin(x * 4.1 + y * 1.7) * (0.55 - 0.45 * y)
+    bow += 0.016 * np.maximum(0, -x * 0.55 - y * 0.5 - 0.62) ** 1.3 + 0.011 * np.maximum(0, x * 0.6 - y * 0.5 - 0.72) ** 1.3
+    z = 0.0055 + bow
+    p = np.stack([x * w, y * h, z], -1)
+    n = np.cross(np.gradient(p, axis=1), -np.gradient(p, axis=0))
+    uv = np.stack([x * 0.5 + 0.5, 0.5 - y * 0.5], -1)
+    ribbon(part, p @ turn.T + at, n @ turn.T, PLATE, False, uv.reshape(-1, 2))
+    rim = np.concatenate([p[0], p[1:, -1], p[-1, -2::-1], p[-2:0:-1, 0]])
+    out = rim * [1 / w, 1 / h, 0]
+    back = rim - [0, 0, 0.006]
+    ribbon(part, np.array([rim, back]) @ turn.T + at, np.array([out, out]) @ turn.T, PLATE, True, PLATE_EDGE)
+
+
 def outline_on(place, outline, outward):
     outline = np.asarray(outline, float)
     return normals_of(lambda a, b: place(a, b), outline[:, 0], outline[:, 1], outward)
@@ -374,7 +400,7 @@ def build_side():
     bottom = np.stack([zs, S.bottom(np.clip(zs, -S.END, S.END))], 1)
     pts = []
     zr = zs[::-1]
-    steps = S.STRIP
+    steps = [s for s in S.STRIP if abs(s) < S.U_END]      # past the end: no step there
     marks = np.sort(np.concatenate([zr, [s - 1e-4 for s in steps], [s + 1e-4 for s in steps]]))[::-1]
     for u in marks:
         z = float(np.clip(u, -S.END, S.END))
@@ -404,6 +430,9 @@ def build_side():
         return np.vstack([[line[0, 0], low(line[0, 0])], line, [line[-1, 0], low(line[-1, 0])]])
     front_arch, rear_arch = footed(fa[1:-1], 0.032), footed(ra[1:-1], 0.032)
     lines += [(front_arch, False), (rear_arch, False)]
+    for fold in S.side_folds():
+        fold = clip(fold, 0.045)
+        lines.append((fold[S.arch_reach(fold[:, 0], fold[:, 1]) > 0.008], False))
     front_line = np.vstack([[S.DOOR_FRONT, low(S.DOOR_FRONT)], clip(door, 0.055), [S.DOOR_FRONT, high(S.DOOR_FRONT)]])
     gaps = [front_line]
     if S.DOOR_MIDDLE is not None:
@@ -414,11 +443,16 @@ def build_side():
     lines += [(gap, False) for gap in gaps]
     lines += [(np.array([[u, S.bottom(S.END) + 0.02 + 0.045 * i] for i in range(14)]), False) for u in (-S.U_END + 0.012, -S.END + S.ROUND, S.END - S.ROUND, S.U_END - 0.012)]
 
+    cuts = [spaced(cut, 0.05, True) for cut in S.side_cuts()]
+    lines += [(cut, True) for cut in cuts]
+
     def sort(m):
         gap = np.interp(m[:, 1], rear_line[:, 1], rear_line[:, 0])
         cut = S.arch_reach(m[:, 0], m[:, 1]) < 0
         name = np.where(m[:, 0] < S.DOOR_FRONT, "WingF", np.where(m[:, 0] > gap, "WingR", np.where(m[:, 0] < (S.DOOR_MIDDLE if S.DOOR_MIDDLE is not None else 9.0), "Body.front", "Body.rear"))).astype(object)
         name[cut] = ""
+        for hole in cuts:
+            name[inside(m, hole)] = ""
         return name
     # Rows that follow the crease, closest where the side curves most: a grid
     # that cut across it would make its highlight ragged.
@@ -486,6 +520,10 @@ def cowl(edges):
     for edge, end in edges:
         glass = S.cab_end(end, xs, S.deck_foot(end, xs)) - end * 0.03
         outline = np.concatenate([np.stack([xs, np.full(25, edge)], 1), np.stack([xs, glass], 1)[::-1]])
+        if edge > S.END:
+            # It rolls over the edge of the tail, and its sides have to as well.
+            down = np.linspace(glass[-1], edge, 14)[1:-1]
+            outline = np.concatenate([np.stack([xs, np.full(25, edge)], 1), np.stack([np.full(12, S.LID), down[::-1]], 1), np.stack([xs, glass], 1)[::-1], np.stack([np.full(12, -S.LID), down], 1)])
         skin("top", place, outline, [], up, lambda m: ["Body"] * len(m), swap=True)
 
 
@@ -503,11 +541,12 @@ def build_ends(tail=True):
         left = rightside[::-1] * [-1, 1]
         low = np.stack([np.linspace(-edge[0, 0], edge[0, 0], 26)[1:-1], np.full(24, edge[0, 1])], 1)
         outline = np.concatenate([rightside, lid, left, low])
-        loops = [(spaced(o, 0.06, True), True) for o in openings]
+        cuts = [spaced(o, 0.06, True) for o in S.face_cuts(end)]
+        loops = [(spaced(o, 0.06, True), True) for o in openings] + [(cut, True) for cut in cuts]
 
         def sort(m):
             keep = np.ones(len(m), bool)
-            for o in openings:
+            for o in [*openings, *cuts]:
                 keep &= ~inside(m, np.asarray(o))
             return np.where(keep, "Body", "")
         skin(name, S.face(end), outline, loops, toward(end), sort)
@@ -524,7 +563,7 @@ def build_ends(tail=True):
             back = p - [0, 0, end * depth]
             ribbon(parts["Body"], np.array([p, back]), np.array([inward, inward]), BLACK)
             # Chrome frame standing a little proud, except round mere slots.
-            if np.ptp(p[:, 1]) > 0.1:
+            if np.ptp(p[:, 1]) > 0.1 and S.CHROMED:
                 sweep(parts["Fittings"], p + inward * 0.004, n, [[-0.02, -0.011], [0.004, -0.011], [0.010, -0.006], [0.010, 0.006], [0.004, 0.011], [-0.02, 0.011]], CHROME, True)
             lo, hi = loop.min(0), loop.max(0)
             gx, gy = np.meshgrid(np.linspace(lo[0], hi[0], 25 if end < 0 else 9), np.linspace(lo[1], hi[1], 4), indexing="ij")
@@ -551,6 +590,7 @@ def inward_of(p, n):
 
 
 def build_cab():
+    trim = CHROME if S.CHROMED else RUBBER
     top_y = S.cab_y(S.ROOF_AT)
     fs = np.linspace(S.CAB_FOOT, S.ROOF_AT, 12)
     front, back = S.cab_side_range(fs)
@@ -573,17 +613,17 @@ def build_cab():
         into = inward_of(p, n)
         reveal(part, p, n, 0.034, into, RUBBER)
         # Bright moulding round the glass, with the rubber channel inside it.
-        sweep(part, p - into * 0.007, n, [[-0.002, -0.0065], [0.004, -0.0065], [0.0065, 0.0], [0.004, 0.0065], [-0.002, 0.0065]], CHROME, True)
+        sweep(part, p - into * 0.007, n, [[-0.002, -0.0065], [0.004, -0.0065], [0.0065, 0.0], [0.004, 0.0065], [-0.002, 0.0065]], trim, True)
     # Drip rail along the edge of the roof, down both screen pillars.
     zs = np.linspace(front[-1] + 0.01, back[-1] - 0.01, 22)
     line = np.concatenate([np.stack([front[2:] + 0.012, ys[2:]], 1)[:-1], np.stack([zs, np.full(22, top_y - 0.004)], 1), np.stack([back[2:] - 0.012, ys[2:]], 1)[::-1][1:]])
     p, n = outline_on(S.cab_side, line, right)
-    sweep(part, p, n, [[-0.003, -0.006], [0.011, -0.006], [0.014, 0.0], [0.011, 0.005], [-0.003, 0.006]], CHROME)
+    sweep(part, p, n, np.array([[-0.003, -0.006], [0.011, -0.006], [0.014, 0.0], [0.011, 0.005], [-0.003, 0.006]]) * [S.RAIL, 1.0], trim)
     # Moulding where the cab meets the body, over the join.
     zs = np.linspace(front[0] + 0.02, min(back[0] - 0.03, S.BELT_ENDS), 30)
     line = np.stack([zs, np.full(30, S.cab_y(0.028))], 1)
     p, n = outline_on(S.cab_side, line, right)
-    sweep(part, p, n, [[-0.004, -0.009], [0.004, -0.009], [0.008, -0.004], [0.008, 0.005], [0.003, 0.009], [-0.004, 0.009]], CHROME)
+    sweep(part, p, n, [[-0.004, -0.009], [0.004, -0.009], [0.008, -0.004], [0.008, 0.005], [0.003, 0.009], [-0.004, 0.009]], trim)
     for end, chart in ((-1, "front_glass"), (1, "rear_glass")):
         edge = S.cab_half(fs) - 0.55 * S.PILLAR
         xs = np.linspace(-edge[-1], edge[-1], 25)[1:-1]
@@ -597,7 +637,7 @@ def build_cab():
         p, n = outline_on(S.cab_glass(end), hole, toward(end))
         into = inward_of(p, n)
         reveal(parts["Cabin"], p, n, 0.03, into, RUBBER)
-        sweep(parts["Cabin"], p - into * 0.010, n, [[-0.002, -0.011], [0.004, -0.011], [0.008, -0.003], [0.008, 0.004], [0.003, 0.011], [-0.002, 0.011]], CHROME, True)
+        sweep(parts["Cabin"], p - into * 0.010, n, [[-0.002, -0.011], [0.004, -0.011], [0.008, -0.003], [0.008, 0.004], [0.003, 0.011], [-0.002, 0.011]], trim, True)
         if end > 0 and S.TRUNK_FRONT < S.END:
             # What's left of the high shelf behind the seat.
             shelf = np.linspace(-0.72, 0.72, 9)
@@ -753,7 +793,8 @@ def aerial(z, x):
     parts["WingFR"].take(whip)
 
 
-def build_mirror(z):
+def build_mirror(z, pair=False):
+    """The chrome one on the driver's door; a `pair` has its double on the right."""
     part = parts["MirrorL"]
     foot = S.side(np.array([z]), np.array([S.shoulder_height(z) + 0.02]))[0] * [-1, 1, 1]
     block(part, (0.045, 0.012, 0.085), foot + [0.004, 0.002, 0], CHROME, 0.005)
@@ -769,6 +810,9 @@ def build_mirror(z):
     ribbon(part, p, n, CHROME)
     q = at + np.stack([xs[:, 0] * 0.95, xs[:, 1] * 0.95, np.full(len(xs), 0.024)], 1)
     part.add(np.vstack([q, at + [0, 0, 0.024]]), np.tile([0, 0, 1.0], (len(q) + 1, 1)), [(i, (i + 1) % len(q), len(q)) for i in range(len(q))], (0.62, 0.64, 0.66, 0.8))
+    if pair:
+        parts["MirrorR"] = Part()
+        parts["MirrorR"].take(part, True)
 
 
 # --- Wheels: centred on their hub, X pointing out of the car --------------------------

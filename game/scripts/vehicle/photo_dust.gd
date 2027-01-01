@@ -71,17 +71,21 @@ static func clod() -> ArrayMesh:
 	var ball := SphereMesh.new()
 	ball.radius = 0.03
 	ball.height = 0.05
-	ball.radial_segments = 14
-	ball.rings = 8
+	ball.radial_segments = 11
+	ball.rings = 6
 	var noise := FastNoiseLite.new()
 	noise.seed = 3
-	noise.frequency = 14.0
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	noise.frequency = 26.0
 	var arrays := ball.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for index: int in arrays[Mesh.ARRAY_INDEX]:
-		st.add_vertex(points[index] * (1.0 + 0.75 * noise.get_noise_3dv(points[index])))
+		# Broken off, not rolled: flat faces that meet in edges.
+		st.set_smooth_group(-1)
+		st.add_vertex(points[index] * Vector3(1.15, 0.8, 0.9) * (1.15 + 0.6 * noise.get_noise_3dv(points[index])))
 	st.generate_normals()
 	st.index()
 	var mesh := st.commit()
@@ -90,7 +94,7 @@ static func clod() -> ArrayMesh:
 	clay.roughness = 0.9
 	clay.metallic_specular = 0.25
 	clay.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-	clay.distance_fade_min_distance = 1.0
-	clay.distance_fade_max_distance = 2.5
+	clay.distance_fade_min_distance = 0.5
+	clay.distance_fade_max_distance = 1.3
 	mesh.surface_set_material(0, clay)
 	return mesh
