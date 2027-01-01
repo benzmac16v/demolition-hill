@@ -125,8 +125,16 @@ func test_models_and_props_load_with_every_surface_dressed() -> void:
 		assert_true(PhotorealFair.prop(title).get_aabb().size.length() > 0.5, title + " is empty")
 
 
+## Everybody there is, whatever the weather.
+func _everybody() -> Array[Dictionary]:
+	var all: Array[Dictionary] = []
+	for which in PhotorealCrowd.CASTS.size():
+		all.append_array(PhotorealCrowd.cast(which))
+	return all
+
+
 func test_people_are_person_sized_and_get_simpler_with_distance() -> void:
-	for one in PhotorealFair.people():
+	for one in _everybody():
 		var triangles := []
 		for mesh: Mesh in one.meshes:
 			triangles.append(mesh.surface_get_array_index_len(0) / 3)
@@ -136,45 +144,129 @@ func test_people_are_person_sized_and_get_simpler_with_distance() -> void:
 
 func test_motions_first_frame_comes_again_after_the_last() -> void:
 	# The card blends from row to row; without it the loop would jump.
-	var crowd: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PhotorealFair.CROWD_FOLDER + "crowd.json"))
-	var image := PhotorealFair._motions(crowd).get_image()
-	var rows := int(crowd.frames) + 1
-	assert_true(image.get_height() == rows * crowd.clips.size() * crowd.people.size(), "rows missing")
-	for clip in crowd.clips.size():
-		assert_true(image.get_pixel(3, clip * rows) == image.get_pixel(3, (clip + 1) * rows - 1), "%s jumps" % crowd.clips[clip])
+	for which in PhotorealCrowd.CASTS.size():
+		var crowd := PhotorealCrowd.told(which)
+		var image := PhotorealCrowd.motions_of(crowd).get_image()
+		var rows := int(crowd.frames) + 1
+		var banks := ceili(crowd.people.size() / float(PhotorealCrowd.ABREAST))
+		assert_true(image.get_height() == rows * crowd.clips.size() * banks, "rows missing")
+		assert_true(image.get_width() == int(crowd.bones) * 3 * PhotorealCrowd.ABREAST, "columns missing")
+		for person in crowd.people.size():
+			var x: int = person % PhotorealCrowd.ABREAST * int(crowd.bones) * 3 + 3
+			var top: int = person / PhotorealCrowd.ABREAST * crowd.clips.size() * rows
+			for clip in crowd.clips.size():
+				assert_true(image.get_pixel(x, top + clip * rows) == image.get_pixel(x, top + (clip + 1) * rows - 1), "%s jumps" % crowd.clips[clip])
+
+
+func test_people_every_corner_knows_its_light_in_every_motion() -> void:
+	for which in PhotorealCrowd.CASTS.size():
+		var clips: int = PhotorealCrowd.told(which).clips.size()
+		for one in PhotorealCrowd.cast(which):
+			var shade := (one.material as ShaderMaterial).get_shader_parameter("shade_tex") as Texture2D
+			var corners := 0
+			for mesh: Mesh in one.meshes:
+				# The importer may split a corner; both halves keep its number.
+				var told: PackedFloat32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+				for i in range(0, told.size(), 4):
+					corners = maxi(corners, roundi(told[i]) + 1)
+			assert_true(shade.get_width() == 1024 and shade.get_height() % clips == 0, "the light isn't laid out clip by clip: %s" % shade.get_size())
+			assert_true(shade.get_height() / clips * 1024 >= corners, "%d corners, room for %d" % [corners, shade.get_height() / clips * 1024])
+
+
+func test_far_pictures_have_room_for_everyone_in_every_pose() -> void:
+	for which in PhotorealCrowd.CASTS.size():
+		var count := PhotorealCrowd.cast(which).size()
+		var cells := PhotorealCrowd.far_cells(count)
+		var views := PhotorealCrowd.far_material(which).get_shader_parameter("views") as Texture2D
+		assert_true(cells.x * cells.y >= count * PhotorealCrowd.FAR_POSES.size() * PhotorealCrowd.FAR_SIDES, "pictures missing")
+		assert_true(Vector2i(views.get_size()) == cells * PhotorealCrowd.FAR_CELL, "%s was baked for other people" % PhotorealCrowd.CASTS[which])
+	# The shader counts them on its own.
+	var code := PhotorealCrowd.FAR_SHADER.code
+	assert_true(code.contains("POSES = %.1f;" % PhotorealCrowd.FAR_POSES.size()) and code.contains("SIDES = %.1f;" % PhotorealCrowd.FAR_SIDES), "the shader counts other pictures")
+
+
+## Three rows of sixty seats, and how far along each is.
+func _rows_of_seats() -> Array:
+	var seats: Array[Transform3D] = []
+	var along := PackedFloat32Array()
+	for row in 3:
+		for i in 60:
+			seats.append(Transform3D(Basis.IDENTITY, Vector3(i * 0.6, 1.0 + row * 0.6, row * 1.2)))
+			along.append(i * 0.6)
+	return [seats, along]
 
 
 func test_seated_crowd_swaps_detail_without_gaps() -> void:
-	var root := Node3D.new()
-	spawn(root)
-	var seats: Array[Transform3D] = []
-	var along := PackedFloat32Array()
-	for i in 60:
-		seats.append(Transform3D(Basis.IDENTITY, Vector3(i * 0.6, 1.0, 0.0)))
-		along.append(i * 0.6)
-	PhotorealFair.seat_crowd(root, seats, along)
 	# Near and middle distance are people, far off they're flat pictures.
 	var levels := [0, 0, 0]
+	var root := Node3D.new()
+	spawn(root)
+	PhotorealCrowd.seat.callv([root] + _rows_of_seats())
 	for node: MultiMeshInstance3D in root.get_children():
 		if node.name.begins_with("Contact"):
 			continue
 		var level := 2 if node.name.begins_with("Far") else int(String(node.name).get_slice("_", 2))
 		levels[level] += node.multimesh.instance_count
-		var begins: float = 0.0 if level == 0 else PhotorealFair.CROWD_RANGES[level - 1]
+		var begins: float = 0.0 if level == 0 else PhotorealCrowd.RANGES[level - 1]
 		assert_true(node.visibility_range_begin == begins, "%s starts at %s" % [node.name, node.visibility_range_begin])
 	assert_true(levels[0] > 40 and levels[0] == levels[1] and levels[1] == levels[2], "people come and go with distance: %s" % [levels])
 
 
-func test_someone_else_beside_overalls_wears_something_else() -> void:
+func test_seat_leaves_room_between_parties() -> void:
+	var places := PackedFloat32Array()
+	for sat: Array in PhotorealCrowd.seating.callv(_rows_of_seats()).places.values():
+		for one: Array in sat:
+			var at: Vector3 = one[0].origin
+			places.append(roundf(at.z / 1.2) * 1000.0 + at.x)
+	places.sort()
+	var gaps := 0
+	for i in range(1, places.size()):
+		var apart := places[i] - places[i - 1]
+		gaps += int(apart > 1.0 and apart < 100.0)
+		assert_true(apart > 0.4, "two people %.2f m apart" % apart)
+	assert_true(gaps > 6, "only %d empty stretches: they sit like eggs in a box" % gaps)
+
+
+func test_someone_else_beside_a_person_is_not_their_double() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
-	var overalls := PhotorealFair.OUTFITS.find(1)
 	var same := 0
 	for i in 200:
-		var other := PhotorealFair._someone_else(rng, [{"person": overalls, "dye": 0, "at": Vector3.ZERO}])
-		if other == overalls:
-			same += 1
+		same += int(PhotorealCrowd.someone_else(rng, [{"person": 1, "dye": 0, "at": Vector3.ZERO}]) == 1)
 	assert_true(same == 0, "%d of 200 sit next to their double" % same)
+
+
+func test_somebody_stands_and_turns_as_asked() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for on_feet: bool in [false, true]:
+		for mirrored: bool in [false, true]:
+			var who := PhotorealCrowd.somebody(rng, on_feet, mirrored)
+			assert_true((PhotorealCrowd.pick(who, 30.0) < 0.07) == on_feet and (PhotorealCrowd.pick(who, 40.0) < 0.5) == mirrored, "somebody does as they like")
+
+
+func test_people_dress_for_the_weather() -> void:
+	PhotorealCrowd.season = PhotorealCrowd.Season.WINTER
+	var winter := PhotorealCrowd.people()
+	PhotorealCrowd.season = PhotorealCrowd.Season.RAIN
+	var rain := PhotorealCrowd.people()
+	PhotorealCrowd.season = PhotorealCrowd.Season.SUMMER
+	var summer := PhotorealCrowd.people()
+	assert_true(winter.all(func(one: Dictionary) -> bool: return one.cloth in ["quilted", "canvas"]), "someone has no coat on in the snow")
+	assert_true(rain.any(func(one: Dictionary) -> bool: return one.cloth == "nylon"), "nobody brought a raincoat")
+	assert_true(not summer.any(func(one: Dictionary) -> bool: return one.cloth in ["quilted", "nylon"]), "coats in the summer")
+
+
+func test_grandstand_steps_have_nobody_on_them() -> void:
+	var length := 90.0
+	var steps := PhotorealFairground.aisles(length)
+	var least := INF
+	for offset in FairDressing.seats_in_a_row(RandomNumberGenerator.new(), length):
+		for x in steps:
+			# The stand has its left where the track has its right.
+			least = minf(least, absf(offset - length * 0.5 + x))
+	assert_true(steps.size() > 1, "no way up")
+	assert_true(least > 0.6, "someone sits %.2f m from the middle of the steps" % least)
 
 
 func test_back_lots_on_every_layout_stay_off_the_track() -> void:
@@ -212,12 +304,12 @@ func test_back_lots_without_room_build_nothing() -> void:
 	assert_true(fair.get_child_count() == 0, "%d things where there's no room" % fair.get_child_count())
 
 
-func test_set_winter_and_back_leaves_no_snow_or_sleeves() -> void:
+func test_set_winter_and_back_leaves_no_snow() -> void:
 	var tent := PhotorealFair.surface("tent_red") as ShaderMaterial
 	PhotorealFair.set_winter(true)
-	assert_true(tent.get_shader_parameter("snow") == 1.0 and PhotorealFair.far_material().get_shader_parameter("winter") == 1.0, "no winter on the snow track")
+	assert_true(tent.get_shader_parameter("snow") == 1.0, "no winter on the snow track")
 	PhotorealFair.set_winter(false)
-	assert_true(tent.get_shader_parameter("snow") == 0.0 and PhotorealFair.far_material().get_shader_parameter("winter") == 0.0, "the next round is still in winter clothes")
+	assert_true(tent.get_shader_parameter("snow") == 0.0, "the next round is still in winter")
 
 
 func test_fairgoers_placed_ask_how_high_the_ground_is() -> void:
@@ -323,7 +415,7 @@ func test_back_lots_lit_only_at_night_and_without_shadows() -> void:
 
 
 func test_people_hands_have_their_own_corner_of_the_texture() -> void:
-	for one in PhotorealFair.people():
+	for one in _everybody():
 		var arrays := (one.meshes[0] as Mesh).surface_get_arrays(0)
 		var at: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		var hands := 0

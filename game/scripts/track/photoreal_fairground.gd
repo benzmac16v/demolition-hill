@@ -13,6 +13,8 @@ const BULB := preload("res://shaders/photoreal/bulb.gdshader")
 const RUTS := preload("res://shaders/photoreal/ruts.gdshader")
 const FLAG := preload("res://shaders/photoreal/flag.gdshader")
 const STAND_BAY := 3.0
+## One bay in so many has steps.
+const AISLE_EVERY := 5
 const ROOF_BAY := 6.0
 const WHEEL_RADIUS := 16.0
 const GONDOLAS := 16
@@ -23,8 +25,23 @@ const GONDOLA_PAINTS := [Color(0.42, 0.03, 0.025), Color(0.55, 0.34, 0.04), Colo
 
 ## `root` gets the seating and the roof; `place` stands at the middle of the
 ## first tier, Z running back from the track.
-static func grandstand(root: Node3D, place: Transform3D, length: float) -> void:
-	root.add_child(_row("Seating", "stand_bay", place, length, STAND_BAY))
+## `lamps`: 0-1; `daylight`: what comes through the clear sheets in the roof.
+static func grandstand(root: Node3D, place: Transform3D, length: float, lamps := 0.0, daylight := Color.BLACK) -> void:
+	var seating: Array[Transform3D] = []
+	var steps: Array[Transform3D] = []
+	var bays := _bays(place, length, STAND_BAY)
+	for i in bays.size():
+		(steps if i % AISLE_EVERY == AISLE_EVERY / 2 else seating).append(bays[i])
+	root.add_child(many("Seating", PhotorealFair.model("stand_bay"), seating))
+	if not steps.is_empty():
+		root.add_child(many("Aisles", PhotorealFair.model("stand_aisle"), steps))
+	_light_up("strip_lamp", Color(0.9, 0.96, 1.0), 5.0 * lamps)
+	_light_up("skylight", daylight, 1.5)
+	# Moss and leaves lie on them.
+	var skylight := PhotorealFair.surface("skylight") as StandardMaterial3D
+	skylight.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	skylight.emission_texture = SurfaceMaterials.macro_noise()
+	skylight.uv1_scale = Vector3(0.31, 0.31, 0.31)
 	root.add_child(_row("Roof", "roof_bay", place, length + 2.0, ROOF_BAY))
 	for side: float in [-1.0, 1.0]:
 		var end := PhotorealFair.instance("stand_end", place)
@@ -53,25 +70,50 @@ static func grandstand(root: Node3D, place: Transform3D, length: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	var dropped: Array[Transform3D] = []
-	for i in int(length * 3.0):
+	var mixed: Array[Transform3D] = []
+	for i in int(length * 3.5):
 		var tier := rng.randi_range(0, FairDressing.STAND_TIERS - 1)
 		var at := Vector3(rng.randf_range(-0.5, 0.5) * length, 0.8 + tier * 0.6 + 0.004, tier * 1.2 + rng.randf_range(-0.45, 0.4))
-		dropped.append(place * Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
-	var litter := many("Litter", PhotorealFair.model("litter"), dropped)
-	litter.visibility_range_end = 30.0
-	litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(litter)
+		# The wind and everyone's feet push it under the seats behind.
+		at.z += 0.1
+		(dropped if rng.randf() < 0.6 else mixed).append(place * Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
+	for lot: Array in [["Litter", "litter", dropped], ["LitterMixed", "litter_mixed", mixed]]:
+		var litter := many(lot[0], PhotorealFair.model(lot[1]), lot[2])
+		litter.visibility_range_end = 30.0
+		litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(litter)
+
+
+## Where the steps go up through the seats, metres either way of the middle.
+static func aisles(length: float) -> PackedFloat32Array:
+	var at := PackedFloat32Array()
+	var bays := _bays(Transform3D.IDENTITY, length, STAND_BAY)
+	for i in range(AISLE_EVERY / 2, bays.size(), AISLE_EVERY):
+		at.append(bays[i].origin.x)
+	return at
+
+
+## What a material everything shares shines with; it outlives the round.
+static func _light_up(title: String, color: Color, energy: float) -> void:
+	var material := PhotorealFair.surface(title) as StandardMaterial3D
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+
+
+static func _row(node_name: String, title: String, place: Transform3D, length: float, bay: float) -> MultiMeshInstance3D:
+	return many(node_name, PhotorealFair.model(title), _bays(place, length, bay))
 
 
 ## Bays side by side along X, stretched a little to come out even.
-static func _row(node_name: String, title: String, place: Transform3D, length: float, bay: float) -> MultiMeshInstance3D:
+static func _bays(place: Transform3D, length: float, bay: float) -> Array[Transform3D]:
 	var count := maxi(1, roundi(length / bay))
 	var stretch := length / (count * bay)
 	var places: Array[Transform3D] = []
 	for i in count:
 		var x := ((i + 0.5) / count - 0.5) * length
 		places.append(place * Transform3D(Basis.from_scale(Vector3(stretch, 1.0, 1.0)), Vector3(x, 0.0, 0.0)))
-	return many(node_name, PhotorealFair.model(title), places)
+	return places
 
 
 # --- Lamps ------------------------------------------------------------------
@@ -305,7 +347,7 @@ static func fairgoers(fair: Node3D, stalls: Array[Transform3D], free: Callable, 
 				at.origin.y = ground.call(at.origin)
 				spots.append(at)
 	if not spots.is_empty():
-		PhotorealFair.stand_people(fair, spots)
+		PhotorealCrowd.stand_about(fair, spots)
 
 
 const TENT_CORNERS: Array[Vector3] = [Vector3.ZERO, Vector3(-9, 0, -6.5), Vector3(9, 0, -6.5), Vector3(9, 0, 6.5), Vector3(-9, 0, 6.5)]
@@ -431,7 +473,7 @@ static func back_lots(fair: Node3D, track: RaceTrack, beyond: float, free: Calla
 		some.visibility_range_end = 260.0 if title in ["box_trailer", "toilet"] else 130.0
 		fair.add_child(some)
 	if not folk.is_empty():
-		PhotorealFair.stand_people(fair, folk)
+		PhotorealCrowd.stand_about(fair, folk)
 	var ruts := MeshInstance3D.new()
 	ruts.name = "BackTracks"
 	ruts.mesh = paths.commit()
