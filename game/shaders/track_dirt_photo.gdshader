@@ -131,7 +131,7 @@ void fragment() {
 	float per_pixel = max(length(dx), length(dy));
 	float self_shade = 0.0;
 	if (near > 0.01) {
-		vec2 lean = view.xz / max(view.y, 0.18) * RELIEF * near;
+		vec2 lean = view.xz / max(view.y, 0.3) * RELIEF * near;
 		float lod = soil_lod(per_pixel * 0.5, tiles.y, TEXELS);
 		const int STEPS = 10;
 		float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));

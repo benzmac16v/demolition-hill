@@ -4,8 +4,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform float vignette = 0.32;
-uniform float grain = 0.035;
+uniform float vignette = 0.2;
+uniform float grain = 0.022;
 // Whether it's blended in linear light, as it is for an HDR picture. The same
 // amounts would be far stronger there in the dark.
 uniform bool linear_light = false;
