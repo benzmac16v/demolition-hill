@@ -17,6 +17,7 @@ const BULBS := "bulbs"
 const FOGGY_GROUND := "foggy ground"
 const FOGGY_PHOTO_GROUND := "foggy photo ground"
 const FOGGY_SNOWFIELD := "snowfield in thick fog"
+const CREW := "crew"
 const CUSTOM := [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]
 
 
@@ -75,6 +76,8 @@ static func _look_of(material: Material) -> Dictionary:
 					path = FOGGY_PHOTO_GROUND
 				var made when made == PhotoGround.foggy_ground(PhotoGround.SNOWFIELD_SHADER):
 					path = FOGGY_SNOWFIELD
+				var made when made == PhotorealCrew.shader():
+					path = CREW
 				_:
 					path = BULBS
 		return {"shader": path}
@@ -98,6 +101,8 @@ static func material_of(look: Dictionary) -> Material:
 		match look.shader:
 			BULBS:
 				made.shader = FairDressing.bulb_shader()
+			CREW:
+				made.shader = PhotorealCrew.shader()
 			FOGGY_GROUND:
 				made.shader = SurfaceMaterials.foggy_ground()
 			FOGGY_PHOTO_GROUND:

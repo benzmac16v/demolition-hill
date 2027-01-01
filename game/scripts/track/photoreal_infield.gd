@@ -313,6 +313,6 @@ func furnish(fair: Node3D, lamps: float) -> void:
 		rng.seed = 29
 		PhotorealFairground.park(fair, "InfieldTrucks", cars, rng)
 	if not folk.is_empty():
-		PhotorealFair.stand_people(fair, folk)
+		PhotorealCrew.stand(fair, folk)
 	if lamps > 0.0:
 		PhotorealFairground._light_lots(fair, things.get("lot_lamp", []), lamps)

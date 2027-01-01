@@ -185,6 +185,7 @@ static func set_winter(snowy: bool) -> void:
 	for one in people():
 		(one.material as ShaderMaterial).set_shader_parameter("winter", float(snowy))
 	far_material().set_shader_parameter("winter", float(snowy))
+	PhotorealCrew.set_winter(snowy)
 
 
 ## One of SURFACES in another colour, a material of its own.
