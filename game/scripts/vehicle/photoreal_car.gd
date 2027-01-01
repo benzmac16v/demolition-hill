@@ -23,6 +23,7 @@ const CAB_SHADER := preload("res://shaders/car_interior_photo.gdshader")
 ## box are and `small_sheet` where its roof is, drawn smaller than the rest.
 ## `capped` wheels are steel ones with a hub cap, `wood` is where a wagon has
 ## printed wood: from which z, between which heights, how wide on the tailgate.
+## `lid` is half the width of the hood, 0.8 if not given.
 const BODIES := {
 	CarBodyBuilder.Style.SEDAN: {"model": "sedan", "sheets": "sheet", "joints": Vector4(-1.03, -0.926, 0.25, 1.13), "heights": Vector4(0.36, 0.72, -1.5, 1.5),
 		"door_number": -0.33, "roof_number": 0.37, "bumper": -0.215, "wheel": "WheelCover", "stripes": 0.0},
@@ -40,6 +41,18 @@ const BODIES := {
 		"door_number": -0.37, "roof_number": 0.37, "bumper": -0.215, "wheel": "WheelDish", "capped": true, "stripes": 0.0},
 	CarBodyBuilder.Style.HATCH: {"model": "hatch", "sheets": "hatch", "joints": Vector4(-0.808, -0.704, 0.496, 0.496), "heights": Vector4(0.39, 0.76, -1.2, 1.2),
 		"door_number": -0.11, "roof_number": 0.44, "bumper": -0.24, "wheel": "WheelCap", "capped": true, "stripes": 0.0},
+	CarBodyBuilder.Style.WEDGE: {"model": "wedge", "sheets": "wedge", "joints": Vector4(-0.83, -0.696, 0.69, 0.69), "heights": Vector4(0.44, 0.70, -1.275, 1.275),
+		"door_number": -0.02, "roof_number": 0.36, "bumper": -0.235, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.70},
+	CarBodyBuilder.Style.ECONOBOX: {"model": "econobox", "sheets": "econobox", "joints": Vector4(-0.993, -0.892, 0.183, 1.135), "heights": Vector4(0.39, 0.74, -1.25, 1.25),
+		"door_number": -0.34, "roof_number": 0.32, "bumper": -0.235, "wheel": "WheelPlastic", "stripes": 0.0, "lid": 0.672},
+	CarBodyBuilder.Style.COMPACT: {"model": "compact", "sheets": "compact", "joints": Vector4(-1.045, -0.89, 0.47, 0.47), "heights": Vector4(0.43, 0.74, -1.315, 1.315),
+		"door_number": -0.20, "roof_number": 0.30, "bumper": -0.225, "wheel": "WheelPlastic", "stripes": 0.0, "lid": 0.64},
+	CarBodyBuilder.Style.MINIVAN: {"model": "minivan", "sheets": "minivan", "joints": Vector4(-1.360, -0.971, 0.162, 1.180), "heights": Vector4(0.40, 1.02, -1.48, 1.48),
+		"door_number": -0.40, "roof_number": 0.90, "bumper": -0.22, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.715,
+		"cab_sheet": Vector4(0, 2046, 2795, 2725), "small_sheet": Vector4(1465, 2725, 2395, 3325), "small_scale": 0.4},
+	CarBodyBuilder.Style.SUV: {"model": "suv", "sheets": "suv", "joints": Vector4(-0.998, -0.843, 0.255, 1.187), "heights": Vector4(0.46, 1.01, -1.425, 1.425),
+		"door_number": -0.29, "roof_number": 0.90, "bumper": -0.20, "wheel": "WheelAlloy", "stripes": 0.0, "lid": 0.745,
+		"cab_sheet": Vector4(0, 2046, 2795, 2725), "small_sheet": Vector4(1465, 2725, 2395, 3325), "small_scale": 0.4},
 	TRUCK: {"model": "truck", "sheets": "truck", "joints": Vector4(-1.545, -1.345, 0.150, 0.376), "heights": Vector4(0.40, 1.19, -1.75, 1.75),
 		"wheel": "WheelSteel", "stripes": 0.0,
 		"cab_sheet": Vector4(1395, 995, 2895, 1675), "small_sheet": Vector4(2525, 0, 4096, 822), "small_scale": 0.73},
@@ -194,7 +207,7 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 			made.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
 		for sheet: String in ["normal", "mask"]:
 			made.set_shader_parameter("sheet_" + sheet, load("%s%s_%s.png" % [FOLDER, look.sheets, sheet]))
-		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale", "wood"]:
+		for value: String in ["joints", "heights", "stripes", "two_tone", "cab_sheet", "small_sheet", "small_scale", "wood", "lid"]:
 			if look.has(value):
 				made.set_shader_parameter(value, look[value])
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())

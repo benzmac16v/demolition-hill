@@ -4,7 +4,7 @@
 // metal. It takes the same per-car values as car_paint.gdshader, so colour,
 // number, rust, mud, dents and scrapes come from the same code.
 //
-// Vertex alpha says what a surface is: 1 paint, 0.8 chrome, 0.6 plastic or
+// Vertex alpha says what a surface is: 1 paint, 0.94 paint on plastic, 0.8 chrome, 0.6 plastic or
 // rubber (rgb its colour), 0.33 bare rust, 0 flat black. UVs lie on the car's
 // own sheet (scripts/photoreal/sedan_shape.py), which is 5.5 m across, so they
 // give metres for the tiling maps too: those stay put when the metal bends.
@@ -48,6 +48,8 @@ const float SHEET_METRES = 5.5;
 uniform vec4 joints = vec4(-1.03, -0.926, 0.25, 1.13);
 // Height the cab starts at and the roof's, and where the axles are.
 uniform vec4 heights = vec4(0.36, 0.72, -1.5, 1.5);
+// Half the width of the hood and trunk lid.
+uniform float lid = 0.8;
 
 // Twin stripes from nose to tail, brushed on by some earlier owner.
 uniform float stripes = 0.0;
@@ -100,7 +102,7 @@ float panel_kind(vec3 p, vec3 n) {
 	if (p.y > heights.x) {
 		return 0.0;  // the cab is always the car's own
 	}
-	if (n.y > 0.6 && abs(p.x) < 0.8 && p.z < joints.x) {
+	if (n.y > 0.6 && abs(p.x) < lid && p.z < joints.x) {
 		return panel.z;
 	}
 	if (n.z < -0.8) {
@@ -118,7 +120,7 @@ float panel_kind(vec3 p, vec3 n) {
 // Two numbers of its own for each panel: they were painted, waxed and parked in
 // the sun apart from one another, and some came off another car.
 vec2 panel_mood(vec3 p, vec3 n) {
-	float which = p.y > heights.x ? 7.0 : (n.y > 0.6 && abs(p.x) < 0.8 ? (p.z < joints.x ? 5.0 : 6.0) : dot(step(vec3(joints.y, joints.z, joints.w), vec3(p.z)), vec3(1.0)) + (p.x > 0.0 ? 10.0 : 0.0));
+	float which = p.y > heights.x ? 7.0 : (n.y > 0.6 && abs(p.x) < lid ? (p.z < joints.x ? 5.0 : 6.0) : dot(step(vec3(joints.y, joints.z, joints.w), vec3(p.z)), vec3(1.0)) + (p.x > 0.0 ? 10.0 : 0.0));
 	return fract(sin(vec2(which * 12.99 + seed * 7.3, which * 78.23 + seed * 3.1)) * 4375.85);
 }
 
@@ -230,6 +232,7 @@ void fragment() {
 	float plastic = step(0.5, code) * solid * (1.0 - chrome);
 	float black = 1.0 - step(0.15, code);
 	float painted = 1.0 - solid;
+	float moulded = painted * (1.0 - step(0.97, code));
 	vec4 mask = mix(texture(sheet_mask, UV), vec4(1.0, 0.0, 0.0, 0.25), solid);
 
 	// Torn metal: the worst-bent skin rips open in jagged holes.
@@ -370,7 +373,7 @@ void fragment() {
 	float pit = texture(rust_map, metres * 2.6).a;
 	float rust_grain = noise2(metres * 11.0);
 	rot += (pit - 0.5) * 0.13 + (fine - 0.5) * 0.06;
-	rot += 0.035;
+	rot += 0.035 - moulded;
 	rot = mix(rot, 1.0, bare);
 	float edge_px = max(fwidth(rot), 0.004);
 	const float ROT = 0.62;
@@ -400,6 +403,7 @@ void fragment() {
 			float there = texture(flakes, above * turned).b * 0.62 + (noise2(above * 0.23) - 0.5) * 0.55 + (noise2(above * 0.9 + 0.37) - 0.5) * 0.30 + mask.a * (0.14 + 0.30 * rust_amount) * mix(0.45, 1.30, neglect) + (neglect - 0.5) * 0.07 + rust_amount * 0.07 - 0.02;
 			bled = max(bled, smoothstep(ROT - 0.10, ROT + 0.02, there) * (1.0 - float(i) * 0.24));
 		}
+		bled *= 1.0 - moulded;
 		bled *= smoothstep(0.40, 0.62, lane) * upright * painted * (1.0 - rust);
 	}
 	// Fresh chips along the folds, still grey.
@@ -462,9 +466,10 @@ void fragment() {
 	albedo = mix(albedo, albedo * 0.6 + vec3(0.085, 0.036, 0.010) * rust_amount, runs * (0.30 + 0.6 * mask.a * rust_amount + 0.5 * halo));
 	albedo = mix(albedo, albedo * 1.3 + 0.03, scratch * 0.6);
 	albedo = mix(albedo, albedo * 0.25, crazed * 0.8);
-	albedo = mix(albedo, vec3(0.36, 0.36, 0.37), chip * 0.85);
+	// Under the paint is steel, or a bumper's black plastic.
+	albedo = mix(albedo, mix(vec3(0.36, 0.36, 0.37), vec3(0.035), moulded), chip * 0.85);
 	albedo *= 1.0 - 0.55 * valley;
-	albedo = mix(albedo, vec3(0.33, 0.33, 0.33) * mix(0.7, 1.35, mark.a), flaked);
+	albedo = mix(albedo, mix(vec3(0.33), vec3(0.05), moulded) * mix(0.7, 1.35, mark.a), flaked);
 	albedo = mix(albedo, vec3(0.56), torn_edge);
 	albedo = mix(albedo, rust_color, rust);
 	float roughness = mix(0.27, 0.80, chalk);
@@ -473,7 +478,7 @@ void fragment() {
 	roughness = mix(roughness, 0.74, max(runs * 0.4, max(lifting, halo * 0.6)));
 	roughness = mix(roughness, 0.40, steel);
 	roughness = mix(roughness, mix(0.72, 1.0, rust_bump.b), rust);
-	float metal = steel * 0.75;
+	float metal = steel * 0.75 * (1.0 - moulded);
 	float coat = (1.0 - bled * 0.6) * (1.0 - chalk) * (1.0 - primer) * (1.0 - rust) * (1.0 - lifting) * (1.0 - halo * 0.7) * (1.0 - steel) * (1.0 - runs * 0.6) * (1.0 - min(1.0, dent * 1.3)) * painted;
 
 	// --- What isn't paint ---------------------------------------------------------
