@@ -37,3 +37,25 @@ func test_light_dent_stays_out_of_the_cab() -> void:
 	var cab := await _cab_after(3.0)
 
 	assert_true(cab.before == cab.after, "a tap bent the cab")
+
+
+func test_modelled_cab_keeps_its_walls_behind_the_door_skin() -> void:
+	# Arrange
+	var car: Car = SEDAN.instantiate()
+	car.freeze = true
+	car.body_style = CarBodyBuilder.Style.SEDAN
+	spawn(car)
+	var cab: CabInterior = car.find_child("Cab", true, false)
+	var vertices: PackedVector3Array = (cab.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+
+	# Act
+	var give := cab.give(true)
+
+	# Assert
+	var least := 1.0
+	var beside := 0
+	for i in vertices.size():
+		if vertices[i].x < 0.05 - cab.layout.half and absf(vertices[i].z - cab.layout.hip.z) < 1.0:
+			least = minf(least, give[i])
+			beside += 1
+	assert_true(beside > 0 and least >= CabInterior.WALL_GIVES, "the door's inner wall gives only %.2f" % least)
