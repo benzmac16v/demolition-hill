@@ -42,6 +42,7 @@ static func apply(car: Car) -> void:
 	if cabin != null:
 		panels.append(cabin)
 	panels.append_array(CarBodyBuilder.panels_of(car))
+	panels.append_array(PhotorealCar.covers_of(car))
 	var half := CarCatalog.length_of(car.body_style) * 0.5
 	var wide: float = CarBodyBuilder.profile(car.body_style).half_width
 	for panel in panels:

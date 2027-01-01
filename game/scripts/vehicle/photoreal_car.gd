@@ -221,6 +221,26 @@ static func material(art: Texture2D = null, style := CarBodyBuilder.Style.SEDAN)
 	return _materials[key]
 
 
+## What else of a modelled car takes the mud and snow, by its path from the car:
+## its lamps, mirrors and exhaust are drawn with these shaders too.
+static func also_dirty(car: Node3D) -> Array:
+	var body := car.get_node_or_null(^"Body")
+	if body == null or not body.has_meta("photoreal"):
+		return []
+	return ["Details/Lamps", "Details/FrontBumper/Lamps", "Details/MirrorL/PaintTrim", "Details/MirrorR/PaintTrim", "Details/Exhaust/PaintTrim"]
+
+
+## A modelled car's plastic bumpers: in the car's colour, whoever painted it
+## didn't stop at them.
+static func covers_of(car: Node3D) -> Array[MeshInstance3D]:
+	var covers: Array[MeshInstance3D] = []
+	for path in ["Details/FrontBumper/PaintTrim", "Details/RearBumper/PaintTrim"]:
+		var skin := car.get_node_or_null(path) as MeshInstance3D
+		if skin != null and skin.has_meta("photoreal") and BODIES[skin.get_meta("photoreal")].get("cover", false):
+			covers.append(skin)
+	return covers
+
+
 static func forget_art(art: Texture2D) -> void:
 	for style: int in BODIES:
 		_materials.erase([style, art])

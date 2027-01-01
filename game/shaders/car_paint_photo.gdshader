@@ -326,23 +326,25 @@ void fragment() {
 	float primer = step(0.5, kind) * step(kind, 1.5);
 	float rusted_out = step(1.5, kind) * step(kind, 2.5) + step(0.15, code) * step(code, 0.5);
 	vec3 base = paint;
+	// A paint job went on over whatever stripes, cream or wood there was.
+	bool own_look = art_place.x <= 0.0;
 #ifndef NO_ART
 	if (art_place.x > 0.0) {
 		vec4 picture = job_color(local_pos, n);
 		base = mix(base, picture.rgb, picture.a);
 	}
 #endif
-	if (local_pos.y < two_tone && painted > 0.5) {
+	if (own_look && local_pos.y < two_tone && painted > 0.5) {
 		base = vec3(0.60, 0.565, 0.47);
 	}
 	float printed = 0.0;
-	if (wood.z > wood.y && painted > 0.5 && local_pos.y > wood.y && local_pos.y < wood.z && local_pos.z > wood.x && (abs(n.x) > 0.6 || (n.z > 0.7 && abs(local_pos.x) < wood.w && local_pos.y > -0.15))) {
+	if (own_look && wood.z > wood.y && painted > 0.5 && local_pos.y > wood.y && local_pos.y < wood.z && local_pos.z > wood.x && (abs(n.x) > 0.6 || (n.z > 0.7 && abs(local_pos.x) < wood.w && local_pos.y > -0.15))) {
 		// Scuffed through to the paint, and lifting where the glue let go.
 		printed = 1.0 - smoothstep(0.60, 0.63, mark.r * 0.5 + mid * 0.3 + fine * 0.2);
 		primer *= 1.0 - printed;
 		base = mix(base, printed_wood(flat_at + vec2(0.0, 0.31), px), printed);
 	}
-	if (stripes > 0.5 && painted > 0.5 && (n.y > 0.35 || abs(n.z) > 0.5)) {
+	if (own_look && stripes > 0.5 && painted > 0.5 && (n.y > 0.35 || abs(n.z) > 0.5)) {
 		float off = abs(local_pos.x);
 		float soft = max(px, 0.0015);  // no fwidth() here: undefined where this branch begins
 		float band = smoothstep(0.085 - soft, 0.085 + soft, off) * (1.0 - smoothstep(0.255 - soft, 0.255 + soft, off));
@@ -681,22 +683,38 @@ void fragment() {
 
 	// Snow, where the same wheels throw it (see car_paint.gdshaderinc).
 	if (snow > 0.0) {
-		float ring = min(length(local_pos.zy - vec2(heights.z, -0.3)), length(local_pos.zy - vec2(heights.w, -0.3)));
-		float place = exp(-max(ring - 0.43, 0.0) * 9.0) * upright;
-		place = max(place, 1.0 - smoothstep(-0.62, -0.18, local_pos.y));
-		place = max(place, road * upright * (1.0 - smoothstep(-0.35, 0.45, local_pos.y)));
-		place = max(place, smoothstep(0.5, 0.9, n.z) * 0.75 * (1.0 - 0.6 * smoothstep(0.0, 0.6, local_pos.y)));
-		place = max(place, smoothstep(0.5, 0.9, -n.z) * 0.6 * (1.0 - smoothstep(-0.2, 0.4, local_pos.y)));
-		place = max(place, flat_top * 0.16);
+		vec2 front_hub = local_pos.zy - vec2(heights.z, -0.3);
+		vec2 rear_hub = local_pos.zy - vec2(heights.w, -0.3);
+		vec2 hub = dot(front_hub, front_hub) < dot(rear_hub, rear_hub) ? front_hub : rear_hub;
+		float ring = length(hub);
+		// Packed against the arch in lumps, most where the tyre throws it: behind,
+		// and hardly any ahead.
+		vec2 round_it = hub / max(ring, 0.01);
+		float lump = noise2(round_it * 0.21 + vec2(seed + (local_pos.x > 0.0 ? 0.37 : 0.0), ring * 0.25));
+		float place = exp(-max(ring - 0.40, 0.0) * mix(22.0, 6.5, smoothstep(-0.7, 0.9, round_it.x))) * mix(0.45, 1.20, smoothstep(0.34, 0.64, lump)) * mix(0.70, 1.0, smoothstep(-0.5, 0.6, round_it.x)) * upright;
+		// The sills are dragged through it.
+		place = max(place, (1.0 - smoothstep(-0.66, -0.26 + 0.28 * (broad - 0.5), local_pos.y)) * mix(0.75, 1.0, caught));
+		place = max(place, road * upright * (0.75 + 1.1 * fan) * (1.0 - smoothstep(-0.35, 0.45, local_pos.y)));
+		// What the car drags along settles on its tail, and the nose meets what the
+		// others throw; both round the corners, thinning out.
+		place = max(place, smoothstep(0.15, 0.9, n.z + (broad - 0.5) * 0.5) * mix(0.48, 0.78, smoothstep(0.35, 0.62, broad * 0.5 + caught * 0.5)) * (1.0 - 0.75 * smoothstep(-0.25, 0.45, local_pos.y + (mid - 0.5) * 0.35)));
+		place = max(place, smoothstep(0.10, 0.9, -n.z + (broad - 0.5) * 0.5) * 0.62 * (1.0 - smoothstep(-0.30, 0.25, local_pos.y + (mid - 0.5) * 0.45)));
+		place = max(place, flat_top * 0.12);
 		place = min(place + recess * 0.25, 1.0);
+		// Seams stay open, and the marshals have wiped the plate.
+		place *= (1.0 - 0.7 * smoothstep(0.75, 1.0, mask.g)) * mix(1.0, 0.55, step(abs(code - 0.53), 0.03));
 		float lumps = broad * 0.35 + mid * 0.35 + (mud_tex.a * 0.5 + 0.25) * 0.3;
 		float thick = caked_snow(snow, place, lumps);
 		float snowed = smoothstep(0.42, 0.5, thick) * (1.0 - black);
-		float powder = clamp(snow * max(place, flat_top * 0.6) * 0.55, 0.0, 0.5) * smoothstep(0.3, 0.7, fine) * (1.0 - black);
-		albedo = mix(mix(albedo, vec3(0.6, 0.65, 0.72), powder), snow_color(thick), snowed);
+		// A dusting: drifts on the flats that the wind has left, finer than paint
+		// shows through. Turned and in odd sizes, or the pattern repeats in rows.
+		vec2 askew = vec2(metres.x * 0.79 - metres.y * 0.61, metres.x * 0.61 + metres.y * 0.79);
+		float drift = noise2(askew * 0.31) * 0.45 + noise2(askew * 1.13 + 0.4) * 0.35 + rust_grain * 0.20;
+		float powder = snow * max(place * 0.75, flat_top * 0.55) * smoothstep(0.40, 0.72, drift + 0.10 * recess) * mix(0.55, 1.0, smoothstep(0.35, 0.6, rust_grain)) * (1.0 - black);
+		albedo = mix(mix(albedo, vec3(0.6, 0.65, 0.72), powder), snow_color(thick) * mix(0.80, 1.06, smoothstep(0.25, 0.75, mud_tex.a * 0.5 + rust_grain * 0.3 + mid * 0.2)), snowed);
 		roughness = mix(roughness, 0.9, max(powder, snowed));
 		NORMAL = mix(NORMAL, swell(NORMAL, VERTEX, clamp(thick - 0.42, 0.0, 0.4) * 0.07), snowed);
-		bump *= 1.0 - 0.8 * snowed;
+		bump = mix(bump, (mud_bump.rg * 2.0 - 1.0) * 0.45, 0.9 * snowed);
 		NORMAL_MAP = vec3(clamp(bump, vec2(-0.95), vec2(0.95)) * 0.5 + 0.5, 1.0);
 		snowed = max(snowed, powder);
 		metal *= 1.0 - snowed;

@@ -245,3 +245,50 @@ func test_photoreal_truck_is_drawn_in_fewer_parts() -> void:
 		counts.append(truck.get_node("Details").find_children("*", "MeshInstance3D", true, false).filter(func(part: Node) -> bool: return not "/Driver/" in str(truck.get_path_to(part))).size())
 
 	assert_true(counts[1] < counts[0] / 2, "%d parts instead of %d" % [counts[1], counts[0]])
+
+
+func test_photoreal_car_neighbours_wear_different_plates() -> void:
+	# Act
+	var seeds := {}
+	for i in 4:
+		var car := _car(CarBodyBuilder.Style.SEDAN)
+		seeds[(car.get_node("Details/PaintTrim") as MeshInstance3D).get_instance_shader_parameter("seed")] = true
+
+	# Assert
+	assert_true(seeds.size() > 1 and not seeds.has(null), "four sedans' plates come from %s" % [seeds.keys()])
+
+
+func test_photoreal_car_paint_job_covers_the_plastic_bumpers() -> void:
+	# Arrange
+	PhotorealCar.forced = true
+	var car: Car = SEDAN.instantiate()
+	car.body_style = CarBodyBuilder.Style.MINIVAN
+	car.job = 0
+
+	# Act
+	spawn(car)
+	PhotorealCar.forced = false
+
+	# Assert
+	var body := car.get_node("Body") as MeshInstance3D
+	var bumper := car.get_node("Details/FrontBumper/PaintTrim") as MeshInstance3D
+	assert_true(bumper.material_override == body.material_override, "the bumper isn't drawn with the job's sheet")
+	assert_true(bumper.get_instance_shader_parameter("art_place") == body.get_instance_shader_parameter("art_place"), "the sheet lies elsewhere on the bumper")
+
+
+func test_photoreal_car_snow_lands_on_lamps_and_mirrors() -> void:
+	# Arrange
+	var car := _car(CarBodyBuilder.Style.SEDAN)
+	car.gravity_scale = 0.0
+	car.snow = 0.5
+
+	# Act
+	car.linear_velocity = Vector3(0.0, 0.0, -10.0)
+	await physics_frames(5)
+	car._grime_timer = 0.0
+	await physics_frames(5)
+
+	# Assert
+	for path: String in ["Details/Lamps", "Details/FrontBumper/Lamps", "Details/MirrorL/PaintTrim", "Details/Exhaust/PaintTrim"]:
+		var coat = (car.get_node(path) as MeshInstance3D).get_instance_shader_parameter("dirt_amount")
+		assert_true(coat != null and coat >= 20.0, "%s has %s on it" % [path, coat])

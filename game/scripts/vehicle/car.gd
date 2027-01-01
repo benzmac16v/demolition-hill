@@ -172,8 +172,12 @@ func _apply_paint() -> void:
 		lid.material_override = CarBodyBuilder.art_material(lid)
 		lid.set_instance_shader_parameter("paint", paint)
 		lid.set_instance_shader_parameter("tear_zone", Vector4(99.0, -99.0, 0.0, 0.0))
+	for cover in PhotorealCar.covers_of(self):
+		cover.material_override = CarBodyBuilder.art_material(cover)
 	for trim in find_children("*PaintTrim", "MeshInstance3D", true, false):
 		(trim as MeshInstance3D).set_instance_shader_parameter("paint", paint)
+		if trim.has_meta("photoreal"):  # or every car would wear the same number plate
+			(trim as MeshInstance3D).set_instance_shader_parameter("seed", body.get_instance_shader_parameter("seed"))
 		if body_style >= 0 and CarBodyBuilder.is_modern(CarBodyBuilder.profile(body_style)):
 			# Clearcoat over plastic: it peels but never rusts.
 			(trim as MeshInstance3D).set_instance_shader_parameter("style_shape", Vector4(2.0, 2.0, 1.0, CarBodyBuilder.CLEARCOAT_FLAG))
@@ -234,7 +238,7 @@ func _update_grime(delta: float) -> void:
 	if _grime_timer > 0.0:
 		return
 	_grime_timer = 0.5
-	for path in ["Body", "Cabin", "Details/PaintTrim", "Details/FrontBumper/PaintTrim", "Details/RearBumper/PaintTrim"]:
+	for path in ["Body", "Cabin", "Details/PaintTrim", "Details/FrontBumper/PaintTrim", "Details/RearBumper/PaintTrim"] + PhotorealCar.also_dirty(self):
 		var mesh := get_node_or_null(path) as MeshInstance3D
 		if mesh != null:
 			mesh.set_instance_shader_parameter("dirt_amount", coat(dirt * (0.5 if path == "Cabin" else 1.0), snow))
