@@ -227,7 +227,8 @@ def trousers(recipe, size, box, waist, seed, ankle):
     return rgb * dark[..., None], np.zeros(shape), np.full(shape, 0.93)
 
 
-# Prints that would read backwards on someone the game mirrors.
+# Prints that only read the right way round on someone the game mirrors: the
+# layout has the left of a shirt on the left.
 LETTERED = ("number", "wings", "bars")
 
 
@@ -408,12 +409,14 @@ def strands(size, tone, seed):
     for c in range(COLUMNS):
         thick = rng.uniform(0.75, 1.0)
         a, l = np.zeros((h, each)), np.zeros((h, each))
-        for s in range(64):
-            root, tip = rng.uniform(0.06, 0.94), 0.5 + rng.normal(0, 0.2)
-            stop = rng.uniform(0.62, 1.0)
+        for s in range(60):
+            root, tip = rng.uniform(0.06, 0.94), 0.5 + rng.normal(0, 0.24)
+            # Some end early, more so at the sides: a lock thins out to wisps
+            # instead of being cut off like a leaf.
+            stop = rng.uniform(0.34, 1.0) * (1.0 - 0.5 * abs(root - 0.5))
             bow = rng.normal(0, 0.05)
             x = (root * (1 - t ** 1.5 * thick * 0.55) + tip * t ** 1.5 * thick * 0.55 + bow * np.sin(t * 3.1) + 0.01 * np.sin(t * rng.uniform(8, 25) + s)) * each
-            half = rng.uniform(1.0, 2.2) * np.clip((stop - t) / 0.35, 0, 1) ** 0.5
+            half = rng.uniform(0.9, 2.0) * np.clip((stop - t) / 0.35, 0, 1) ** 0.5
             on = np.clip(half[:, None] - np.abs(xs[None, :] - x[:, None]) + 0.5, 0, 1) * (t < stop)[:, None]
             tint = rng.uniform(0.55, 1.35)
             l = l * (1 - on) + tint * on

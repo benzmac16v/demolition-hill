@@ -175,4 +175,4 @@ def grow(head, style, rng, count, segments, under, joints, brim=None):
 
 def wider(count):
     """Fewer locks, each broader."""
-    return float(np.clip((260 / max(count, 1)) ** 0.5, 0.9, 2.2))
+    return float(np.clip((260 / max(count, 1)) ** 0.5, 0.62, 2.2))

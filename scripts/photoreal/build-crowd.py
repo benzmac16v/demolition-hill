@@ -61,7 +61,9 @@ DETAIL = {HEAD: (1800, 480, 130), BODY: (460, 150, 50), CLOTHES: (2000, 640, 190
           EYES: (110, 30, 0), GLASSES: (160, 50, 16), HAT: (460, 170, 60), HANDS: (800, 210, 56)}
 LOOSE = ("parka", "raincoat", "hoodie")
 MOST = (8900, 2900, 780)  # triangles in all
-LOCKS = ((285, 3), (115, 2), (42, 1))  # of hair, and their joints
+# Locks of hair, as (how many on a head, what share of that a beard has), the
+# best first: whichever the body leaves room for. And their joints.
+LOCKS = ((((600, 0.5), (480, 0.5), (400, 0.42), (340, 0.36), (285, 0.3)), 3), (((150, 0.45), (115, 0.3)), 2), (((42, 0.3),), 1))
 
 
 def to_game(p):
@@ -477,18 +479,19 @@ def build(root, out, number, one):
     # The head's part of the skin has bits of hands and feet in its corners.
     skin_faces = [(t, uv) for t, uv in skin["triangles"] if within(uv, HEAD_SKIN) and skin["weights"][t[0]][head_bone] + skin["weights"][t[0]][BONES.index("neck_01")] > 0.5]
     bones_at = {**dict(zip(BONES, joints)), **{p: joints[BONES.index("hand_r")] for p in crowd_poses.PROPS}}
-    hair = [[], [], []]
+    hair = [[[] for _ in choices] for choices, _ in LOCKS]
     for style, region in ((one.get("hair"), "scalp"), (one.get("beard"), "lip" if one.get("beard") == "moustache" else "jaw")):
         # Under a hood it's tucked away, or it would come through.
         if not style or (region == "scalp" and one.get("hood")):
             continue
         head = crowd_hair.Head(skin["points"], skin_faces, looker(grows[region]), skull)
-        for level, (count, segments) in enumerate(LOCKS):
-            some = {"scalp": 1.0, "jaw": 0.3, "lip": 0.1}[region] * (0.55 if one.get("hat") or one.get("hood") else 1.0)
+        for level, (choices, segments) in enumerate(LOCKS):
             longer = 1 if crowd_hair.STYLES[style]["long"][1] > 0.1 and level < 2 else 0
-            made = crowd_hair.grow(head, style, np.random.default_rng(number * 7 + len(style)), max(3, int(count * some)), segments + longer, solid, bones_at, brim if region == "scalp" else None)
-            if len(made["points"]):
-                hair[level].append({**made, "rect": HAIR})
+            for choice, (count, jaw) in enumerate(choices):
+                some = {"scalp": 1.0, "jaw": jaw, "lip": 0.11}[region] * (0.55 if one.get("hat") or one.get("hood") else 1.0)
+                made = crowd_hair.grow(head, style, np.random.default_rng(number * 7 + len(style)), max(3, int(count * some)), segments + longer, solid, bones_at, brim if region == "scalp" else None)
+                if len(made["points"]):
+                    hair[level][choice].append({**made, "rect": HAIR})
     pictures[HAIR] = {"locks": True}
 
     # --- Together
@@ -497,9 +500,12 @@ def build(root, out, number, one):
         # Seams stop some parts getting as simple as asked: ask for less.
         for asked in (1.0, 0.8, 0.6, 0.4):
             pile = [thinned(part, int(DETAIL.get(part["rect"], (9999, 9999, 40))[level] * asked)) for part in parts if DETAIL.get(part["rect"], (1, 1, 1))[level] > 0]
-            pile += [finished(part) for part in hair[level]]
-            if sum(len(part["triangles"]) for part in pile) < MOST[level]:
+            room = MOST[level] - sum(len(part["triangles"]) for part in pile)
+            # Thinner hair before rougher hands and faces.
+            locks = next((some for some in hair[level] if sum(len(part["triangles"]) for part in some) < room), None)
+            if locks is not None:
                 break
+        pile += [finished(part) for part in (locks if locks is not None else hair[level][-1])]
         levels.append(joined(pile))
     write(out / f"person_{number}.glb", levels)
     shade = shades(levels, matrices)

@@ -169,6 +169,10 @@ void fragment() {
 	float shine = 0.3;
 	BACKLIGHT = vec3(0.0);
 	if (face) {
+		// Brows, lips, stubble and creases, stronger than they were painted:
+		// in the shade of the roof there's little else to tell a face by.
+		vec3 about = textureLod(albedo_tex, UV, 5.0).rgb;
+		albedo *= clamp(pow(albedo / max(about, vec3(0.004)), vec3(0.7)), 0.58, 1.35);
 		albedo = skin_of(albedo, who.a);
 		// The darkest skins would have no shape left in the shade.
 		albedo *= mix(1.5, 1.0, smoothstep(0.01, 0.1, dot(albedo, vec3(0.3, 0.6, 0.1))));
