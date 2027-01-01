@@ -80,7 +80,7 @@ def rear():
         lamp.pane(0.06, 1.96, TAILLIGHT, side_, 0.44, 1.0, columns=20)
         lamp.pane(0.06, 1.96, TURN, side_, 0.215, 0.425, columns=20, rows=5)
         lamp.pane(0.06, 1.96, REVERSE, side_, 0.0, 0.200, columns=20, rows=5)
-    number_plate(fit, 0.074, 0.006)
+    tail_plate(fit, 0.074, 0.006)
     # The grip above the plate, with the lock in it.
     face_strip(1, -0.245, 0.245, 0.188, [[-0.004, -0.016], [0.014, -0.014], [0.020, 0.0], [0.014, 0.014], [-0.004, 0.018]], DULL)
     disc(fit, face(np.array([0.0]), np.array([0.235]))[0] - [0, 0, 0.002], [0, 0, 1], 0.014, 0.006, CHROME, 16, 0.002)

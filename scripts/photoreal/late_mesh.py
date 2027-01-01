@@ -14,7 +14,6 @@ DULL = (0.030, 0.030, 0.031, 0.6)
 GREY = (0.115, 0.115, 0.118, 0.6)
 IRON = (0.10, 0.052, 0.030, 0.6)
 PIPE = (0.16, 0.10, 0.07, 0.6)
-PLATE = (0.42, 0.42, 0.39, 0.6)
 
 
 def recoloured(part, since, color):
@@ -328,19 +327,12 @@ def rear_wiper(share):
     tube(fit, blade, 0.0035, RUBBER, 5)
 
 
-def number_plate(part, y, out=0.004):
-    """Blank, screwed to the middle of the tail at height y and leaning with it."""
+def tail_plate(part, y, out=0.004):
+    """The number plate, at the middle of the tail at height y, leaning with it."""
     low, high = S.face(1)(np.zeros(2), np.array([y - 0.07, y + 0.07]))
     lean = np.arctan2(high[2] - low[2], 0.14)
     turn = np.array([[1, 0, 0], [0, np.cos(lean), -np.sin(lean)], [0, np.sin(lean), np.cos(lean)]])
-    at = (low + high) / 2 + [0, 0, out]
-    block(part, (0.31, 0.155, 0.005), at - [0, 0, 0.001], PLATE, 0.002, turn)
-    # Its face in small squares, so that it bends with the metal behind it.
-    xs, ys = np.meshgrid(np.linspace(-0.153, 0.153, 13), np.linspace(-0.0755, 0.0755, 7))
-    face_ = at + np.stack([xs, ys, np.full(xs.shape, 0.0030)], -1) @ turn.T
-    ribbon(part, face_, np.broadcast_to(turn @ np.array([0, 0, 1.0]), face_.shape), PLATE, False)
-    for x in (-0.09, 0.09):
-        disc(part, at + turn @ np.array([x, 0.062, 0.002]), turn @ np.array([0, 0, 1.0]), 0.006, 0.003, CHROME, 8)
+    number_plate(part, (low + high) / 2 + [0, 0, out], turn)
 
 
 def high_brake_lamp(share, back=0.055):

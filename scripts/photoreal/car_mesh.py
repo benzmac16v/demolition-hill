@@ -33,6 +33,9 @@ TAILLIGHT = (0.9, 0.04, 0.03, 0.4)
 REVERSE = (0.95, 0.95, 0.9, 0.03)
 TURN = (1.0, 0.5, 0.08, 0.15)
 PLAIN_LENS = (9.0, 9.0)
+# What alpha says: see car_paint_photo.gdshader.
+PLATE = (0.62, 0.60, 0.53, 0.5333)
+PLATE_EDGE = (0.002, 0.5)
 BLANK = tuple(S.uv("blank", 0.15, 0.15))
 
 
@@ -255,6 +258,29 @@ def disc(part, at, axis, radius, height, color, sides=20, dome=0.0):
     p = np.array([at + ring * radius * f + axis * (height + dome * (1 - f * f)) for f in rows])
     n = np.array([axis + ring * f * (2 * dome / radius) for f in rows])
     ribbon(part, p, n, color)
+
+
+def number_plate(part, at, turn=None):
+    """Thin sheet, screwed on by its top corners and knocked about since. All one
+    grid: with a stiff block behind, the block came through it in a wreck. The
+    game draws what's on it, screws and all, from its UVs: 0-1 across and down the face."""
+    turn = np.eye(3) if turn is None else np.asarray(turn)
+    w, h = 0.153, 0.0765
+    across = np.concatenate([[-1.0], np.linspace(-0.97, 0.97, 15), [1.0]])
+    down = np.concatenate([[1.0], np.linspace(0.94, -0.94, 9), [-1.0]])
+    x, y = np.meshgrid(across, down)
+    # Somebody's tow bar leaned on it; the free corners have been curled.
+    bow = -0.0035 * np.exp(-((x - 0.25) ** 2 * 5 + (y + 0.35) ** 2 * 3)) + 0.0025 * np.sin(x * 4.1 + y * 1.7) * (0.55 - 0.45 * y)
+    bow += 0.016 * np.maximum(0, -x * 0.55 - y * 0.5 - 0.62) ** 1.3 + 0.011 * np.maximum(0, x * 0.6 - y * 0.5 - 0.72) ** 1.3
+    z = 0.0055 + bow
+    p = np.stack([x * w, y * h, z], -1)
+    n = np.cross(np.gradient(p, axis=1), -np.gradient(p, axis=0))
+    uv = np.stack([x * 0.5 + 0.5, 0.5 - y * 0.5], -1)
+    ribbon(part, p @ turn.T + at, n @ turn.T, PLATE, False, uv.reshape(-1, 2))
+    rim = np.concatenate([p[0], p[1:, -1], p[-1, -2::-1], p[-2:0:-1, 0]])
+    out = rim * [1 / w, 1 / h, 0]
+    back = rim - [0, 0, 0.006]
+    ribbon(part, np.array([rim, back]) @ turn.T + at, np.array([out, out]) @ turn.T, PLATE, True, PLATE_EDGE)
 
 
 def outline_on(place, outline, outward):

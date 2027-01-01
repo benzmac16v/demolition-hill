@@ -86,7 +86,7 @@ def rear():
         face_strip(1, -0.758, 0.758, y, [[-0.022, -0.0042], [0.0, -0.0042], [0.0025, 0.0], [0.0, 0.0042], [-0.022, 0.0042]], DULL, back=0.008, steps=19)
     face_strip(1, -0.200, 0.200, mid, [[-0.030, -tall], [0.0, -tall], [0.0, tall], [-0.030, tall]], DULL, back=0.016)
     disc(fit, face(np.array([0.0]), np.array([mid]))[0] - [0, 0, 0.010], [0, 0, 1], 0.014, 0.010, CHROME, 16, 0.002)
-    number_plate(fit, 0.028)
+    tail_plate(fit, 0.028)
     # The spoiler: a flat blade on two feet, bolted through the lid.
     lid = parts["Trunk"]
     xs = np.linspace(-0.672, 0.672, 21)
