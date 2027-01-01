@@ -46,6 +46,9 @@ var job := -1
 ## Show dents and smoke even when the damage simulation is off (network
 ## clients, where the host simulates damage and replicates it).
 var show_damage := false
+## Set on a network client from the host's word, which has no pedals to go
+## by for other cars: this car is braking.
+var remote_braking := false
 
 var _wheels: Array[Node3D] = []
 var _damage_visuals: Node

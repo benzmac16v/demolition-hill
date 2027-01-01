@@ -11,6 +11,8 @@ instance uniform vec2 body_twist = vec2(0.0);
 uniform float energy = 3.0;
 // Headlights only: 0 once the nose is smashed in (see CarLights).
 instance uniform float headlight = 1.0;
+// How much brighter than usual the red lamps burn (see CarLights).
+instance uniform float tail = 1.0;
 
 // How battered the nose (x) and the tail (y) are, 0-1. The left lamp cracks
 // and breaks first, then the right (see CarLights.strength).
@@ -52,6 +54,8 @@ void fragment() {
 		SPECULAR = 0.8;
 		EMISSION = COLOR.rgb * COLOR.a * energy * flutes * (0.1 + 1.25 * exp(-r * r * 6.0)) * mix(1.0, headlight, white);
 	}
+
+	EMISSION *= mix(1.0, tail, step(0.6, COLOR.r) * step(COLOR.g, 0.2));
 
 	float wear = local_pos.z < 0.0 ? battered.x : battered.y;
 	float breaks_at = local_pos.x < 0.0 ? 0.55 : 0.88;

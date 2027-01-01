@@ -164,3 +164,100 @@ func test_grass_grows_only_inside_the_oval() -> void:
 	for patch in grass.get_children():
 		var lateral: float = track.track_coords((patch as Node3D).position).y
 		assert_true(lateral < -track.track_width * 0.5 + InfieldGrass.PATCH * 0.75, "grass patch on the track (%.1f)" % lateral)
+
+
+func test_ultra_beams_sit_higher_and_yellower_and_go_back_on_high() -> void:
+	# Arrange
+	var before: int = Settings.quality
+	Settings.quality = SETTINGS.Quality.HIGH
+	var car := _parked_car()
+	await _frames()
+	var beam: SpotLight3D = car.get_node("Lights/BeamRight")
+	var high := [beam.position, beam.rotation, beam.light_color, beam.light_energy, beam.spot_range]
+	assert_true(car.get_node_or_null("Lights/TailSpill") == null, "High pays for a tail light")
+
+	# Act
+	Settings.quality = SETTINGS.Quality.ULTRA
+	await _frames()
+
+	# Assert
+	assert_true(beam.position.y > high[0].y + 1.0 and beam.rotation.x < high[1].x, "beam not aimed down from above")
+	assert_true(beam.light_color.b < high[2].b and beam.light_energy > high[3], "beam no yellower or brighter")
+	var spill: SpotLight3D = car.get_node("Lights/TailSpill")
+	assert_true(spill.visible and not spill.shadow_enabled, "no cheap red light behind")
+
+	# Act
+	Settings.quality = SETTINGS.Quality.HIGH
+	await _frames()
+
+	# Assert
+	assert_true([beam.position, beam.rotation, beam.light_color, beam.light_energy, beam.spot_range] == high, "High's beam changed")
+	assert_true(not spill.visible, "red light left behind on High")
+	car.free()
+	Settings.quality = before
+
+
+func test_ultra_brake_pedal_brightens_the_tail_light() -> void:
+	# Arrange
+	var before: int = Settings.quality
+	Settings.quality = SETTINGS.Quality.ULTRA
+	var car := _parked_car()
+	await _frames()
+	var spill: SpotLight3D = car.get_node("Lights/TailSpill")
+	var running := spill.light_energy
+
+	# Act
+	car.set_driver_input(0.0, 1.0, 0.0, false)
+	await _frames()
+
+	# Assert
+	assert_true(spill.light_energy > running * 2.0, "braking barely shows: %.2f" % spill.light_energy)
+	car.free()
+	Settings.quality = before
+
+
+func test_brake_lamps_light_by_pedal_or_by_the_hosts_word_but_not_backing_up() -> void:
+	# Arrange
+	var car := _parked_car()
+
+	# Act / Assert
+	assert_true(not CarLights.is_braking(car), "lit with no pedal")
+	car.remote_braking = true
+	assert_true(CarLights.is_braking(car), "the host's word is ignored")
+	assert_true(CarLights.braking_from(1.0, 12.0) and CarLights.braking_from(1.0, 0.0), "dark under braking")
+	assert_true(not CarLights.braking_from(1.0, -3.0), "lit while reversing on the pedal")
+	assert_true(not CarLights.braking_from(0.05, 12.0), "lit by a resting foot")
+	car.free()
+
+
+func test_tail_glow_is_brightest_braking_and_out_on_a_dead_car() -> void:
+	assert_true(CarLights.tail_glow(true, true, true) > CarLights.tail_glow(true, false, true) * 2.0, "brakes hardly brighter")
+	assert_true(CarLights.tail_glow(true, false, true) > CarLights.tail_glow(false, false, true), "no brighter at night")
+	assert_almost(CarLights.tail_glow(true, true, false), 0.0, "dead car", 1e-6)
+
+
+func test_tail_light_sits_at_the_red_lenses_of_every_style() -> void:
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		# Arrange
+		var car := _parked_car(style)
+
+		# Act
+		var tail := CarLights.tail_of(car.get_node("Details/Lamps"))
+
+		# Assert
+		var back: float = CarBodyBuilder.profile(style).length * 0.5
+		assert_true(absf(tail.z - back) < 0.35 and absf(tail.x) < 0.01, "%s: tail at %s" % [CarBodyBuilder.STYLE_NAMES[style], tail])
+		car.free()
+
+
+func _parked_car(style := 0) -> Car:
+	CarLights.lit = true
+	var car: Car = SEDAN.instantiate()
+	car.body_style = style
+	car.freeze = true
+	return spawn(car)
+
+
+func _frames() -> void:
+	for i in 2:
+		await tree.process_frame
