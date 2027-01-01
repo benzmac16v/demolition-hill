@@ -55,7 +55,7 @@ def bottom(z):
 
 def half_width(z):
     z = np.asarray(z, float)
-    return 0.888 - 0.014 * np.abs(z / S.END) ** 2 - 0.016 * np.abs(z / S.END) ** 6
+    return 0.888 - 0.026 * np.abs(z / S.END) ** 2 - 0.014 * np.abs(z / S.END) ** 6
 
 
 def crease_height(z):
@@ -65,11 +65,13 @@ def crease_height(z):
 def side_profile(z, y):
     line = crease_height(z)
     ends = 1.0 - 0.5 * smooth(1.7, 2.2, np.abs(z))
-    # Folded like paper: a sharp shelf, flat above and below it.
+    # Folded like paper: a sharp shelf. What lies between the folds only looks
+    # flat: steel pressed truly flat would drum, so it's all slightly crowned.
     x = -0.010 * ends * smooth(line - 0.005, line + 0.008, y)
-    x = x - 0.024 * np.clip((y - line + 0.01) / 0.16, 0, 1.2) ** 1.25
-    x = x - 0.006 * ends * np.exp(-((y - (line - 0.055)) / 0.035) ** 2)
+    x = x - 0.028 * np.clip((y - line + 0.01) / 0.16, 0, 1.2) ** 1.7
+    x = x - 0.009 * ends * np.exp(-((y - (line - 0.060)) / 0.045) ** 2)
     x = x - 0.016 * np.clip((line - y) / 0.30, 0, 1) ** 1.5
+    x = x + 0.007 * ends * np.exp(-((y + 0.085) / 0.085) ** 2)
     x = x - 0.058 * np.clip((-0.13 - y) / 0.39, 0, 1) ** 1.6
     return x + L.rolled_sill(z, y) + L.wheel_lips(z, y)
 
@@ -84,9 +86,11 @@ def lid_height(x, z):
     ax = np.abs(x)
     ahead = smooth(S.HOOD_BACK + 0.25, S.HOOD_BACK - 0.05, z)
     nose = smooth(-2.18, -1.70, z)
-    y = shoulder_height(z) - 0.012 + 0.024 * (1 - (ax / S.LID) ** 2) * (1 - 0.4 * smooth(1.7, 2.2, np.abs(z)))
+    y = shoulder_height(z) - 0.012 + 0.038 * (1 - (ax / S.LID) ** 2) * (1 - 0.4 * smooth(1.7, 2.2, np.abs(z)))
+    # Arched from the nose to the screen as well.
+    y = y + 0.011 * (1 - (ax / S.LID) ** 4) * np.sin(np.pi * np.clip((z + 2.18) / (S.HOOD_BACK + 2.18), 0, 1)) ** 2
     # A flat raised middle with a fold either side, running out at the nose.
-    y = y + ahead * nose * 0.015 * (1 - smooth(0.400, 0.440, ax))
+    y = y + ahead * nose * 0.017 * (1 - smooth(0.400, 0.440, ax))
     behind = smooth(S.TRUNK_FRONT, S.TRUNK_FRONT + 0.15, z) * (1 - smooth(2.05, 2.20, z))
     return y - behind * 0.006 * (1 - smooth(0.385, 0.415, ax))
 

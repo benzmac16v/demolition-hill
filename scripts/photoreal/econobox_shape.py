@@ -53,7 +53,7 @@ def bottom(z):
 
 def half_width(z):
     z = np.asarray(z, float)
-    return 0.856 - 0.014 * np.abs(z / S.END) ** 2 - 0.014 * np.abs(z / S.END) ** 6
+    return 0.856 - 0.025 * np.abs(z / S.END) ** 2 - 0.013 * np.abs(z / S.END) ** 6
 
 
 def crease_height(z):
@@ -63,9 +63,11 @@ def crease_height(z):
 def side_profile(z, y):
     line = crease_height(z)
     ends = 1.0 - 0.5 * smooth(1.6, 2.1, np.abs(z))
+    # Nearly flat, but pressed: crowned between the folds, or it would drum.
     x = -0.008 * ends * smooth(line - 0.007, line + 0.010, y)
-    x = x - 0.021 * np.clip((y - line + 0.01) / 0.14, 0, 1.2) ** 1.4
-    x = x - 0.005 * ends * np.exp(-((y - (line - 0.060)) / 0.040) ** 2)
+    x = x - 0.026 * np.clip((y - line + 0.01) / 0.14, 0, 1.2) ** 1.7
+    x = x - 0.009 * ends * np.exp(-((y - (line - 0.065)) / 0.050) ** 2)
+    x = x + 0.007 * ends * np.exp(-((y + 0.080) / 0.090) ** 2)
     # A second, softer fold low down.
     x = x + 0.005 * ends * np.exp(-(np.maximum(y + 0.300, 0) / 0.040) ** 2) * smooth(-0.40, -0.300, y) * smooth(0.95, 0.72, np.abs(z))
     x = x - 0.056 * np.clip((-0.06 - y) / 0.46, 0, 1) ** 1.9
@@ -82,7 +84,9 @@ def lid_height(x, z):
     ax = np.abs(x)
     ahead = smooth(S.HOOD_BACK + 0.25, S.HOOD_BACK - 0.05, z)
     nose = smooth(-2.12, -1.80, z)
-    y = shoulder_height(z) - 0.011 + 0.026 * (1 - (ax / S.LID) ** 2) * (1 - 0.4 * smooth(1.7, 2.1, np.abs(z)))
+    y = shoulder_height(z) - 0.011 + 0.038 * (1 - (ax / S.LID) ** 2) * (1 - 0.4 * smooth(1.7, 2.1, np.abs(z)))
+    # Arched from the nose to the screen as well.
+    y = y + 0.010 * (1 - (ax / S.LID) ** 4) * np.sin(np.pi * np.clip((z + 2.10) / (S.HOOD_BACK + 2.10), 0, 1)) ** 2
     y = y + ahead * (0.25 + 0.75 * nose) * 0.011 * (1 - smooth(0.335, 0.375, ax))
     behind = smooth(S.TRUNK_FRONT, S.TRUNK_FRONT + 0.15, z) * (1 - smooth(1.95, 2.10, z))
     return y - behind * 0.006 * (1 - smooth(0.405, 0.445, ax))
