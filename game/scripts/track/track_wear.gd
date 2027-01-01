@@ -68,7 +68,11 @@ func add_mark(from: Vector2, to: Vector2, rubber: float, scuff: float) -> void:
 
 
 const SAMPLE_INTERVAL := 1.0 / 30.0
+## The cars take turns, a share of them each this much of the interval: the
+## wheels of sixteen in one frame would be felt.
+const TURNS := 4
 var _sample_timer := 0.0
+var _turn := 0
 
 
 func _process(delta: float) -> void:
@@ -77,31 +81,36 @@ func _process(delta: float) -> void:
 	# Marks are segments between samples, so 30 Hz looks the same as every
 	# frame at a fraction of the cost.
 	_sample_timer -= delta
-	if _sample_timer > 0.0:
-		return
-	_sample_timer += SAMPLE_INTERVAL
-	if _sample_timer < 0.0:
-		_sample_timer = 0.0
-	for car in get_tree().get_nodes_in_group(GROUP):
-		var vehicle := car as DHVehicle
-		if vehicle == null:
-			continue
-		for wheel in WHEELS:
-			_mark_wheel(vehicle, wheel)
-	if not _canvas.segments.is_empty():
+	var cars := get_tree().get_nodes_in_group(GROUP)
+	while _sample_timer <= 0.0:
+		_sample_timer += SAMPLE_INTERVAL / TURNS
+		for i in range(_turn, cars.size(), TURNS):
+			var vehicle := cars[i] as DHVehicle
+			if vehicle == null:
+				continue
+			for wheel in WHEELS:
+				_mark_wheel(vehicle, wheel)
+		_turn = (_turn + 1) % TURNS
+		if _turn == 0:
+			_sample_timer = maxf(_sample_timer, 0.0)
+			break
+	if lines != null:
+		lines.wait = _turn != 0
+	if _turn == 0 and not _canvas.segments.is_empty():
 		_canvas.queue_redraw()
 		render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _mark_wheel(vehicle: DHVehicle, wheel: int) -> void:
 	var key := vehicle.get_instance_id() * 8 + wheel
+	var touching := vehicle.is_wheel_in_contact(wheel)
+	var here := map_position(vehicle.get_wheel_contact_point(wheel), vehicle) if touching else Vector2(-1.0, -1.0)
 	if lines != null:
-		_leave_line(vehicle, wheel, key)
+		_leave_line(vehicle, wheel, key, here)
 	var surface := vehicle.get_wheel_surface(wheel)
-	if not vehicle.is_wheel_in_contact(wheel) or (surface >= FIRST_HARD_SURFACE and surface != SURFACE_ASPHALT and not surface in SNOWS):
+	if not touching or (surface >= FIRST_HARD_SURFACE and surface != SURFACE_ASPHALT and not surface in SNOWS):
 		_last.erase(key)
 		return
-	var here := map_position(vehicle.get_wheel_contact_point(wheel), vehicle)
 	if here.x < 0.0:
 		_last.erase(key)
 		return
@@ -122,8 +131,7 @@ func _mark_wheel(vehicle: DHVehicle, wheel: int) -> void:
 	add_mark(previous, here, 0.012 + sliding * 0.08, sliding * 0.25)
 
 
-func _leave_line(vehicle: DHVehicle, wheel: int, key: int) -> void:
-	var here := map_position(vehicle.get_wheel_contact_point(wheel), vehicle) if vehicle.is_wheel_in_contact(wheel) else Vector2(-1.0, -1.0)
+func _leave_line(vehicle: DHVehicle, wheel: int, key: int, here: Vector2) -> void:
 	if here.x < 0.0:
 		lines.lift(key)
 		return

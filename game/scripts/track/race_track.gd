@@ -75,6 +75,7 @@ var wall_places: Array[Transform3D] = []
 var _rebuild_pending := false
 ## Instance id -> where on the lap it was last seen.
 var _last_along := {}
+var _last_found := {}  # the same -> [where it was, what where() said]
 var _segments := PackedFloat64Array()
 
 
@@ -183,14 +184,26 @@ func track_coords(local_pos: Vector3) -> Vector2:
 ## middle).
 func where(body: Node3D, at := Vector3.INF) -> Vector2:
 	var id := body.get_instance_id()
-	var coords := path.locate(to_local(at if at.is_finite() else body.global_position), _last_along.get(id, -1.0))
-	_last_along[id] = coords.x
-	return coords
+	if at.is_finite():
+		var coords := path.locate(to_local(at), _last_along.get(id, -1.0))
+		_last_along[id] = coords.x
+		return coords
+	# The bots, the scoring and the marshals all ask this of every car in the
+	# same step.
+	var here := body.global_position
+	var last: Array = _last_found.get(id, [])
+	if not last.is_empty() and last[0] == here:
+		return last[1]
+	var found := path.locate(to_local(here), _last_along.get(id, -1.0))
+	_last_along[id] = found.x
+	_last_found[id] = [here, found]
+	return found
 
 
 ## Tells where() that `body` was put down at `along` metres into the lap.
 func place(body: Node3D, along: float) -> void:
 	_last_along[body.get_instance_id()] = fposmod(along, lap_length())
+	_last_found.erase(body.get_instance_id())
 
 
 ## Fraction of the lap (0-1) nearest to a world position; `body` as in where().
@@ -334,6 +347,7 @@ func _rebuild() -> void:
 	_shape_path()
 	_rebuild_pending = false
 	_last_along.clear()
+	_last_found.clear()
 	wall_places.clear()
 	for child in get_children():
 		child.free()
