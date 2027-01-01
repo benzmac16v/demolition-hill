@@ -618,15 +618,21 @@ void fragment() {
 	float caught = noise2(vec2(local_pos.z * 0.07 + own.w * 9.0, local_pos.x * 0.14 + own.x * 3.0));
 	thrown *= mix(0.55, 1.45, smoothstep(0.32, 0.68, caught));
 	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirty * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirty - 0.58;
-	float mud = smoothstep(0.0, 0.16, cover + (mud_tex.a - 0.5) * 0.75) * (1.0 - flat_top);
+	// Crisp brown flakes on grey plastic look like rust. Clay smears on it: soft
+	// at the edges, paler where it's thin and dry, in a haze of its own dust.
+	float clay = plastic * step(0.03, abs(code - 0.53));
+	float mud = smoothstep(0.0, mix(0.16, 0.42, clay), cover + (mix(mud_tex.a, mid * 0.6 + fine * 0.4, clay * 0.55) - 0.5) * 0.75 + 0.10 * clay) * (1.0 - flat_top);
 	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * mud_coat * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
 	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
 	// Drops land ragged, not round.
 	spat += vec2(noise_flat(flat_at * 9.0, px * 9.0) - 0.5, noise_flat(flat_at.yx * 9.0 + 0.4, px * 9.0) - 0.5) * 0.045 + (mud_tex.a - 0.5) * 0.006;
+	splash *= 1.0 - 0.45 * clay;
 	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), px < 0.010 ? drops(spat * 121.0 + 3.1, splash * 0.85) : 0.0));
 	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
 	// The scan has leaves in it: keep its light and dark, in the track's colour.
 	vec3 mud_color = mix(0.55, 1.25, smoothstep(0.02, 0.32, dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1)))) * vec3(0.262, 0.158, 0.094) * mix(1.1, 0.75, mud_coat);
+	float mud_tone = dot(mud_color, vec3(0.3, 0.6, 0.1));
+	mud_color = mix(mud_color, mix(vec3(mud_tone), mud_color, 0.62) * mix(1.45, 1.05, mud * mud_coat), clay);
 	// Dry film: settles on the flats, sticks low on the sides, wiped thin on edges.
 	float film = (0.10 + dirty * 0.85) * (low * 0.70 + flat_top * 0.38 + 0.10) * mix(0.45, 1.25, fine * 0.5 + mark.a * 0.5) * (1.0 - mask.b * 0.6);
 	// Thick in some places and brushed off in others, and on the sides drawn
@@ -637,8 +643,9 @@ void fragment() {
 	// It gathers in the gaps, along the folds and under whatever overhangs.
 	float recess = clamp(mask.g * 0.8 + smoothstep(0.30, 0.95, 1.0 - mask.r) * 0.75, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
 	film = clamp(film + recess * (0.12 + 0.55 * mud_coat) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
+	film = min(film + clay * (1.0 - black) * clamp(smoothstep(-0.45, 0.25, cover) * 0.55 + 0.10, 0.0, 0.6), 0.85);
 	film *= mix(1.0, 0.7, chrome) * (1.0 - 0.55 * rust);
-	albedo = mix(albedo, vec3(0.255, 0.168, 0.106), film);
+	albedo = mix(albedo, mix(vec3(0.255, 0.168, 0.106), vec3(0.262, 0.205, 0.150), clay), film);
 	albedo = mix(albedo, mud_color, mud);
 	albedo = mix(albedo, albedo * 0.35 + vec3(0.022), scuff);
 	albedo = mix(albedo, vec3(0.44, 0.44, 0.46), gouged);
