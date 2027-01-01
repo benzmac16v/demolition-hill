@@ -54,3 +54,31 @@ dh_spill={
 "type": "vec4",
 "value": Vector4(0, 0, 1, 0)
 }
+dh_ground_light={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+dh_ground_area={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+dh_ground_even={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+dh_ground_sun={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+dh_ground_photo={
+"type": "sampler2D",
+"value": ""
+}
+dh_ground_heights={
+"type": "sampler2D",
+"value": ""
+}
+dh_ground_cars={
+"type": "sampler2D",
+"value": ""
+}

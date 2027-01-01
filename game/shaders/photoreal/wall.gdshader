@@ -14,6 +14,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/photoreal/wall_common.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 
 // The surface's normal in the panel's axes.
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -136,4 +137,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.3;
 	normal = normalize(normal);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
+	IRRADIANCE = ground_light(world_pos, normal);
 }

@@ -3,6 +3,11 @@
 // taking turns: bounced light is soft, and averaged over many of both. The
 // results are what the ray saw less the sky light Godot already put there, so
 // a ray that reaches the sky changes nothing. Alpha is 1 where one was sent.
+//
+// To send fewer, it's run three times: shiny things' surfaces and sharp mirrors
+// for every pixel, matt surfaces and dull mirrors for every other one, bounced
+// light for one in four. The last two are smaller runs rather than full ones that skip pixels: the card
+// does pixels in blocks, and a block takes as long as its slowest.
 layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
 
 struct Thing {
@@ -18,6 +23,12 @@ layout(set = 0, binding = 7) uniform sampler2D sky_panorama;
 layout(set = 0, binding = 8, rgba16f) uniform restrict writeonly image2D mirror_out;
 layout(set = 0, binding = 9, rgba16f) uniform restrict writeonly image2D bounce_out;
 layout(set = 0, binding = 10, rgba8) uniform restrict writeonly image2D surface_out;
+layout(push_constant) uniform Part { ivec4 part; }; // x: one of these
+
+const int ALL = 0; // in one go
+const int SHARP = 1;
+const int HALF = 2;
+const int BOUNCED = 3;
 
 const float MIRROR_REACH = 160.0;
 const float BOUNCE_REACH = 14.0;
@@ -186,14 +197,23 @@ mat3 basis_round(vec3 n) {
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(mirror_out);
+	int now = int(frame.depth.z);
+	if (part.x == HALF) {
+		pixel.x = pixel.x * 2 + turn_of_row(pixel.y);
+	} else if (part.x == BOUNCED) {
+		const ivec2 TURNS[4] = ivec2[](ivec2(0, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
+		pixel = pixel * 2 + TURNS[now & 3];
+	}
 	if (any(greaterThanEqual(pixel, size))) {
 		return;
 	}
-	state = uint(pixel.x) * 1973u + uint(pixel.y) * 9277u + uint(frame.depth.z) * 26699u;
+	state = uint(pixel.x) * 1973u + uint(pixel.y) * 9277u + uint(frame.depth.z) * 26699u + uint(part.x) * 7919u;
 	random();
 	vec4 mirror = vec4(0.0);
 	vec4 bounce = vec4(0.0);
 	vec4 surface = vec4(0.3, 0.3, 0.3, 0.0);
+	bool shiny = false;
+	bool dull = false;
 	float raw = texelFetch(screen_depth, pixel, 0).r;
 	if (raw > 0.0) {
 		vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
@@ -205,27 +225,31 @@ void main() {
 		float far = length(at - eye);
 		vec3 dir = (at - eye) / far;
 
-		// What is this pixel made of? Ask with a short ray through it.
-		rayQueryEXT q;
-		float slack = 0.05 + far * 0.004;
-		rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xff, eye, max(far - slack, 0.0), dir, far + slack);
-		while (rayQueryProceedEXT(q)) {}
-		if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
-			Thing thing = things[rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)];
-			uint first = floatBitsToUint(thing.glow.w);
-			vec4 paint = unpackUnorm4x8(triangles[first + rayQueryGetIntersectionPrimitiveIndexEXT(q, true)].y);
-			surface = vec4(thing.surface.rgb * paint.rgb, thing.surface.w);
+		shiny = mirror_share(roughness) > 0.0;
+		dull = shiny && roughness >= SHARP_MIRROR;
+		if (part.x == ALL || (part.x == SHARP && shiny) || (part.x == HALF && !shiny)) {
+			// What is this pixel made of? Ask with a short ray through it.
+			rayQueryEXT q;
+			float slack = 0.05 + far * 0.004;
+			rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xff, eye, max(far - slack, 0.0), dir, far + slack);
+			while (rayQueryProceedEXT(q)) {}
+			if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+				Thing thing = things[rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)];
+				uint first = floatBitsToUint(thing.glow.w);
+				vec4 paint = unpackUnorm4x8(triangles[first + rayQueryGetIntersectionPrimitiveIndexEXT(q, true)].y);
+				surface = vec4(thing.surface.rgb * paint.rgb, thing.surface.w);
+			}
+			// That's the thing's average. A pixel in the shade shows how much of the
+			// sky it really gives back; taking away more would leave it blue-black.
+			vec3 most = texelFetch(screen, pixel, 0).rgb / max(open_sky(n) * frame.sky.y, vec3(1e-3));
+			surface.rgb *= mix(min(luminance(most) / max(luminance(surface.rgb), 1e-3), 1.0), 1.0, surface.a);
 		}
-		// That's the thing's average. A pixel in the shade shows how much of the
-		// sky it really gives back; taking away more would leave it blue-black.
-		vec3 most = texelFetch(screen, pixel, 0).rgb / max(open_sky(n) * frame.sky.y, vec3(1e-3));
-		surface.rgb *= mix(min(luminance(most) / max(luminance(surface.rgb), 1e-3), 1.0), 1.0, surface.a);
 
 		vec3 from = at + n * (0.012 + far * 0.0008);
 		mat3 around = basis_round(n);
 		bool found;
-		mirror.a = 1.0;
-		if (mirror_share(roughness) > 0.0) {
+		mirror.a = part.x == SHARP && dull ? 0.0 : 1.0;
+		if (shiny && mirror.a > 0.0 && (part.x <= SHARP || (part.x == HALF && dull))) {
 			vec3 v = -dir * around;
 			v.z = max(v.z, 0.02);
 			vec3 h = around * facet(normalize(v), max(roughness * roughness, 0.0005));
@@ -238,7 +262,7 @@ void main() {
 				mirror.rgb = min(seen, vec3(MIRROR_CAP)) - sky_light(out_dir);
 			}
 		}
-		if (((pixel.x + pixel.y + int(frame.depth.z)) & 1) == 0) {
+		if (part.x == BOUNCED || (part.x == ALL && ((pixel.x + pixel.y + now) & 1) == 0)) {
 			bounce.a = 1.0;
 			float r = sqrt(random());
 			float phi = 2.0 * PI * random();
@@ -249,7 +273,14 @@ void main() {
 			}
 		}
 	}
-	imageStore(mirror_out, pixel, vec4(sound(mirror.rgb), mirror.a));
-	imageStore(bounce_out, pixel, vec4(sound(bounce.rgb), bounce.a));
-	imageStore(surface_out, pixel, surface);
+	// Each of the three only writes what it found out.
+	if (part.x <= SHARP || (part.x == HALF && dull)) {
+		imageStore(mirror_out, pixel, vec4(sound(mirror.rgb), mirror.a));
+	}
+	if (part.x != HALF) {
+		imageStore(bounce_out, pixel, vec4(sound(bounce.rgb), bounce.a));
+	}
+	if (part.x <= SHARP || (part.x == HALF && !shiny)) {
+		imageStore(surface_out, pixel, surface);
+	}
 }

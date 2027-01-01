@@ -4,6 +4,7 @@
 // b = dirt, a = what it's made of (STUFF in scripts/photoreal/parked_cars.py).
 #include "res://shaders/include/weather.gdshaderinc"
 #include "res://shaders/include/spill.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 #include "res://shaders/photoreal/parked_swap.gdshaderinc"
 
 uniform sampler2D macro_noise : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -126,4 +127,5 @@ void fragment() {
 	AO = mix(0.12, 1.0, COLOR.r) * (inside ? 0.6 : 1.0);
 	AO_LIGHT_AFFECT = inside ? 0.6 : 0.2;
 	EMISSION = spilled(albedo, up, world_pos, 0.25) * mix(0.2, 1.0, COLOR.r) * (inside ? 0.3 : 1.0);
+	IRRADIANCE = ground_light(world_pos, normalize(up));
 }

@@ -20,7 +20,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Frame {
 	mat4 to_view;
 	vec4 lens;     // projection: x scale, y scale, x shift, y shift
 	vec4 depth;    // projection: z scale, z shift; frame number; light count
-	vec4 sky;      // panorama brightness, ambient multiplier, fog density
+	vec4 sky;      // panorama brightness, ambient multiplier, fog density, 1 to send fewer rays
 	vec4 sun;      // xyz towards the sun or moon, w how wide it is (tangent)
 	vec4 sunlight; // rgb brightness
 	vec4 ground;   // rgb light off the ground, w how much of it replaces the sky photo's
@@ -53,6 +53,14 @@ float luminance(vec3 c) {
 // How strongly a surface this rough gets reflections of its own.
 float mirror_share(float roughness) {
 	return 1.0 - smoothstep(0.35, 0.6, roughness);
+}
+
+// With fewer rays, mirrors duller than this get one for every other pixel.
+const float SHARP_MIRROR = 0.12;
+
+// The one of each two pixels side by side whose turn it is.
+int turn_of_row(int y) {
+	return (y + int(frame.depth.z)) & 1;
 }
 
 // One bad value would spread with every pass and never leave the averages.

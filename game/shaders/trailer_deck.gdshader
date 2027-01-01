@@ -5,6 +5,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/include/ground_light.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orh_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -47,6 +49,7 @@ void fragment() {
 	METALLIC = metal * (1.0 - rust * 0.7) * (1.0 - mud);
 	ROUGHNESS = mix(mix(orh.g, 0.85, rust * 0.7), 0.62, mud);
 	AO = orh.r;
+	IRRADIANCE = ground_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec2 bump = (texture(normal_tex, uv).rg * 2.0 - 1.0) * mix(1.0, 0.35, mud);
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(local_normal + right * bump.x + up * bump.y, 0.0)).xyz);
 }

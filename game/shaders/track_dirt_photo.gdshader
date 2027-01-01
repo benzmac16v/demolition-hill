@@ -14,6 +14,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/include/weather.gdshaderinc"
 #include "res://shaders/include/ruts.gdshaderinc"
 #include "res://shaders/include/tyre_lines.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 
 uniform sampler2D packed_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D packed_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -294,4 +295,5 @@ void fragment() {
 	AO = mix(mix(0.55, 1.0, smoothstep(0.05, 0.55, height)), 1.0, pooled);
 	AO_LIGHT_AFFECT = 0.25;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
+	IRRADIANCE = ground_light(world_pos, normal);
 }

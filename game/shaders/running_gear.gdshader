@@ -8,6 +8,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 #include "res://shaders/include/caked_snow.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -50,6 +51,7 @@ void fragment() {
 	METALLIC = COLOR.a * 0.8 * (1.0 - oily) * (1.0 - rust);
 	ROUGHNESS = mix(mix(0.8, 0.32, COLOR.a), orh.g, rust) - oily * 0.15;
 	AO = mix(1.0, orh.r, rust);
+	IRRADIANCE = ground_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	SPECULAR = 0.4;
 	if (snow > 0.0) {
 		// It sticks to whatever hangs in the wheel wells; the engine is hot.

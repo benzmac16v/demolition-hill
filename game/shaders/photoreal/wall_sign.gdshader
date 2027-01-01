@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/photoreal/wall_common.gdshaderinc"
+#include "res://shaders/include/ground_light.gdshaderinc"
 
 uniform sampler2D signs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float rows = 8.0;
@@ -74,4 +75,5 @@ void fragment() {
 		AO_LIGHT_AFFECT = 0.3;
 		NORMAL = normalize((VIEW_MATRIX * vec4(facing + tangent * w.bump.x + vec3(0.0, w.bump.y, 0.0), 0.0)).xyz);
 	}
+	IRRADIANCE = ground_light(world_pos, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
