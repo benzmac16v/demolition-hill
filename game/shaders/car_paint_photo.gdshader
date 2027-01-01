@@ -542,9 +542,9 @@ void fragment() {
 		// Never quite flat: years of leaning, slamming and hammering out.
 		vec2 e = vec2(0.03, 0.0);
 		vec2 wave = vec2(noise2((metres + e.xy) * 0.42) - noise2((metres - e.xy) * 0.42), noise2((metres + e.yx) * 0.42) - noise2((metres - e.yx) * 0.42));
-		bump += wave * 0.27 * (1.0 + 1.0 * wear);
+		bump += wave * 0.13 * (1.0 + 2.0 * wear);
 		vec2 slow = vec2(noise2((metres + e.xy * 3.0) * 0.13) - noise2((metres - e.xy * 3.0) * 0.13), noise2((metres + e.yx * 3.0) * 0.13) - noise2((metres - e.yx * 3.0) * 0.13));
-		bump += slow * 0.30;
+		bump += slow * 0.16;
 		// Knocks from other years, half beaten out again.
 		bump += dings(metres * 1.25 + 5.1, 0.55) * 0.26 + dings(metres * vec2(2.3, 1.7) + 1.7, 0.30) * 0.22;
 		bump += (vec2(mid, fine) - 0.5) * 0.10 * sanded + facet;
