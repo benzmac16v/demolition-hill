@@ -96,6 +96,13 @@ func test_parked_cars_all_have_shade_under_them() -> void:
 	assert_true((fair.get_node("Two_under") as MultiMeshInstance3D).multimesh.instance_count == 2, "no shade under parked cars")
 
 
+func test_ground_shaders_compile_and_take_the_plan() -> void:
+	for path: String in [PhotoGround.GROUND_SHADER, PhotoGround.SNOWFIELD_SHADER]:
+		var settings := (load(path) as Shader).get_shader_uniform_list().map(func(uniform: Dictionary) -> String: return uniform.name)
+		for wanted: String in ["plan", "plan_box", "sun_direction", "sun_share"]:
+			assert_true(wanted in settings, "%s has no %s: does it compile?" % [path.get_file(), wanted])
+
+
 func test_arena_without_an_infield_stays_empty() -> void:
 	var infield := PhotorealInfield.of(_track(RaceTrack.Layout.ARENA))
 	assert_true(infield.yards.is_empty() and infield.things.is_empty(), "things in the arena")

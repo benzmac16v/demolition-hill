@@ -8,7 +8,7 @@
 class_name PhotoCover
 extends Node3D
 
-const MODELS := "res://assets/models/photoreal/ground_cover.glb"
+const MODELS: Array[String] = ["res://assets/models/photoreal/ground_cover.glb", "res://assets/models/photoreal/ground_cover_weeds.glb"]
 const PLANTS := "res://assets/textures/photoreal/plants/"
 const SHADER := "res://shaders/grass_photo.gdshader"
 const PATCH := 32.0  # metres
@@ -36,6 +36,13 @@ const ROUGH_PATCH := 96.0
 ## Docks and the like, knee-high with a stalk of leaves: where it isn't mown.
 const DOCKS_PER_M2 := 0.3
 const DOCKS := Vector4(-2.0, -1.0, 55.0, 80.0)
+## Weeds of other kinds, each scanned: the plant's texture, how far it shows, how
+## tall it is and how bright (see _material).
+const HERBS := {
+	"Nettles": ["nettle", Vector4(-2.0, -1.0, 55.0, 80.0), 0.75, 0.56],
+	"Dock": ["dock", Vector4(-2.0, -1.0, 30.0, 44.0), 0.12, 0.7],
+	"Sorrel": ["sorrel", Vector4(-2.0, -1.0, 17.0, 26.0), 0.12, 0.66],
+}
 ## How far outside the walls it grows, and from where on it gets sparse.
 const BELT := 46.0
 const BELT_THINS := 14.0
@@ -63,16 +70,20 @@ var _infield: PhotorealInfield
 var _patch := PATCH
 ## By which piece of ROUGH_PATCH metres: what grows too thinly for small ones.
 var _rough := {}
+## Half-metre squares with a bale on them, where nothing tall comes through.
+var _covered := {}
 var _weeds := {}
 var _docks := {}
+var _herbs := {"Nettles": {}, "Dock": {}, "Sorrel": {}}
 
 
 static func model(title: String) -> Mesh:
 	if not _models.has(title):
-		var scene: Node = (load(MODELS) as PackedScene).instantiate()
-		for thing: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_models[String(thing.name)] = thing.mesh
-		scene.free()
+		for path in MODELS:
+			var scene: Node = (load(path) as PackedScene).instantiate()
+			for thing: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				_models[String(thing.name)] = thing.mesh
+			scene.free()
 	return _models[title]
 
 
@@ -83,6 +94,9 @@ func build(track: RaceTrack, snowy := false, infield: PhotorealInfield = null) -
 	_snowy = snowy
 	_infield = infield
 	_patch = PATCH_IN_SNOW if snowy else PATCH
+	var details := track.get_node_or_null("Details") as TrackDetails
+	if details != null:
+		_covered = covered_by(details.bale_places)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var bounds := track.bounds().grow(track.track_width * 0.5 + BELT)
@@ -97,6 +111,20 @@ func build(track: RaceTrack, snowy := false, infield: PhotorealInfield = null) -
 	_plant_pieces("Weeds", model("Weed"), _weeds, _material("weeds", "dandelion", WEEDS, 0.1, 0.8), WEEDS.w)
 	if not snowy:
 		_plant_pieces("Docks", _dock(), _docks, _material("docks", "dandelion", DOCKS, 0.9, 0.62), DOCKS.w)
+		for title: String in HERBS:
+			var look: Array = HERBS[title]
+			_plant_pieces(title, model(title), _herbs[title], _material(title, look[0], look[1], look[2], look[3]), look[1].w)
+
+
+## The squares `places` and a hand's width round them take up.
+static func covered_by(places: Array[Transform3D]) -> Dictionary:
+	var squares := {}
+	for place in places:
+		for x: float in [-0.65, -0.2, 0.2, 0.65]:
+			for z: float in [-0.75, -0.25, 0.25, 0.75]:
+				var at := place * Vector3(x, 0.0, z)
+				squares[Vector2i((Vector2(at.x, at.z) * 2.0).floor())] = true
+	return squares
 
 
 static func _add(pieces: Dictionary, place: Transform3D, tint: Color) -> void:
@@ -122,6 +150,9 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 		return
 	var near := []
 	var far := []
+	# Their own chances, so the grass stands where it always has.
+	var herb := RandomNumberGenerator.new()
+	herb.seed = hash(corner)
 	for i in int(_patch * _patch * FAR_PER_M2):
 		var at := Vector3(corner.x + rng.randf() * _patch, 0.0, corner.y + rng.randf() * _patch)
 		var root := rooted(track, at, rng)
@@ -154,10 +185,21 @@ func _grow(track: RaceTrack, corner: Vector2, rng: RandomNumberGenerator) -> voi
 			dry = clampf(dry + 0.45 * smoothstep(0.62, 0.74, kind) + 0.15 * wild, 0.0, 1.0)
 			tint.a = dry
 			size *= 1.0 + 0.75 * wild
+			var open := not _covered.has(Vector2i((flat * 2.0).floor()))
 			if rng.randf() < DOCKS_PER_M2 / FAR_PER_M2 * (0.1 + wild) * (1.0 + 2.0 * smoothstep(0.5, 0.9, worn)):
 				var tall := rng.randf_range(0.5, 1.2)
-				_add(_docks, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(tall, tall, tall)), at),
-					Color(bright * 1.05, bright, bright * 0.9, 0.35 * rng.randf() * rng.randf()))
+				var turn := rng.randf() * TAU
+				var browned := 0.35 * rng.randf() * rng.randf()
+				if open:
+					_add(_docks, Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(tall, tall, tall)), at),
+						Color(bright * 1.05, bright, bright * 0.9, browned))
+			var which := herb_at(flat, worn, absf(track.track_coords(at).y) - reach, wild, herb.randf())
+			if which != "" and open:
+				var tall: float = herb.randf_range(0.65, 1.3) * {"Nettles": 1.0, "Dock": 1.25, "Sorrel": 1.5}[which]
+				# Flat to the ground where feet go, and each leaning its own way.
+				var lies := Basis(Vector3.UP, herb.randf() * TAU).scaled(Vector3(tall, tall * herb.randf_range(0.8, 1.15), tall))
+				var pale := herb.randf_range(0.85, 1.12)
+				_add(_herbs[which], Transform3D(lies, at), Color(pale * 0.88, pale, pale * 0.84, 0.5 * pow(herb.randf(), 3.0)))
 			if rng.randf() < ROUGH_PER_M2 / FAR_PER_M2 * wild:
 				var high := rng.randf_range(0.55, 1.25)
 				_add(_rough, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(high, high, high)), at),
@@ -213,6 +255,22 @@ static func unmown(flat: Vector2, beyond: float) -> float:
 	var patchy := smoothstep(0.555, 0.585, SurfaceMaterials.macro_at(flat * 0.0135 + Vector2(0.15, 0.45)) + (SurfaceMaterials.macro_at(flat * 0.11) - 0.5) * 0.05)
 	var ragged := SurfaceMaterials.macro_at(flat * 0.11)
 	return clampf(patchy * smoothstep(0.3, 0.6, ragged) + smoothstep(1.3, 0.35, beyond) * (0.35 + ragged), 0.0, 1.0)
+
+
+## Which of HERBS comes up at `flat` beside a tuft, if any; `chance` is 0-1.
+## Nettles in beds along the walls and in rough corners, docks where the ground
+## has been opened, and sorrel in mats in the thin turf.
+static func herb_at(flat: Vector2, worn: float, beyond: float, wild: float, chance: float) -> String:
+	var bed := smoothstep(0.5, 0.6, SurfaceMaterials.macro_at(flat * 0.083 + Vector2(0.9, 0.2)))
+	var nettles := 0.17 * bed * smoothstep(0.35, 0.8, wild) * (1.0 - smoothstep(0.5, 0.8, worn)) * smoothstep(0.1, 0.25, beyond)
+	var docks := 0.045 * smoothstep(0.3, 0.55, worn) + 0.012 * wild
+	var mat := smoothstep(0.58, 0.66, SurfaceMaterials.macro_at(flat * 0.19 + Vector2(0.4, 0.7)))
+	var sorrel := 0.24 * mat * (1.0 - wild) * smoothstep(0.1, 0.3, worn) * (1.0 - smoothstep(0.7, 0.9, worn))
+	if chance < nettles:
+		return "Nettles"
+	if chance < nettles + docks:
+		return "Dock"
+	return "Sorrel" if chance < nettles + docks + sorrel else ""
 
 
 ## The stripes a mower leaves on the infield, going up and down it; the same as
@@ -304,7 +362,7 @@ static func _tall_tuft() -> Mesh:
 		rng.seed = 5
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in 7:
+		for i in 9:
 			var stalk := i >= 5
 			var card: Array = STALKS[i % STALKS.size()] if stalk else CARDS[i % CARDS.size()]
 			var on: Rect2 = card[0]
@@ -313,7 +371,8 @@ static func _tall_tuft() -> Mesh:
 			var wide: float = card[1] * rng.randf_range(0.85, 1.2) * (1.0 if stalk else 1.35)
 			var tall := wide * on.size.y / on.size.x * (1.0 if stalk else 1.7)
 			var lean := Vector3(rng.randf_range(-0.2, 0.2), 0.0, rng.randf_range(-0.2, 0.2)) if stalk else Vector3.ZERO
-			for side in 2:
+			# A stalk is not in the middle of its card: two crossed would come apart.
+			for side in (1 if stalk else 2):
 				_stand(st, on, root, Vector3.RIGHT.rotated(Vector3.UP, turn + side * PI * 0.5) * wide * 0.5, Vector3.UP * tall + lean)
 		_models["tuft"] = st.commit()
 	return _models["tuft"]
@@ -349,10 +408,12 @@ static func _dock() -> Mesh:
 				# Bent over in the middle, its tip at the top of the picture.
 				_quad(st, [from - wide, middle - wide, middle + wide, from + wide], Rect2(on.position.x, on.position.y + on.size.y * 0.5, on.size.x, on.size.y * 0.5))
 				_quad(st, [middle - wide, tip - wide, tip + wide, middle + wide], Rect2(on.position.x, on.position.y, on.size.x, on.size.y * 0.5))
-			for i in 5:
-				var from := root.lerp(top, 0.72 + i * 0.06)
-				var across := Vector3.RIGHT.rotated(Vector3.UP, i * 1.3) * (0.035 - i * 0.004)
-				_quad(st, [from - across, from - across + Vector3.UP * 0.1, from + across + Vector3.UP * 0.1, from + across], WITHERED)
+			for i in 16:
+				# Little whorls of seed, slimmer toward the top.
+				var from := root.lerp(top, 0.7 + i * 0.02)
+				var across := Vector3.RIGHT.rotated(Vector3.UP, i * 2.1) * (0.017 - i * 0.0008)
+				var up := Vector3.UP * 0.026 + across.rotated(Vector3.UP, 1.5) * 0.5
+				_quad(st, [from - across * 0.3, from - across + up, from + across + up, from + across * 0.3], Rect2(WITHERED.position + Vector2(0.0, 0.016 * i), Vector2(0.05, 0.05)))
 		_models["dock"] = st.commit()
 	return _models["dock"]
 

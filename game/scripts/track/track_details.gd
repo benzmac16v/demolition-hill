@@ -19,6 +19,8 @@ const CLOD_RANGE := 55.0
 ## MultiMesh can't be read back without a renderer).
 var sign_places: Array[Transform3D] = []
 var gantry_bars: Array[Transform3D] = []
+## Where bales lie, for what would grow there.
+var bale_places: Array[Transform3D] = []
 
 ## The photoreal trial's, which its clods lie on as well.
 static var OUTER_BERM := PhotorealBerm.new(0.23, 1.45)
@@ -364,6 +366,7 @@ func _build_bales() -> void:
 			d += 1.35 / maxf(1.0 + lateral * stretch[2], 0.3)
 	if places.is_empty():
 		return
+	bale_places = places
 	if PhotorealFair.on():
 		PhotorealBales.stack(self, places)
 		return

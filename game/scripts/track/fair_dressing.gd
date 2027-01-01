@@ -33,6 +33,9 @@ var _track: RaceTrack
 var _wheel: Node3D
 ## The photoreal trial's, where there is an infield.
 var _infield: PhotorealInfield
+## For shadows too small for the engine's own (PhotoGround.light).
+var _toward_sun := Vector3.UP
+var _sun_share := 0.0
 var _bulb_material: ShaderMaterial
 var _gondolas: Array[MultiMeshInstance3D] = []
 
@@ -238,9 +241,11 @@ func _set_sky() -> void:
 		sun.global_basis = Basis.looking_at(-toward, Vector3.UP if absf(toward.y) < 0.99 else Vector3.FORWARD)
 		if Photoreal.on("ground"):
 			PhotoGround.spill(_track, NIGHT_SPILL if daytime == Conditions.Daytime.NIGHT else 0.0)
+		_toward_sun = toward
+		_sun_share = 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0
 		if PhotoGround.covers(_track.paving):
 			var clay := (_track.get_node("TrackSurface") as MeshInstance3D).material_override as ShaderMaterial
-			PhotoGround.light(clay, toward, 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0)
+			PhotoGround.light(clay, _toward_sun, _sun_share)
 
 
 ## What the sunlit ground round the track throws back up. Shadows, ruts and
@@ -325,6 +330,7 @@ func _build_infield() -> void:
 	mesh.material_override = SurfaceMaterials.fairground(true) if _snowy() else SurfaceMaterials.infield()
 	if Photoreal.on("ground"):
 		_infield.show_on(mesh.material_override)
+		PhotoGround.light(mesh.material_override, _toward_sun, _sun_share)
 	add_child(mesh)
 	if _light_budget() >= 16 and not _snowy() and not Photoreal.on("ground"):  # not on the Low and Deck presets
 		var grass := InfieldGrass.new()
