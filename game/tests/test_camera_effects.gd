@@ -18,7 +18,7 @@ func test_motion_blur_only_runs_on_the_higher_presets_and_when_wanted() -> void:
 	for quality in SETTINGS.Quality.values():
 		settings.set_quality(quality)
 		settings.motion_blur = true
-		var able: bool = quality in [SETTINGS.Quality.HIGH, SETTINGS.Quality.MEDIUM]
+		var able: bool = quality in [SETTINGS.Quality.HIGH, SETTINGS.Quality.ULTRA, SETTINGS.Quality.MEDIUM]
 		assert_true(settings.motion_blurred() == able, "%s" % SETTINGS.QUALITY_NAMES[quality])
 		settings.motion_blur = false
 		assert_true(not settings.motion_blurred(), "can't be turned off on %s" % SETTINGS.QUALITY_NAMES[quality])

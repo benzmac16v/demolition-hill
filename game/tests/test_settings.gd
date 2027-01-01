@@ -126,3 +126,30 @@ func test_an_old_deck_preset_gets_the_sharper_picture() -> void:
 	assert_true(is_equal_approx(SETTINGS.saved_scale(SETTINGS.Quality.DECK, 0.77), 0.85), "old preset kept")
 	assert_true(is_equal_approx(SETTINGS.saved_scale(SETTINGS.Quality.DECK, 0.6), 0.6), "player's own scale lost")
 	assert_true(is_equal_approx(SETTINGS.saved_scale(SETTINGS.Quality.HIGH, 0.77), 0.77), "another preset changed")
+
+
+func test_ultra_preset_has_all_of_high_and_says_it_is_more() -> void:
+	# Arrange
+	var settings: Node = SETTINGS.new()
+
+	# Act
+	settings.set_quality(SETTINGS.Quality.ULTRA)
+
+	# Assert
+	assert_true(settings.high() and settings.ultra(), "Ultra isn't High and more")
+	assert_true(settings.shadowed_lights() == 64 and settings.headlights() and settings.motion_blurred(), "Ultra lacks something High has")
+	assert_true(is_equal_approx(settings.render_scale, 1.0) and settings.max_fps == 0, "Ultra scales or limits")
+	settings.set_quality(SETTINGS.Quality.HIGH)
+	assert_true(settings.high() and not settings.ultra(), "High counts as Ultra")
+	settings.free()
+
+
+func test_ultra_number_saved_before_it_existed_stays_what_it_was() -> void:
+	assert_true(SETTINGS.Quality.DECK == 3 and SETTINGS.Quality.ULTRA == 4, "saved settings would now mean another preset")
+	assert_true(SETTINGS.QUALITY_NAMES.size() == SETTINGS.Quality.size(), "a preset without a name")
+
+
+func test_photoreal_ultra_asked_on_the_command_line_overrides_the_setting() -> void:
+	assert_true(Photoreal.ultra_wanted(PackedStringArray(["--ultra=1"]), false), "asked for, not given")
+	assert_true(not Photoreal.ultra_wanted(PackedStringArray(["--ultra=0"]), true), "turned off, still on")
+	assert_true(Photoreal.ultra_wanted(PackedStringArray(["--photoreal=all"]), true), "the setting was forgotten")

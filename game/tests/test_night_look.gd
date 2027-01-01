@@ -12,7 +12,7 @@ func test_presets_only_high_and_medium_pay_for_lamp_shadows_and_far_headlights()
 	for quality in [SETTINGS.Quality.LOW, SETTINGS.Quality.DECK]:
 		settings.set_quality(quality)
 		assert_true(settings.shadowed_lights() == 0 and not settings.headlights(), "%s pays for lights" % SETTINGS.QUALITY_NAMES[quality])
-	for quality in [SETTINGS.Quality.MEDIUM, SETTINGS.Quality.HIGH]:
+	for quality in [SETTINGS.Quality.MEDIUM, SETTINGS.Quality.HIGH, SETTINGS.Quality.ULTRA]:
 		settings.set_quality(quality)
 		assert_true(settings.shadowed_lights() > 0 and settings.headlights(), "%s has no lamp shadows" % SETTINGS.QUALITY_NAMES[quality])
 	settings.free()
