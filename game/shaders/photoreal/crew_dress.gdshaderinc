@@ -48,7 +48,7 @@ void dress(inout vec3 albedo, inout float cloth_share, vec3 p, float seed, bool 
 		float belt = smoothstep(0.022, 0.018, abs(at.y + 0.5));
 		vec2 pocket = abs(vec2(abs(at.x) - 0.085, at.y + 0.2)) - vec2(0.045, 0.055);
 		float stitched = at.z < 0.0 ? 1.0 - smoothstep(0.002, 0.005, abs(max(pocket.x, pocket.y))) : 0.0;
-		cotton *= 1.0 - 0.45 * max(max(line, belt * 0.6), stitched);
+		cotton *= 1.0 - 0.45 * max(max(line, belt * 0.6), stitched * 0.45);
 		cotton = mix(cotton * mix(0.75, 1.3, folds), vec3(0.05, 0.036, 0.025), dirt * 0.7);
 		albedo = mix(albedo, cotton, cloth_share);
 		return;

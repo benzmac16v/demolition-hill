@@ -1374,8 +1374,8 @@ def bales_tarped():
     add(bm, "tarpaulin", smooth=True, dirt=lambda p: 0.35 * max(0.0, 1 - (p.y + 0.1) / 0.3))
     for z in ropes:
         for side in (-1, 1):
-            top = over(side * 0.56, z)
-            way = [(0, over(0, z) + 0.012, z), (side * 0.3, over(side * 0.3, z) + 0.012, z), (side * 0.585, top - 0.05, z), (side * 0.63, -0.02, z), (side * 0.66, GROUND, z + 0.03 * side)]
+            way = [(side * x, over(side * x, z) + 0.016 - 0.012 * (x / 0.5) ** 8, z) for x in (0, 0.1, 0.18, 0.26, 0.34, 0.42, 0.5)]
+            way += [(side * 0.61, over(side * 0.58, z) - 0.06, z), (side * 0.645, -0.04, z), (side * 0.67, GROUND, z + 0.03 * side)]
             for a, b in zip(way, way[1:]):
                 tube(a, b, 0.006, "twine", sides=5, caps=False)
     strewn(rng, (0, 0), 1.1, 420)

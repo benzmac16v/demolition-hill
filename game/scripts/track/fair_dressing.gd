@@ -33,6 +33,9 @@ var _track: RaceTrack
 var _wheel: Node3D
 ## The photoreal trial's, where there is an infield.
 var _infield: PhotorealInfield
+## For shadows too small for the engine's own (PhotoGround.light).
+var _toward_sun := Vector3.UP
+var _sun_share := 0.0
 var _bulb_material: ShaderMaterial
 var _gondolas: Array[MultiMeshInstance3D] = []
 
@@ -130,6 +133,7 @@ func _process(delta: float) -> void:
 ## How thick the air round the lamps is, by weather. Neither the sky nor the
 ## ground shows it, so much of it cuts everything far off out in pale grey.
 const LAMPLIT_HAZE := [0.0004, 0.0004, 0.006]
+const PHOTOREAL_HAZE := [0.00006, 0.00012, 0.006]
 ## How much light spills round whatever burns out white: a soft edge, no halo.
 const GLOW := 0.16
 ## Share of their light the sun and the floodlights mirror in paint and wet
@@ -191,9 +195,11 @@ func _set_sky() -> void:
 		# Haze around the tower lamps (Settings turns it off on lower presets).
 		env.volumetric_fog_enabled = _look.lamps >= 0.5
 		env.volumetric_fog_density = LAMPLIT_HAZE[weather]
-		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
-			# Clear air: a glow round the lamps, not a veil over what's far off.
-			env.volumetric_fog_density = 0.00025
+		if Photoreal.on("light"):
+			# A glow round the lamps, not a veil over what's far off. It adds
+			# up over a whole infield: four times this much turned the stand
+			# and the barns beyond it into one pale grey.
+			env.volumetric_fog_density = PHOTOREAL_HAZE[weather]
 		env.volumetric_fog_albedo = Color(0.85, 0.85, 0.85)
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_length = 160.0
@@ -238,9 +244,11 @@ func _set_sky() -> void:
 		sun.global_basis = Basis.looking_at(-toward, Vector3.UP if absf(toward.y) < 0.99 else Vector3.FORWARD)
 		if Photoreal.on("ground"):
 			PhotoGround.spill(_track, NIGHT_SPILL if daytime == Conditions.Daytime.NIGHT else 0.0)
+		_toward_sun = toward
+		_sun_share = 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0
 		if PhotoGround.covers(_track.paving):
 			var clay := (_track.get_node("TrackSurface") as MeshInstance3D).material_override as ShaderMaterial
-			PhotoGround.light(clay, toward, 1.0 if sun.shadow_enabled and _look.lamps < 1.0 else 0.0)
+			PhotoGround.light(clay, _toward_sun, _sun_share)
 
 
 ## What the sunlit ground round the track throws back up. Shadows, ruts and
@@ -325,6 +333,7 @@ func _build_infield() -> void:
 	mesh.material_override = SurfaceMaterials.fairground(true) if _snowy() else SurfaceMaterials.infield()
 	if Photoreal.on("ground"):
 		_infield.show_on(mesh.material_override)
+		PhotoGround.light(mesh.material_override, _toward_sun, _sun_share)
 	add_child(mesh)
 	if _light_budget() >= 16 and not _snowy() and not Photoreal.on("ground"):  # not on the Low and Deck presets
 		var grass := InfieldGrass.new()

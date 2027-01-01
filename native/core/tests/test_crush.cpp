@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -162,6 +163,73 @@ TEST_SUITE("Crush") {
             highest = std::max(highest, p.y);
         }
         CHECK(highest > 0.38f);
+    }
+
+    TEST_CASE("sheet metal folds without parting or turning over, hit after hit") {
+        // Arrange: a hood with a grid of 6 cm, hit three times across the nose.
+        constexpr int kAcross = 27, kBack = 25;
+        std::vector<Float3> original;
+        for (int iz = 0; iz < kBack; ++iz) {
+            for (int ix = 0; ix < kAcross; ++ix) {
+                original.push_back({static_cast<float>(ix - 13) * 0.06f, 0.35f, -2.7f + static_cast<float>(iz) * 0.06f});
+            }
+        }
+        auto v = original;
+        int seed = 3;
+
+        // Act
+        for (const float x : {-0.5f, 0.4f, 0.0f}) {
+            CrushHit hit;
+            hit.point = {x, 0.0f, -2.72f};
+            hit.direction = {0.1f, 0.0f, 1.0f};
+            hit.depth = 0.38;
+            hit.radius = 0.7;
+            hit.seed = static_cast<std::uint32_t>(seed++);
+            dh::damage::apply_fold(v.data(), original.data(), v.size(), hit, CrushParams{});
+        }
+
+        // Assert: neighbours stay neighbours, and next to none of it faces down.
+        double longest = 0.0, deepest = 0.0;
+        int turned = 0, faces = 0;
+        for (int iz = 0; iz + 1 < kBack; ++iz) {
+            for (int ix = 0; ix + 1 < kAcross; ++ix) {
+                const Float3& a = v[static_cast<std::size_t>(iz * kAcross + ix)];
+                const Float3& b = v[static_cast<std::size_t>(iz * kAcross + ix + 1)];
+                const Float3& c = v[static_cast<std::size_t>((iz + 1) * kAcross + ix)];
+                longest = std::max({longest, static_cast<double>(std::hypot(b.x - a.x, b.y - a.y, b.z - a.z)),
+                                    static_cast<double>(std::hypot(c.x - a.x, c.y - a.y, c.z - a.z))});
+                turned += (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) <= 0.0f;
+                ++faces;
+            }
+        }
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            deepest = std::max(deepest, static_cast<double>(v[i].z - original[i].z));
+        }
+        CHECK(deepest > 0.35);
+        CHECK(longest < 0.06 * 2.0);
+        CHECK(turned * 50 <= faces);
+    }
+
+    TEST_CASE("folding never crushes the cabin past its limit") {
+        // Arrange
+        auto original = side_panel();
+        auto v = original;
+        const CrushParams params;
+
+        // Act
+        for (int k = 0; k < 30; ++k) {
+            dh::damage::apply_fold(v.data(), original.data(), v.size(), door_hit(0.3), params);
+        }
+
+        // Assert
+        double worst = 0.0;
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            if (std::fabs(original[i].z) < 0.5) {
+                worst = std::max(worst, static_cast<double>(std::hypot(v[i].x - original[i].x, v[i].y - original[i].y, v[i].z - original[i].z)));
+            }
+        }
+        CHECK(worst <= params.cabin_limit + 1e-4);
+        CHECK(worst > params.cabin_limit * 0.8);
     }
 
     TEST_CASE("creases make the crush uneven across the panel") {

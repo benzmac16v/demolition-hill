@@ -508,7 +508,8 @@ and the same physics as a player.
   reach the core. The truck and trailer have no crumple zones. Two dents deeper
   than 0.25 m that have met drag on each other with up to 15 kN as they part:
   torn metal catches, but always comes free.
-- **What you see** is drawn at first touch by a rule of thumb (`DHCrush.crush`),
+- **What you see** is drawn at first touch by a rule of thumb (`DHCrush.crush`,
+  or `DHCrush.fold` for the modelled cars: long, rounded folds that never part),
   then fitted to the metal's real dents 0.3 s later (`DHCrush.fit_outline`), so
   cars touch where they look like touching, within 5 cm. An online client only
   knows how damaged each side is, so its dents are approximate.

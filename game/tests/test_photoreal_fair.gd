@@ -428,3 +428,24 @@ func test_roof_bays_side_by_side_age_apart() -> void:
 	for title: String in ["roofing", "primer"]:
 		var material := PhotorealFair.surface(title) as ShaderMaterial
 		assert_true(material.get_shader_parameter("chipped") > 0.0, "every bay's %s wears the same" % title)
+
+
+func test_haze_at_night_leaves_the_far_side_its_colour() -> void:
+	# The stand across the infield is the far side: it mustn't turn grey.
+	for weather: int in [Conditions.Weather.CLEAR, Conditions.Weather.RAIN]:
+		var haze: float = FairDressing.PHOTOREAL_HAZE[weather]
+		var hidden := 1.0 - exp(-haze * 160.0)
+		assert_true(haze > 0.0, "no glow round the lamps")
+		assert_true(hidden < 0.02, "haze covers %.1f%% of what's far off" % (hidden * 100.0))
+
+
+func test_stand_leaves_rays_the_boards_but_not_the_rails() -> void:
+	var root := Node3D.new()
+	spawn(root)
+	PhotorealFairground.grandstand(root, Transform3D.IDENTITY, 60.0)
+	for title: String in ["Seating", "Aisles"]:
+		var tiers := root.get_node(title) as MultiMeshInstance3D
+		var made_of := range(tiers.multimesh.mesh.get_surface_count()).map(func(i: int) -> String: return PhotorealFair.made_of(tiers.multimesh.mesh, i))
+		var passed: Array = tiers.get_meta(RayScene.TOO_THIN, [])
+		assert_true(not passed.is_empty() and passed.all(func(stuff: String) -> bool: return stuff in made_of), "%s: rays are told to pass by %s, it's made of %s" % [title, passed, made_of])
+		assert_true("treads" in made_of and not "treads" in passed, "%s: nothing left for a ray to meet" % title)

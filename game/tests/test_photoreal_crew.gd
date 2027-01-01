@@ -45,3 +45,18 @@ func test_crew_in_december_wear_coats_and_in_june_their_own_clothes_again() -> v
 
 	assert_true(december.get_shader_parameter("albedo_tex") == coat, "summer clothes in the snow")
 	assert_true(june_again == june, "still in a coat")
+
+
+func test_crew_in_overalls_have_long_sleeves_and_trousers() -> void:
+	var before := PhotorealCrowd.season
+	for season: PhotorealCrowd.Season in PhotorealCrowd.WHO_COMES:
+		PhotorealCrowd.season = season
+		var overalls := 0
+		for one: Array in PhotorealCrew.on_duty(12):
+			var who: Dictionary = PhotorealCrowd.people()[one[0]]
+			if one[1] == PhotorealCrew.Outfit.OVERALL:
+				overalls += 1
+				assert_true(who.cast == PhotorealCrowd.Season.SUMMER and who.number in PhotorealCrew.LONG_CLOTHES, "an overall over the clothes of %d in cast %d" % [who.number, who.cast])
+			assert_true(who.cast != PhotorealCrowd.Season.SUMMER or not who.number in PhotorealCrew.SHORTS, "%d works in shorts" % who.number)
+		assert_true((overalls > 0) == (season == PhotorealCrowd.Season.SUMMER), "%d overalls in season %d" % [overalls, season])
+	PhotorealCrowd.season = before

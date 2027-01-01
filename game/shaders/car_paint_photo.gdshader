@@ -44,6 +44,7 @@ instance uniform vec4 art_place = vec4(0.0);
 instance uniform vec4 side_panels = vec4(0.0);
 instance uniform vec4 panel = vec4(0.0);
 
+const float TEAR_FOLDS = 1.1;
 const float SHEET_METRES = 5.5;
 // Where this body's panels part along the car (PhotorealCar.BODIES): back of the
 // hood, front of the door, between the doors, back of the last one.
@@ -210,6 +211,22 @@ vec3 crumple(vec2 p) {
 	return vec3(fract(sin(vec2(dot(own, vec2(41.3, 97.1)), dot(own, vec2(73.9, 21.7)))) * 9371.3) * 2.0 - 1.0, fold);
 }
 
+// A bend in sheet metal: round over its radius, and flat to either side. Folds
+// run where a field of noise crosses its middle, so they wander and join like
+// real ones. Gives the slope (xy) and the distance to the fold's crest, metres.
+vec3 fold(vec2 p, float often, float radius) {
+	// The noise's broad swells only, or it's creased all over like foil.
+	const float SWELLS = 4.0;
+	const float ASIDE = 0.02;
+	float here = textureLod(macro_noise, p * often, SWELLS).r - 0.5;
+	vec2 rise = vec2(textureLod(macro_noise, p * often + vec2(ASIDE, 0.0), SWELLS).r, textureLod(macro_noise, p * often + vec2(0.0, ASIDE), SWELLS).r) - 0.5 - here;
+	rise *= often / ASIDE;
+	float steep = max(length(rise), 0.3 * often);
+	float off = here / steep;
+	float x = off / radius;
+	return vec3(rise / steep * x * exp(0.5 - 0.5 * x * x), abs(off));
+}
+
 // The raised characters of a number plate at `at`, metres right of and above its
 // middle: three of AEFO and three digits, and a line of small print over them.
 float plate_raised(vec2 at, float px) {
@@ -266,18 +283,19 @@ void fragment() {
 	float moulded = painted * (1.0 - step(0.97, code));
 	vec4 mask = mix(texture(sheet_mask, UV), vec4(1.0, 0.0, 0.0, 0.25), solid);
 
-	// Torn metal: the worst-bent skin rips open in jagged holes.
+	// Torn metal: here and there the sheet splits along its worst fold, no
+	// longer than a hand.
 	float dent = damage_mask.x;
 	vec2 flat_at = flat_on(local_pos, n);
 	float px = length(fwidth(local_pos));
 	float torn_edge = 0.0;
-	if (dent > 0.86 && painted > 0.5 && moulded < 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
-		float rip = noise2(flat_at * 1.4 + seed) * 0.8 + noise2(flat_at * 9.0) * 0.2;
-		float reach = mix(0.25, 0.45, smoothstep(0.86, 1.0, dent));
-		if (rip < reach) {
+	if (dent > 0.9 && painted > 0.5 && moulded < 0.5 && (local_pos.z < tear_zone.x || local_pos.z > tear_zone.y)) {
+		float crest = fold(flat_at + seed, TEAR_FOLDS, 0.03).z;
+		float gape = 0.007 * smoothstep(0.66, 0.74, noise2(flat_at * 2.3 + seed * 1.9)) * smoothstep(0.9, 1.0, dent);
+		if (crest < gape) {
 			discard;
 		}
-		torn_edge = 1.0 - smoothstep(0.0, 0.035, rip - reach);
+		torn_edge = (1.0 - smoothstep(0.0, 0.004, crest - gape)) * step(0.001, gape);
 	}
 
 	// Plastic doesn't tear. It goes pale where it's bent too far, and there it
@@ -477,36 +495,33 @@ void fragment() {
 	float crazed = 0.0;
 	float flaked = 0.0;
 	vec2 facet = vec2(0.0);
-	float valley = 0.0;
 	if (dent > 0.15) {
 		float line_w = 0.006 + 0.016 * dent;
 		crazed = (1.0 - smoothstep(line_w * 0.4, line_w, abs(noise2(metres * 5.1) - 0.5))) * smoothstep(0.15, 0.6, dent);
 		flaked = smoothstep(0.60, 0.63, mark.r * 0.6 + flake.b * 0.25 + (dent - 0.45) * 0.22) * step(0.4, dent);
-		// Folds, with the paint sprung off along them; smaller ones between where
-		// it's bent double.
+		// Folds and, where it's bent further, smaller ones between, with the
+		// paint cracked and sprung off along their crests.
 		float bent = smoothstep(0.12, 0.60, dent);
-		vec2 on = metres + (vec2(mid, fine) - 0.5) * 0.05;
-		vec3 big = crumple(on * vec2(4.2, 5.6));
-		facet = big.xy * 0.52 * bent;
-		float fold = big.z / 4.9;
-		if (dent > 0.40) {
-			vec3 small = crumple(on * vec2(11.0, 13.0) + 3.7);
-			float tight = smoothstep(0.40, 0.85, dent);
-			facet += small.xy * 0.36 * tight;
-			fold = min(fold, small.z / 12.0 + 0.012 * (1.0 - tight));
+		vec3 big = fold(metres, 0.75, 0.045);
+		facet = big.xy * 0.38 * bent;
+		float crest = big.z;
+		if (dent > 0.35) {
+			float tight = smoothstep(0.35, 0.9, dent);
+			vec3 small = fold(metres + 3.7, 1.9, 0.014);
+			facet += small.xy * 0.20 * tight;
+			crest = min(crest, small.z + 0.01 * (1.0 - tight));
 		}
-		float sprung = (mark.r * 0.45 + flake.b * 0.35 + mid * 0.35 - 0.44) * 0.036 * bent;
+		float sprung = (mark.r * 0.45 + flake.b * 0.35 + mid * 0.35 - 0.43) * 0.032 * bent;
 		float soft = max(px, 0.0008);
-		flaked = max(flaked, (1.0 - smoothstep(sprung - soft, sprung + soft, fold)) * smoothstep(0.0, 0.004, sprung));
-		valley = (1.0 - smoothstep(0.001, 0.006 + soft, fold)) * bent * step(0.0, facet.x + facet.y);
+		flaked = max(flaked, (1.0 - smoothstep(sprung - soft, sprung + soft, crest)) * smoothstep(0.0, 0.004, sprung));
 	}
 	gouged *= 1.0 - black;
 	scuff *= 1.0 - black;
 	crazed *= painted;
 	flaked *= painted;
-	valley *= painted;
-	// A cover only creases softly, and its paint holds on for longer.
-	facet *= mix(painted, 0.35, max(moulded, chrome));
+	// Plastic covers don't crease, and their paint holds on for longer; bent
+	// chrome creases softly.
+	facet *= mix(painted * (1.0 - moulded), 0.35, chrome);
 	flaked *= 1.0 - 0.7 * moulded;
 	float scratch = mark.g * smoothstep(0.15, 0.6, mid) * (0.35 + 0.65 * smoothstep(0.0, 0.3, wear)) * painted * (1.0 - rust);
 	float steel = max(max(torn_edge, gouged), max(chip, flaked * 0.8));
@@ -522,7 +537,6 @@ void fragment() {
 	albedo = mix(albedo, albedo * 0.25, crazed * 0.8);
 	// Under the paint is steel, or a bumper's black plastic.
 	albedo = mix(albedo, mix(vec3(0.36, 0.36, 0.37), vec3(0.035), moulded), chip * 0.85);
-	albedo *= 1.0 - 0.55 * valley;
 	albedo = mix(albedo, mix(vec3(0.33), vec3(0.05), moulded) * mix(0.7, 1.35, mark.a), flaked);
 	albedo = mix(albedo, vec3(0.56), torn_edge);
 	albedo = mix(albedo, rust_color, rust);
@@ -618,15 +632,21 @@ void fragment() {
 	float caught = noise2(vec2(local_pos.z * 0.07 + own.w * 9.0, local_pos.x * 0.14 + own.x * 3.0));
 	thrown *= mix(0.55, 1.45, smoothstep(0.32, 0.68, caught));
 	float cover = thrown * 1.75 + smoothstep(-0.26, -0.56, local_pos.y) * dirty * 0.9 + (broad + mid - 1.0) * 0.45 + fan * 1.5 * dirty - 0.58;
-	float mud = smoothstep(0.0, 0.16, cover + (mud_tex.a - 0.5) * 0.75) * (1.0 - flat_top);
+	// Crisp brown flakes on grey plastic look like rust. Clay smears on it: soft
+	// at the edges, paler where it's thin and dry, in a haze of its own dust.
+	float clay = plastic * step(0.03, abs(code - 0.53));
+	float mud = smoothstep(0.0, mix(0.16, 0.42, clay), cover + (mix(mud_tex.a, mid * 0.6 + fine * 0.4, clay * 0.55) - 0.5) * 0.75 + 0.10 * clay) * (1.0 - flat_top);
 	float splash = clamp(thrown * (1.3 + fan * 3.0) + 0.045 * mud_coat * (1.0 - smoothstep(0.0, 0.7, local_pos.y)), 0.0, 1.0);
 	vec2 spat = vec2(flat_at.x * 0.72, flat_at.y);
 	// Drops land ragged, not round.
 	spat += vec2(noise_flat(flat_at * 9.0, px * 9.0) - 0.5, noise_flat(flat_at.yx * 9.0 + 0.4, px * 9.0) - 0.5) * 0.045 + (mud_tex.a - 0.5) * 0.006;
+	splash *= 1.0 - 0.45 * clay;
 	float spots = max(drops(spat * 23.0, splash * 0.34), max(drops(spat * 57.0 + 7.3, splash * 0.62), px < 0.010 ? drops(spat * 121.0 + 3.1, splash * 0.85) : 0.0));
 	mud = max(mud, spots * 0.92 * mix(0.35, 1.0, upright)) * (1.0 - black) ;
 	// The scan has leaves in it: keep its light and dark, in the track's colour.
 	vec3 mud_color = mix(0.55, 1.25, smoothstep(0.02, 0.32, dot(mud_tex.rgb, vec3(0.3, 0.6, 0.1)))) * vec3(0.262, 0.158, 0.094) * mix(1.1, 0.75, mud_coat);
+	float mud_tone = dot(mud_color, vec3(0.3, 0.6, 0.1));
+	mud_color = mix(mud_color, mix(vec3(mud_tone), mud_color, 0.62) * mix(1.45, 1.05, mud * mud_coat), clay);
 	// Dry film: settles on the flats, sticks low on the sides, wiped thin on edges.
 	float film = (0.10 + dirty * 0.85) * (low * 0.70 + flat_top * 0.38 + 0.10) * mix(0.45, 1.25, fine * 0.5 + mark.a * 0.5) * (1.0 - mask.b * 0.6);
 	// Thick in some places and brushed off in others, and on the sides drawn
@@ -637,8 +657,9 @@ void fragment() {
 	// It gathers in the gaps, along the folds and under whatever overhangs.
 	float recess = clamp(mask.g * 0.8 + smoothstep(0.30, 0.95, 1.0 - mask.r) * 0.75, 0.0, 1.0) * (1.0 - step(0.93, mask.g));
 	film = clamp(film + recess * (0.12 + 0.55 * mud_coat) * mix(0.6, 1.2, fine), 0.0, 0.80) * (1.0 - black);
+	film = min(film + clay * (1.0 - black) * clamp(smoothstep(-0.45, 0.25, cover) * 0.55 + 0.10, 0.0, 0.6), 0.85);
 	film *= mix(1.0, 0.7, chrome) * (1.0 - 0.55 * rust);
-	albedo = mix(albedo, vec3(0.255, 0.168, 0.106), film);
+	albedo = mix(albedo, mix(vec3(0.255, 0.168, 0.106), vec3(0.262, 0.205, 0.150), clay), film);
 	albedo = mix(albedo, mud_color, mud);
 	albedo = mix(albedo, albedo * 0.35 + vec3(0.022), scuff);
 	albedo = mix(albedo, vec3(0.44, 0.44, 0.46), gouged);

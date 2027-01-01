@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/include/scanned_ground.gdshaderinc"
+#include "res://shaders/include/sunken_ground.gdshaderinc"
 #include "res://shaders/include/weather.gdshaderinc"
 #include "res://shaders/include/spill.gdshaderinc"
 
@@ -25,11 +26,6 @@ uniform vec3 bare_tint = vec3(1.0);
 uniform float worn = 0.3;
 uniform bool use_edge_mask = false;
 uniform float field_radius = 0.0;
-// Where the infield has been driven, walked and stood on (PhotorealInfield): r
-// how bare, g how deep wheels have sunk, b how long water stands. plan_box: its
-// corner and one over its size; 0: there's none.
-uniform sampler2D plan : filter_linear_mipmap, repeat_disable, hint_default_black;
-uniform vec4 plan_box = vec4(0.0);
 // It does its own haze, like terrain_ground.gdshader: the engine would lay the
 // lamplit air of the fair over it as far as the hills.
 uniform vec3 fog_color : source_color = vec3(0.035, 0.04, 0.05);
@@ -47,6 +43,17 @@ void fragment() {
 	vec2 at = world_pos.xz;
 	vec2 dx = dFdx(at);
 	vec2 dy = dFdy(at);
+	// Down into the ruts first: all the rest is looked up where the eye lands.
+	float shaded = 0.0;
+	bool on_it = planned(at);
+	if (on_it) {
+		float near = smoothstep(34.0, 18.0, length(VERTEX)) * step(0.5, dh_terrain_detail);
+		vec2 about = textureLod(plan, on_plan(at), 3.0).rg;
+		if (near > 0.01 && about.r + about.g > 0.02) {
+			float whereabouts = texture(macro_noise, at * 0.037 + vec2(0.5, 0.2)).r;
+			shaded = look_down(at, FRAGCOORD.xy, normalize(CAMERA_POSITION_WORLD - world_pos), near, bare_surface, tiles.z, patch_of(whereabouts, length(VERTEX)), soil_lod(max(length(dx), length(dy)), tiles.z, 4096.0));
+		}
+	}
 	float macro = texture(macro_noise, at * 0.009).r;
 	float middling = texture(macro_noise, at * 0.037 + vec2(0.5, 0.2)).r;
 	float small = texture(macro_noise, at * 0.15 + vec2(0.2, 0.9)).r;
@@ -60,15 +67,10 @@ void fragment() {
 	// The plan, and how the ground slopes in its ruts.
 	vec3 used = vec3(0.0);
 	vec2 sunk = vec2(0.0);
-	vec2 on = (at - plan_box.xy) * plan_box.zw;
-	if (plan_box.z > 0.0 && all(greaterThan(on, vec2(0.0))) && all(lessThan(on, vec2(1.0)))) {
-		vec2 px = dx * plan_box.zw;
-		vec2 py = dy * plan_box.zw;
-		used = textureGrad(plan, on, px, py).rgb;
+	if (on_it) {
+		used = textureGrad(plan, on_plan(at), dx * plan_box.zw, dy * plan_box.zw).rgb;
 		if (used.g + used.r > 0.01 && length(VERTEX) < 60.0) {
-			const float STEP = 0.14;
-			sunk = (vec2(textureGrad(plan, on + vec2(STEP, 0.0) * plan_box.zw, px, py).g - textureGrad(plan, on - vec2(STEP, 0.0) * plan_box.zw, px, py).g,
-					textureGrad(plan, on + vec2(0.0, STEP) * plan_box.zw, px, py).g - textureGrad(plan, on - vec2(0.0, STEP) * plan_box.zw, px, py).g)) / (STEP * 2.0) * -0.11;
+			sunk = pressed_slope(at) * smoothstep(60.0, 45.0, length(VERTEX));
 		}
 		// Crumbling, not cut with a knife.
 		wear += used.r * mix(0.55, 1.15, smoothstep(0.3, 0.7, small * 0.5 + texture(macro_noise, at * 0.9).r * 0.5)) + used.g * 0.5;
@@ -123,7 +125,8 @@ void fragment() {
 	vec2 rise = vec2(texture(macro_noise, (at + vec2(step_by, 0.0)) * 0.24).r, texture(macro_noise, (at + vec2(0.0, step_by)) * 0.24).r) - tussock;
 	albedo *= mix(mix(0.68, 1.2, smoothstep(0.3, 0.7, tussock)), 1.0, bare);
 	vec2 slope = soil.slope + rise / step_by * 0.5 * (1.0 - bare);
-	slope += sunk;
+	// Turf bends over an edge that bare soil breaks off at.
+	slope += sunk * mix(0.45, 1.0, bare);
 	// Ruts are damp at the bottom, and the deepest hold water after a dry week.
 	float damp = smoothstep(0.35, 0.9, used.g) * 0.5 + smoothstep(0.02, 0.3, used.b) * 0.5;
 	albedo *= mix(vec3(1.0), vec3(0.52, 0.47, 0.43), clamp(damp, 0.0, 1.0));
@@ -142,6 +145,8 @@ void fragment() {
 			slope -= rain_rings(at) * pooled * 2.0;
 		}
 	}
+	// Out of the sun, and out of some of the sky.
+	albedo *= (1.0 - 0.34 * shaded * (1.0 - water) * mix(0.3, 1.0, bare)) * (1.0 - 0.12 * used.g);
 	vec3 normal = normalize(normalize(world_normal) - vec3(slope.x, 0.0, slope.y));
 	ALBEDO = albedo;
 	EMISSION = spilled(albedo, normal, world_pos, 0.3);

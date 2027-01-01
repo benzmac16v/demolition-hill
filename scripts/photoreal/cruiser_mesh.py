@@ -79,11 +79,13 @@ def rear():
         lamp.pane(0.03, 1.97, TAILLIGHT, side_, 0.40, 1.0, columns=24, rows=6)
         lamp.pane(0.03, 0.48, REVERSE, side_, 0.0, 0.38, columns=8, rows=5)
         lamp.pane(0.51, 1.97, TURN, side_, 0.0, 0.38, columns=20, rows=5)
-    # The band between them is only a reflector, ribbed, with a chrome edge.
+    # The band between them is only a reflector: red plastic in rounded ribs,
+    # with a chrome edge. It's no lamp, so it stays when those are smashed.
     wide, low, high = C.BAND
-    for x0, x1 in ((-wide, 0.0), (0.0, wide)):
-        middle, half_ = (x0 + x1) / 2, (x1 - x0) / 2 - 0.004
-        face_lens(1, middle, (low + high) / 2, (half_, (high - low) / 2 - 0.003), TAILLIGHT, 0.006, 0.004, columns=17)
+    tall = (high - low) / 4
+    for i in range(4):
+        rib = [[-0.012, -tall * 0.5], [-0.004, -tall * 0.5], [-0.001, -tall * 0.25], [0.0, 0.0], [-0.001, tall * 0.25], [-0.004, tall * 0.5], [-0.012, tall * 0.5]]
+        face_strip(1, -wide, wide, low + tall * (i + 0.5), rib, RED, steps=23)
     for y in (low, high):
         face_strip(1, -wide, wide, y, [[-0.010, -0.0035], [0.003, -0.0035], [0.005, 0.0], [0.003, 0.0035], [-0.010, 0.0035]], CHROME, steps=23)
     tail_plate(fit, 0.020, 0.006)
