@@ -18,7 +18,10 @@ const SIGN_SHADER := preload("res://shaders/wall_sign.gdshader")
 const DAMP_PATCHES := Vector2(0.56, 0.7)
 const RAIN_PATCHES := Vector2(0.44, 0.6)
 
+const NOISE_SIZE := 512  # a power of two, see macro_at
+
 static var _cache := {}
+static var _noise := PackedByteArray()
 
 
 ## Seamless value noise shared by every shader for large-scale variation.
@@ -38,7 +41,7 @@ static func macro_noise_image() -> Image:
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		noise.frequency = 0.008
 		noise.fractal_octaves = 4
-		_cache["noise_image"] = noise.get_seamless_image(512, 512)
+		_cache["noise_image"] = noise.get_seamless_image(NOISE_SIZE, NOISE_SIZE)
 	return _cache["noise_image"]
 
 
@@ -68,9 +71,18 @@ static func deck(set_name: String, metal: float, scale: float, mud: float) -> Sh
 
 ## What a shader reads from it at `uv`, near enough.
 static func macro_at(uv: Vector2) -> float:
-	var noise := macro_noise_image()
-	var size := noise.get_size()
-	return noise.get_pixel(posmod(int(floorf(uv.x * size.x)), size.x), posmod(int(floorf(uv.y * size.y)), size.y)).r
+	if _noise.is_empty():
+		noise_bytes()
+	return _noise[(floori(uv.y * NOISE_SIZE) & NOISE_SIZE - 1) * NOISE_SIZE + (floori(uv.x * NOISE_SIZE) & NOISE_SIZE - 1)] / 255.0
+
+
+## The noise image's pixels, a byte each.
+static func noise_bytes() -> PackedByteArray:
+	if _noise.is_empty():
+		var image := macro_noise_image().duplicate() as Image
+		image.convert(Image.FORMAT_R8)
+		_noise = image.get_data()
+	return _noise
 
 
 ## Clay oval. Each track gets its own copy so its wear map is its own.

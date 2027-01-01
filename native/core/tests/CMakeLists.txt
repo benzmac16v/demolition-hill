@@ -12,6 +12,7 @@ add_executable(dh_core_tests
     test_main.cpp
     test_lap_progress.cpp
     test_track_path.cpp
+    test_ground_cover.cpp
     test_vehicle_components.cpp
     test_vehicle_dynamics.cpp
     test_ruts.cpp

@@ -4,6 +4,7 @@ add_library(demohill SHARED
     src/register_types.cpp
     src/lap_progress_node.cpp
     src/ground_map.cpp
+    src/ground_cover_node.cpp
     src/track_path_node.cpp
     src/vehicle_body.cpp
     src/vehicle_crumple.cpp

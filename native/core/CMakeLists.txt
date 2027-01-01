@@ -4,6 +4,7 @@
 add_library(dh_core STATIC
     src/lap_progress.cpp
     src/track/track_path.cpp
+    src/track/ground_cover.cpp
     src/vehicle/surface.cpp
     src/vehicle/ruts.cpp
     src/vehicle/tire.cpp
@@ -26,5 +27,6 @@ set_target_properties(dh_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # unoptimised that takes four times as long: enough to miss frames in a
 # development build that a release never misses.
 if(NOT MSVC)
-    set_source_files_properties(src/damage/crush.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+    # The same for the ground cover: seconds of a round's loading.
+    set_source_files_properties(src/damage/crush.cpp src/track/ground_cover.cpp src/track/track_path.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
 endif()

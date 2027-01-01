@@ -115,6 +115,11 @@ func wear_at(flat: Vector2) -> float:
 	return most
 
 
+## Tells what plants the grass where nothing much can grow.
+func tell(places: DHGroundCover) -> void:
+	places.set_trodden(plan.get_data(), Vector2i(_across, _down), Vector2(box.x, box.y), _pixel)
+
+
 ## Hands the plan to a ground material, which may be shared with the last track.
 func show_on(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("plan", ImageTexture.create_from_image(plan))
