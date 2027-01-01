@@ -69,3 +69,47 @@ func test_smashing_the_nose_throws_glass_once_per_lamp() -> void:
 
 func test_floodlights_shine_through_dust_and_smoke() -> void:
 	assert_true(CarEffects.puff_material().backlight_enabled, "smoke is only lit from the front")
+
+
+func test_thrown_mud_starts_at_every_tyre_and_half_of_it_outside_the_tread() -> void:
+	# Arrange
+	var car: Car = load("res://scenes/vehicles/sedan.tscn").instantiate()
+	car.freeze = true
+
+	# Act
+	spawn(car)
+
+	# Assert
+	var effects: CarEffects = car.get_node("Effects")
+	var places := effects._points.get_image()
+	var per_wheel := [0, 0, 0, 0]
+	var spilled := 0
+	for i in CarEffects.POINTS:
+		var pixel := places.get_pixel(i, 0)
+		var at := Vector3(pixel.r, pixel.g, pixel.b)
+		for wheel in 4:
+			var hub: Vector3 = car.get_wheel_transform(wheel).origin
+			if at.distance_to(hub) < car.wheel_radius * 1.25:
+				per_wheel[wheel] += 1
+				if absf(at.x) > absf(hub.x) + 0.12:
+					spilled += 1
+	assert_true(per_wheel.min() >= 6, "points per wheel: %s" % [per_wheel])
+	assert_true(spilled >= CarEffects.POINTS / 3, "only %d come out beside the tyres" % spilled)
+
+
+func test_reversing_throws_mud_forward() -> void:
+	# Arrange
+	var car: Car = load("res://scenes/vehicles/sedan.tscn").instantiate()
+	car.freeze = true
+	spawn(car)
+	var effects: CarEffects = car.get_node("Effects")
+
+	# Act
+	effects._face(true)
+
+	# Assert
+	var process := (effects.get_node("Clods") as GPUParticles3D).process_material as ParticleProcessMaterial
+	for i in CarEffects.POINTS:
+		if process.emission_normal_texture.get_image().get_pixel(i, 0).b >= 0.0:
+			fail("point %d throws backward" % i)
+			return
