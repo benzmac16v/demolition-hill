@@ -108,7 +108,7 @@ def weights_of(thing, vertices):
     return weights / np.maximum(weights.sum(axis=1, keepdims=True), 1e-6)
 
 
-def take(thing, rect, rig=None, tight=False):
+def take(thing, rect, rig=None, tight=False, grip=None):
     """An object as arrays: corners in the game's axes, faces, UVs, weights."""
     bpy.context.view_layer.update()
     evaluated = thing.evaluated_get(bpy.context.evaluated_depsgraph_get())
@@ -116,7 +116,7 @@ def take(thing, rect, rig=None, tight=False):
     mesh.calc_loop_triangles()
     points = to_game([thing.matrix_world @ v.co for v in mesh.vertices])
     if rig is not None:
-        curl_fingers(thing, mesh, rig, points, tight)
+        curl_fingers(thing, mesh, rig, points, tight, grip)
     layer = mesh.uv_layers.active.data
     triangles = [(tuple(t.vertices), [tuple(layer[l].uv) for l in t.loops]) for t in mesh.loop_triangles]
     out = {"points": points, "weights": weights_of(thing, mesh.vertices), "triangles": triangles, "rect": rect}
@@ -124,8 +124,9 @@ def take(thing, rect, rig=None, tight=False):
     return out
 
 
-def curl_fingers(thing, mesh, rig, points, tight):
-    """Hands at rest are never flat; the right one holds something."""
+def curl_fingers(thing, mesh, rig, points, tight, grip=None):
+    """Hands at rest are never flat; the right one holds something. `grip`: how
+    much further than that both are closed."""
     groups = {g.index: g.name for g in thing.vertex_groups}
     where = lambda n, end="head_local": Vector(to_game(rig.matrix_world @ getattr(rig.data.bones[n], end)))
     for tag in ("_l", "_r"):
@@ -135,7 +136,7 @@ def curl_fingers(thing, mesh, rig, points, tight):
             carried = Matrix.Identity(4)
             for joint, angle in (("_01", 14 + 3 * k), ("_02", 26 + 3 * k), ("_03", 16)):
                 name = finger + joint + tag
-                angle = angle * (1.55 if tight and tag == "_r" else 1.0) * (0.5 if finger == "thumb" else 1.0)
+                angle = angle * (grip or (1.55 if tight and tag == "_r" else 1.0)) * (0.5 if finger == "thumb" else 1.0)
                 pivot = where(name)
                 axis = (where(name, "tail_local") - pivot).cross(palm).normalized()
                 carried = carried @ (Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(angle), 4, axis) @ Matrix.Translation(-pivot))

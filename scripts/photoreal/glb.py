@@ -39,7 +39,7 @@ def write_glb(path, parts, generator):
             "COLOR_0": accessor(np.round(np.clip(c, 0, 1) * 65535).astype("<u2"), "VEC4", 34962, 5123, True),
             **{"TEXCOORD_%d" % (k + 1): accessor(extra.astype("<f4"), "VEC2", 34962, 5126) for k, extra in enumerate(more)},
         }
-        meshes.append({"name": name, "primitives": [{"attributes": attributes, "indices": accessor(tri.astype("<u4").ravel(), "SCALAR", 34963, 5125)}]})
+        meshes.append({"name": name, "primitives": [{"attributes": attributes, "indices": accessor(tri.astype("<u2").ravel(), "SCALAR", 34963, 5123) if len(p) < 65535 else accessor(tri.astype("<u4").ravel(), "SCALAR", 34963, 5125)}]})
         nodes.append({"name": name, "mesh": len(meshes) - 1})
     print("total", *total)
     blob = b"".join(buffers)
