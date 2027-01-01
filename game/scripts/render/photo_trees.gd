@@ -174,6 +174,8 @@ static func material(beyond: bool) -> ShaderMaterial:
 	if not _materials.has(key):
 		var made := ShaderMaterial.new()
 		made.shader = load("res://shaders/tree_views_far.gdshader" if beyond else "res://shaders/tree_views.gdshader")
+		if beyond and PhotoSky.wanted():
+			made.shader = load(PhotoSky.TREES)
 		made.set_shader_parameter("look", load(VIEWS + ("winter_look.webp" if _winter else "look.webp")))
 		made.set_shader_parameter("shape", load(VIEWS + ("winter_shape.webp" if _winter else "shape.webp")))
 		made.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())

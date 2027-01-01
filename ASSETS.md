@@ -107,6 +107,12 @@ Only used on the High preset.
 | `game/assets/sky/photoreal/table_mountain_1_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 1 (Pure Sky)](https://polyhaven.com/a/table_mountain_1_puresky) | CC0 1.0 |
 | `game/assets/sky/photoreal/table_mountain_2_puresky_4k.hdr` | Greg Zaal, Jarod Guest | [Poly Haven: Table Mountain 2 (Pure Sky)](https://polyhaven.com/a/table_mountain_2_puresky) | CC0 1.0 |
 
+### Photorealistic look: the Ultra sky
+
+| Path | Author | Source | License |
+| --- | --- | --- | --- |
+| `game/assets/textures/photoreal/sky/clouds.webp` (cloud noise, made by `scripts/photoreal/build-clouds.py`) | this project | made here | CC0 1.0 |
+
 ### Photorealistic look: ground
 
 Only used on the High preset. The ground scans were packed by
