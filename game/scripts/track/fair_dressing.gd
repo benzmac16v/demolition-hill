@@ -376,11 +376,22 @@ const NIGHT_SPILL := 0.22
 const TOWER_SPACING := 75.0
 const MOST_LIT_TOWERS := 16
 const MOST_TOWERS := 32
+## Ultra's floodlights throw a narrower cone, so each one makes its own pool
+## with darker track between them, where headlights and shadows show. Half
+## angle in degrees, how soft its edge is, how fast the light dies away with
+## distance, times as bright at the lamp, and how far to the tower's own side
+## of the centre line it's aimed (which leaves the infield darker).
+const ULTRA_TOWER_ANGLE := 44.0
+const ULTRA_TOWER_EDGE := 1.15
+const ULTRA_TOWER_FALLOFF := 0.9
+const ULTRA_TOWER_BOOST := 2.4
+const ULTRA_TOWER_AIM := 3.0
 
 
 func _build_towers() -> void:
 	var settings := get_node_or_null("/root/Settings")
 	var shadowed: int = settings.shadowed_lights() if settings != null else 0
+	var ultra: bool = settings != null and settings.ultra()
 	# A long lap needs more of them.
 	tower_count = clampi(ceili(_track.lap_length() / TOWER_SPACING), tower_count, MOST_TOWERS)
 	# So many that only the near ones are lit, on every preset.
@@ -409,11 +420,20 @@ func _build_towers() -> void:
 		var spot := SpotLight3D.new()
 		spot.light_color = Color(1.0, 0.94, 0.82)
 		spot.light_energy = 30.0 * _look.lamps
+		var aim := -2.0
 		spot.light_specular = TOWER_SHINE
 		spot.light_volumetric_fog_energy = 3.0
 		spot.spot_range = 95.0
 		spot.spot_angle = 58.0
 		spot.spot_attenuation = 0.8
+		if ultra:
+			spot.light_energy *= ULTRA_TOWER_BOOST
+			# The haze round the lamps stays as it was: no bigger halos.
+			spot.light_volumetric_fog_energy /= ULTRA_TOWER_BOOST
+			spot.spot_angle = ULTRA_TOWER_ANGLE
+			spot.spot_angle_attenuation = ULTRA_TOWER_EDGE
+			spot.spot_attenuation = ULTRA_TOWER_FALLOFF
+			aim = ULTRA_TOWER_AIM
 		# Spread round the lap when only some of them cast shadows.
 		spot.shadow_enabled = (i % maxi(tower_count / maxi(shadowed, 1), 1) == 0) and shadowed > 0
 		spot.shadow_bias = 0.04
@@ -434,7 +454,7 @@ func _build_towers() -> void:
 			spot.distance_fade_length = 25.0
 		tower.add_child(spot)
 		spot.position = Vector3(0, 17.5, 0)
-		spot.look_at(_track.point_at(distance, -2.0 * signf(spot_on_lap.y)), Vector3.UP)
+		spot.look_at(_track.point_at(distance, aim * signf(spot_on_lap.y)), Vector3.UP)
 
 
 ## What the sunlit track throws back up under the stand's roof.

@@ -227,6 +227,7 @@ func _send_snapshots() -> void:
 		bits |= 4 if cars[i].is_alive() else 0
 		bits |= 8 if round_node.rig != null and round_node.rig.trailer.carries(cars[i]) else 0
 		bits |= 16 if round_node.is_done(i) else 0
+		bits |= 32 if CarLights.is_braking(cars[i]) else 0
 		common.put_u8(bits)
 		var place := order.find(i)
 		common.put_u8(place if place >= 0 else NO_PLACE)
@@ -424,6 +425,9 @@ func _client_receive_snapshot(data: PackedByteArray) -> void:
 	if (snap.bits[me] & 1) != 0 and not _was_holding:
 		boardings += 1
 	_was_holding = (snap.bits[me] & 1) != 0
+	for i in round_node.cars.size():
+		if i != me:  # its own pedals are right here
+			round_node.cars[i].remote_braking = (snap.bits[i] & 32) != 0
 	_unreconciled = snap
 
 

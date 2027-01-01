@@ -14,6 +14,8 @@ uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_enable;
 instance uniform float dirt_amount = 0.3;
 instance uniform vec2 body_twist = vec2(0.0);
 instance uniform float headlight = 1.0;
+// How much brighter than usual the red lamps burn (see CarLights).
+instance uniform float tail = 1.0;
 instance uniform vec2 battered = vec2(0.0);
 
 varying vec3 local_pos;
@@ -92,6 +94,7 @@ void fragment() {
 	SPECULAR = 0.55;
 	CLEARCOAT = 0.8;
 	CLEARCOAT_ROUGHNESS = 0.05 + 0.2 * mark.a;
+	EMISSION *= mix(1.0, tail, step(0.6, COLOR.r) * step(COLOR.g, 0.2));
 	// Snow cakes what hangs low, the tail worst; headlamps melt their middles.
 	float snow = snow_in(dirt_amount);
 	float snowed = 0.0;
