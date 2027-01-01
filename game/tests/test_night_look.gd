@@ -85,11 +85,44 @@ func test_low_presets_light_the_road_only_for_the_followed_car() -> void:
 		# Assert
 		assert_true(cars[0].get_node("Lights/BeamRight").visible, "followed car is dark")
 		assert_true(cars[1].get_node("Lights/BeamRight").visible == (quality == SETTINGS.Quality.HIGH), "wrong car lit on %s" % SETTINGS.QUALITY_NAMES[quality])
-		var share: float = cars[1].get_node("Lights/BeamRight").light_energy / cars[0].get_node("Lights/BeamRight").light_energy
-		assert_true(share * 15.0 < 4.0, "the pack burns out the road")
+		if quality == SETTINGS.Quality.HIGH:
+			var share := _light_thrown(cars[1]) / _light_thrown(cars[0])
+			assert_true(share > 0.0 and share * 15.0 < 4.0, "the pack burns out the road")
 		assert_true(cars[1].get_node("Lights/Glare").visible, "no glare on %s" % SETTINGS.QUALITY_NAMES[quality])
 		for car in cars:
 			car.free()
+	Settings.quality = before
+
+
+func _light_thrown(car: Car) -> float:
+	var sum := 0.0
+	for beam: SpotLight3D in [car.get_node("Lights/BeamLeft"), car.get_node("Lights/BeamRight")]:
+		sum += beam.light_energy if beam.visible else 0.0
+	return sum
+
+
+func test_pack_cars_join_their_beams_until_a_lamp_breaks() -> void:
+	var before: int = Settings.quality
+	Settings.quality = SETTINGS.Quality.HIGH
+	CarLights.followed = null
+	for pick: Array in [[100.0, false, true], [30.0, false, false]]:
+		# Arrange
+		var car: Car = SEDAN.instantiate()
+		car.freeze = true
+		spawn(car)
+		var state: PackedByteArray = car.get_damage_state()
+		state[Car.Zone.FRONT] = roundi(pick[0])
+		car.set_damage_state(state)
+
+		# Act
+		for i in 2:
+			await tree.process_frame
+
+		# Assert
+		var right: SpotLight3D = car.get_node("Lights/BeamRight")
+		assert_true(right.visible and car.get_node("Lights/BeamLeft").visible == pick[1], "nose %d: wrong beams" % pick[0])
+		assert_true((absf(right.position.x) < 0.1) == pick[2], "nose %d: beam from %.2f" % [pick[0], right.position.x])
+		car.free()
 	Settings.quality = before
 
 

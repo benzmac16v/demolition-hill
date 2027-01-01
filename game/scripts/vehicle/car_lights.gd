@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Headlights of one car: a spotlight per lamp, with no shadows, so sixteen
+# Headlights of one car: a spotlight per lamp (one for both on the cars you
+# don't drive), with no shadows, so sixteen
 # cars stay cheap (that also rules out a projected pattern, which needs
 # them), and a card at each lens glares at whoever looks into it. The left lamp breaks first, then the
 # right; both go out when the car dies.
@@ -12,6 +13,10 @@ const ENERGY := 6.0
 ## same bit of road, and at full strength they burn it out white.
 const PACK_SHARE := 0.22
 const RANGE := 42.0
+## Degrees from the middle of a beam to its edge.
+const SPREAD := 30.0
+## Each lamp looks this far outward.
+const TOED_OUT := deg_to_rad(3.0)
 const GLARE_SHADER := preload("res://shaders/lamp_glare.gdshader")
 
 ## Whether it's dark enough to need them (set by FairDressing).
@@ -27,6 +32,7 @@ static var _glare_material: ShaderMaterial
 var _car: DHVehicle
 var _beams: Array[SpotLight3D] = []
 var _glare: MeshInstance3D
+var _right_lamp: Vector3
 var _shown := -1.0
 var _beaming := false
 var _leading := false
@@ -45,7 +51,7 @@ func _ready() -> void:
 		beam.light_specular = 0.02
 		beam.spot_range = RANGE
 		# A bright middle that falls away softly.
-		beam.spot_angle = 30.0
+		beam.spot_angle = SPREAD
 		beam.spot_angle_attenuation = 2.2
 		# Falls off slower than real light, or a car close ahead turns white
 		# before the road beyond it shows anything.
@@ -55,9 +61,10 @@ func _ready() -> void:
 		beam.distance_fade_length = 25.0
 		beam.position = lamps[i] + Vector3(0.0, 0.05, -0.15)
 		# Dipped, and turned out a little so they make two pools.
-		beam.rotation_degrees = Vector3(-4.5, [3.0, -3.0][i], 0.0)
+		beam.rotation = Vector3(deg_to_rad(-4.5), [TOED_OUT, -TOED_OUT][i], 0.0)
 		add_child(beam)
 		_beams.append(beam)
+	_right_lamp = _beams[1].position
 	_glare = MeshInstance3D.new()
 	_glare.name = "Glare"
 	_glare.mesh = _cards(lamps)
@@ -78,10 +85,16 @@ func _process(_delta: float) -> void:
 	_shown = left
 	_beaming = beaming
 	_leading = leading
-	for beam in _beams:
-		beam.light_energy = ENERGY * (1.0 if leading else PACK_SHARE)
-	_beams[0].visible = beaming and left >= 1.0
+	# The pools of both lamps run into one a few metres on, and every light
+	# costs: the rest of the pack makes do with one for the two.
+	var joined := not leading and left >= 1.0
+	_beams[0].visible = beaming and left >= 1.0 and not joined
 	_beams[1].visible = beaming and left > 0.0
+	_beams[1].position = (_beams[0].position + _right_lamp) * 0.5 if joined else _right_lamp
+	_beams[1].rotation.y = 0.0 if joined else -TOED_OUT
+	_beams[1].spot_angle = SPREAD + (rad_to_deg(TOED_OUT) if joined else 0.0)
+	_beams[0].light_energy = ENERGY
+	_beams[1].light_energy = ENERGY * (1.0 if leading else PACK_SHARE) * (2.0 if joined else 1.0)
 	_glare.set_instance_shader_parameter("burning", Vector2(1.0 if left >= 1.0 else 0.0, 1.0 if left > 0.0 else 0.0))
 	var lenses := _car.get_node_or_null(^"Details/Lamps") as MeshInstance3D
 	if lenses != null:
