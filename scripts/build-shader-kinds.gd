@@ -20,11 +20,17 @@ func _run() -> void:
 	var shader_kinds: GDScript = load("res://scripts/render/shader_kinds.gd")
 	var game := root.get_node("Game")
 	var kinds := {}
-	# contest, layout, paving, daytime, weather
+	# What only the Ultra preset draws goes with the photoreal kinds.
+	var photoreal: GDScript = load("res://scripts/render/photoreal.gd")
+	var trial: bool = photoreal.on("ground")
+	# contest, layout, paving, daytime, weather, lite paint, ultra
 	var builder: GDScript = load("res://scripts/vehicle/car_body_builder.gd")
 	for picks: Array in [[0, 0, 0, 0, 0], [1, 2, 1, 2, 1], [2, 0, 0, 1, 2], [0, 1, 2, 3, 0], [3, 0, 0, 0, 1], [3, 0, 2, 0, 0],
-			[0, 0, 0, 0, 0, true], [1, 2, 1, 2, 1, true], [3, 0, 2, 1, 2, true]]:
-		builder.lite_paint = picks.size() > 5  # as on a Deck
+			[0, 0, 0, 0, 0, true], [1, 2, 1, 2, 1, true], [3, 0, 2, 1, 2, true], [0, 0, 0, 0, 0, false, true], [1, 2, 1, 2, 1, false, true]]:
+		photoreal.ultra_by_default = picks.size() > 6
+		if photoreal.ultra_by_default and not trial:
+			continue
+		builder.lite_paint = picks.size() == 6  # as on a Deck
 		var cars := []
 		for i in 14:
 			cars.append({"kind": "human" if i == 0 else "bot", "peer": 1 if i == 0 else 0, "name": "Car %d" % i, "paint": Color.RED, "style": i, "number": i + 1})
@@ -40,8 +46,7 @@ func _run() -> void:
 				kinds[JSON.stringify(kind, "", true)] = kind
 		round_node.free()
 		await process_frame
-	var photoreal: GDScript = load("res://scripts/render/photoreal.gd")
-	var trial: bool = photoreal.on("ground")
+	photoreal.ultra_by_default = false
 	if trial:
 		# Only tracks people make themselves have trees inside the fairground.
 		var trees: GDScript = load("res://scripts/render/photo_trees.gd")

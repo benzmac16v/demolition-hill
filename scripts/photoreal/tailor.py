@@ -37,6 +37,7 @@ TOPS = {
     "rolled": {"sleeve": 0.58, "hem": -0.02, "ease": 0.017, "hang": 1.07, "wide": 0.45, "spare": 0.06, "stiff": 0.4, "neck": (0.012, 0.6), "collar": "shirt"},
     "hoodie": {"sleeve": 0.99, "hem": 0.01, "ease": 0.024, "hang": 1.05, "wide": 0.45, "spare": 0.1, "stiff": 1.5, "neck": (0.014, 0.5), "collar": "hood"},
     "jacket": {"sleeve": 1.0, "hem": 0.0, "ease": 0.026, "hang": 1.07, "wide": 0.42, "spare": 0.07, "stiff": 2.5, "neck": (0.014, 0.7), "collar": "stand"},
+    "overall": {"sleeve": 1.03, "hem": 0.035, "ease": 0.016, "hang": 1.03, "wide": 0.22, "spare": 0.05, "stiff": 1.0, "neck": (0.016, 0.4), "collar": "stand"},
     "parka": {"sleeve": 1.02, "hem": -0.05, "ease": 0.04, "hang": 1.08, "wide": 0.5, "spare": 0.06, "stiff": 5.0, "neck": (0.02, 0.4), "collar": "high"},
     "raincoat": {"sleeve": 1.02, "hem": -0.05, "ease": 0.034, "hang": 1.1, "wide": 0.55, "spare": 0.07, "stiff": 2.0, "neck": (0.02, 0.4), "collar": "high"},
 }

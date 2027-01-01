@@ -152,6 +152,7 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	room.cabin["half_width"] = float(p.cabin.half_width) - 0.07
 	room.cabin["length"] = float(p.cabin.length) - 0.10  # and the dash behind the pillars
 	room["photoreal"] = true
+	room["number"] = number
 	CabInterior.install(details, null, room, arch, false, rng)
 	# The bar the harness bolts to, and the rest of the cage.
 	var cage := CarParts.new()

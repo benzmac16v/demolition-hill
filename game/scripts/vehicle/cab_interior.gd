@@ -256,7 +256,13 @@ func _finish() -> void:
 ## Puts someone behind the wheel. `belted` is for racing; the truck driver isn't.
 func _seat(belted: bool, rng: RandomNumberGenerator) -> void:
 	var person := Driver.cast(rng)
-	driver = PhotorealDriver.take_seat(layout, _wheel_centre(), person) if _photoreal() else Driver.seat(layout, _wheel_centre(), belted, person)
+	if belted and PhotorealRacer.wanted() and Photoreal.on("car"):
+		# A model somebody made may not say which number it is.
+		driver = PhotorealRacer.strap_in(layout, person, layout.get("profile", {}).get("number", person.hat_colors))
+	elif _photoreal():
+		driver = PhotorealDriver.take_seat(layout, _wheel_centre(), person)
+	else:
+		driver = Driver.seat(layout, _wheel_centre(), belted, person)
 	add_child(driver)
 
 
