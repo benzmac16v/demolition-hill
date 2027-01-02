@@ -25,6 +25,7 @@ void main() {
 		vec3 at = view_position((vec2(pixel) + 0.5) / vec2(size), ahead);
 		float roughness = unpack_roughness(packed);
 		float blur = smoothstep(0.02, 0.35, roughness) + (1.0 - min(mirror.a / 4.0, 1.0)) * 0.5;
+		bool matt = frame.sky.w > FEWER && mirror_share(roughness) <= 0.0; // mirrors nothing
 		vec4 mirror_sum = vec4(mirror.rgb, 1.0);
 		vec4 bounce_sum = vec4(bounce.rgb, 1.0);
 		float bright = luminance(max(bounce.rgb, vec3(0.0)));
@@ -49,6 +50,9 @@ void main() {
 				vec3 light = texelFetch(bounce_in, there, 0).rgb;
 				float unlike = abs(luminance(max(light, vec3(0.0))) - bright) / (0.15 + bright * 1.5);
 				bounce_sum += vec4(light, 1.0) * w * pow(agree, 8.0) * exp(-unlike);
+				if (matt) {
+					continue;
+				}
 				float same = exp(-abs(unpack_roughness(their) - roughness) * 12.0);
 				mirror_sum += vec4(texelFetch(mirror_in, there, 0).rgb, 1.0) * w * pow(agree, 64.0) * same * min(blur, 1.0);
 			}
