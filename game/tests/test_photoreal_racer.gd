@@ -320,3 +320,32 @@ func test_racer_gesture_reaches_every_level_of_the_driver() -> void:
 	for figure in driver.figures:
 		var given: Vector2 = figure.get_instance_shader_parameter("gesture")
 		assert_true(given.is_equal_approx(Vector2(1.0, 2.0)), "%s was told %s" % [figure.name, given])
+
+
+# Through WindowGesture from the horn, as in a round: nothing here calls the
+# driver's method.
+func test_racer_gesture_follows_the_horn_out_of_the_window_and_back() -> void:
+	var car := _car(0, 1)
+	car.audio_enabled = false
+	car.freeze = true
+	var other := _car(0, 2)
+	other.freeze = true
+	other.global_position = car.global_position + car.global_basis.x * -5.0  # off to the left
+	var cab := _cab(car)
+	var driver := cab.driver as PhotorealRacer
+	var who: int = PhotorealRacer.look_of(driver.number).who
+	var side: float = cab.layout.half + 0.12 + cab.layout.hip.x  # the door, from the hips
+	await physics_frames(2)
+	car.horn = true
+	await physics_frames(120)
+	var out: Vector2 = driver.figures[1].get_instance_shader_parameter("gesture")
+	assert_true(out.x == 1.0, "a second on the horn and the arm is %.2f out" % out.x)
+	assert_true(absf(out.y - 2.0) < 0.1, "the car's to the left and the hand is turned %.2f" % out.y)
+	var hand := _middle(_posed(who, STEERS / 2, 1, out), HAND_L)
+	assert_true(hand.x < -side - 0.095, "the hand is %.0f mm past the door" % ((-side - hand.x) * 1000.0))
+	car.horn = false
+	await physics_frames(240)
+	var back: Vector2 = driver.figures[1].get_instance_shader_parameter("gesture")
+	assert_true(back.x == 0.0, "let go and the arm is still %.2f out" % back.x)
+	hand = _middle(_posed(who, STEERS / 2, 1, back), HAND_L)
+	assert_true(hand.x > -side, "the hand stayed outside")
