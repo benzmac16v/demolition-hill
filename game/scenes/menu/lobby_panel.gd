@@ -26,6 +26,8 @@ var _shown_addresses: Array[Dictionary] = []
 var _address_timer := 0.0
 var _host_options: GridContainer
 var _bots: SpinBox
+var _field: FieldOptions
+var _guest_bots: Label
 var _next_up: Label
 var _mods_heading: Label
 var _mods_scroll: ScrollContainer
@@ -87,6 +89,9 @@ func setup(menu: Control) -> void:
 	_bots = MENU._labeled(_host_options, "Bots", MENU._spin(0, Game.MAX_BOTS, Game.bot_count), 74.0)
 	_bots.value_changed.connect(func(value): Game.bot_count = int(value))
 	menu._round_options(_host_options, 74.0)
+	_field = menu.field_options(column, 74.0)
+	_guest_bots = _label(column, "", &"Small")
+	_guest_bots.autowrap_mode = TextServer.AUTOWRAP_WORD
 
 	_chat = RichTextLabel.new()
 	_chat.custom_minimum_size = Vector2(0, 110)
@@ -128,6 +133,8 @@ func enter() -> void:
 	var hosting := Net.is_host()
 	_host_options.visible = hosting
 	_next_up.visible = not hosting
+	_field.visible = hosting
+	_guest_bots.visible = not hosting
 	_address_panel.visible = hosting
 	_start.visible = hosting
 	_ready_button.visible = not hosting
@@ -150,6 +157,7 @@ func _process(delta: float) -> void:
 		return
 	var info: Dictionary = Game.picks()
 	info.bots = Game.bot_count
+	info.field = BotField.describe(Game.next_bots())
 	Net.share_lobby_info(info)
 	# A VPN can come up after hosting starts.
 	_address_timer -= delta
@@ -219,6 +227,12 @@ static func describe(info: Dictionary) -> String:
 		+ (", monster trucks allowed" if derby and picks.trucks == MENU.HILL_ROUND.TRUCK_RULES[1] else "")
 
 
+## The bots one by one, in the host's words (checked likewise).
+static func describe_bots(info: Dictionary) -> String:
+	var bots := BotField.read(info.get("field"))
+	return "" if bots.is_empty() else "Bots: " + ", ".join(bots.map(func(bot): return "%s (%s)" % bot))
+
+
 func _am_ready() -> bool:
 	return Net.roster.has(Net.local_id()) and Net.roster[Net.local_id()].ready
 
@@ -236,6 +250,7 @@ func _refresh() -> void:
 	var hosting := Net.is_host()
 	_heading.text = "%s  %d/%d" % ["Your lobby" if hosting else "In the lobby", Net.roster.size(), Net.MAX_PLAYERS]
 	_next_up.text = describe(Net.lobby_info)
+	_guest_bots.text = describe_bots(Net.lobby_info)
 	_menu.refresh_tires()
 	_ready_button.text = "Not ready" if _am_ready() else "I'm ready"
 	var guests := Net.roster.size() - 1
@@ -244,6 +259,7 @@ func _refresh() -> void:
 		child.free()
 	var ids := Net.roster.keys()
 	ids.sort()
+	_field.start_over()  # somebody in, one bot fewer
 	for id in ids:
 		_players.add_child(_player_row(id, Net.roster[id], hosting))
 

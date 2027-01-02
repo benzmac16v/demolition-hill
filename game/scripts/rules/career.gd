@@ -388,7 +388,7 @@ func round_config(event: Dictionary) -> Dictionary:
 		# Theirs starts, whatever the rest is like.
 		rival.health[Car.Zone.ENGINE] = maxi(rival.health[Car.Zone.ENGINE], 50)
 		rival.health[Car.Zone.RADIATOR] = maxi(rival.health[Car.Zone.RADIATOR], 40)
-		rival.merge({"kind": "bot", "peer": 0, "name": Game.BOT_NAMES[i % Game.BOT_NAMES.size()]})
+		rival.merge({"kind": "bot", "peer": 0, "name": BotField.NAMES[i % BotField.NAMES.size()]})
 		rival.tires = right if rng.randf() < lerpf(0.15, 0.95, about.skill) else Tires.Kind.ALL_TERRAIN
 		rival.accessories = AccessoryCatalog.pick(hash([rival.number, rival.style]))
 		rival.job = PaintCatalog.pick(hash([rival.style, rival.number]))

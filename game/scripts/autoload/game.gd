@@ -8,14 +8,16 @@ const ROUND_SCENE := "res://scenes/hill/hill_round.tscn"
 const HILL_ROUND := preload("res://scenes/hill/hill_round.gd")
 const NET_SESSION := preload("res://scripts/net/net_session.gd")
 const ROUND_NET := preload("res://scripts/net/round_net.gd")
-const MAX_BOTS := 15
-const BOT_NAMES := ["Rusty", "Dent", "Bondo", "Hoss", "Junior", "Scrap", "Tex", "Moose",
-	"Gravel", "Lugnut", "Sparky", "Cooter", "Duke", "Patch", "Boomer"]
+const MAX_BOTS := BotField.MOST
 
 ## Read by the round scene in _ready. Empty = offline with default bots.
 var round_config := {}
-## Bots added to network rounds (host setting).
-var bot_count := 3
+## The host's choices for the bots, and how many there are.
+var field := BotField.new()
+var bot_count := 3:
+	set(value):
+		bot_count = clampi(value, 0, MAX_BOTS)
+		field.changed.emit()
 ## The host's choices for the next round: the event (HILL_ROUND.Contest), the
 ## track's shape (a TrackCatalog number) and surface (RaceTrack.Paving), the time
 ## of day and the weather (Conditions).
@@ -62,6 +64,7 @@ const TEST_BOTS := 3
 
 
 func _ready() -> void:
+	_load_field()
 	Net.round_start_requested.connect(_on_round_start_requested)
 	Net.session_ended.connect(func(reason):
 		notice = "Disconnected: %s" % reason
@@ -172,6 +175,8 @@ func start_offline(bots: int) -> void:
 	var me := NET_SESSION._entry("You", Net.local_look)
 	round_config = {"mode": HILL_ROUND.Mode.OFFLINE, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for({1: me}, bots)}
 	round_config.merge(picks())
+	save_field()
+	field.draw_again(seed_override)
 	_enter_round()
 
 
@@ -220,7 +225,35 @@ func start_network_round() -> void:
 	round_id = (round_id + 1) & 0xFF
 	var config := {"round": round_id, "seed": _next_seed(), "scores": scores.duplicate(), "cars": _cars_for(Net.roster, bot_count)}
 	config.merge(picks())
+	save_field()
+	field.draw_again(seed_override)
 	Net.start_round(config)
+
+
+## The bots there will be, in the seats the players leave.
+func next_bots() -> Array[Dictionary]:
+	return field.lineup(mini(bot_count, HILL_ROUND.MAX_CARS - maxi(Net.roster.size(), 1)), Net.local_look.style)
+
+
+## Keeps the choices about the bots for the next session.
+func save_field() -> void:
+	if DisplayServer.get_name() == "headless":
+		return  # tests and tools leave the player's own alone
+	var config := ConfigFile.new()
+	config.load(Settings.PATH)  # keep everybody else's sections
+	config.set_value(BotField.SECTION, "count", bot_count)
+	field.save(config)
+	config.save(Settings.PATH)
+
+
+func _load_field() -> void:
+	var config := ConfigFile.new()
+	if config.load(Settings.PATH) != OK:
+		return
+	var count = config.get_value(BotField.SECTION, "count", bot_count)
+	if typeof(count) == TYPE_INT:
+		bot_count = count
+	field.load_from(config)
 
 
 ## The host's choices for the next round, as they go into its config.
@@ -304,20 +337,17 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 			"tires": p.get("tires", 0), "accessories": p.get("accessories", []), "job": p.get("job", -1), "horn": p.get("horn", -1)})
 		taken[p.get("number", 0)] = true
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var styles := CarCatalog.choices()
-	for i in clampi(bots, 0, MAX_BOTS):
-		if cars.size() >= HILL_ROUND.MAX_CARS:
-			break
+	if seed_override != 0:
+		rng.seed = seed_override
+	else:
+		rng.randomize()
+	for bot in field.lineup(mini(bots, HILL_ROUND.MAX_CARS - cars.size()), Net.local_look.style):
 		var number := rng.randi_range(1, 99)
 		while taken.has(number):
 			number = rng.randi_range(1, 99)
 		taken[number] = true
-		var style: int = styles[rng.randi_range(0, styles.size() - 1)]
-		if contest == HILL_ROUND.Contest.DERBY and trucks == 1 and rng.randf() < BOTS_IN_TRUCKS:
-			style = MonsterTruck.ours()[rng.randi_range(0, MonsterTruck.ours().size() - 1)]
-		cars.append({"kind": "bot", "peer": 0, "name": BOT_NAMES[i % BOT_NAMES.size()],
-			"paint": CarBodyBuilder.period_paint(style, rng), "style": style, "number": number,
+		cars.append({"kind": "bot", "peer": 0, "name": bot.name,
+			"paint": CarBodyBuilder.period_paint(bot.style, rng), "style": bot.style, "number": number,
 			"tires": Tires.best(paving, weather) if rng.randf() < BOTS_ON_THE_RIGHT_TIRES else 0,
 			"accessories": AccessoryCatalog.pick(rng.randi()), "job": PaintCatalog.pick(rng.randi())})
 	if contest == HILL_ROUND.Contest.MONSTER:

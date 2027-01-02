@@ -27,6 +27,9 @@ classic last-car-running demo derby too.
   **surface** (dirt, paved or snow). Turns are banked: steepest on the paved
   oval, gentlest on the road course. Snow is the Christmas fair: packed snow
   on the racing line, drifts at the walls and patches of bare ice.
+- The host (or you, offline) also picks the **AI cars**: random, all the same
+  (one model, or the same as yours), one for each bot, or random from a set you
+  tick. Cars from mods count too. The list under it shows who comes in what.
 - Pick your paint, body style and number in the menu. **Settings** has
   quality presets (a Steam Deck preset is chosen automatically on a Deck),
   render scale, fullscreen, vsync and volume. High has the photorealistic

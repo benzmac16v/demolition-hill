@@ -7,6 +7,7 @@
 # --join=ADDRESS or CODE, --port=N,
 # --name=NAME, --bots=N, --seed=N, --layout="figure 8", --paving=paved,
 # --daytime=sunset, --weather=rain,
+# --ai-cars=wagon (every bot's car) or wagon,sedan (one each),
 # --autostart=PLAYERS (host starts once that many are in), --offline,
 # --career (open the career page).
 # --net-lag/--net-loss are read by Net.
@@ -46,6 +47,7 @@ var _number_spin: SpinBox
 var _bots_spin: SpinBox
 ## [list, Game property] for every list of ROUND_OPTIONS on the page.
 var _round_lists: Array = []
+var _fields: Array[FieldOptions] = []
 var _port_spin: SpinBox
 var _address_edit: LineEdit
 var _code_check: CheckBox
@@ -491,8 +493,10 @@ func _build_career(column: VBoxContainer) -> void:
 func _build_play(column: VBoxContainer) -> void:
 	var page := _page_panel(column, "play", "Quick play")
 	_bots_spin = _labeled(page, "Bots", _spin(0, Game.MAX_BOTS, Game.bot_count))
+	_bots_spin.value_changed.connect(func(value): Game.bot_count = int(value))
 	_round_options(page, 150.0, ["arcade"])
 	tire_option(page)
+	field_options(page)
 	_pages.play[1] = _go(page, "Start your engines", _on_offline)
 
 
@@ -504,6 +508,7 @@ func _build_arcade(column: VBoxContainer) -> void:
 	_bots_spin.value_changed.connect(func(value): bots.value = value)
 	_round_options(page, 150.0, ["contest"])
 	tire_option(page)
+	field_options(page)
 	_pages.arcade[1] = _go(page, "Start your engines", _on_offline)
 
 
@@ -610,6 +615,8 @@ func mods_changed() -> void:
 	list_horns()
 	_show_car_facts()
 	refresh_round_options()
+	for options in _fields:
+		options.start_over()
 	if _stage != null:
 		_stage.start_over()
 	_refresh_stage()
@@ -780,6 +787,7 @@ func _save_look() -> void:
 		"job": _job_option.get_selected_id() - 1, "horn": _horn_option.get_selected_id() - 1}
 	if DisplayServer.get_name() != "headless":
 		Net.save_settings()
+	Game.field.changed.emit()  # a bot may be in the same car
 	_refresh_stage()
 
 
@@ -836,6 +844,15 @@ func _round_options(parent: Node, label_width := 150.0, without := []) -> void:
 		_labeled(parent, option.label, list, label_width)
 		_round_lists.append([list, option.setting])
 	refresh_round_options()
+
+
+## What the bots drive, and the list of them.
+func field_options(parent: Node, label_width := 150.0) -> FieldOptions:
+	var options := FieldOptions.new()
+	options.setup(label_width)
+	parent.add_child(options)
+	_fields.append(options)
+	return options
 
 
 func _list_tracks(list: OptionButton) -> void:
@@ -945,8 +962,11 @@ func _handle_command_line() -> void:
 			_port_spin.value = clampi(int(arg.get_slice("=", 1)), 1024, 65535)
 		elif arg.begins_with("--bots="):
 			_bots_spin.value = clampi(int(arg.get_slice("=", 1)), 0, Game.MAX_BOTS)
+		elif arg.begins_with("--ai-cars="):
+			Game.field.ask_for_cars(arg.get_slice("=", 1))
 		elif arg.begins_with("--seed="):
 			Game.seed_override = absi(int(arg.get_slice("=", 1)))
+			Game.field.draw_again(Game.seed_override)
 		elif arg.begins_with("--autostart="):
 			_autostart_players = clampi(int(arg.get_slice("=", 1)), 1, Net.MAX_PLAYERS)
 		elif arg == "--internet":
