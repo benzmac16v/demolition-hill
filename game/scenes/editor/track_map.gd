@@ -283,12 +283,12 @@ func _input(event: InputEvent) -> void:
 				used = false
 	elif event is InputEventKey:
 		match event.keycode:
-			KEY_Z when event.ctrl_pressed:
+			KEY_Z when event.is_command_or_control_pressed():
 				if event.shift_pressed:
 					redo()
 				else:
 					undo()
-			KEY_Y when event.ctrl_pressed:
+			KEY_Y when event.is_command_or_control_pressed():
 				redo()
 			KEY_Q, KEY_MINUS:
 				adjust(-1)
@@ -322,7 +322,7 @@ func _process(delta: float) -> void:
 		pan += _stick(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 		closer += Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT)
 		turn += int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT)) - int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT))
-	if not Input.is_key_pressed(KEY_CTRL):
+	if not Input.is_key_pressed(KEY_META if OS.get_name() == "macOS" else KEY_CTRL):
 		move += Vector2(int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)), int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))) * 0.6
 		pan += Vector2(int(Input.is_key_pressed(KEY_RIGHT)) - int(Input.is_key_pressed(KEY_LEFT)), int(Input.is_key_pressed(KEY_DOWN)) - int(Input.is_key_pressed(KEY_UP)))
 	if turn != 0:
