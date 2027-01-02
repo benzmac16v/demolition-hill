@@ -28,15 +28,6 @@ float padding(vec3 p) {
 	return outfit == 2 ? 0.011 * overall_at(p) : 0.012 * vest_at(p);
 }
 
-// Shifts their weight from foot to foot, and breathes; the feet stay.
-vec3 shifted(vec3 p, float seed, float time) {
-	float up = clamp(p.y + 0.85, 0.0, 1.8);
-	float slow = sin(time * mix(0.35, 0.6, fract(seed * 7.0)) + seed * 40.0);
-	p.x += up * up * 0.012 * smoothstep(-0.8, 0.8, slow) * (fract(seed * 13.0) < 0.5 ? 1.0 : -1.0);
-	p.z += up * up * 0.005 * sin(time * 0.43 + seed * 23.0);
-	return p;
-}
-
 void dress(inout vec3 albedo, inout float cloth_share, vec3 p, float seed, bool skip, float folds) {
 	vec3 at = p - neck;
 	float dirt = smoothstep(0.45, 0.75, folds) * 0.55 + 0.25 * smoothstep(-0.2, -1.3, at.y);
