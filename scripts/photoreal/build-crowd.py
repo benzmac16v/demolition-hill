@@ -670,6 +670,12 @@ def by_place(old, new):
         away = np.linalg.norm(others[source[c]] - spots[c], axis=1)
         aside = np.array([d for _, _, d in near])
         share[c] = np.exp(-((away - away.min()) / 0.008) ** 2) / (aside + 1e-4) ** 2
+    # Thinning leaves corners no face has. Nobody sees them, but their
+    # neighbours are smoothed with them: nothing over nothing, and cloth with
+    # holes in it.
+    for c in np.nonzero(share.sum(axis=1) <= 0)[0]:
+        source[c] = np.linalg.norm(others - spots[c], axis=1).argmin()
+        share[c] = 1.0
     return source, share / share.sum(axis=1, keepdims=True)
 
 

@@ -473,3 +473,16 @@ func test_stand_leaves_rays_the_boards_but_not_the_rails() -> void:
 		var passed: Array = tiers.get_meta(RayScene.TOO_THIN, [])
 		assert_true(not passed.is_empty() and passed.all(func(stuff: String) -> bool: return stuff in made_of), "%s: rays are told to pass by %s, it's made of %s" % [title, passed, made_of])
 		assert_true("treads" in made_of and not "treads" in passed, "%s: nothing left for a ray to meet" % title)
+
+
+func test_people_have_no_holes_in_their_clothes() -> void:
+	# CUSTOM0 says how far cloth is from there on someone's feet. Nothing over
+	# nothing in it takes the corner, and the cloth round it, off the screen.
+	for which in PhotorealCrowd.CASTS.size():
+		for one in PhotorealCrowd.cast(which):
+			for level in 3:
+				var told: PackedFloat32Array = (one.meshes[level] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+				var lost := 0
+				for number in told:
+					lost += int(not is_finite(number))
+				assert_true(lost == 0, "person %d of cast %d, level %d: %d numbers missing" % [one.number, which, level, lost])
