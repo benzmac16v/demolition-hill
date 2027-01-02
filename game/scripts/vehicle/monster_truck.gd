@@ -139,6 +139,6 @@ static func tune(car: DHVehicle, size: Dictionary) -> void:
 	car.set_engine(1200.0, 8000.0, PackedFloat32Array(TORQUE))
 	car.brake_torque_front = FRONT_BRAKE
 	car.brake_torque_rear = REAR_BRAKE
-	car.handbrake_torque = 11000.0
+	car.handbrake_torque = 22000.0
 	car.max_steer_deg = FRONT_LOCK
 	car.rear_steer_deg = REAR_LOCK

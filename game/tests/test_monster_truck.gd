@@ -336,3 +336,23 @@ func test_truck_engine_has_open_pipes_and_an_open_intake() -> void:
 	assert_true(sound.cylinders == 8 and sound.pipe_length < 0.3, "%.2f m of pipe" % sound.pipe_length)
 	assert_almost(sound.muffler_ratio, 1.0, "a muffler")
 	assert_almost(sound.intake, 1.0, "the intake")
+
+
+func test_truck_handbrake_locks_the_rears_in_a_third_of_a_second_against_the_engine() -> void:
+	_ground()
+	var truck := _truck()
+	await physics_frames(TICKS_PER_SECOND)
+	truck.linear_velocity = -truck.global_basis.z * 15.0
+	await physics_frames(TICKS_PER_SECOND / 2)
+
+	var took := INF
+	var front := 0.0
+	for tick in TICKS_PER_SECOND:
+		truck.set_driver_input(0.5, 0.0, 0.0, true)
+		await tree.physics_frame
+		if took == INF and maxf(truck.get_wheel_slip(2).x, truck.get_wheel_slip(3).x) < -0.95:
+			took = (tick + 1.0) / TICKS_PER_SECOND
+			front = minf(truck.get_wheel_slip(0).x, truck.get_wheel_slip(1).x)
+
+	assert_true(took <= 0.34, "took %.2f s" % took)
+	assert_true(front > -0.3, "the front tires slip by %.2f" % front)
