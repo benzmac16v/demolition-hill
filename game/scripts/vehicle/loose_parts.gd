@@ -2,24 +2,20 @@
 # Pieces working loose: bumpers, mirrors and the tailpipe let go at one end
 # and hang from the other; the hood and trunk lid pop their latches and
 # flap on their hinges, the hood blown up by the airflow. Worn far enough,
-# each breaks off and lands on the track as debris. Wings and rear quarters
+# each breaks off and lands on the track. Wings and rear quarters
 # never hang: a hard hit nearby, or a flattened nose or tail, rips them off
 # and bares the wheel and what holds it (RunningGear).
 #
 # Each stage follows the zone's health, which the host replicates, so every
-# player sees the same pieces hanging and gone. The swinging and the debris
-# are local and cosmetic: debris rests on the ground and walls only, and
-# cars, the rig and their wheels pass straight through it.
+# player sees the same pieces hanging and gone. The swinging is local and
+# cosmetic. What has come off is solid, and the same for everyone: see
+# DroppedParts.
 class_name LooseParts
 extends Node
 
 ## A piece came loose, fell off or was put back.
 signal changed
 
-## Physics layer debris lives on, kept out of the wheel raycasts.
-const DEBRIS_LAYER := 1 << 15
-## Pieces lying on the track at once, across all cars; the oldest goes.
-const DEBRIS_LIMIT := 48
 ## A single hit this hard (damage) tears a wing off if it lands close by;
 ## harder hits reach further.
 const TEAR_DAMAGE := 28.0
@@ -41,8 +37,6 @@ const RELEASE_KICK := 3.0
 const GROUND_CLEARANCE := 0.03
 ## Air pushing up under a popped hood, rad/s² per (m/s)² of speed.
 const AIR_LIFT := 0.2
-
-static var _debris: Array[Node3D] = []
 
 var _car: DHVehicle
 var _pieces: Array[Dictionary] = []
@@ -75,6 +69,28 @@ func piece_state(piece_name: String) -> int:
 	return -1
 
 
+func has_piece(index: int) -> bool:
+	return index >= 0 and index < _pieces.size()
+
+
+## Whether the car still lacks the piece that fell off it.
+func is_off(index: int) -> bool:
+	return has_piece(index) and _pieces[index].state == State.GONE
+
+
+## The host has this piece on the ground. `off`: and the car hasn't got
+## another by now.
+func drop(index: int, off: bool) -> void:
+	if not has_piece(index):
+		return
+	var piece := _pieces[index]
+	if off and piece.state != State.GONE:
+		piece.drop_at = 101.0
+		_enter(piece, State.GONE)
+	else:
+		_break_off(piece)
+
+
 func _make_piece(node: Node3D) -> Dictionary:
 	var hinge: Vector3 = node.get_meta("loose_hinge")
 	var reach: Vector3 = node.get_meta("loose_reach")
@@ -94,6 +110,8 @@ func _make_piece(node: Node3D) -> Dictionary:
 	var dangle_at: float = node.get_meta("loose_dangle_at")
 	var drop_at: float = node.get_meta("loose_drop_at")
 	return {
+		"index": _pieces.size(),
+		"box": _box_of(node),
 		"node": node,
 		"zone": int(node.get_meta("loose_zone")),
 		"hinge": hinge,
@@ -324,10 +342,6 @@ func _break_off(piece: Dictionary) -> void:
 		audio.piece_lost()
 	var body := RigidBody3D.new()
 	body.name = "Debris" + node.name
-	body.collision_layer = DEBRIS_LAYER
-	body.collision_mask = 1
-	var bounds := AABB()
-	var first := true
 	for child in node.get_children():
 		var mesh_instance := child as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
@@ -348,43 +362,39 @@ func _break_off(piece: Dictionary) -> void:
 				if value != null:
 					copy.set_instance_shader_parameter(param, value)
 		body.add_child(copy)
-		var box := copy.transform * copy.mesh.get_aabb()
-		bounds = box if first else bounds.merge(box)
-		first = false
-	if first:
+	if body.get_child_count() == 0:
 		body.free()
 		return
-	var shape := BoxShape3D.new()
-	shape.size = bounds.size.max(Vector3.ONE * 0.04)
-	var collider := CollisionShape3D.new()
-	collider.shape = shape
-	collider.position = bounds.get_center()
-	body.add_child(collider)
-	# Steel: about 8 kg for a bumper, a few hundred grams for a mirror.
-	body.mass = clampf(shape.size.x * shape.size.y * shape.size.z * 400.0, 0.3, 14.0)
-	# It lies on the ground and the walls but never touches a moving body
-	# (cars, the truck, the trailer, other debris): a stray bumper on the
-	# ramp mustn't decide a round.
-	for other in container.find_children("*", "PhysicsBody3D", true, false):
-		if not (other is StaticBody3D):
-			body.add_collision_exception_with(other)
 	container.add_child(body, true)
-	body.global_transform = node.global_transform
+	# The body's origin goes in the middle of the piece, not of the car.
+	var box: AABB = piece.box
+	for copy: Node3D in body.get_children():
+		copy.position -= box.get_center()
+	body.global_transform = node.global_transform.translated_local(box.get_center())
 	body.reset_physics_interpolation()
+	DroppedParts.beside(container).add(body, DroppedParts.flattened(box.size), DroppedParts.mass_of(node.name, box.size, _car as Car), _car, piece.index)
 	# Thrown off with the car's speed, a little outward and spinning.
 	var out := (piece.hinge as Vector3) * Vector3(1.0, 0.0, 1.0)
 	out = _car.global_basis * out.normalized() if out.length_squared() > 0.01 else Vector3.UP
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(body.get_instance_id())
+	rng.seed = hash("%s/%s" % [_car.name, node.name])  # a seeded round replays
 	body.linear_velocity = _car.linear_velocity + out * rng.randf_range(1.0, 2.5) + Vector3.UP * rng.randf_range(0.5, 1.5)
 	body.angular_velocity = Vector3(rng.randf_range(-4.0, 4.0), rng.randf_range(-4.0, 4.0), rng.randf_range(-4.0, 4.0))
 	piece.debris = body
-	# Debris from rounds that have ended is already freed; forget it.
-	var alive: Array[Node3D] = []
-	for old in _debris:
-		if is_instance_valid(old):
-			alive.append(old)
-	alive.append(body)
-	while alive.size() > DEBRIS_LIMIT:
-		alive.pop_front().queue_free()
-	_debris = alive
+
+
+## What a piece takes up, as it was made. DamageVisuals has the corners; asking
+## the meshes would fetch them back from the graphics card.
+func _box_of(node: Node3D) -> AABB:
+	var visuals := _car.get_node_or_null(^"DamageVisuals") as DamageVisuals
+	var points := PackedVector3Array()
+	for child in node.get_children():
+		var instance := child as MeshInstance3D
+		if instance == null or instance.mesh == null:
+			continue
+		var corners := visuals.corners_of(instance) if visuals != null else PackedVector3Array()
+		if corners.is_empty():
+			for i in 8:
+				corners.append(instance.mesh.get_aabb().get_endpoint(i))
+		points.append_array(instance.transform * corners)
+	return DroppedParts.extent(points)

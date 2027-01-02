@@ -121,8 +121,10 @@ func _ready() -> void:
 		var loose := LooseParts.new()
 		loose.name = "LooseParts"
 		add_child(loose)
-	# Wheels roll over fallen bumpers instead of climbing them.
-	wheel_collision_mask &= ~LooseParts.DEBRIS_LAYER
+	# What came off other cars is in the way. The truck only shoves it.
+	wheel_collision_mask &= ~(DroppedParts.STANDING | (DroppedParts.LAYER if truck_body else 0))
+	if not truck_body:
+		ready.connect(_mind_dropped_parts, CONNECT_ONE_SHOT)
 	_apply_paint()
 	if PhotorealCar.wanted(body_style):
 		CarShadow.install(self)
@@ -142,6 +144,11 @@ func is_honking() -> bool:
 ## Nothing between the driver's hand and the open air.
 func is_window_open() -> bool:
 	return not side_glass or get_zone_health(Zone.LEFT) < GLASS_HOLDS
+
+
+## Once the crumple zones have made up what they look for, which leaves this out.
+func _mind_dropped_parts() -> void:
+	collision_mask |= DroppedParts.LAYER | DroppedParts.STANDING
 
 
 func _process(delta: float) -> void:

@@ -123,6 +123,14 @@ func _exit_tree() -> void:
 	_waiting.erase(self)
 
 
+## The corners a part was made with; empty if it can't be dented.
+func corners_of(instance: MeshInstance3D) -> PackedVector3Array:
+	for entry in _meshes:
+		if entry.instance == instance:
+			return entry.original
+	return PackedVector3Array()
+
+
 ## The first car processed each frame does everyone's crushing, one mesh per
 ## car in turn, until the time is up.
 static func _work() -> void:
