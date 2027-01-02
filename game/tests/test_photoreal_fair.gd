@@ -160,6 +160,24 @@ func test_motions_loops_first_frame_comes_again_after_the_last() -> void:
 					assert_true(image.get_pixel(x, top + int(move.first)) == image.get_pixel(x, top + int(move.first + move.rows) - 1), "%s jumps" % move.name)
 
 
+func test_people_with_hair_on_top_have_a_scalp_its_colour_and_the_bald_have_not() -> void:
+	for which in PhotorealCrowd.CASTS.size():
+		# Arrange
+		var told: Array = PhotorealCrowd.told(which).people
+		var cast := PhotorealCrowd.cast(which)
+		var haired := 0
+
+		# Act
+		for i in cast.size():
+			var thatch: Variant = (cast[i].material as ShaderMaterial).get_shader_parameter("thatch")
+			var wanted: Array = told[i].thatch
+
+			# Assert
+			assert_true((thatch != null and (thatch as Vector4).w == 1.0) == (wanted.size() == 3), "%s person %d has hair %s and a scalp %s" % [PhotorealCrowd.CASTS[which], i, wanted, thatch])
+			haired += int(wanted.size() == 3)
+		assert_true(haired > cast.size() / 2, "only %d of %d have hair" % [haired, cast.size()])
+
+
 func test_people_every_corner_knows_its_light_in_every_motion() -> void:
 	for which in PhotorealCrowd.CASTS.size():
 		var clips: int = PhotorealCrowd.told(which).clips.size()

@@ -85,6 +85,9 @@ static func cast(which: int) -> Array[Dictionary]:
 		material.set_shader_parameter("person", float(i))
 		material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 		material.set_shader_parameter("neck", Vector3(one.neck[0], one.neck[1], one.neck[2]))
+		var thatch: Array = one.get("thatch", [])
+		if thatch.size() == 3:
+			material.set_shader_parameter("thatch", Vector4(thatch[0], thatch[1], thatch[2], 1.0))
 		var scene := (load(file + ".glb") as PackedScene).instantiate()
 		var meshes: Array[Mesh] = []
 		for level in 3:

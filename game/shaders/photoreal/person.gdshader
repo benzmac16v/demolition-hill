@@ -23,6 +23,9 @@ uniform sampler2D shade_tex : filter_nearest, repeat_disable;
 uniform sampler2D weave : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float person = 0.0;
 uniform vec3 neck;
+// What their hair reflects, and a = 1 if the top of their head has any: the
+// scalp shows between the locks, and on a head of hair it isn't bare skin.
+uniform vec4 thatch = vec4(0.0);
 // Metres to pull the skin in, for a shadow that mustn't fall on its owner.
 uniform float slimmer = 0.0;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
@@ -41,6 +44,8 @@ varying float open_sky;
 varying flat float flipped;
 // 1 where hair is a beard or a moustache.
 varying float whiskers;
+// 1 on skin that hair grows out of.
+varying float scalp;
 
 mat3 turned_by(vec3 angles) {
 	vec3 s = sin(angles);
@@ -136,6 +141,9 @@ void vertex() {
 	VERTEX += CUSTOM0.yzw * on_feet;
 	vec3 on_face = VERTEX - neck;
 	whiskers = smoothstep(-0.07, -0.095, on_face.z) * smoothstep(0.125, 0.105, on_face.y);
+	// Above a line from the forehead back over the ears to the nape.
+	float hairline = 0.086 - 0.8 * on_face.z;
+	scalp = thatch.a * smoothstep(hairline, hairline + 0.028, on_face.y);
 	vec2 packed = floor(UV2 * 1024.0);
 	ivec4 bones = ivec4(int(mod(packed.x, 32.0)), int(packed.x / 32.0), int(mod(packed.y, 32.0)), int(packed.y / 32.0));
 	vec4 weights = COLOR / max(dot(COLOR, vec4(1.0)), 0.001);
@@ -144,8 +152,9 @@ void vertex() {
 		// Fourteen faces for five hundred people: long and round ones, heavy
 		// and narrow jaws.
 		vec3 face_at = VERTEX - neck;
-		float jaw = (pick(seed, 52.0) - 0.5) * 0.2 * smoothstep(0.17, 0.05, face_at.y);
-		face_at *= vec3(1.0 + (pick(seed, 51.0) - 0.5) * 0.11 + jaw, 1.0 + (pick(seed, 53.0) - 0.5) * 0.09, 1.0 + (pick(seed, 54.0) - 0.5) * 0.1);
+		// No more than faces differ: much more and they're swollen or pinched.
+		float jaw = (pick(seed, 52.0) - 0.5) * 0.1 * smoothstep(0.17, 0.05, face_at.y);
+		face_at *= vec3(1.0 + (pick(seed, 51.0) - 0.5) * 0.07 + jaw, 1.0 + (pick(seed, 53.0) - 0.5) * 0.06, 1.0 + (pick(seed, 54.0) - 0.5) * 0.07);
 		VERTEX = mix(VERTEX, neck + face_at, on_head);
 	}
 	vec4 real = vec4(0.0);
@@ -236,6 +245,8 @@ void fragment() {
 		vec3 about = textureLod(albedo_tex, UV, 5.0).rgb;
 		albedo *= clamp(pow(albedo / max(about, vec3(0.004)), vec3(0.35)), 0.74, 1.16);
 		albedo = skin_of(albedo, who.a);
+		// Under hair the skin is in its shade and thick with roots.
+		albedo = mix(albedo, mix(albedo * 0.35, hair_of(thatch.rgb, who.a), 0.7), scalp);
 		// The darkest skins would have no shape left in the shade.
 		albedo *= mix(1.5, 1.0, smoothstep(0.01, 0.1, dot(albedo, vec3(0.3, 0.6, 0.1))));
 		// Never one even tone; oily here, dry there.
@@ -267,7 +278,9 @@ void fragment() {
 		BACKLIGHT = albedo * 0.16;
 	} else if (UV.x > 0.75 && UV.x < 0.875 && UV.y < 0.375) {
 		// In the shade of lids and brows; on their own they'd shine out.
-		albedo *= vec3(0.5, 0.47, 0.45);
+		// Nor as blue or green as they're painted: at this size a bright eye
+		// is a doll's.
+		albedo = mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.6) * vec3(0.42, 0.39, 0.37);
 	}
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
