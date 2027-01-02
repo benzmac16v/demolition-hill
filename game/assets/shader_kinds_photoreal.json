@@ -77,6 +77,7 @@
 {"format":"34359742495","material":{"shader":"res://shaders/track_snow_photo.gdshader"},"shadow":true},
 {"format":"34359742519","many":[false,true],"material":{"shader":"res://shaders/tree_near.gdshader"},"shadow":false},
 {"format":"34359742527","material":{"shader":"res://shaders/car_interior_photo.gdshader"},"shadow":false},
+{"format":"34359742527","material":{"shader":"res://shaders/engine_photo.gdshader"},"shadow":false},
 {"format":"34359742559","material":{"shader":"res://shaders/car_paint_photo.gdshader"},"shadow":false},
 {"format":"34359742559","material":{"shader":"res://shaders/car_paint_ultra.gdshader"},"shadow":false},
 {"format":"34359745567","material":{"shader":"res://shaders/driver_photo.gdshader"},"shadow":false},

@@ -118,6 +118,7 @@ var _car_laps: Array[DHLapProgress] = []
 func _enter_tree() -> void:
 	if Photoreal.on("car"):
 		PhotorealCar.prepare(Game.round_config.get("cars", []).map(func(spec: Dictionary): return spec.get("style", 0)) + [PhotorealCar.TRUCK])
+		EngineBay.prepare(Game.round_config.get("cars", []))
 	# Before the track (a child) builds itself in its _ready.
 	var track := $Track as RaceTrack
 	contest = clean_choice(Game.round_config.get("contest"), CONTEST_NAMES) as Contest
@@ -166,6 +167,7 @@ func _ready() -> void:
 	if mode != Mode.CLIENT:
 		BotHorns.install(self)
 	PhotorealCar.prepared()
+	EngineBay.prepared()
 	_start_laps()
 	derby.setup(cars.size())
 	race.laps = RaceRules.laps_for(_track.lap_length(), ArcadeRace.DISTANCE if contest == Contest.ARCADE else RaceRules.LONG_RACE)

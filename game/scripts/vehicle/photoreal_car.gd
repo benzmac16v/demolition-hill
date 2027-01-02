@@ -164,6 +164,7 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 	cage.commit(details)
 	if arch.w > 0.0:
 		RunningGear.install(details, p, arch, absf(car.get_wheel_transform(0).origin.x), rng)
+		EngineBay.install(details, car as Car)
 
 
 static func ultra() -> bool:
