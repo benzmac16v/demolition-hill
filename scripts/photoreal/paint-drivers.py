@@ -158,7 +158,8 @@ def helmet(size, seed, full):
     second = second * (1 - third)
     # Chips to the primer, scratches, and dust on top.
     rng = np.random.default_rng(seed + 300)
-    chips = over(rough_noise(shape, 26, seed + 301, 4), 0.75, 0.02)
+    # Small and sharp-edged, a few together where it's been knocked.
+    chips = over(rough_noise(shape, 64, seed + 301), 0.74, 0.008) * over(rough_noise(shape, 5, seed + 302, 3), 0.44, 0.2)
     scratch = np.zeros(shape)
     for _ in range(46):
         cx, cy, a, bend, long = rng.uniform(-0.9, 0.9), rng.uniform(-0.9, 0.9), rng.uniform(0, np.pi), rng.uniform(-1, 1), rng.uniform(0.03, 0.2)
