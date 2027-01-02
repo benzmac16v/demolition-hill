@@ -2,6 +2,7 @@
 # dh_core: engine-independent simulation and rules code. No Godot headers here,
 # so everything in it can be unit tested without the engine.
 add_library(dh_core STATIC
+    src/crew.cpp
     src/lap_progress.cpp
     src/track/track_path.cpp
     src/track/ground_cover.cpp
@@ -23,6 +24,8 @@ add_library(dh_core STATIC
 )
 target_include_directories(dh_core PUBLIC include)
 target_compile_options(dh_core PRIVATE ${DH_WARNINGS})
+find_package(Threads REQUIRED)
+target_link_libraries(dh_core PUBLIC Threads::Threads)
 set_target_properties(dh_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # A pile-up crushes tens of thousands of vertices while everyone watches, and
 # unoptimised that takes four times as long: enough to miss frames in a

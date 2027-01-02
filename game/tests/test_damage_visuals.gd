@@ -411,3 +411,15 @@ func test_shape_gone_wrong_is_brought_back_before_it_is_drawn() -> void:
 	var box := (car.get_node("Body") as MeshInstance3D).mesh.get_aabb()
 	assert_true(box.is_finite() and box.size.length() < 8.0, "the body is %s across" % box.size)
 	assert_true(visuals._reported, "nothing in the log says so")
+
+
+func test_crushing_waits_out_a_lone_frame_with_an_extra_tick() -> void:
+	assert_true(DamageVisuals.budget_for(2, 1) == 0, "adds to a frame that's late already")
+
+
+func test_crushing_goes_on_when_every_frame_has_extra_ticks() -> void:
+	assert_true(DamageVisuals.budget_for(2, 2) == DamageVisuals.BUDGET_USEC, "dents never show on a slow computer")
+
+
+func test_crushing_gets_more_time_in_a_frame_without_a_tick() -> void:
+	assert_true(DamageVisuals.budget_for(0, 1) > DamageVisuals.budget_for(1, 1), "no use made of the easy frames")

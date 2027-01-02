@@ -44,6 +44,7 @@ void initialize_demohill(ModuleInitializationLevel level) {
 void uninitialize_demohill(ModuleInitializationLevel level) {
     if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
         dh::DHInternetLink::finish_closing();
+        dh::DHVehicle::dismiss_crew();
     }
 }
 

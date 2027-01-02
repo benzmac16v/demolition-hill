@@ -274,12 +274,9 @@ void DHVehicle::press_on_cars(PhysicsDirectBodyState3D* self, const Transform3D&
 void DHVehicle::press_on_world(PhysicsDirectSpaceState3D* space, PhysicsDirectBodyState3D* self, const Transform3D& xf,
                                double delta) {
     // One box first: nearly always there's nothing within the metal's reach.
-    crumple_query_->set_transform(xf);
-    const TypedArray<Dictionary> near_by = space->intersect_shape(crumple_query_, 8);
     bool worth_looking = false;
-    for (int i = 0; i < near_by.size(); ++i) {
-        const Dictionary found = near_by[i];
-        const DHVehicle* car = Object::cast_to<DHVehicle>(static_cast<Object*>(found["collider"]));
+    for (const int64_t id : survey_.near_metal) {
+        const DHVehicle* car = Object::cast_to<DHVehicle>(ObjectDB::get_instance(static_cast<uint64_t>(id)));
         worth_looking = worth_looking || car == nullptr || !car->crumple_zones_;
     }
     if (!worth_looking) {

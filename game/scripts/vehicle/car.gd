@@ -77,7 +77,9 @@ var _damage_visuals: Node
 var dirt := 0.2
 ## 0 to 1 likewise: snow packed on.
 var snow := 0.0
-var _grime_timer := 0.0
+const GRIME_SECONDS := 0.5
+# Staggered, as in CarEffects: a whole field's at once is felt.
+var _grime_timer := fposmod(get_instance_id() * 0.618034, 1.0) * GRIME_SECONDS
 ## Bumpers, liners and running gear, which take the snow but not the mud.
 var _snow_catchers: Array[GeometryInstance3D] = []
 
@@ -306,7 +308,7 @@ func _update_grime(delta: float) -> void:
 	_grime_timer -= delta
 	if _grime_timer > 0.0:
 		return
-	_grime_timer = 0.5
+	_grime_timer = GRIME_SECONDS
 	for path in ["Body", "Cabin", "Details/PaintTrim", "Details/FrontBumper/PaintTrim", "Details/RearBumper/PaintTrim"] + PhotorealCar.also_dirty(self):
 		var mesh := get_node_or_null(path) as MeshInstance3D
 		if mesh != null:
