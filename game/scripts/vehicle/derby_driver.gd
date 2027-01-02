@@ -16,6 +16,8 @@ const REVERSE_CONE_HURT := 1.9
 const WEAK_SPOT := 1.4
 ## Closer than this there's no run-up worth having.
 const RUN_UP := 7.0
+## The same for who must leave a dent before the officials stop them.
+const LONG_RUN_UP := 13.0
 ## Seconds to leave somebody alone after getting nowhere with them.
 const GIVE_UP_SECONDS := 6.0
 const REVERSE_REACH := 24.0
@@ -23,6 +25,19 @@ const REVERSE_REACH := 24.0
 const WALL_MARGIN := 4.5
 ## Middle of the car to the wall with its side touching, or nearly.
 const AGAINST_WALL := 1.8
+## Whoever stays out of it has to go and hit somebody with this many seconds
+## left on the officials' clock, or this few others running.
+const HIT_IN_TIME := 42.0
+const LAST_FEW := 2
+## Keeping away: metres to stay off the wall, to the nearest car before it
+## stops to wait, and how fast (m/s) it goes about it.
+const OFF_THE_WALL := 6.0
+const ROOM_ENOUGH := 17.0
+const AWAY_SPEED := 9.0
+## Gas given to an engine with no radiator left, by those who look after it,
+## once the car rolls (m/s): getting a wreck to move takes all there is.
+const NURSED := 0.5
+const ROLLING := 1.5
 
 ## 0..1: how hard it drives and how short its run-ups are.
 var aggression := 0.5
@@ -44,6 +59,13 @@ const SNOW_LOCK := 0.3
 ## Who we got nowhere with, and until when to forget them.
 var _given_up := {}
 var _clock := 0.0
+## The event's rules and this car's number in them, to know how long it may
+## still go without a hit (set by the round).
+var rules: DerbyRules
+var id := 0
+var _quiet_spot := Vector3.ZERO
+var _spot_left := 0.0
+var _alone_by := INF
 ## Goes at getting clear without moving: each tries another way out.
 var _wedged := 0
 
@@ -63,6 +85,9 @@ func _physics_process(tick: float) -> void:
 	if _clear_left > 0.0:
 		_get_clear(delta)
 		return
+	if _stays_away():
+		_keep_away(delta)
+		return
 	if target == null or not target.is_alive() or _choose_left <= 0.0:
 		_choose_target()
 	if target == null:
@@ -79,7 +104,8 @@ func _attack(delta: float) -> void:
 	var aim := target.global_position - target.global_basis.z * WEAK_SPOT + target.linear_velocity * arrive
 	aim = _round_wrecks(aim)
 	var local := _car.to_local(aim)
-	var pedal := lerpf(0.75, 1.0, aggression)
+	# A nudge doesn't count with the officials: who has to hit, hits hard.
+	var pedal := 1.0 if _is_short_of_time() else lerpf(0.75, 1.0, aggression)
 	if _backwards:
 		state = "reverse in"
 		# Backing up, the tail goes the way the wheel is turned.
@@ -95,6 +121,68 @@ func _attack(delta: float) -> void:
 	if _pushing_for > 1.0 * _patience():
 		_given_up[target.get_instance_id()] = _clock + GIVE_UP_SECONDS
 		_start_clearing()
+
+
+## Some would sooner let the others wreck each other, at least until the engine
+## has nothing to lose, there are few left or the officials want to see a hit.
+func _stays_away() -> bool:
+	if mood == null or rules == null or not (mood.who.lies_low or _car.get_zone_health(Car.Zone.ENGINE) < mood.who.retreat * 100.0):
+		return false
+	return not _is_short_of_time() and _others(true).size() > LAST_FEW
+
+
+## Whether the officials will stop this one soon, if it's the sort to let that happen.
+func _is_short_of_time() -> bool:
+	return mood != null and rules != null and mood.who.retreat > 0.0 and rules.progress(id) * rules.hit_seconds < HIT_IN_TIME
+
+
+## Makes for wherever the others aren't, in the open: pushed into the wall, a
+## car takes it twice. Far enough from everybody it waits, and saves its engine.
+func _keep_away(delta: float) -> void:
+	target = null
+	_spot_left -= delta
+	if _spot_left <= 0.0:
+		_spot_left = 0.5
+		_look_for_room()
+	if _alone_by > ROOM_ENOUGH and _car.linear_velocity.length() < 4.0:
+		state = "lie low"
+		_pushing_for = 0.0
+		_car.set_driver_input(0.0, 0.0, 0.0, true)
+		return
+	state = "keep away"
+	var local := _car.to_local(_quiet_spot)
+	_backwards = local.z > 0.0
+	var turn := clampf(atan2(local.x, local.z) * 1.8, -1.0, 1.0) if _backwards else DrivingUtil.steer_toward(_car, _quiet_spot, steer_gain)
+	_go(-1.0 if _backwards else 1.0, 0.9 if _car.linear_velocity.length() < AWAY_SPEED else 0.0, _off_the_wall(turn), delta)
+	_pushing_for = _pushing_for + delta if _car.linear_velocity.length() < 1.0 else 0.0
+	if _pushing_for > 1.0 * _patience():
+		_start_clearing()
+
+
+## Somewhere near with the others far from it, and from the way there.
+func _look_for_room() -> void:
+	var others := _others(true)
+	var here := _car.global_position
+	_alone_by = INF
+	for other in others:
+		_alone_by = minf(_alone_by, other.global_position.distance_to(here))
+	var best := -INF
+	for i in 12:
+		var spot := here + Vector3(12.0, 0.0, 0.0).rotated(Vector3.UP, TAU * i / 12.0)
+		# Short of the wall, if that's where it is.
+		var at := track.track_coords(track.to_local(spot))
+		var over := absf(at.y) - (track.track_width * 0.5 - OFF_THE_WALL)
+		var worth := -3.0 * maxf(over, 0.0)
+		# Straight on or straight back is quicker than turning.
+		worth += 3.0 * absf((spot - here).normalized().dot(_car.global_basis.z))
+		for other in others:
+			# Where they'll be by then, and half way.
+			var then := other.global_position + other.linear_velocity
+			var near := minf(then.distance_to(spot), then.distance_to((spot + here) * 0.5))
+			worth -= 60.0 / maxf(near, 2.0)
+		if worth > best:
+			best = worth
+			_quiet_spot = spot
 
 
 func _get_clear(delta: float) -> void:
@@ -140,6 +228,8 @@ func _is_slippery() -> bool:
 ## Pedal down, forward (1) or in reverse (-1). On snow that only spins a wheel,
 ## and a car pulls away best with its front wheels nearly straight.
 func _go(way: float, pedal: float, steer: float, delta: float) -> void:
+	if mood != null and mood.who.retreat > 0.0 and _car.get_zone_health(Car.Zone.RADIATOR) <= 0.0 and _car.linear_velocity.length() > ROLLING and not _is_short_of_time():
+		pedal = minf(pedal, NURSED)
 	if _is_slippery():
 		_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta, way)
 		pedal = minf(pedal, _throttle_limit)
@@ -225,6 +315,7 @@ func _choose_target() -> void:
 	_choose_left = CHOOSE_SECONDS
 	var best := INF
 	var before := target
+	var hurry := _is_short_of_time()
 	target = null
 	for other in _others(true):
 		var to_them := other.global_position - _car.global_position
@@ -232,8 +323,14 @@ func _choose_target() -> void:
 		var side_on := absf(to_them.normalized().dot(other.global_basis.x))
 		cost -= side_on * 6.0
 		# Nearly done for: finish the job.
-		cost -= (1.0 - other.get_zone_health(Car.Zone.ENGINE) / 100.0) * 6.0
-		cost += maxf(RUN_UP - to_them.length(), 0.0) * 1.5
+		cost -= (1.0 - other.get_zone_health(Car.Zone.ENGINE) / 100.0) * (mood.who.weakest if mood != null else 6.0)
+		if mood != null and other == mood.enemy:
+			cost -= 25.0
+		if hurry:
+			# It has to leave a dent: a good run at somebody who stays put.
+			cost += maxf(LONG_RUN_UP - to_them.length(), 0.0) * 1.5 + other.linear_velocity.length() * 2.0
+		else:
+			cost += maxf(RUN_UP - to_them.length(), 0.0) * 1.5
 		if _given_up.get(other.get_instance_id(), 0.0) > _clock:
 			cost += 30.0
 		cost -= 5.0 if other == before else 0.0
@@ -249,12 +346,17 @@ func _choose_target() -> void:
 ## the nose and radiator go.
 func _reverse_cone() -> float:
 	var left := minf(_car.get_zone_health(Car.Zone.FRONT), _car.get_zone_health(Car.Zone.RADIATOR)) / 100.0
-	return lerpf(REVERSE_CONE_HURT, REVERSE_CONE, clampf((left - 0.2) / 0.6, 0.0, 1.0))
+	var cone := lerpf(REVERSE_CONE_HURT, REVERSE_CONE, clampf((left - 0.2) / 0.6, 0.0, 1.0))
+	return maxf(cone, mood.who.rear) if mood != null else cone
 
 
 func _on_impacted(_point: Vector3, _normal: Vector3, impulse: float, _damage: float) -> void:
 	if impulse > GOOD_HIT and _clear_left <= 0.0:
 		_start_clearing()
+
+
+func _is_parked() -> bool:
+	return state == "lie low"
 
 
 ## Going round in circles is the whole idea.

@@ -144,6 +144,7 @@ func _build_events() -> void:
 	var problem := _career.hurdle(_career.events[-1])
 	if not problem.is_empty():
 		_say(_body, problem)
+	_say(_body, "Your rivals bring their own cars and habits: what you pick for the AI in Quick play doesn't count here.")
 
 
 ## How the fitted tires suit an event, and what would be better.
