@@ -778,8 +778,8 @@ void fragment() {
 	albedo = mix(albedo, rust_color, rust);
 #ifdef ULTRA
 	// Dull, not matt: what skin the enamel has left still takes the sky. Some
-	// were waxed once. Under lamps anything smoother has a white patch as wide as
-	// the hood.
+	// were waxed once. Under lamps anything smoother or shinier has a pale patch
+	// as wide as the hood, so there the gleam is turned down as well.
 	float roughness = mix(mix(mix(0.46, 0.34, history.y), 0.62, smoothstep(0.25, 1.0, chalk)), mix(mix(0.64, 0.56, history.y), 0.72, smoothstep(0.25, 1.0, chalk)), lamplit);
 #else
 	float roughness = mix(0.27, 0.80, chalk);
@@ -1008,8 +1008,8 @@ void fragment() {
 	ROUGHNESS = clamp(roughness, 0.04, 1.0);
 	METALLIC = metal;
 #ifdef ULTRA
-	SPECULAR = mix(mix(0.75, 0.50, lamplit), 0.25, max(max(chalk * chalk * painted * 0.6, smoothstep(0.1, 0.9, film)), mud));
-	CLEARCOAT = clamp(coat * mix(mix(0.40, 0.90, history.y), mix(0.15, 0.50, history.y), lamplit), 0.0, 1.0);
+	SPECULAR = mix(mix(0.75, 0.22, lamplit), 0.18 + 0.07 * (1.0 - lamplit), max(max(chalk * chalk * painted * 0.6, smoothstep(0.1, 0.9, film)), mud));
+	CLEARCOAT = clamp(coat * mix(mix(0.40, 0.90, history.y), mix(0.06, 0.22, history.y), lamplit), 0.0, 1.0);
 	// Never a mirror, or every lamp is a white spot.
 	CLEARCOAT_ROUGHNESS = clamp(0.75 + 0.20 * mark.a + 0.20 * chalk, 0.0, 1.0);
 #else
