@@ -266,16 +266,47 @@ func test_ultra_floodlights_make_narrower_pools_than_high() -> void:
 		root.add_child(dressing)
 		spawn(root)
 		var spot: SpotLight3D = dressing.get_node("Tower0").find_children("*", "SpotLight3D", true, false)[0]
-		cones[quality] = [spot.spot_angle, spot.light_energy, spot.light_energy * spot.light_volumetric_fog_energy]
+		cones[quality] = [_light_on_ground(spot, 30.0) / _light_on_ground(spot, 0.0), spot.light_energy, spot.light_energy * spot.light_volumetric_fog_energy]
 		cleanup()
 	Settings.quality = before
 
 	# Assert
 	var high: Array = cones[SETTINGS.Quality.HIGH]
 	var ultra: Array = cones[SETTINGS.Quality.ULTRA]
-	assert_true(high[0] == 58.0 and ultra[0] < 50.0, "cones %s and %s" % [high[0], ultra[0]])
-	assert_true(ultra[1] > high[1], "narrower but no brighter")
+	assert_true(ultra[0] < high[0] * 0.8, "30 m on, %s and %s of the light under the tower" % [high[0], ultra[0]])
+	assert_true(ultra[1] > high[1], "smaller but no brighter")
 	assert_almost(ultra[2], high[2], "bigger halos round Ultra's lamps", 1e-3)
+
+
+## What the engine's spotlight throws on level ground, `along` metres along the
+## track from where the lamp's axis meets it.
+func _light_on_ground(spot: SpotLight3D, along: float) -> float:
+	var height := spot.global_position.y
+	var axis := -spot.global_basis.z
+	var at := spot.global_position + axis * (height / -axis.y) + axis.cross(Vector3.UP).normalized() * along
+	var way := at - spot.global_position
+	var far := way.length()
+	var rim := (1.0 - way.normalized().dot(axis)) / (1.0 - cos(deg_to_rad(spot.spot_angle)))
+	var reach := maxf(1.0 - pow(far / spot.spot_range, 4.0), 0.0)
+	var cone := maxf(1.0 - pow(maxf(rim, 0.0001), spot.spot_angle_attenuation), 0.0)
+	return spot.light_energy * cone * reach * reach * pow(far, -spot.spot_attenuation) * height / far
+
+
+func test_ultra_floodlights_fade_out_with_no_edge_near_the_track() -> void:
+	# Arrange: the rim as seen from the head of a tower 7 m or 17 m out.
+	var lamp_height := 17.5
+	var track := RaceTrack.new()
+	var half := track.track_width * 0.5
+	track.free()
+
+	for out: float in [7.0, 17.0]:
+		# Act
+		var across := half + out - FairDressing.ULTRA_TOWER_AIM
+		var axis := rad_to_deg(atan(across / lamp_height))
+
+		# Assert: the foot is lit, and the rim lies well behind the tower.
+		assert_true(FairDressing.ULTRA_TOWER_ANGLE - axis > 10.0, "%s m out: rim %s degrees past the foot" % [out, FairDressing.ULTRA_TOWER_ANGLE - axis])
+	assert_true(FairDressing.ULTRA_TOWER_EDGE < 1.0, "a crisp rim")
 
 
 func _parked_car(style := 0) -> Car:

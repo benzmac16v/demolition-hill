@@ -376,15 +376,21 @@ const NIGHT_SPILL := 0.22
 const TOWER_SPACING := 75.0
 const MOST_LIT_TOWERS := 16
 const MOST_TOWERS := 32
-## Ultra's floodlights throw a narrower cone, so each one makes its own pool
+## Ultra's floodlights make pools of light, each brightest round its own tower
 ## with darker track between them, where headlights and shadows show. Half
-## angle in degrees, how soft its edge is, how fast the light dies away with
-## distance, times as bright at the lamp, and how far to the tower's own side
-## of the centre line it's aimed (which leaves the infield darker).
-const ULTRA_TOWER_ANGLE := 44.0
-const ULTRA_TOWER_EDGE := 1.15
+## angle of the cone in degrees; the engine's edge exponent, under 1 so that the
+## light dies away all the way out instead of near the rim; how far it reaches
+## in metres, which is what keeps the pools apart, as the engine fades light out
+## smoothly towards that; how fast it dies away with distance; times as bright at
+## the lamp; and how far to the tower's own side of the centre line it's aimed
+## (which leaves the infield darker). A narrower cone ended in an edge across
+## the track that looked like a shadow, and left the ground under the farther
+## towers black.
+const ULTRA_TOWER_ANGLE := 68.0
+const ULTRA_TOWER_EDGE := 0.7
+const ULTRA_TOWER_REACH := 62.0
 const ULTRA_TOWER_FALLOFF := 0.9
-const ULTRA_TOWER_BOOST := 2.4
+const ULTRA_TOWER_BOOST := 1.6
 const ULTRA_TOWER_AIM := 3.0
 
 
@@ -430,6 +436,7 @@ func _build_towers() -> void:
 			spot.light_energy *= ULTRA_TOWER_BOOST
 			# The haze round the lamps stays as it was: no bigger halos.
 			spot.light_volumetric_fog_energy /= ULTRA_TOWER_BOOST
+			spot.spot_range = ULTRA_TOWER_REACH
 			spot.spot_angle = ULTRA_TOWER_ANGLE
 			spot.spot_angle_attenuation = ULTRA_TOWER_EDGE
 			spot.spot_attenuation = ULTRA_TOWER_FALLOFF
