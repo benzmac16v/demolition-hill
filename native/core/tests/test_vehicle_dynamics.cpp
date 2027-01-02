@@ -316,8 +316,8 @@ TEST_SUITE("vehicle sim") {
         const auto& w = sim.wheels();
         CHECK(w[kFrontLeft].suspension_force == doctest::Approx(w[kFrontRight].suspension_force));
         const bool pushed_left = w[kFrontLeft].fy > 0.0;
-        const int outside = pushed_left ? kFrontRight : kFrontLeft;
-        const int inside = pushed_left ? kFrontLeft : kFrontRight;
+        const std::size_t outside = pushed_left ? kFrontRight : kFrontLeft;
+        const std::size_t inside = pushed_left ? kFrontLeft : kFrontRight;
         CHECK(w[outside].ground_load > w[inside].ground_load + 200.0);
         CHECK(w[outside].ground_load + w[inside].ground_load ==
               doctest::Approx(w[outside].suspension_force + w[inside].suspension_force));
@@ -326,7 +326,7 @@ TEST_SUITE("vehicle sim") {
     // A car sliding to the right, its left side `lifted` off its springs.
     WheelOutput outside_rear(VehicleSim& sim, double inside, bool inside_down) {
         std::array<WheelContact, kWheelCount> contacts = resting(0.18, 15.0);
-        for (const auto i : {kFrontLeft, kRearLeft}) {
+        for (const std::size_t i : {std::size_t{kFrontLeft}, std::size_t{kRearLeft}}) {
             contacts[i].in_contact = inside_down;
             contacts[i].compression = inside;
         }
