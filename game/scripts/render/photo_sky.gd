@@ -56,6 +56,74 @@ const FARMS := 56
 const LAMP := 14.0
 
 
+## How fast the wind (PhotoPlume.WIND, which carries the dust) takes each layer
+## of cloud, per unit of its strength and second: the heaps overhead and the
+## streaks far above them on a flat sky one layer's height up, the heaps along
+## the horizon in turns about the player. And how fast the small lumps move
+## against the rest (widths of the cloud texture), which changes their shapes.
+const HEAPS_PACE := 0.0075
+const STREAKS_PACE := 0.003
+const BAND_PACE := 0.00025
+const CHURN_PACE := 0.0007
+## How the shader scales and turns the flat sky onto the cloud texture.
+const HEAPS_SCALE := 0.2
+const STREAKS_SCALE := 0.16
+const STREAKS_TURN := Transform2D(Vector2(0.8, 0.6), Vector2(-0.6, 0.8), Vector2.ZERO)
+## The texture widths after which each offset starts over without a jump: the
+## shader reads the heaps overhead two and a half times as fine again.
+const HEAPS_WRAP := 2.0
+## Seconds between the times reflections are given the clouds where they are
+## now: making the cube maps takes about 0.1 ms of an RX 7900 XT, and between two
+## of them a cloud overhead moves a third of a degree.
+const MIRROR_EVERY := 1.0
+
+
+## Keeps the clouds moving for as long as the round runs.
+class Drift extends Node:
+	var seconds := 0.0
+	var _sky: ShaderMaterial
+	var _mirrored := 0.0
+
+	func _init(sky: ShaderMaterial = null) -> void:
+		_sky = sky
+
+	func _ready() -> void:
+		_tell()
+
+	func _process(delta: float) -> void:
+		seconds += delta
+		_tell()
+
+	func _tell() -> void:
+		var now := PhotoSky.drift(seconds, PhotoPlume.WIND)
+		for name: StringName in now:
+			RenderingServer.global_shader_parameter_set(name, now[name])
+		if _sky == null or not _sky.get_shader_parameter("mirrored") or absf(seconds - _mirrored) < PhotoSky.MIRROR_EVERY:
+			return
+		_mirrored = seconds
+		_sky.set_shader_parameter("mirror_heaps", now[&"dh_sky_heaps"])
+		_sky.set_shader_parameter("mirror_streaks", now[&"dh_sky_streaks"])
+		_sky.set_shader_parameter("mirror_band", now[&"dh_sky_band"])
+
+
+## The sky's global uniforms `seconds` into a round in that wind.
+static func drift(seconds: float, wind: Vector3) -> Dictionary:
+	var along := Vector2(wind.x, wind.z)
+	var strength := along.length()
+	var churn := _wrapped(along.orthogonal() * CHURN_PACE * seconds, 1.0)
+	var heaps := _wrapped(along * HEAPS_PACE * HEAPS_SCALE * seconds, HEAPS_WRAP)
+	var streaks := _wrapped(STREAKS_TURN * along * STREAKS_PACE * STREAKS_SCALE * seconds, 1.0)
+	return {
+		&"dh_sky_heaps": Vector4(heaps.x, heaps.y, churn.x, churn.y),
+		&"dh_sky_streaks": Vector4(streaks.x, streaks.y, churn.y, churn.x),
+		&"dh_sky_band": Vector4(fposmod(strength * BAND_PACE * seconds, 1.0), churn.x, churn.y, 0.0),
+	}
+
+
+static func _wrapped(at: Vector2, period: float) -> Vector2:
+	return Vector2(fposmod(at.x, period), fposmod(at.y, period))
+
+
 static func wanted() -> bool:
 	return Photoreal.ultra()
 
@@ -81,6 +149,8 @@ static func dress(material: ShaderMaterial, daytime: Conditions.Daytime, weather
 	material.shader = load(SHADER)
 	material.set_shader_parameter("clouds", load(CLOUDS))
 	material.set_shader_parameter("toward_sun", toward_sun)
+	# In thick fog nobody sees them, and the photograph alone lights the place.
+	material.set_shader_parameter("mirrored", weather != Conditions.Weather.FOG)
 	for key: String in ["band", "overhead", "cirrus", "lit", "shaded", "rim", "rain", "mist", "range", "glow", "town"]:
 		material.set_shader_parameter(key, now[key])
 

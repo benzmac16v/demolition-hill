@@ -38,6 +38,18 @@ renderer/rendering_method="forward_plus"
 
 [shader_globals]
 
+dh_sky_heaps={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+dh_sky_streaks={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+dh_sky_band={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 dh_terrain_detail={
 "type": "float",
 "value": 1.0
