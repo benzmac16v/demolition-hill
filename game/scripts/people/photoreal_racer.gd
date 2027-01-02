@@ -16,6 +16,8 @@ const RANGES := [11.0, 28.0]
 ## middle (driver_gear.py's SLOT), and how wide they are.
 const SLOT := Vector3(0.075, 0.535, 0.25)
 const STRAP_WIDTH := 0.047
+## How far the gesture takes a hand beyond the mesh as built, metres.
+const ARM_REACH := 0.6
 ## Colours reflect as much as this, linear. So many that two cars with the same
 ## driver don't share one; no two lists are as long, nor as long as the cast.
 const HELMETS: Array[Color] = [Color(0.56, 0.54, 0.49), Color(0.4, 0.022, 0.016), Color(0.018, 0.018, 0.02), Color(0.5, 0.24, 0.015), Color(0.025, 0.07, 0.27), Color(0.5, 0.11, 0.015), Color(0.035, 0.16, 0.06), Color(0.3, 0.3, 0.31)]
@@ -89,6 +91,7 @@ static func strap_in(at: Dictionary, person: Dictionary, car_number: int) -> Pho
 		figure.material_override = one.material
 		figure.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		figure.position = at.hip
+		figure.extra_cull_margin = ARM_REACH  # an arm out of the window
 		if level > 0:
 			figure.visibility_range_begin = RANGES[level - 1]
 		if level < 2:
@@ -100,6 +103,28 @@ static func strap_in(at: Dictionary, person: Dictionary, car_number: int) -> Pho
 	for part: String in ["helmet", "helmet_trim", "suit", "suit_trim", "belts"]:
 		driver.pose(part, _plain(look[part]))
 	return driver
+
+
+## The left arm out of the window giving somebody the finger. `toward_local`:
+## the way to them in the car's own axes (forward -Z, left -X). `amount`: 0 with
+## both hands on the wheel to 1 right out; the caller eases it. A crash throw
+## takes the arm back in.
+func gesture_out_of_window(toward_local: Vector3, amount: float) -> void:
+	pose("gesture", Vector2(clampf(amount, 0.0, 1.0), aim_of(toward_local)))
+
+
+## How the hand is turned for somebody that way: 2 straight out to the side, 1
+## ahead and 3 behind, and between. The window is on the left, so for somebody
+## off to the right it goes as far round as it can, to 0 ahead or 4 behind.
+static func aim_of(toward_local: Vector3) -> float:
+	if Vector2(toward_local.x, toward_local.z).length() < 0.01:
+		return 2.0
+	# Degrees round from straight out of the window, ahead positive.
+	var bearing := rad_to_deg(atan2(-toward_local.z, -toward_local.x))
+	# Dead to the right, neither way round is nearer: pass through the side.
+	var turned := clampf(bearing, -105.0, 105.0) * smoothstep(180.0, 165.0, absf(bearing))
+	var far := 1.0 + (absf(turned) - 60.0) / 45.0 if absf(turned) > 60.0 else absf(turned) / 60.0
+	return 2.0 - signf(turned) * far
 
 
 func _ready() -> void:

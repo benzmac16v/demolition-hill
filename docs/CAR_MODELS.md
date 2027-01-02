@@ -208,6 +208,11 @@ fixed to the car there; `CabInterior` takes them on to the harness bar, so a
 thrown driver pulls them straight and no strap end is ever in the open. The
 webbing is modelled at each level of detail, never decimated.
 
+For the horn, the left arm goes out of the window and gives somebody the finger
+(`PhotorealRacer.gesture_out_of_window`): more rows of the same texture: five
+with the hand turned from ahead round to behind, and one on the way out past
+the sill. A crash throw takes the arm back in.
+
 The tow truck (`PhotorealCar.TRUCK`) never dents or sheds parts, so its metal is
 two meshes and its trim one.
 
