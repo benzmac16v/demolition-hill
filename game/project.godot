@@ -58,6 +58,10 @@ dh_watched={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+dh_watched_late={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 dh_wet={
 "type": "float",
 "value": 0.0

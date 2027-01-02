@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Builds the photoreal look's crowd with MPFB (MakeHuman for Blender).
 
-Usage: blender -b -P build-crowd.py -- <folder of unpacked CC0 asset packs> <work folder> [numbers...]
+Usage: blender -b -P build-crowd.py -- <folder of unpacked CC0 asset packs> <work folder> [--moves] [numbers...]
+
+With --moves only how they move is worked out again, for people built before.
 
 Needs the MPFB extension installed. For each of CAST it makes a person, cuts
 and hangs their clothes (tailor.py), grows their hair (crowd_hair.py), works
-out how they move (crowd_poses.py) and how much light reaches them in each
+out how they move (crowd_poses.py, crowd_moves.py) and how much light reaches them in each
 pose, and writes to the work folder:
   person_N.glb        near, mid and far meshes on one shared texture layout.
                       UV2 packs four bone numbers, COLOR their weights. The
                       next two sets number the corners and say how far each
                       is from there when they're on their feet.
   person_N_shade.png  that light: a block of rows a clip, a dot a corner.
-  person_N.json       which pictures go where, for paint-crowd.py, and the
-                      motions as 3x4 matrices.
+  person_N.json       which pictures go where, for paint-crowd.py, and what
+                      moves there are.
+  person_N_moves.bin  every bone in every row of them, 3x4 half floats, for
+                      pack-crowd-moves.gd.
 Everything is in the game's axes: Y up, facing -Z, the seat at the origin.
 """
-import base64
-import gzip
 import json
 import math
 import pathlib
@@ -33,10 +35,11 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import crowd_hair  # noqa: E402
+import crowd_moves  # noqa: E402
 import crowd_poses  # noqa: E402
 import glb  # noqa: E402
 import tailor  # noqa: E402
-from crowd_poses import ALL_BONES, BONES, CLIPS, FRAMES  # noqa: E402
+from crowd_poses import ALL_BONES, BONES, CLIPS  # noqa: E402
 from crowd_cast import CAST  # noqa: E402
 
 addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
@@ -334,7 +337,7 @@ def looker(grid):
     return look
 
 
-def build(root, out, number, one):
+def build(root, out, number, one, moves_only=False):
     rng, ways = np.random.default_rng(number + 100), random.Random(number)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
@@ -385,7 +388,14 @@ def build(root, out, number, one):
         ends.append(joints[children[0]] if children and name not in ("head", "pelvis") else np.array(where(name, "tail_local")))
     figure = crowd_poses.Body(joints, ends, palms)
     own = crowd_poses.habits(ways, one["macro"]["weight"])
-    matrices = crowd_poses.motions(figure, own)
+    (out / f"person_{number}_moves.bin").write_bytes(crowd_moves.all_rows(figure, own).astype("<f2").tobytes())
+    moving = {"bones": len(ALL_BONES), "moves": crowd_moves.table(), "clips": CLIPS, "joints": [[round(float(x), 5) for x in j] for j in joints]}
+    if moves_only:
+        info = out / f"person_{number}.json"
+        known = {k: v for k, v in json.loads(info.read_text()).items() if k not in ("matrices", "frames")}
+        info.write_text(json.dumps({**known, **moving}))
+        print("PERSON", number, "moves", flush=True)
+        return
 
     # --- Clothes
     wearer = tailor.Wearer(shell, joints)
@@ -509,13 +519,12 @@ def build(root, out, number, one):
         pile += [finished(part) for part in (locks if locks is not None else hair[level][-1])]
         levels.append(joined(pile))
     write(out / f"person_{number}.glb", levels)
-    shade = shades(levels, matrices)
+    shade = shades(levels, crowd_moves.stills(figure, own))
     save_grey(out / f"person_{number}_shade.png", shade)
     info = {"rects": {str(k): RECTS[k] for k in pictures}, "pictures": {str(k): v for k, v in pictures.items()}, **{k: one.get(k) for k in ("tone", "cloth", "lower", "beard", "hair", "stubble", "print", "season")},
-            "brows": brows, "bones": len(ALL_BONES), "frames": FRAMES, "clips": CLIPS, "woman": one["macro"]["gender"] < 0.5, "seed": number,
+            "brows": brows, **moving, "woman": one["macro"]["gender"] < 0.5, "seed": number,
             "neck": [float(x) for x in joints[BONES.index("neck_01")]], "waist": float(joints[BONES.index("thigh_l")][1]),
-            "corners": sum(len(l[0]) for l in levels),
-            "matrices": base64.b64encode(gzip.compress(matrices.astype("<f2").tobytes(), 9)).decode()}
+            "corners": sum(len(l[0]) for l in levels)}
     (out / f"person_{number}.json").write_text(json.dumps(info))
     print("PERSON", number, [len(l[6]) for l in levels], "height %.2f" % levels[0][0][:, 1].max(), flush=True)
 
@@ -906,7 +915,7 @@ def shades(levels, matrices):
     bench = box_faces((-2, -0.045, -0.17), (2, -0.008, 0.17))
     found = np.zeros((len(CLIPS), len(p)))
     for c, clip in enumerate(CLIPS):
-        by = tailor.shifts(weights, matrices[c, 8])
+        by = tailor.shifts(weights, matrices[c])
         at = tailor.moved(p + rises * (not clip.startswith("sit")), by)
         facing = np.einsum("vij,vj->vi", by[:, :, :3], n)
         facing /= np.maximum(np.linalg.norm(facing, axis=1, keepdims=True), 1e-5)
@@ -973,5 +982,6 @@ if __name__ == "__main__":
     given = sys.argv[sys.argv.index("--") + 1:]
     packs, work = pathlib.Path(given[0]), pathlib.Path(given[1])
     work.mkdir(parents=True, exist_ok=True)
-    for n in [int(g) for g in given[2:]] or range(len(CAST)):
-        build(packs, work, n, CAST[n])
+    numbers = [int(g) for g in given[2:] if g != "--moves"]
+    for n in numbers or range(len(CAST)):
+        build(packs, work, n, CAST[n], "--moves" in given)

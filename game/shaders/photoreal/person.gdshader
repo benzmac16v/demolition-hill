@@ -2,7 +2,8 @@
 // The photoreal trial's crowd: whole people in one MultiMesh, moved by bones
 // kept in a texture (scripts/photoreal/build-crowd.py). UV2 packs four bone
 // numbers and COLOR their weights. INSTANCE_CUSTOM: rgb = the dye of a shirt
-// or cap, a = who this is (0-1).
+// or cap, with their row of the crowd's minds as red's whole part, a = who this
+// is (0-1).
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled, alpha_to_coverage;
 
@@ -12,7 +13,7 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_disabled, alpha_to_covera
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // rg = lean of the cloth, b = takes the dye, a = roughness.
 uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
-// Three texels a bone; a row a frame, the first repeated after the last.
+// Three texels a bone; a row a frame, move after move (crowd_moves.py).
 uniform sampler2D motions : filter_linear, repeat_disable;
 // How much light gets to each corner in each clip: rows of 1024, clip by clip.
 uniform sampler2D shade_tex : filter_nearest, repeat_disable;
@@ -22,9 +23,9 @@ uniform vec3 neck;
 // Metres to pull the skin in, for a shadow that mustn't fall on its owner.
 uniform float slimmer = 0.0;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
-uniform float excitement : hint_range(0.0, 1.0) = 0.0;
+// How many rows one person's moves take.
+uniform float moves = 1.0;
 
-const float FRAMES = 32.0;
 const float BONES = 22.0;
 // How many people lie side by side in the motions.
 const float ABREAST = 6.0;
@@ -44,9 +45,9 @@ mat3 turned_by(vec3 angles) {
 		* mat3(vec3(c.z, s.z, 0.0), vec3(-s.z, c.z, 0.0), vec3(0.0, 0.0, 1.0));
 }
 
-// How far through a clip: a row of the texture.
-float row_of(float clip, float phase) {
-	return (floor(person / ABREAST) * CLIPS + clip) * (FRAMES + 1.0) + fract(phase) * FRAMES + 0.5;
+// Where a row of somebody's moves is in the texture.
+float row_of(float row) {
+	return floor(person / ABREAST) * moves + row + 0.5;
 }
 
 mat4 bone_at(int bone, float row, vec2 texel) {
@@ -57,16 +58,14 @@ mat4 bone_at(int bone, float row, vec2 texel) {
 	return transpose(mat4(a, b, c, vec4(0.0, 0.0, 0.0, 1.0)));
 }
 
-// `rows`: what they did before, do now, and cheer with. `much`: of each.
-mat4 pose_of(int bone, vec3 rows, vec3 much, vec2 texel) {
-	mat4 all = much.y > 0.003 ? bone_at(bone, rows.y, texel) * much.y : mat4(0.0);
-	if (much.x > 0.003) {
-		all += bone_at(bone, rows.x, texel) * much.x;
+// `over`: how far from the first row's move to the second's. They're alike
+// wherever both count (CrowdMind), or limbs would shrink on the way.
+mat4 pose_of(int bone, vec2 rows, float over, vec2 texel) {
+	if (over <= 0.0) {
+		return bone_at(bone, rows.x, texel);
 	}
-	if (much.z > 0.003) {
-		all += bone_at(bone, rows.z, texel) * much.z;
-	}
-	return all;
+	mat4 next = bone_at(bone, rows.y, texel);
+	return over >= 1.0 ? next : bone_at(bone, rows.x, texel) * (1.0 - over) + next * over;
 }
 
 float shade_of(int corner, float clip) {
@@ -75,19 +74,20 @@ float shade_of(int corner, float clip) {
 }
 
 void vertex() {
-	who = INSTANCE_CUSTOM;
+	who = who_of(INSTANCE_CUSTOM);
 	// Over 1: someone on their feet away from the stand, with no rows or roof
 	// to shade them.
 	bool about = who.a > 1.0;
 	float seed = fract(who.a);
+	bool mirrored = is_mirrored(seed);
 	vec2 texel = 1.0 / vec2(textureSize(motions, 0));
-	Habits h = habits_of(seed, about, excitement, person_rush(MODEL_MATRIX), TIME);
-	float pace = TIME * mix(0.055, 0.095, pick(seed, 1.0)) + seed * 7.0;
-	vec3 rows = vec3(row_of(h.before, pace), row_of(h.idle, pace), row_of(h.cheer, TIME * mix(0.42, 0.6, pick(seed, 4.0)) + seed * 13.0));
-	vec3 much = vec3(1.0 - h.settled, h.settled, 1.0) * vec3(1.0 - h.up, 1.0 - h.up, h.up);
+	Doing d = doing_of(number_of(INSTANCE_CUSTOM), TIME);
+	vec2 rows = vec2(row_of(d.rows.x), row_of(d.rows.y));
+	float over = d.over;
 	//POSED
 
-	float on_feet = dot(much, vec3(float(is_on_feet(h.before)), float(is_on_feet(h.idle)), float(is_on_feet(h.cheer))));
+	vec4 upright = vec4(float(is_on_feet(d.lit.x)), float(is_on_feet(d.lit.y)), float(is_on_feet(d.lit.z)), float(is_on_feet(d.lit.w)));
+	float on_feet = mix(mix(upright.x, upright.y, d.far_on.x), mix(upright.z, upright.w, d.far_on.y), over);
 	// Cloth hangs differently on someone who's up.
 	VERTEX += CUSTOM0.yzw * on_feet;
 	vec2 packed = floor(UV2 * 1024.0);
@@ -102,35 +102,43 @@ void vertex() {
 		face_at *= vec3(1.0 + (pick(seed, 51.0) - 0.5) * 0.11 + jaw, 1.0 + (pick(seed, 53.0) - 0.5) * 0.09, 1.0 + (pick(seed, 54.0) - 0.5) * 0.1);
 		VERTEX = mix(VERTEX, neck + face_at, on_head);
 	}
-	mat4 skin = pose_of(bones.x, rows, much, texel) * weights.x;
+	mat4 skin = pose_of(bones.x, rows, over, texel) * weights.x;
 	float head = bones.x == HEAD ? weights.x : (bones.x == NECK ? weights.x * 0.4 : 0.0);
 	if (weights.y > 0.01) {
-		skin += pose_of(bones.y, rows, much, texel) * weights.y;
+		skin += pose_of(bones.y, rows, over, texel) * weights.y;
 		head += bones.y == HEAD ? weights.y : (bones.y == NECK ? weights.y * 0.4 : 0.0);
 	}
 	if (weights.z > 0.01) {
-		skin += pose_of(bones.z, rows, much, texel) * weights.z;
+		skin += pose_of(bones.z, rows, over, texel) * weights.z;
 	}
 	if (weights.w > 0.01) {
-		skin += pose_of(bones.w, rows, much, texel) * weights.w;
+		skin += pose_of(bones.w, rows, over, texel) * weights.w;
 	}
 	VERTEX = (skin * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize(mat3(skin) * NORMAL);
 	TANGENT = normalize(mat3(skin) * TANGENT);
 	BINORMAL = normalize(mat3(skin) * BINORMAL);
+	float yaw = crowd_gaze(TIME, seed, MODEL_MATRIX) * watching(d) * (about ? 0.4 : 1.0);
+	yaw = mirrored ? -yaw : yaw;
 	if (head > 0.01) {
 		// Most heads follow the cars, and nobody holds theirs quite straight.
-		float yaw = clamp(person_gaze(TIME, seed, MODEL_MATRIX), -1.0, 1.0) * mix(watches(h.idle), 0.9, h.up) * (about ? 0.4 : 1.0);
-		vec3 angles = vec3((pick(seed, 61.0) - 0.5) * 0.16, h.mirrored ? -yaw : yaw, (pick(seed, 62.0) - 0.5) * 0.2) * head;
-		vec3 pivot = (pose_of(NECK, rows, much, texel) * vec4(neck, 1.0)).xyz;
+		vec3 angles = vec3((pick(seed, 61.0) - 0.5) * 0.16, yaw * 0.72, (pick(seed, 62.0) - 0.5) * 0.2) * head;
+		vec3 pivot = (pose_of(NECK, rows, over, texel) * vec4(neck, 1.0)).xyz;
 		mat3 turned = turned_by(angles);
 		VERTEX = turned * (VERTEX - pivot) + pivot;
 		NORMAL = turned * NORMAL;
 		TANGENT = turned * TANGENT;
 		BINORMAL = turned * BINORMAL;
 	}
-	flipped = h.mirrored ? 1.0 : 0.0;
-	if (h.mirrored) {
+	// Shoulders go some of the way with the head, hands and hips stay.
+	vec3 hips = (pose_of(0, rows, over, texel) * vec4(neck - vec3(0.0, 0.55, 0.0), 1.0)).xyz;
+	mat3 twisted = turned_by(vec3(0.0, yaw * 0.28 * smoothstep(0.05, 0.45, VERTEX.y - hips.y), 0.0));
+	VERTEX = twisted * (VERTEX - hips) + hips;
+	NORMAL = twisted * NORMAL;
+	TANGENT = twisted * TANGENT;
+	BINORMAL = twisted * BINORMAL;
+	flipped = mirrored ? 1.0 : 0.0;
+	if (mirrored) {
 		VERTEX.x = -VERTEX.x;
 		NORMAL.x = -NORMAL.x;
 		TANGENT.x = -TANGENT.x;
@@ -138,9 +146,8 @@ void vertex() {
 	}
 	VERTEX -= NORMAL * slimmer;
 	int corner = int(CUSTOM0.x + 0.5);
-	float shade = shade_of(corner, h.idle) * much.y;
-	shade += much.x > 0.003 ? shade_of(corner, h.before) * much.x : 0.0;
-	shade += much.z > 0.003 ? shade_of(corner, h.cheer) * much.z : 0.0;
+	float shade = over < 1.0 ? mix(shade_of(corner, d.lit.x), shade_of(corner, d.lit.y), d.far_on.x) * (1.0 - over) : 0.0;
+	shade += over > 0.0 ? mix(shade_of(corner, d.lit.z), shade_of(corner, d.lit.w), d.far_on.y) * over : 0.0;
 	open_sky = shade * 1.35 * crowd_sky(MODEL_MATRIX[3].y, about);
 	//PLACED
 }

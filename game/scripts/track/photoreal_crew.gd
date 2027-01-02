@@ -86,12 +86,15 @@ static func stand(root: Node3D, spots: Array[Transform3D]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 37
 	var duty := on_duty(spots.size())
+	var mind := CrowdMind.new(PhotorealCrowd.moves(), 37)
 	for i in spots.size():
 		var person: int = duty[i][0]
 		var size := rng.randf_range(0.95, 1.04)
 		var at := spots[i].translated(Vector3.UP * PhotorealCrowd.SEAT * size).scaled_local(Vector3.ONE * size)
 		var dye: Color = PhotorealCrowd.DYES[PhotorealCrowd.by_odds(rng, PhotorealCrowd.DYES)][0]
 		var here := [[at, Color(dye, 1.0 + rng.randf_range(0.01, 0.99))]]
+		root.add_child(PhotorealCrowd._still_shadows(person, here))
+		here[0][1].r += mind.add(at.origin, true, ShaderClock.now())
 		for level in 3:
 			var node := PhotorealCrowd._many(PhotorealCrowd.people()[person].meshes[level], here)
 			node.name = "Crew%d_%d" % [i, level]
@@ -100,4 +103,4 @@ static func stand(root: Node3D, spots: Array[Transform3D]) -> void:
 			node.visibility_range_begin = PhotorealCrowd.RANGES[level - 1] if level > 0 else 0.0
 			node.visibility_range_end = PhotorealCrowd.RANGES[level] if level < 2 else 150.0
 			root.add_child(node)
-		root.add_child(PhotorealCrowd._still_shadows(person, here))
+	root.add_child(mind)

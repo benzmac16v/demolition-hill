@@ -70,8 +70,10 @@ func _run() -> void:
 		# Dyed mid grey, which leaves the cloth as it is painted.
 		here.append([Transform3D(turn, at - turn * PIVOT), Color(0.5, 0.5, 0.5, 0.37)])
 	var held := PackedVector2Array()
-	for pose: Array in poses:
-		held.append(Vector2(pose[0], pose[1]))
+	var clips: Array = _crowd.told(0).clips
+	for clip in poses.size():
+		var move: Dictionary = _crowd.moves()[clips[clip]]
+		held.append(Vector2(move.first + poses[clip] * (move.rows - 1.0), clip))
 	for which: int in _crowd.CASTS.size():
 		if only >= 0 and which != only:
 			continue
@@ -112,8 +114,8 @@ func _run() -> void:
 static func _posed(code: String, shown: String, poses: int, sides: int) -> String:
 	code = code.replace("render_mode ", "render_mode unshaded, ").replace(", alpha_to_coverage", "")
 	code = code.replace("uniform float person = 0.0;", "uniform float person = 0.0;\nuniform vec2 held[%d];" % poses)
-	code = code.replace("	//POSED", "	vec2 pose = held[INSTANCE_ID / %d];\n	rows = vec3(row_of(pose.x, pose.y));\n	much = vec3(0.0, 1.0, 0.0);\n	h.idle = pose.x;\n	h.mirrored = false;" % sides)
-	code = code.replace("person_gaze(TIME, seed, MODEL_MATRIX)", "0.0").replace("crowd_sky(MODEL_MATRIX[3].y, about)", "1.0")
+	code = code.replace("	//POSED", "	vec2 pose = held[INSTANCE_ID / %d];\n	rows = vec2(row_of(pose.x));\n	over = 0.0;\n	d.lit = vec4(pose.y);\n	mirrored = false;" % sides)
+	code = code.replace("crowd_gaze(TIME, seed, MODEL_MATRIX)", "0.0").replace("crowd_sky(MODEL_MATRIX[3].y, about)", "1.0")
 	for line in ["	ALPHA_ANTIALIASING_EDGE", "	ALPHA_TEXTURE_COORDINATE"]:
 		code = code.replace(line, "	//" + line)
 	# Nobody's own skin, hair or fading: person_far.gdshader adds those.

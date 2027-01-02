@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What the crowd does with its bodies, for build-crowd.py: a loop of bone
-matrices for every clip, worked out for each person's own arms and legs.
+matrices for every clip, and how they get from one to another, worked out for
+each person's own arms and legs (crowd_moves.py puts them in a row).
 
 Everything is in the game's axes: Y up, facing -Z, left is -X. The seat is at
 the origin and the feet are SEAT_TO_FLOOR below it.
@@ -19,12 +20,16 @@ ALL_BONES = BONES + PROPS
 FRAMES = 32
 SEAT_TO_FLOOR = 0.46
 SEAT = 0.105  # of the hips above the bench
+CLAPS = 9  # to a loop
 
 # In the order of the constants in crowd_common.gdshaderinc.
 CLIPS = ["sit_knees", "sit_lap", "sit_drink", "sit_folded", "sit_talk", "sit_phone", "sit_chin", "sit_back", "sit_ankle", "sit_film",
          "sit_clap", "sit_fist",
          "stand", "stand_folded", "stand_drink", "stand_hips", "stand_film",
          "cheer_arms", "cheer_fist", "cheer_clap", "cheer_yell", "cheer_point"]
+# Nobody's light is worked out in these: they borrow another's.
+LIT_AS = {"sit_gasp": "sit_chin", "sit_point": "sit_fist", "sit_face": "sit_chin", "sit_shift": "sit_knees", "sit_reach": "sit_lap",
+          "cheer_head": "cheer_yell", "stand_reach": "stand"}
 HOLDS = {"sit_drink": "cup", "stand_drink": "cup", "sit_phone": "phone", "sit_film": "phone", "stand_film": "phone"}
 
 
@@ -47,14 +52,6 @@ def bent_arm(shoulder, wrist, upper, lower, pole):
     along = (upper * upper - lower * lower + reach * reach) / (2 * reach)
     elbow = way * along + aside * math.sqrt(max(upper * upper - along * along, 0.0))
     return elbow, way * reach - elbow
-
-
-def bump(t, start, end, ease=0.07):
-    """0, then 1 from `start` to `end` (parts of the loop), then 0."""
-    def smooth(x):
-        x = max(0.0, min(1.0, x))
-        return x * x * (3 - 2 * x)
-    return smooth((t - start) / ease + 0.5) * (1.0 - smooth((t - end) / ease + 0.5))
 
 
 class Body:
@@ -132,9 +129,10 @@ class Body:
         return out
 
 
-def posed(body, clip, f, habit):
-    """One frame of a clip. `habit`: how this person differs from others, a
-    random.Random."""
+def posed(body, clip, f, habit, sip=0.0, show=0.0, beat=0.5):
+    """One frame of a clip. `habit`: how this person differs from others.
+    What they only do now and then: `sip`, 0-1, is a cup on its way to the
+    mouth, `show` a hand that's up while they talk, `beat` where it is."""
     share = f / FRAMES
     t = math.tau * share
     s, c, s2, c2, s3 = math.sin(t), math.cos(t), math.sin(2 * t), math.cos(2 * t), math.sin(3 * t)
@@ -147,17 +145,17 @@ def posed(body, clip, f, habit):
     breath = 0.7 * s2
 
     if standing:
-        hop = 0.03 * abs(s2) if clip == "cheer_arms" else 0.0
-        knee = 0.05 + hop * 2
-        pelvis = Vector((0.012 * s, -SEAT_TO_FLOOR + body.sole + body.thigh * 0.995 + body.calf * 0.995 + body.hip_below + hop - 0.004, -0.36))
+        knee = 0.05
+        pelvis = Vector((0.012 * s, -SEAT_TO_FLOOR + body.sole + body.thigh * 0.995 + body.calf * 0.995 + body.hip_below - 0.004, -0.36))
         for side, tag in both:
             aims["thigh" + tag] = way((0.07 + own["feet"] * 0.07, -1.0, -knee), side)
             aims["calf" + tag] = way((0.03, -1.0, knee), side)
-            aims["foot" + tag] = way((0.12 + 0.2 * own["feet"], -0.42 - hop * 6, -0.9), side)
+            aims["foot" + tag] = way((0.12 + 0.2 * own["feet"], -0.42, -0.9), side)
     else:
         pelvis = Vector((0.0, SEAT + body.hip_below, 0.02))
         drop = math.tan(math.asin(max(-0.5, min(0.6, (SEAT - (-SEAT_TO_FLOOR + body.sole + body.calf * 0.985)) / body.thigh))))
-        spread = {"sit_knees": 0.34, "sit_lap": 0.12, "sit_back": 0.3, "sit_phone": 0.2, "sit_folded": 0.24}.get(clip, 0.2) + own["knees"] * 0.14
+        spread = {"sit_knees": 0.34, "sit_lap": 0.12, "sit_back": 0.3, "sit_phone": 0.2, "sit_folded": 0.24,
+                  "sit_reach": 0.12, "sit_face": 0.12, "sit_point": 0.12, "sit_shift": 0.12}.get(clip, 0.2) + own["knees"] * 0.14
         for side, tag in both:
             out = 0.07 * own["tuck"] * side
             aims["thigh" + tag] = way((spread, -drop * 1.05, -1.0), side)
@@ -217,14 +215,11 @@ def posed(body, clip, f, habit):
             palms[tag] = (0.0, 0.1, 1.0)
 
     def drinking(base):
-        # A sip now and then; the rest of the time it's held where it was.
-        sip = bump(share, 0.62, 0.76)
         def place(world):
             return Vector(base(world) if callable(base) else base).lerp(mouth(world, 0.03, -0.045, 0.095), sip)
         wrists["_r"] = (place, (0.75, -0.8, 0.2))
         aims["hand_r"] = Vector((-0.45 - 0.35 * sip, 0.12 + 0.1 * sip, -0.9 + 0.75 * sip))
         palms["_r"] = (-0.9, 0.05 + 0.35 * sip, 0.25 * sip)
-        return sip
 
     look = (own["look"] * 4, 0.0, 0.0)
     if clip == "sit_knees":
@@ -237,15 +232,33 @@ def posed(body, clip, f, habit):
             wrists[tag] = (Vector((side * 0.045, knees[tag].y + 0.075 + 0.004 * s, knees[tag].z - 0.1 - 0.02 * own["lean"])), (side * 1.0, -0.35, 0.3))
             aims["hand" + tag] = way((-0.3, -0.8, -0.5), side)
             palms[tag] = way((-1.0, 0.1, 0.25), side)
-    elif clip == "sit_lap":
+    elif clip in ("sit_lap", "sit_reach", "sit_face", "sit_point", "sit_shift"):
         bends["pelvis"] = turn(-7.0)
         spine(9 + breath, 2.5 * s, own["tilt"] * 3)
         bends["neck_01"], bends["head"] = turn(3.0), turn(-4 + 2 * s2, 5 * s, 3 * c + own["tilt"] * 4)
         rest_hand("_l", 0.55 + 0.1 * own["lean"])
         rest_hand("_r", 0.68 - 0.1 * own["lean"])
+        if clip == "sit_reach":
+            # For what stands beside them on the bench.
+            spine(13, -5.0, -6.0)
+            wrists["_r"] = (Vector((body.wide + 0.16, 0.1, -0.03)), (0.6, -0.1, 0.8))
+            aims["hand_r"], palms["_r"] = Vector((-0.05, -0.55, -0.8)), (-1.0, 0.0, 0.0)
+        elif clip == "sit_face":
+            bends["head"] = turn(2.0, -4.0, -5.0)
+            wrists["_r"] = (lambda w: mouth(w, -0.02, -0.02, 0.1), (0.7, -1.0, -0.1))
+            aims["hand_r"], palms["_r"] = Vector((-0.45, 0.85, 0.25)), (-0.9, -0.1, 0.35)
+        elif clip == "sit_point":
+            spine(16, 9.0, 0.0)
+            del wrists["_r"]
+            arm("_r", (0.2, -0.28, -1.0), (0.02, 0.0, -1.0), (0.0, -0.03, -1.0), (-0.6, -0.8, 0.0))
+        elif clip == "sit_shift":
+            # Forward and on to one side, to sit down again more comfortably.
+            bends["pelvis"] = turn(7.0, 0.0, 3.0)
+            spine(21, -4.0, 5.0 if own["tilt"] > 0 else -5.0)
+            bends["neck_01"], bends["head"] = turn(-5.0), turn(-12.0, 3.0)
     elif clip in ("sit_drink",):
         bends["pelvis"] = turn(-4.0)
-        sip = drinking(thigh_at("_r", 0.72, 0.17 + 0.004 * s, 0.0))
+        drinking(thigh_at("_r", 0.72, 0.17 + 0.004 * s, 0.0))
         spine(14 - 10 * sip + breath, 3 * s, own["tilt"] * 3)
         bends["neck_01"], bends["head"] = turn(0.0), turn(-6 - 9 * sip + 2 * s2, 5 * s * (1 - sip), 2 * c)
         rest_hand("_l", 0.6)
@@ -257,10 +270,8 @@ def posed(body, clip, f, habit):
     elif clip == "sit_talk":
         bends["pelvis"] = turn(-3.0, 9.0)
         spine(12 + breath, 27 + 3 * s, 4.0)
-        bends["neck_01"], bends["head"] = turn(0.0, 12.0), turn(-3 + 4 * s3, 20 + 4 * s, 5 * c + 3)
+        bends["neck_01"], bends["head"] = turn(0.0, 12.0), turn(-3 + 3 * s2 + 5 * show * (beat - 0.5), 20 + 4 * s, 5 * c + 3)
         rest_hand("_l", 0.7)
-        beat = 0.5 + 0.5 * math.sin(5 * t)
-        show = bump(share, 0.15, 0.6, 0.12)
         base = thigh_at("_r", 0.55, 0.12)
         wrists["_r"] = (lambda w: base.lerp(Vector((0.1, pelvis.y + body.chest * 0.75 + 0.08 * beat, -0.34 - 0.05 * beat)), show), (0.9, -0.6, 0.3))
         aims["hand_r"] = Vector((-0.3, 0.35 * show - 0.2, -0.9))
@@ -317,34 +328,46 @@ def posed(body, clip, f, habit):
         else:
             rest_hand("_l", 0.6)
     elif clip in ("sit_clap", "cheer_clap"):
-        apart = 0.5 + 0.5 * math.cos(4 * t)
+        # Nine to a loop, no two quite as wide. One hand does most of it.
+        apart = (0.5 + 0.5 * math.cos(CLAPS * t)) * (0.8 + 0.2 * math.sin(2 * t + 1.0))
         high = own["high"] * 0.16 * standing
         bends["pelvis"] = turn(0.0 if standing else -2.0)
-        spine((2 if standing else 12) + 1.5 * math.cos(4 * t), 3 * s, 2 * c)
-        bends["neck_01"], bends["head"] = turn(-2.0), turn(-3 + 2 * math.cos(4 * t), 5 * s)
+        spine((2 if standing else 12) + 0.8 * s2, 2 * s, 2 * c)
+        bends["neck_01"], bends["head"] = turn(-2.0), turn(-3 + 1.5 * s2, 4 * s, 1.5 * c)
+        middle = Vector((0.025 * own["hand"], pelvis.y + body.chest + 0.05 + high + 0.01 * s, pelvis.z - (0.29 if standing else 0.34)))
         for side, tag in both:
-            wrists[tag] = (Vector((side * (0.03 + 0.11 * apart), pelvis.y + body.chest + 0.1 + high, pelvis.z - (0.3 if standing else 0.38))), (side * 0.9, -0.8, 0.1))
-            aims["hand" + tag], palms[tag] = way((-0.1 + 0.2 * apart, 0.75, -0.6), side), way((-1.0, 0.0, 0.05), side)
+            much = 1.0 if side > 0 else 0.35
+            wrists[tag] = (middle + Vector((side * (0.03 + 0.095 * apart * much), 0.025 * side + 0.02 * apart * much, 0.0)), (side * 0.9, -0.9, 0.15))
+            aims["hand" + tag], palms[tag] = way((-0.12 + 0.2 * apart * much, 0.55, -0.8), side), way((-1.0, 0.0, 0.05), side)
     elif clip == "sit_fist":
-        pump = math.sin(4 * t)
+        pump = (0.65 + 0.35 * s) * math.sin(4 * t)
         bends["pelvis"] = turn(0.0)
-        spine(8 + 2 * pump, -5 + 2 * s, -3.0)
-        bends["neck_01"], bends["head"] = turn(-3.0), turn(-7 + 3 * pump, 3 * s, 2 * c)
-        arm("_r", (0.42, 0.5 + 0.22 * pump, -0.5), (0.02, 0.97, -0.1 - 0.2 * pump), (0.0, 1.0, -0.15), (-0.5, 0.0, -0.8))
+        spine(8 + 1.2 * pump, -5 + 2 * s, -3.0)
+        bends["neck_01"], bends["head"] = turn(-3.0), turn(-7 + 1.5 * pump, 3 * s, 2 * c)
+        arm("_r", (0.42, 0.45 + 0.17 * pump, -0.5), (0.02, 0.97, -0.1 - 0.15 * pump), (0.0, 1.0, -0.15), (-0.5, 0.0, -0.8))
         rest_hand("_l", 0.7)
+    elif clip in ("sit_gasp", "cheer_head"):
+        # Both hands on their head: did you see that?
+        sits = not standing
+        bends["pelvis"] = turn(2.0 if sits else 0.0)
+        spine((15 if sits else 5) + breath, 3 * s, 2 * c)
+        bends["neck_01"], bends["head"] = turn(0.0), turn(-5 + 1.5 * s2, 4 * s, 2 * c)
+        for side, tag in both:
+            wrists[tag] = (lambda w, side=side: mouth(w, -0.105, 0.13 + 0.006 * s, side * 0.135), (side * 1.0, -0.25, -0.45))
+            aims["hand" + tag], palms[tag] = way((-0.8, 0.5, 0.3), side), way((-0.6, -0.8, 0.0), side)
     elif clip == "cheer_arms":
         bends["pelvis"] = turn(-2.0, 0.0, 2 * s)
         spine(-7 + 2 * s2, 6 * s, -3 * s)
         bends["neck_01"], bends["head"] = turn(-4.0), turn(-7 + 4 * s2, 6 * s)
         for side, tag in both:
-            pump = math.sin(2 * t + (0.8 if side > 0 else 0.0))
+            pump = 0.7 * math.sin(2 * t + (0.8 if side > 0 else 0.0)) + 0.3 * math.sin(5 * t + side)
             bends["clavicle" + tag] = turn(0.0, 0.0, 16.0 * side)
             arm(tag, (0.5 + own["high"] * 0.2 - 0.08 * pump, 0.75 + 0.16 * pump, -0.3), (0.16 + own["high"] * 0.1, 0.95, -0.25 + 0.24 * pump), None, (0.0, 0.1, -1.0))
     elif clip == "cheer_fist":
-        pump = math.sin(4 * t)
+        pump = (0.65 + 0.35 * s) * math.sin(4 * t)
         bends["pelvis"] = turn(0.0, 5.0)
-        spine(3 + 3 * pump, 10 + 3 * s, 4.0)
-        bends["neck_01"], bends["head"] = turn(-3.0, -5.0), turn(-5 + 3 * pump, -8 + 3 * s)
+        spine(3 + 1.5 * pump, 10 + 3 * s, 4.0)
+        bends["neck_01"], bends["head"] = turn(-3.0, -5.0), turn(-5 + 1.5 * pump, -8 + 3 * s)
         bends["clavicle_r"] = turn(0.0, 0.0, 14.0)
         arm("_r", (0.3, 0.8 + 0.2 * pump, -0.5), (0.0, 0.98, -0.1 - 0.25 * pump), (0.0, 1.0, -0.15), (-0.5, 0.0, -0.8))
         arm("_l", (0.3, -0.9, 0.0), (-0.1, -0.45 + 0.12 * pump, -0.85), None, (-1.0, 0.0, 0.0))
@@ -369,7 +392,7 @@ def posed(body, clip, f, habit):
         fold_arms()
     elif clip == "stand_drink":
         bends["pelvis"] = turn(0.0, 4.0, 3.0 + 0.7 * s)
-        sip = drinking(lambda w: w[3][1] + w[3][0] @ Vector((0.15, -0.14 + 0.01 * s, -0.27)))
+        drinking(lambda w: w[3][1] + w[3][0] @ Vector((0.15, -0.14 + 0.01 * s, -0.27)))
         spine(1 - 6 * sip + breath, 3 * s, -3.0)
         bends["neck_01"], bends["head"] = turn(3.0), turn(2 - 11 * sip, 5 * s * (1 - sip), 2 * c)
         if own["hand"] > 0:
@@ -386,7 +409,7 @@ def posed(body, clip, f, habit):
         for side, tag in both:
             wrists[tag] = (Vector((side * (body.wide + 0.115), pelvis.y + 0.045, pelvis.z - 0.07)), (side * 1.0, 0.0, 0.55))
             aims["hand" + tag], palms[tag] = way((-0.55, -0.6, -0.45), side), way((-1.0, 0.0, 0.35), side)
-    else:  # stand: hands in pockets, or just hanging
+    else:  # stand, stand_reach: hands in pockets, or just hanging
         bends["pelvis"] = turn(0.0, 0.0, 2.5 * own["tilt"] + 1.2 * s)
         spine(1 + breath, 3 * s, -2.5 * own["tilt"] - 1.2 * s)
         bends["neck_01"], bends["head"] = turn(5.0), turn(2 + 1.5 * s2, 5 * s, 2 * c)
@@ -396,6 +419,9 @@ def posed(body, clip, f, habit):
                 aims["hand" + tag], palms[tag] = way((-0.12, -0.95, -0.2), side), way((-1.0, 0.0, 0.3), side)
             else:
                 arm(tag, (0.17, -0.98, 0.03 + 0.02 * s), (0.04, -0.97, -0.22), None, (-1.0, 0.0, 0.0))
+        if clip == "stand_reach":
+            wrists["_r"] = (Vector((body.wide + 0.1, pelvis.y - 0.0, pelvis.z + 0.02)), (0.7, 0.0, 0.9))
+            aims["hand_r"], palms["_r"] = Vector((-0.1, -0.95, -0.25)), (-1.0, 0.0, 0.3)
     del look
     return body.rotations(aims, bends, pelvis, wrists, palms)
 
@@ -405,8 +431,3 @@ def habits(rng, girth):
     own = {k: rng.uniform(-1, 1) for k in ("knees", "tuck", "lean", "tilt", "look", "hand", "high", "feet")}
     own["feet"], own["high"], own["girth"] = abs(own["feet"]), abs(own["high"]), girth
     return own
-
-
-def motions(body, own):
-    """[clip, frame, bone, 3, 4]"""
-    return np.array([[body.skins(posed(body, clip, f, own), HOLDS.get(clip)) for f in range(FRAMES)] for clip in CLIPS], dtype=np.float32)
