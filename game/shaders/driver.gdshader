@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "include/person.gdshaderinc"
+#include "include/glance.gdshaderinc"
 
 instance uniform vec3 wheel_pivot = vec3(0.0);
 instance uniform vec3 head_pivot = vec3(0.0);
@@ -42,8 +43,9 @@ void vertex() {
 		vec3 hand = VERTEX - wheel_pivot;
 		VERTEX += (turn(hand, clamp(steer * 0.45, -0.75, 0.75)) - hand) * UV.y * UV.y;
 	} else if (part == 3) {
-		// Eyes on where the car is going, and never quite still.
-		float yaw = clamp(steer * 0.16, -0.5, 0.5) + 0.05 * sin(TIME * 0.9 + head_pivot.z * 40.0);
+		// Eyes on where the car is going, and a look about now and then, each
+		// in their own time: at a mirror, at whoever is alongside.
+		float yaw = clamp(steer * 0.16, -0.5, 0.5) + glance(TIME, dot(cloth, vec3(37.0, 11.0, 23.0)), 0.0, 0.3);
 		mat2 turned = mat2(vec2(cos(yaw), -sin(yaw)), vec2(sin(yaw), cos(yaw)));
 		VERTEX.xz = turned * (VERTEX.xz - head_pivot.xz) + head_pivot.xz;
 		NORMAL.xz = turned * NORMAL.xz;

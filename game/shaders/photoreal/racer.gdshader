@@ -19,6 +19,8 @@ uniform sampler2D weave : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 pivot;  // the bottom of the neck
 
+#include "res://shaders/include/glance.gdshaderinc"
+
 instance uniform float steer = 0.0;  // of the wheel, radians
 instance uniform vec2 sway = vec2(0.0);  // metres the head's thrown, aside and back
 // The left arm out of the window: x = how far, 0-1; y = who for, 0 right and
@@ -144,11 +146,10 @@ void vertex() {
 	TANGENT = normalize(mat3(skin) * TANGENT);
 	BINORMAL = normalize(mat3(skin) * BINORMAL);
 	if (head > 0.01) {
-		// Eyes on where the car is going, a look about now and then, and never
-		// quite still.
-		float clock = TIME + dot(helmet, vec3(37.0, 11.0, 23.0));
-		float glance = smoothstep(0.72, 0.9, sin(clock * 0.53)) * sin(clock * 0.21) * 0.4;
-		float yaw = clamp(steer * 0.2, -0.45, 0.45) + 0.04 * sin(clock * 0.9) + glance;
+		// Eyes on where the car is going, and a look about now and then: at a
+		// mirror, at whoever is alongside. Each in their own time.
+		float clock = dot(helmet, vec3(37.0, 11.0, 23.0)) + dot(suit, vec3(5.0, 19.0, 3.0));
+		float yaw = clamp(steer * 0.2, -0.45, 0.45) + glance(TIME, clock, 0.0, 0.4);
 		// And a look at whoever it's meant for.
 		float look = gesture.y < 1.0 ? mix(-0.5, 0.35, gesture.y) : 0.35 + 0.45 * clamp(gesture.y - 1.0, 0.0, 2.0);
 		yaw = mix(yaw, look, gesture.x) * head;

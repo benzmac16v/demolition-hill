@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The photoreal trial's crowd: whole people in one MultiMesh, moved by bones
 // kept in a texture (scripts/photoreal/build-crowd.py). UV2 packs four bone
-// numbers and COLOR their weights. INSTANCE_CUSTOM: rgb = the dye of a shirt
+// numbers and COLOR their weights. The bones are mixed as dual quaternions:
+// mixed as matrices, a shoulder, an elbow or a hip that turns far caves in. INSTANCE_CUSTOM: rgb = the dye of a shirt
 // or cap, with their row of the crowd's minds as red's whole part, a = who this
 // is (0-1).
 shader_type spatial;
@@ -13,20 +14,25 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_disabled, alpha_to_covera
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // rg = lean of the cloth, b = takes the dye, a = roughness.
 uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
-// Three texels a bone; a row a frame, move after move (crowd_moves.py).
+// Two texels a bone, its turn as a quaternion and then where that puts the
+// origin, with the size of its skin; a row a frame, move after move
+// (crowd_moves.py).
 uniform sampler2D motions : filter_linear, repeat_disable;
 // How much light gets to each corner in each clip: rows of 1024, clip by clip.
 uniform sampler2D shade_tex : filter_nearest, repeat_disable;
 uniform sampler2D weave : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float person = 0.0;
 uniform vec3 neck;
+// What their hair reflects, and a = 1 if the top of their head has any: the
+// scalp shows between the locks, and on a head of hair it isn't bare skin.
+uniform vec4 thatch = vec4(0.0);
 // Metres to pull the skin in, for a shadow that mustn't fall on its owner.
 uniform float slimmer = 0.0;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 // How many rows one person's moves take.
 uniform float moves = 1.0;
 
-const float BONES = 22.0;
+const float BONES = 28.0;
 // How many people lie side by side in the motions.
 const float ABREAST = 6.0;
 const int NECK = 4;
@@ -38,6 +44,8 @@ varying float open_sky;
 varying flat float flipped;
 // 1 where hair is a beard or a moustache.
 varying float whiskers;
+// 1 on skin that hair grows out of.
+varying float scalp;
 
 mat3 turned_by(vec3 angles) {
 	vec3 s = sin(angles);
@@ -52,22 +60,61 @@ float row_of(float row) {
 	return floor(person / ABREAST) * moves + row + 0.5;
 }
 
-mat4 bone_at(int bone, float row, vec2 texel) {
-	float x = (mod(person, ABREAST) * BONES + float(bone)) * 3.0 + 0.5;
-	vec4 a = textureLod(motions, vec2(x, row) * texel, 0.0);
-	vec4 b = textureLod(motions, vec2(x + 1.0, row) * texel, 0.0);
-	vec4 c = textureLod(motions, vec2(x + 2.0, row) * texel, 0.0);
-	return transpose(mat4(a, b, c, vec4(0.0, 0.0, 0.0, 1.0)));
+struct Bone {
+	vec4 turn;
+	// xyz, and w = how big its skin is: a cup nobody holds is nothing.
+	vec4 place;
+};
+
+vec3 spun(vec4 q, vec3 v) {
+	return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }
 
-// `over`: how far from the first row's move to the second's. They're alike
-// wherever both count (CrowdMind), or limbs would shrink on the way.
-mat4 pose_of(int bone, vec2 rows, float over, vec2 texel) {
+vec4 times(vec4 a, vec4 b) {
+	return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
+}
+
+Bone bone_at(int bone, float row, vec2 texel) {
+	float x = (mod(person, ABREAST) * BONES + float(bone)) * 2.0 + 0.5;
+	Bone made;
+	made.turn = textureLod(motions, vec2(x, row) * texel, 0.0);
+	made.place = textureLod(motions, vec2(x + 1.0, row) * texel, 0.0);
+	return made;
+}
+
+// `over`: how far from the first row's move to the second's. Quaternions mix
+// without a limb getting shorter on the way, as matrices did.
+Bone pose_of(int bone, vec2 rows, float over, vec2 texel) {
+	Bone made;
 	if (over <= 0.0) {
-		return bone_at(bone, rows.x, texel);
+		made = bone_at(bone, rows.x, texel);
+	} else {
+		made = bone_at(bone, rows.y, texel);
+		if (over < 1.0) {
+			Bone was = bone_at(bone, rows.x, texel);
+			// The same turn, written the other way round.
+			made.turn *= dot(was.turn, made.turn) < 0.0 ? -1.0 : 1.0;
+			made.turn = mix(was.turn, made.turn, over);
+			made.place = mix(was.place, made.place, over);
+		}
 	}
-	mat4 next = bone_at(bone, rows.y, texel);
-	return over >= 1.0 ? next : bone_at(bone, rows.x, texel) * (1.0 - over) + next * over;
+	made.turn = normalize(made.turn);
+	return made;
+}
+
+// Where a bone takes a point of the body as it was modelled.
+vec3 put(Bone bone, vec3 point) {
+	return spun(bone.turn, point) + bone.place.xyz;
+}
+
+// One bone's share of a corner, as a dual quaternion: `real` the turn, `dual`
+// half the place times it. `real` starts at nothing and the first share
+// decides which way round the rest are written.
+void take(Bone bone, float share, inout vec4 real, inout vec4 dual, inout float size) {
+	vec4 turn = dot(bone.turn, real) < 0.0 ? -bone.turn : bone.turn;
+	real += turn * share;
+	dual += times(vec4(bone.place.xyz, 0.0), turn) * (0.5 * share);
+	size += bone.place.w * share;
 }
 
 float shade_of(int corner, float clip) {
@@ -94,6 +141,9 @@ void vertex() {
 	VERTEX += CUSTOM0.yzw * on_feet;
 	vec3 on_face = VERTEX - neck;
 	whiskers = smoothstep(-0.07, -0.095, on_face.z) * smoothstep(0.125, 0.105, on_face.y);
+	// Above a line from the forehead back over the ears to the nape.
+	float hairline = 0.086 - 0.8 * on_face.z;
+	scalp = thatch.a * smoothstep(hairline, hairline + 0.028, on_face.y);
 	vec2 packed = floor(UV2 * 1024.0);
 	ivec4 bones = ivec4(int(mod(packed.x, 32.0)), int(packed.x / 32.0), int(mod(packed.y, 32.0)), int(packed.y / 32.0));
 	vec4 weights = COLOR / max(dot(COLOR, vec4(1.0)), 0.001);
@@ -102,41 +152,50 @@ void vertex() {
 		// Fourteen faces for five hundred people: long and round ones, heavy
 		// and narrow jaws.
 		vec3 face_at = VERTEX - neck;
-		float jaw = (pick(seed, 52.0) - 0.5) * 0.2 * smoothstep(0.17, 0.05, face_at.y);
-		face_at *= vec3(1.0 + (pick(seed, 51.0) - 0.5) * 0.11 + jaw, 1.0 + (pick(seed, 53.0) - 0.5) * 0.09, 1.0 + (pick(seed, 54.0) - 0.5) * 0.1);
+		// No more than faces differ: much more and they're swollen or pinched.
+		float jaw = (pick(seed, 52.0) - 0.5) * 0.1 * smoothstep(0.17, 0.05, face_at.y);
+		face_at *= vec3(1.0 + (pick(seed, 51.0) - 0.5) * 0.07 + jaw, 1.0 + (pick(seed, 53.0) - 0.5) * 0.06, 1.0 + (pick(seed, 54.0) - 0.5) * 0.07);
 		VERTEX = mix(VERTEX, neck + face_at, on_head);
 	}
-	mat4 skin = pose_of(bones.x, rows, over, texel) * weights.x;
+	vec4 real = vec4(0.0);
+	vec4 dual = vec4(0.0);
+	float size = 0.0;
+	take(pose_of(bones.x, rows, over, texel), weights.x, real, dual, size);
 	float head = bones.x == HEAD ? weights.x : (bones.x == NECK ? weights.x * 0.4 : 0.0);
 	if (weights.y > 0.01) {
-		skin += pose_of(bones.y, rows, over, texel) * weights.y;
+		take(pose_of(bones.y, rows, over, texel), weights.y, real, dual, size);
 		head += bones.y == HEAD ? weights.y : (bones.y == NECK ? weights.y * 0.4 : 0.0);
 	}
 	if (weights.z > 0.01) {
-		skin += pose_of(bones.z, rows, over, texel) * weights.z;
+		take(pose_of(bones.z, rows, over, texel), weights.z, real, dual, size);
 	}
 	if (weights.w > 0.01) {
-		skin += pose_of(bones.w, rows, over, texel) * weights.w;
+		take(pose_of(bones.w, rows, over, texel), weights.w, real, dual, size);
 	}
-	VERTEX = (skin * vec4(VERTEX, 1.0)).xyz;
-	NORMAL = normalize(mat3(skin) * NORMAL);
-	TANGENT = normalize(mat3(skin) * TANGENT);
-	BINORMAL = normalize(mat3(skin) * BINORMAL);
+	float whole = max(length(real), 0.0001);
+	real /= whole;
+	dual /= whole;
+	VERTEX = spun(real, VERTEX) * size + 2.0 * times(dual, vec4(-real.xyz, real.w)).xyz;
+	NORMAL = spun(real, NORMAL);
+	TANGENT = spun(real, TANGENT);
+	BINORMAL = spun(real, BINORMAL);
 	float yaw = crowd_gaze(TIME, seed, MODEL_MATRIX) * watching(d) * (about ? 0.4 : 1.0);
 	yaw = mirrored ? -yaw : yaw;
+	float nod = crowd_nod(TIME, seed) * watching(d);
 	if (head > 0.01) {
 		// Most heads follow the cars, and nobody holds theirs quite straight.
-		vec3 angles = vec3((pick(seed, 61.0) - 0.5) * 0.16, yaw * 0.72, (pick(seed, 62.0) - 0.5) * 0.2) * head;
-		vec3 pivot = (pose_of(NECK, rows, over, texel) * vec4(neck, 1.0)).xyz;
+		// A head that turns tips a little the same way.
+		vec3 angles = vec3((pick(seed, 61.0) - 0.5) * 0.16 + nod, yaw * 0.72, (pick(seed, 62.0) - 0.5) * 0.2 + yaw * 0.1) * head;
+		vec3 pivot = put(pose_of(NECK, rows, over, texel), neck);
 		mat3 turned = turned_by(angles);
 		VERTEX = turned * (VERTEX - pivot) + pivot;
 		NORMAL = turned * NORMAL;
 		TANGENT = turned * TANGENT;
 		BINORMAL = turned * BINORMAL;
 	}
-	// Shoulders go some of the way with the head, hands and hips stay.
-	vec3 hips = (pose_of(0, rows, over, texel) * vec4(neck - vec3(0.0, 0.55, 0.0), 1.0)).xyz;
-	mat3 twisted = turned_by(vec3(0.0, yaw * 0.28 * smoothstep(0.05, 0.45, VERTEX.y - hips.y), 0.0));
+	// Shoulders go some of the way with a head that turns far, hands and hips stay.
+	vec3 hips = put(pose_of(0, rows, over, texel), neck - vec3(0.0, 0.55, 0.0));
+	mat3 twisted = turned_by(vec3(0.0, yaw * 0.28 * smoothstep(0.15, 0.7, abs(yaw)) * smoothstep(0.05, 0.45, VERTEX.y - hips.y), 0.0));
 	VERTEX = twisted * (VERTEX - hips) + hips;
 	NORMAL = twisted * NORMAL;
 	TANGENT = twisted * TANGENT;
@@ -186,6 +245,8 @@ void fragment() {
 		vec3 about = textureLod(albedo_tex, UV, 5.0).rgb;
 		albedo *= clamp(pow(albedo / max(about, vec3(0.004)), vec3(0.35)), 0.74, 1.16);
 		albedo = skin_of(albedo, who.a);
+		// Under hair the skin is in its shade and thick with roots.
+		albedo = mix(albedo, mix(albedo * 0.35, hair_of(thatch.rgb, who.a), 0.7), scalp);
 		// The darkest skins would have no shape left in the shade.
 		albedo *= mix(1.5, 1.0, smoothstep(0.01, 0.1, dot(albedo, vec3(0.3, 0.6, 0.1))));
 		// Never one even tone; oily here, dry there.
@@ -217,7 +278,9 @@ void fragment() {
 		BACKLIGHT = albedo * 0.16;
 	} else if (UV.x > 0.75 && UV.x < 0.875 && UV.y < 0.375) {
 		// In the shade of lids and brows; on their own they'd shine out.
-		albedo *= vec3(0.5, 0.47, 0.45);
+		// Nor as blue or green as they're painted: at this size a bright eye
+		// is a doll's.
+		albedo = mix(vec3(dot(albedo, vec3(0.3, 0.6, 0.1))), albedo, 0.6) * vec3(0.42, 0.39, 0.37);
 	}
 	ALBEDO = albedo;
 	ROUGHNESS = rough;

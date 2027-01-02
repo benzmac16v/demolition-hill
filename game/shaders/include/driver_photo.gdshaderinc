@@ -32,6 +32,8 @@ instance uniform vec4 arm_away = vec4(0.0);  // the left arm is out of the windo
 instance uniform float hatted = 0.0;  // 1 hides the hair a hat covers, 2 their own under longer hair
 #endif
 
+#include "res://shaders/include/glance.gdshaderinc"
+
 const float ARM_FROM = 0.06;  // as in build-window-arm.py
 const vec3 COLUMN = vec3(0.0, 0.42, 0.9075);  // as in car_interior.gdshader
 
@@ -49,8 +51,9 @@ void vertex() {
 		vec3 hand = VERTEX - wheel_pivot;
 		VERTEX += (turn(hand, clamp(steer * 0.45, -0.75, 0.75)) - hand) * COLOR.g * COLOR.g;
 	}
-	// Eyes on where the car is going, and never quite still.
-	float yaw = (clamp(steer * 0.16, -0.5, 0.5) + 0.05 * sin(TIME * 0.9 + head_pivot.z * 40.0)) * head;
+	// Eyes on where the car is going, and a look about now and then, each
+	// in their own time: at a mirror, at whoever is alongside.
+	float yaw = (clamp(steer * 0.16, -0.5, 0.5) + glance(TIME, dot(cloth, vec3(37.0, 11.0, 23.0)), 0.0, 0.3)) * head;
 	mat2 turned = mat2(vec2(cos(yaw), -sin(yaw)), vec2(sin(yaw), cos(yaw)));
 	VERTEX.xz = turned * (VERTEX.xz - head_pivot.xz) + head_pivot.xz;
 	NORMAL.xz = turned * NORMAL.xz;

@@ -3,6 +3,7 @@
 // it in a texture, a row for everybody, so the same person does the same near
 // (person.gdshader) and as a flat picture far off (person_far.gdshader).
 #include "res://shaders/include/person.gdshaderinc"
+#include "res://shaders/include/glance.gdshaderinc"
 
 // The clips, in scripts/photoreal/crowd_poses.py's order.
 const float SIT_KNEES = 0.0;
@@ -116,9 +117,15 @@ float crowd_gaze(float time, float seed, mat4 model) {
 	vec3 at = mix(dh_watched.xyz, dh_watched_late.xyz, pick(seed, 15.0));
 	vec3 toward = transpose(mat3(model)) * (at - model[3].xyz);
 	float cars = clamp(atan(toward.x, -toward.z), -1.3, 1.3) * mix(0.45, 0.95, pick(seed, 16.0));
-	float idle = 0.26 * sin(time * 0.31 + seed * 41.0) + 0.2 * sin(time * mix(0.13, 0.37, pick(seed, 17.0)) + seed * 70.0);
+	// Of their own accord they look about, now here and now there.
+	float idle = glance(time, seed, 0.0, 0.55);
 	// One in five is busy with something else.
 	return mix(idle, cars + idle * 0.3, min(dh_watched.w, 1.0) * step(0.2, pick(seed, 14.0)));
+}
+
+// And up or down, radians: less.
+float crowd_nod(float time, float seed) {
+	return glance(time, seed, 3.0, 0.1);
 }
 
 // How much light gets in to a row: it comes from the open front, so it goes

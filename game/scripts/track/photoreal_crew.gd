@@ -18,7 +18,6 @@ const PUT_IN := {
 	"varying float open_sky;": "// Where a point is before the bones move it.\nvarying vec3 at_rest;\n",
 	"void vertex() {": "#include \"%s\"\n\n" % DRESS,
 	"\t//POSED": "\tat_rest = VERTEX;\n\tVERTEX += NORMAL * padding(VERTEX);\n",
-	"\tVERTEX -= NORMAL * slimmer;": "\tVERTEX = shifted(VERTEX, seed, TIME);\n",
 	"\tALBEDO = albedo;": "\tfloat dressed = 0.0;\n\tdress(albedo, dressed, at_rest, who.a, (face && UV.x < 0.5) || hair || hat || (trousers && outfit != 2), texture(macro_noise, at_rest.xy * 1.7 + at_rest.z + who.a * 5.0).r);\n",
 	"\tAO = open_sky;": "\tROUGHNESS = mix(ROUGHNESS, 0.9, dressed);\n\tSPECULAR = mix(SPECULAR, 0.15, dressed);\n\tBACKLIGHT *= 1.0 - dressed;\n",
 }

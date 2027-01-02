@@ -32,20 +32,27 @@ func _load_motions() -> void:
 		_joints.append(joints)
 
 
-## A bone in a row of someone's moves, as the card reads it between two rows.
+## A bone in a row of someone's moves, as the card reads it between two rows:
+## a quaternion and then a place (crowd_poses.py's Body.packed).
 func _bone(person: int, bone: int, row: float) -> Transform3D:
-	var x := (person % PhotorealCrowd.ABREAST * _bones + bone) * 3
+	var x := (person % PhotorealCrowd.ABREAST * _bones + bone) * 2
 	var top := person / PhotorealCrowd.ABREAST * _rows
 	var first := int(row)
-	var rows: Array[Color] = []
-	for i in 3:
+	var dots: Array[Color] = []
+	for i in 2:
 		var a := _motions.get_pixel(x + i, top + first)
-		rows.append(a if row == first else a.lerp(_motions.get_pixel(x + i, top + first + 1), row - first))
-	return Transform3D(Vector3(rows[0].r, rows[1].r, rows[2].r), Vector3(rows[0].g, rows[1].g, rows[2].g), Vector3(rows[0].b, rows[1].b, rows[2].b), Vector3(rows[0].a, rows[1].a, rows[2].a))
+		dots.append(a if row == first else a.lerp(_motions.get_pixel(x + i, top + first + 1), row - first))
+	return Transform3D(Basis(Quaternion(dots[0].r, dots[0].g, dots[0].b, dots[0].a).normalized()), Vector3(dots[1].r, dots[1].g, dots[1].b))
 
 
+## Two of them mixed as person.gdshader's pose_of does.
 static func _mixed(a: Transform3D, b: Transform3D, share: float) -> Transform3D:
-	return Transform3D(a.basis.x.lerp(b.basis.x, share), a.basis.y.lerp(b.basis.y, share), a.basis.z.lerp(b.basis.z, share), a.origin.lerp(b.origin, share))
+	var from := a.basis.get_rotation_quaternion()
+	var to := b.basis.get_rotation_quaternion()
+	if from.dot(to) < 0.0:
+		to = -to
+	var turn := Quaternion(lerpf(from.x, to.x, share), lerpf(from.y, to.y, share), lerpf(from.z, to.z, share), lerpf(from.w, to.w, share)).normalized()
+	return Transform3D(Basis(turn), a.origin.lerp(b.origin, share))
 
 
 ## Which row a move is at, as through() in crowd_common.gdshaderinc.

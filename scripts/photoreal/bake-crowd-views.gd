@@ -115,7 +115,7 @@ static func _posed(code: String, shown: String, poses: int, sides: int) -> Strin
 	code = code.replace("render_mode ", "render_mode unshaded, ").replace(", alpha_to_coverage", "")
 	code = code.replace("uniform float person = 0.0;", "uniform float person = 0.0;\nuniform vec2 held[%d];" % poses)
 	code = code.replace("	//POSED", "	vec2 pose = held[INSTANCE_ID / %d];\n	rows = vec2(row_of(pose.x));\n	over = 0.0;\n	d.lit = vec4(pose.y);\n	mirrored = false;" % sides)
-	code = code.replace("crowd_gaze(TIME, seed, MODEL_MATRIX)", "0.0").replace("crowd_sky(MODEL_MATRIX[3].y, about)", "1.0")
+	code = code.replace("crowd_gaze(TIME, seed, MODEL_MATRIX)", "0.0").replace("crowd_nod(TIME, seed)", "0.0").replace("crowd_sky(MODEL_MATRIX[3].y, about)", "1.0")
 	for line in ["	ALPHA_ANTIALIASING_EDGE", "	ALPHA_TEXTURE_COORDINATE"]:
 		code = code.replace(line, "	//" + line)
 	# Nobody's own skin, hair or fading: person_far.gdshader adds those.

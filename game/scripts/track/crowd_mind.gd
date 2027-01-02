@@ -25,8 +25,9 @@ const ON_THEIR_FEET := [["stand", 0.34], ["cheer_clap", 0.28], ["cheer_arms", 0.
 const GESTURES := {"sit_drink": ["sip"], "stand_drink": ["sip_up"], "sit_talk": ["show"], "sit_lap": ["point", "face", "shift", "shift"]}
 ## Seconds someone sits or stands one way before anything.
 const STAYS := [7.0, 21.0]
-## Seconds to go from any moment of a loop to its first frame, which is never far off.
-const SETTLES := 0.35
+## Seconds to go from any moment of a loop to its first frame: no further off
+## than their weight on the other foot.
+const SETTLES := 0.6
 ## Seconds ahead of time a move has to be in the texture.
 const AHEAD := 0.06
 ## Everyone is looked at once in so many frames.

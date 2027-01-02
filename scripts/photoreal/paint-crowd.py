@@ -229,6 +229,8 @@ def trousers(recipe, size, box, waist, seed, ankle):
 
 # Prints that only read the right way round on someone the game mirrors: the
 # layout has the left of a shirt on the left.
+# Styles of crowd_hair.py that leave the top of the head bare.
+BALD = ("fringe",)
 LETTERED = ("number", "wings", "bars")
 
 
@@ -597,7 +599,9 @@ def main():
             (out / f"person_{number}.glb.import").write_text(MESH_IMPORT)
         crowd = crowds.setdefault(info.get("season") or "summer", {"people": []})
         crowd.update({k: info[k] for k in ("bones", "moves", "clips")})
-        crowd["people"].append({**{k: info[k] for k in ("neck", "woman", "joints")}, "number": number, "cloth": info["cloth"]["kind"], "lettered": info["cloth"].get("print") in LETTERED, "hat": info["pictures"].get(str(HAT), {}).get("hat") or ""})
+        crowd["people"].append({**{k: info[k] for k in ("neck", "woman", "joints")}, "number": number, "cloth": info["cloth"]["kind"], "lettered": info["cloth"].get("print") in LETTERED, "hat": info["pictures"].get(str(HAT), {}).get("hat") or "",
+                                # What the hair reflects, for the scalp under it; none for a bald head.
+                                "thatch": list(info["tone"]) if info.get("hair") and info["hair"] not in BALD else []})
     for season, crowd in crowds.items():
         (out / f"crowd_{season}.json").write_text(json.dumps(crowd))
 
