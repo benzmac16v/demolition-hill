@@ -44,6 +44,14 @@ Vector2 DHTrackPath::locate(const Vector3& position, double hint) const {
     return Vector2(static_cast<real_t>(s.along), static_cast<real_t>(s.lateral));
 }
 
+PackedVector3Array DHTrackPath::get_sags() const {
+    PackedVector3Array sags;
+    for (const track::Sag& s : path_.sags()) {
+        sags.push_back(Vector3(static_cast<real_t>(s.along), static_cast<real_t>(s.angle), static_cast<real_t>(s.lift)));
+    }
+    return sags;
+}
+
 double DHTrackPath::clearance(const Vector3& position, double along) const {
     track::Spot other;
     return path_.other_stretch(position.x, position.z, along, other);
@@ -57,6 +65,8 @@ void DHTrackPath::_bind_methods() {
     ClassDB::bind_method(D_METHOD("normal", "along", "lateral"), &DHTrackPath::normal);
     ClassDB::bind_method(D_METHOD("curvature", "along"), &DHTrackPath::curvature);
     ClassDB::bind_method(D_METHOD("bank", "along"), &DHTrackPath::bank);
+    ClassDB::bind_method(D_METHOD("lift", "along"), &DHTrackPath::lift);
+    ClassDB::bind_method(D_METHOD("get_sags"), &DHTrackPath::get_sags);
     ClassDB::bind_method(D_METHOD("locate", "position", "hint"), &DHTrackPath::locate, DEFVAL(-1.0));
     ClassDB::bind_method(D_METHOD("clearance", "position", "along"), &DHTrackPath::clearance);
     ClassDB::bind_method(D_METHOD("encloses", "position"), &DHTrackPath::encloses);

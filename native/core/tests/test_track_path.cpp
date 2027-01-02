@@ -29,6 +29,24 @@ TrackPath banked_oval() {
     return path;
 }
 
+// A loop with a wiggle in each half: a left turn, `gap` metres of straight and
+// a right turn. The halves are alike, so it closes.
+TrackPath esses(double gap, double bank = 0.25) {
+    const double r = 40.0;
+    const std::vector<PathSegment> half{{60.0, 0.0}, {(kPi + 0.8) * r, 1 / r}, {gap, 0.0}, {0.8 * r, -1 / r}};
+    std::vector<PathSegment> lap = half;
+    lap.insert(lap.end(), half.begin(), half.end());
+    TrackPath path;
+    REQUIRE(path.set({0.0, 0.0}, 0.0, lap, 24.0, bank));
+    return path;
+}
+
+// The height the banking alone gives on the road.
+double banked(const TrackPath& path, double along, double lateral) {
+    const double lean = path.bank(along);
+    return std::tan(std::fabs(lean)) * (path.half_width() + (lean > 0.0 ? lateral : -lateral));
+}
+
 }  // namespace
 
 TEST_SUITE("track path") {
@@ -151,5 +169,69 @@ TEST_SUITE("track path") {
         CHECK(path.distance_to_turn(40.0) == doctest::Approx(60.0));
         CHECK(path.distance_to_turn(150.0) == doctest::Approx(0.0));
         CHECK(path.distance_to_turn(-10.0) == doctest::Approx(0.0));
+    }
+
+    TEST_CASE("the dip between opposite banked turns 18 m apart is rounded off") {
+        const TrackPath path = esses(18.0);
+        const double step = 1.0;  // the banking's samples are about a metre apart
+        double tightest = 0.0;
+
+        for (const double lateral : {-12.0, 0.0, 12.0}) {
+            for (double d = 0.0; d < path.lap(); d += 0.25) {
+                const double bend = path.height(d - step, lateral) - 2.0 * path.height(d, lateral) +
+                                    path.height(d + step, lateral);
+                tightest = std::max(tightest, bend / (step * step));
+            }
+        }
+
+        REQUIRE(path.sags().size() == 2);
+        CHECK(path.sags()[0].angle > 0.25);
+        CHECK(tightest < 1.0 / 40.0 + 0.005);  // 40 m, against a kink before
+    }
+
+    TEST_CASE("rounding a dip raises its bottom and nothing else") {
+        const TrackPath path = esses(18.0);
+        REQUIRE_FALSE(path.sags().empty());
+        const Sag sag = path.sags().front();
+        double worst = 0.0;
+
+        for (double d = 0.0; d < path.lap(); d += 0.5) {
+            const bool clear = std::all_of(path.sags().begin(), path.sags().end(), [&](const Sag& one) {
+                return std::fabs(std::remainder(d - one.along, path.lap())) >= one.reach;
+            });
+            if (clear) {
+                worst = std::max(worst, std::fabs(path.height(d, 5.0) - banked(path, d, 5.0)));
+            }
+        }
+
+        CHECK(worst < 1e-12);
+        CHECK(sag.reach < 10.0);
+        CHECK(path.height(sag.along, 0.0) == doctest::Approx(sag.lift));
+    }
+
+    TEST_CASE("the grass comes down from a rounded dip on both sides") {
+        const TrackPath path = esses(18.0);
+        REQUIRE_FALSE(path.sags().empty());
+        const Sag sag = path.sags().front();
+
+        for (const double side : {-1.0, 1.0}) {
+            CHECK(path.height(sag.along, side * 13.0) == doctest::Approx(sag.lift));
+            CHECK(path.height(sag.along, side * 13.9) == doctest::Approx(sag.lift - 0.3));
+            CHECK(path.height(sag.along, side * 30.0) == doctest::Approx(0.0));
+        }
+    }
+
+    TEST_CASE("gentle changes of banking are left exactly as they were") {
+        for (const TrackPath& path : {esses(30.0), esses(60.0), esses(18.0, 0.1)}) {
+            double worst = 0.0;
+            for (double d = 0.0; d < path.lap(); d += 0.5) {
+                for (const double lateral : {-12.0, 0.0, 12.0}) {
+                    worst = std::max(worst, std::fabs(path.height(d, lateral) - banked(path, d, lateral)));
+                }
+            }
+
+            CHECK(path.sags().empty());
+            CHECK(worst < 1e-12);
+        }
     }
 }

@@ -23,10 +23,20 @@ struct Point {
     double z = 0.0;
 };
 
+// A dip where the banking changed sides too quickly, and was rounded off.
+struct Sag {
+    double along = 0.0;  // m along the lap, at the bottom
+    double angle = 0.0;  // rad the road's slope turned through there
+    double lift = 0.0;   // m the bottom was raised
+    double reach = 0.0;  // m either side that were raised
+};
+
 // The shape of a closed circuit, seen from above (x right, z toward the
 // viewer, y up), built from straights and arcs so every question has an
 // exact answer. It may cross itself. Turns can be banked: the surface rises
-// from the inside edge to the outside one, easing in and out.
+// from the inside edge to the outside one, easing in and out. Banked turns of
+// opposite hand close together would leave a V between them; one too sharp to
+// drive over is rounded off (see Sag).
 class TrackPath {
 public:
     // The county-fair oval.
@@ -60,6 +70,9 @@ public:
     // Height of the surface. Level outside the wall, then a grass bank down
     // to the ground.
     double height(double along, double lateral) const;
+    // How much of that is a dip's rounding.
+    double lift(double along) const;
+    const std::vector<Sag>& sags() const { return sags_; }
 
     // Metres to the next arc, 0 when in one.
     double distance_to_turn(double along) const;
@@ -82,12 +95,14 @@ private:
     // Nearest spot on one piece, and its distance from (x, z).
     static double nearest_on(const Piece& piece, double x, double z, Spot& spot);
     void build_banking(double bank);
+    void build_sags();
     void build_outline();
 
     std::vector<Piece> pieces_;
     double lap_ = 0.0;
     double half_width_ = 9.0;
     std::vector<double> bank_;     // one sample a metre or so
+    std::vector<Sag> sags_;
     std::vector<Point> outline_;  // the centreline as a polygon
 };
 

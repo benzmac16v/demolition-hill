@@ -421,17 +421,19 @@ func _build_banking(body: StaticBody3D) -> void:
 	for i in steps:
 		var d0 := lap_length() * i / steps
 		var d1 := lap_length() * (i + 1) / steps
-		if absf(path.bank(d0)) < 1e-4 and absf(path.bank(d1)) < 1e-4:
+		var raised := path.lift(d0) > 0.0 or path.lift(d1) > 0.0  # a rounded dip
+		if not raised and absf(path.bank(d0)) < 1e-4 and absf(path.bank(d1)) < 1e-4:
 			continue
 		for k in across.size() - 1:
 			_add_quad(faces, d0, d1, across[k], across[k + 1])
 		# The high side: a level footing for the wall, then down to the ground.
+		# A rounded dip has lifted the low side off the ground too.
 		var side := signf(path.bank(d0) + path.bank(d1))
 		var bank := PackedVector3Array()
 		for strip in [[half, half + 1.4], [half + 1.4, half + reach]]:
-			if side > 0.0:
+			if side > 0.0 or raised:
 				_add_quad(bank, d0, d1, strip[0], strip[1])
-			else:
+			if side <= 0.0 or raised:
 				_add_quad(bank, d0, d1, -strip[1], -strip[0])
 		faces.append_array(bank)
 		for vertex in bank:
