@@ -7,11 +7,17 @@ usage: scripts/rust-licenses.py > THIRD-PARTY-RUST.txt
 import json
 import os
 import pathlib
+import shutil
 import subprocess
+import sys
 
 LINK = pathlib.Path(__file__).resolve().parent.parent / "native" / "link"
 CARGO = pathlib.Path(os.environ.get("CARGO_HOME", pathlib.Path.home() / ".cargo")) / "bin" / "cargo"
+if not CARGO.exists():  # rustup from a package manager
+    CARGO = shutil.which("cargo")
 TARGETS = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu"]
+if sys.platform == "darwin":  # the Mac download is built there, by itself
+    TARGETS = ["aarch64-apple-darwin"]
 
 
 def cargo(*args):

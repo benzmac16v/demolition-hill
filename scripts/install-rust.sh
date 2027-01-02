@@ -5,7 +5,14 @@
 set -euo pipefail
 
 RUST_VERSION="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$(dirname "$0")/../native/link/rust-toolchain.toml")"
-BASE="https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu"
+HOST=x86_64-unknown-linux-gnu
+EXTRA=(--target x86_64-pc-windows-gnu)
+if [[ $(uname -s) == Darwin ]]; then
+    HOST=aarch64-apple-darwin
+    EXTRA=(--target "$HOST")  # Windows builds are made on Linux
+fi
+BASE="https://static.rust-lang.org/rustup/dist/$HOST"
+command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }  # macOS
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 
 if ! command -v rustup >/dev/null; then
@@ -17,4 +24,4 @@ if ! command -v rustup >/dev/null; then
     chmod +x "$work/rustup-init"
     "$work/rustup-init" -y -q --no-modify-path --profile minimal --default-toolchain "$RUST_VERSION" >&2
 fi
-rustup -q toolchain install "$RUST_VERSION" --profile minimal --target x86_64-pc-windows-gnu >&2
+rustup -q toolchain install "$RUST_VERSION" --profile minimal "${EXTRA[@]}" >&2
