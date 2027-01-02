@@ -15,7 +15,8 @@
 # usage: scripts/net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]
 # EVENT (king, race, demo, monster), LAYOUT (oval, figure, road), PAVING (dirt, paved,
 # snow), BOTS and CAR (a body style's number, 0 is the sedan) in the environment
-# pick another round than the plain hill.
+# pick another round than the plain hill. With BOTS, a bot may win the hill
+# before the client gets there; that run doesn't ask the client to board.
 set -euo pipefail
 
 GODOT=${1:?usage: net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]}
@@ -43,11 +44,16 @@ for side in host client; do
 done
 
 net_args=(--net-lag="$LAG" --net-loss="$LOSS")
+# Where the rig starts, for both sides. From the usual place the chasing bot
+# starts up the ramp just as the truck turns into the first bend, and ends up
+# at the deck's outer edge or beside it: a slow computer then never boards.
+# From here it boards on the straight, down the middle.
+round_args=(--head-start=0.1 --truck-start=10)
 host_args=()
 [[ ${INTERNET:-} == 1 ]] && host_args+=(--internet)
 env "$HOME_VARIABLE=$WORK/host" "$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots="${BOTS:-0}" \
     --contest="$EVENT" --layout="${LAYOUT:-oval}" --paving="${PAVING:-dirt}" \
-    --autostart=2 --seed=11 --head-start=0.1 --restart-after=25 --report-after=96 ${host_args[@]+"${host_args[@]}"} "${net_args[@]}" > "$WORK/host.log" 2>&1 &
+    --autostart=2 --seed=11 "${round_args[@]}" --restart-after=25 --report-after=96 ${host_args[@]+"${host_args[@]}"} "${net_args[@]}" > "$WORK/host.log" 2>&1 &
 host_pid=$!
 sleep 3
 target="${HOST_ADDRESS:-127.0.0.1}:$PORT"
@@ -59,7 +65,7 @@ if [[ ${INTERNET:-} == 1 ]]; then
     done
     [[ -n $target ]] || { echo "no code from the lobby"; kill "$host_pid"; exit 1; }
 fi
-env "$HOME_VARIABLE=$WORK/client" "$GODOT" --headless --path "$ROOT/game" -- --join="$target" --autopilot=chase --head-start=0.1 \
+env "$HOME_VARIABLE=$WORK/client" "$GODOT" --headless --path "$ROOT/game" -- --join="$target" --autopilot=chase "${round_args[@]}" \
     --report-after=90 "${net_args[@]}" > "$WORK/client.log" 2>&1 || true
 wait "$host_pid" || true
 
@@ -71,9 +77,10 @@ fi
 echo "host:   $host"
 echo "client: $client"
 
-python3 - "$host" "$client" "$MAX_ERROR" <<'PY'
+python3 - "$host" "$client" "$MAX_ERROR" "${BOTS:-0}" <<'PY'
 import json, sys
 host, client, max_error = json.loads(sys.argv[1]), json.loads(sys.argv[2]), float(sys.argv[3])
+bots = int(sys.argv[4])
 checks = {
     "host is HOST": host["mode"] == "HOST",
     "measured in the second round": host["round"] == 2 and client["round"] == 2,
@@ -89,7 +96,13 @@ checks = {
     f"mean prediction error <= {max_error} m": client["mean_correction_m"] <= max_error,
 }
 if host["contest"] == "King of the hill":
-    checks["client boarded the trailer"] = client["boardings"] >= 1
+    # A crowd queues for the ramp, and once somebody has won, the host counts
+    # no more rides.
+    beaten = bots > 0 and host["finished"] and host["winner"] not in (-1, client["player_id"])
+    if client["boardings"] == 0 and beaten:
+        print(f"SKIP client boarded the trailer: car {host['winner']} had won the round")
+    else:
+        checks["client boarded the trailer"] = client["boardings"] >= 1
 else:
     # Junk cars come after those who drive, and have no place.
     junk = sum(1 for health in host["health"] if health[4] == 0) if host["contest"] == "Monster truck freestyle" else 0

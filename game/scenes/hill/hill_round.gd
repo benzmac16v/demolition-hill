@@ -252,8 +252,19 @@ func _set_up_arcade(seed_value: int) -> void:
 			racer.id = i
 
 
+## Test hook: --truck-start=METRES round the lap in place of `usual`. It
+## decides where on the straights the chasing cars catch the rig.
+static func truck_start_from(args: PackedStringArray, usual: float) -> float:
+	for arg in args:
+		var value := arg.get_slice("=", 1)
+		if arg.begins_with("--truck-start=") and value.is_valid_float():
+			return clampf(float(value), 0.0, 200.0)
+	return usual
+
+
 ## The truck and trailer, and somebody to drive them.
 func _spawn_rig(rng: RandomNumberGenerator) -> void:
+	truck_start_distance = truck_start_from(OS.get_cmdline_user_args(), truck_start_distance)
 	rig = TruckRig.spawn(self, _track.transform_at(truck_start_distance))
 	if _track.paving == RaceTrack.Paving.SNOW:
 		ChristmasDressing.dress_truck(rig.truck)
