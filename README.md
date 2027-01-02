@@ -12,7 +12,8 @@ classic last-car-running demo derby too.
 [the project plan](docs/PROJECT_PLAN.md) and the open
 [assumptions](docs/ASSUMPTIONS.md).
 
-**Platforms:** Linux and Windows, with Steam Deck as a first-class target.
+**Platforms:** Linux and Windows, with Steam Deck as a first-class target. There
+is an experimental version for Macs with Apple silicon.
 
 ## Playing
 
@@ -99,6 +100,31 @@ needs the same version. If you started the game from Steam it asks you to quit
 after the update and start it from Steam again: Steam can't stream a copy that
 the game starts itself, or give it your controller layout.
 
+### On a Mac
+
+Needs an Apple silicon Mac (M1 or newer) with macOS 13 or newer.
+
+1. Unzip the download and drag **Demo Hill** to your Applications folder.
+2. Open it. macOS says it can't check the app, because we don't pay for an
+   Apple developer account. Press **Done**, not **Move to Trash**.
+3. Open **System Settings → Privacy & Security**, scroll down to the line about
+   Demo Hill, press **Open Anyway** and confirm. On macOS 14 and older you can
+   instead right-click the app and choose **Open**, then **Open** again.
+
+You only do this once per version. If macOS still refuses, type this in the
+Terminal app and open the game again:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Demo Hill.app"
+```
+
+The game starts on Medium quality. Lower **Render scale** if it isn't smooth
+(a Mac's fullscreen has a lot of pixels), or try High on a faster Mac. There's no
+ray tracing. macOS may ask whether the game may find devices on your network:
+allow it, or games nearby won't show up. Steer with W/A/S/D rather than the
+arrow keys: macOS uses Ctrl with an arrow itself. **Cmd+Q** quits. New versions
+don't install themselves on a Mac: the button in the menu opens the download page.
+
 ## Building
 
 Requirements: CMake ≥ 3.25, Ninja, a C++17 compiler, Rust, Git LFS, and Godot
@@ -128,6 +154,8 @@ scripts/run-tests.sh godot   # the GDScript tests, side by side
 Windows DLLs cross-compile from Linux with MinGW-w64:
 `cmake --preset windows-cross-debug && cmake --build --preset windows-cross-debug`.
 
+macOS builds need a Mac: see [docs/MAC.md](docs/MAC.md).
+
 Release builds (`linux-release`) link libstdc++ statically so they run on
 SteamOS and older distros. On Fedora this needs `libstdc++-static`.
 
@@ -142,6 +170,13 @@ publishes them on the GitHub releases page. Players then see an **Update and
 restart** button in the menu. A version like `0.6.0-beta.1` only goes to players
 who chose betas in Settings. `BUILD_ONLY=1` stops before publishing, leaving
 the zips in `dist/`.
+
+GitHub builds the Mac download once the version's tag is pushed. This waits for
+it (about half an hour) and adds it to the release:
+
+```bash
+git push --follow-tags && scripts/release-macos.sh 0.2.1
+```
 
 ### Network test
 
