@@ -135,6 +135,37 @@ func test_drift_over_a_wrap_moves_the_texture_by_no_jump() -> void:
 	assert_true(worst < 0.02, "a step of %f texture widths" % worst)
 
 
+func test_skyline_hides_a_low_lamp_behind_a_tree_and_not_a_high_one() -> void:
+	var trees: Array[Vector3] = [Vector3(100.0, 0.0, 0.0)]
+	var view := PhotoSky.skyline(trees, Vector3(0.0, 2.0, 0.0))
+
+	var low := PhotoSky.clear_of(view, Vector3(400.0, 6.0, 0.0))
+	var high := PhotoSky.clear_of(view, Vector3(400.0, 60.0, 0.0))
+	var aside := PhotoSky.clear_of(view, Vector3(0.0, 6.0, 400.0))
+
+	assert_true(not low and high and aside, "low %s, high %s, aside %s" % [low, high, aside])
+
+
+func test_skyline_leaves_a_lamp_in_front_of_a_tree_in_sight() -> void:
+	var trees: Array[Vector3] = [Vector3(300.0, 0.0, 0.0)]
+	var view := PhotoSky.skyline(trees, Vector3(0.0, 2.0, 0.0))
+
+	assert_true(PhotoSky.clear_of(view, Vector3(200.0, 6.0, 0.0)), "hidden by a tree behind it")
+
+
+func test_farm_lamps_mostly_show_past_the_woods() -> void:
+	var land := _land()
+	land._woods(false)
+	var views := PhotoSky.eyes(land).map(func(eye: Vector3) -> Dictionary: return PhotoSky.skyline(land.planted, eye))
+
+	var seen := 0
+	var found := PhotoSky.farm_lamps(land, 1.0)
+	for lamp: Array in found:
+		seen += int(views.any(func(view: Dictionary) -> bool: return PhotoSky.clear_of(view, lamp[0])))
+
+	assert_true(seen > found.size() * 0.7, "%d of %d lamps show" % [seen, found.size()])
+
+
 func test_drift_node_gives_reflections_the_clouds_only_now_and_then() -> void:
 	var sky := ShaderMaterial.new()
 	PhotoSky.dress(sky, DAY, CLEAR, Vector3.UP)

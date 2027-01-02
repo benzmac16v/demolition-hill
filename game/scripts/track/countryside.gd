@@ -41,6 +41,15 @@ var _keep_clear: Array[Rect2] = []
 var _far_trees := {}  # the scanned ones of each sector, for deepen()
 
 
+## The middle of the fairground, and how far it goes from there in x and z.
+func middle() -> Vector3:
+	return _middle
+
+
+func reach() -> Vector2:
+	return _reach
+
+
 ## `plenty` is for graphics cards that can take twice the trees.
 func build(track: RaceTrack, look: Dictionary, snowy: bool, plenty: bool) -> void:
 	name = "Countryside"

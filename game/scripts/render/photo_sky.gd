@@ -54,6 +54,15 @@ const MORE_TREES := 5200
 ## white of paper by day: it has to carry over the dark.
 const FARMS := 56
 const LAMP := 14.0
+## How high over the ground the lowest hang, metres.
+const LOWEST_LAMP := 6.0
+## Places tried for each farm.
+const FARM_TRIES := 24
+## How high a driver looks from, and what a far tree hides: its height and half
+## its width.
+const EYE := 2.0
+const TREE_TALL := 10.0
+const TREE_HALF := 4.5
 
 
 ## How fast the wind (PhotoPlume.WIND, which carries the dust) takes each layer
@@ -171,10 +180,14 @@ static func wood_at(flat: Vector2) -> float:
 	return smoothstep(0.54, 0.62, broad + (ragged - 0.5) * 0.3)
 
 
-## Lamps of farms on the hills of `land`: a few together, here and there.
+## Lamps of farms on the hills of `land`: a few together, here and there, where
+## they can be seen past its woods from the fairground.
 static func farm_lamps(land: Countryside, brightness: float) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 47
+	var views: Array[Dictionary] = []
+	for eye: Vector3 in eyes(land):
+		views.append(skyline(land.planted, eye))
 	var found := []
 	for farm in FARMS:
 		# In the open and up a hill: in a wood, or behind the trees by the
@@ -182,11 +195,14 @@ static func farm_lamps(land: Countryside, brightness: float) -> Array:
 		var turn := 0.0
 		var out := 0.0
 		var best := -INF
-		for attempt in 6:
+		for attempt in FARM_TRIES:
 			var a := rng.randf_range(-0.5, 0.5) * TAU / FARMS + TAU * farm / FARMS
 			var far := rng.randf_range(240.0, 850.0)
 			var there := land.ground_at(a, far)
 			var seen := there.y / (far + 150.0) - wood_at(Vector2(there.x, there.z))
+			for view: Dictionary in views:
+				if clear_of(view, there + Vector3.UP * LOWEST_LAMP) and above_land(land, view.eye, a, far):
+					seen += 1.0
 			if seen > best:
 				best = seen
 				turn = a
@@ -196,8 +212,60 @@ static func farm_lamps(land: Countryside, brightness: float) -> Array:
 		for lamp in 1 + int(rng.randf() * rng.randf() * 5.0):
 			var at := land.ground_at(turn + rng.randf_range(-14.0, 14.0) / out, out + rng.randf_range(-16.0, 16.0))
 			var shines := colour * LAMP * rng.randf_range(0.2, 1.0) * (1.6 if lamp == 0 else 1.0)
-			found.append([at + Vector3.UP * rng.randf_range(6.0, 12.0), shines])
+			found.append([at + Vector3.UP * rng.randf_range(LOWEST_LAMP, LOWEST_LAMP + 6.0), shines])
 	return found
+
+
+## Where drivers look from, more or less: four places about the fairground.
+static func eyes(land: Countryside) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for aside: Vector2 in [Vector2(0.4, 0.0), Vector2(-0.4, 0.0), Vector2(0.0, 0.4), Vector2(0.0, -0.4)]:
+		var at := land.middle() + Vector3(aside.x * land.reach().x, EYE, aside.y * land.reach().y)
+		found.append(at)
+	return found
+
+
+## What the trees rooted at `trees` hide from `eye`: by degree round, the
+## [distance, slope up to its top] of each.
+static func skyline(trees: Array[Vector3], eye: Vector3) -> Dictionary:
+	var round_by := []
+	round_by.resize(360)
+	for i in 360:
+		round_by[i] = []
+	for tree: Vector3 in trees:
+		var to := tree - eye
+		var far := Vector2(to.x, to.z).length()
+		if far < TREE_HALF:
+			continue
+		var middle := rad_to_deg(atan2(to.z, to.x))
+		var half := rad_to_deg(asin(TREE_HALF / far))
+		var top := [far, (to.y + TREE_TALL) / far]
+		for degree in range(floori(middle - half), ceili(middle + half)):
+			(round_by[posmod(degree, 360)] as Array).append(top)
+	return {"eye": eye, "round_by": round_by}
+
+
+## Whether `at` shows over the nearer trees of a skyline().
+static func clear_of(view: Dictionary, at: Vector3) -> bool:
+	var to: Vector3 = at - view.eye
+	var far := Vector2(to.x, to.z).length()
+	var up := to.y / far
+	for tree: Array in view.round_by[posmod(floori(rad_to_deg(atan2(to.z, to.x))), 360)]:
+		if tree[0] < far - TREE_HALF and tree[1] >= up:
+			return false
+	return true
+
+
+## Whether no rise of the ground itself stands before the farm `out` metres
+## toward `turn`.
+static func above_land(land: Countryside, eye: Vector3, turn: float, out: float) -> bool:
+	var farm := land.ground_at(turn, out) + Vector3.UP * LOWEST_LAMP - eye
+	var up := farm.y / Vector2(farm.x, farm.z).length()
+	for step in range(3, 10):
+		var between := land.ground_at(turn, out * step / 10.0) - eye
+		if between.y / Vector2(between.x, between.z).length() >= up:
+			return false
+	return true
 
 
 ## farm_lamps() as one thing to draw.
