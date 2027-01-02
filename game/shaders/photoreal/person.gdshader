@@ -36,6 +36,8 @@ varying flat vec4 who;
 // How much light gets to them, by where they sit and what's in its way.
 varying float open_sky;
 varying flat float flipped;
+// 1 where hair is a beard or a moustache.
+varying float whiskers;
 
 mat3 turned_by(vec3 angles) {
 	vec3 s = sin(angles);
@@ -90,6 +92,8 @@ void vertex() {
 	float on_feet = mix(mix(upright.x, upright.y, d.far_on.x), mix(upright.z, upright.w, d.far_on.y), over);
 	// Cloth hangs differently on someone who's up.
 	VERTEX += CUSTOM0.yzw * on_feet;
+	vec3 on_face = VERTEX - neck;
+	whiskers = smoothstep(-0.07, -0.095, on_face.z) * smoothstep(0.125, 0.105, on_face.y);
 	vec2 packed = floor(UV2 * 1024.0);
 	ivec4 bones = ivec4(int(mod(packed.x, 32.0)), int(packed.x / 32.0), int(mod(packed.y, 32.0)), int(packed.y / 32.0));
 	vec4 weights = COLOR / max(dot(COLOR, vec4(1.0)), 0.001);
@@ -176,10 +180,11 @@ void fragment() {
 	float shine = 0.3;
 	BACKLIGHT = vec3(0.0);
 	if (face) {
-		// Brows, lips, stubble and creases, stronger than they were painted:
-		// in the shade of the roof there's little else to tell a face by.
+		// Brows, lips, stubble and creases, a little stronger than they were
+		// painted: in the shade of the roof there's little else to tell a face
+		// by. Much stronger and it's a skull by lamplight.
 		vec3 about = textureLod(albedo_tex, UV, 5.0).rgb;
-		albedo *= clamp(pow(albedo / max(about, vec3(0.004)), vec3(0.7)), 0.58, 1.35);
+		albedo *= clamp(pow(albedo / max(about, vec3(0.004)), vec3(0.35)), 0.74, 1.16);
 		albedo = skin_of(albedo, who.a);
 		// The darkest skins would have no shape left in the shade.
 		albedo *= mix(1.5, 1.0, smoothstep(0.01, 0.1, dot(albedo, vec3(0.3, 0.6, 0.1))));
@@ -194,6 +199,10 @@ void fragment() {
 		shine = 0.35;
 	} else if (hair) {
 		albedo = hair_of(albedo, who.a);
+		// A grey moustache on a shaded face shone like teeth: it's never
+		// brighter than this, and lets the lip through.
+		float pale = dot(albedo, vec3(0.3, 0.55, 0.15));
+		albedo *= mix(1.0, min(0.8, 0.13 / max(pale, 0.001)), whiskers);
 		BACKLIGHT = albedo * 0.25;
 		rough = 0.5 + patchy * 0.25;
 	} else if (cloth) {
@@ -203,6 +212,9 @@ void fragment() {
 		float woven = texture(weave, UV * 44.0).g;
 		albedo *= mix(0.72, 1.08, pick(who.a, 5.0)) * (0.84 + 0.32 * broad) * mix(1.0, 0.7 + woven * 0.6, 0.6);
 		shine = mix(0.35, 0.12, smoothstep(0.6, 0.9, detail.a));
+		// Under the lamps in the roof the far side of every fold was black,
+		// like spilt oil: cloth is thin, and the cloth across from it is lit.
+		BACKLIGHT = albedo * 0.16;
 	} else if (UV.x > 0.75 && UV.x < 0.875 && UV.y < 0.375) {
 		// In the shade of lids and brows; on their own they'd shine out.
 		albedo *= vec3(0.5, 0.47, 0.45);
@@ -213,7 +225,7 @@ void fragment() {
 	AO = open_sky;
 	AO_LIGHT_AFFECT = 0.55;
 	NORMAL_MAP = vec3(detail.rg, 1.0);
-	NORMAL_MAP_DEPTH = cloth ? 1.4 : (hair ? 0.0 : 0.8);
+	NORMAL_MAP_DEPTH = cloth ? 0.95 : (hair ? 0.0 : 0.8);
 	// Strands thin out in the mipmaps; keep the head covered far off.
 	vec2 size = vec2(textureSize(albedo_tex, 0));
 	vec2 step_x = dFdx(UV) * size;
