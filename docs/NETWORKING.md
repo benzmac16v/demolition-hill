@@ -117,6 +117,15 @@ first, so a busy track costs about 3 kB/s for each client at most. When
 somebody joins the round everything dug so far is told again. Clients don't dig:
 they drive on the host's ground, and refuse news that doesn't add up.
 
+**Parts** that came off cars (host → each client, looked at every 0.1 s): u8 4,
+u8 round, u32 host tick, then bodies as in a snapshot, 28 bytes each, at most 32.
+Their extra bytes say which part it is: u8 car, u8 piece, u8 bits (1 at rest, 2
+only scenery now, 4 the car still lacks it). A part that has come to rest is
+told of once, reliably, and all of them again when somebody joins. Of those on
+the move each client gets the 8 nearest to its car, unreliably: 2.4 kB/s at
+most, and nothing while they lie still. Clients refuse a message with a part
+that's off the track, that the car hasn't got or that's faster than any car.
+
 The host decides everything. Clients fly the things themselves from where
 they started, and put their own car through the effects without waiting for
 snapshots. Crates are placed from the track alone, so they need no packets.
@@ -159,6 +168,11 @@ about 70 kbit/s.
   mostly holding still on a moving body, and prediction there fights the
   host, so we don't predict it. It switches back to prediction three
   snapshots after you leave the deck.
+- **Parts on the track** (`DroppedParts`) come off your copy of a car on their
+  own, and are in nobody's way until the host has said where they are. Then
+  they're led there and are solid for your car alone, which pushes them at
+  once; the host's copy does the same a moment later, and its word settles it.
+  If it never comes, the part goes back to where the host has it.
 - **Damage** is only simulated on the host. Clients get the zone health
   bytes every third of a second and each impact as an event, so dents,
   smoke and handling effects match.

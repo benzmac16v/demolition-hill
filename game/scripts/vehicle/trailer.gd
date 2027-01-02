@@ -26,6 +26,7 @@ func _ready() -> void:
 	# Holding the brake on the deck keeps a car put even when the rig stops,
 	# rather than engaging reverse and backing it down the ramp.
 	set_meta("dh_no_reverse", true)
+	wheel_collision_mask &= ~(DroppedParts.LAYER | DroppedParts.STANDING)
 	_build_deck()
 	_build_ramp()
 	_build_tongue()

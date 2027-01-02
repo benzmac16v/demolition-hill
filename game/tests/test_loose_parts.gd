@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Bumpers, mirrors and tailpipes working loose, hoods and trunk lids
 # popping open: hanging or flapping as their zone wears, breaking off as
-# debris that wheels roll through.
+# debris (test_dropped_parts.gd has what it does to cars).
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -85,7 +85,7 @@ func test_wrecked_front_drops_the_bumper_as_debris() -> void:
 	var bumpers := _debris("DebrisFrontBumper")
 	assert_true(not (car.get_node("Details/FrontBumper") as Node3D).visible, "dropped bumper still on the car")
 	assert_true(bumpers.size() == 1, "expected one bumper on the track, got %d" % bumpers.size())
-	assert_true(bumpers.size() == 1 and bumpers[0].collision_layer == LooseParts.DEBRIS_LAYER, "debris is on the wrong layer")
+	assert_true(bumpers.size() == 1 and bumpers[0].mass > 15.0 and bumpers[0].mass < 30.0, "a steel bumper doesn't weigh what it should")
 	car.free()
 	_free_debris()
 
@@ -103,15 +103,6 @@ func test_big_hit_knocks_a_hanging_bumper_off() -> void:
 	assert_true(_loose(car).piece_state("FrontBumper") == LooseParts.State.GONE, "hanging bumper survived a big hit")
 	car.free()
 	_free_debris()
-
-
-func test_wheels_roll_through_debris() -> void:
-	# Arrange / Act
-	var car := _wreck()
-
-	# Assert
-	assert_true(car.wheel_collision_mask & LooseParts.DEBRIS_LAYER == 0, "wheel raycasts hit debris")
-	car.free()
 
 
 func test_sedan_hood_and_trunk_are_cut_from_the_body() -> void:

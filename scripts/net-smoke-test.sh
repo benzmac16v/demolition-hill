@@ -85,6 +85,14 @@ if host["contest"] == "King of the hill":
     checks["client boarded the trailer"] = client["boardings"] >= 1
 else:
     checks["client knows everyone's place"] = sorted(client["order"]) == list(range(client["cars"]))
+# The host reports last: what was hit meanwhile has moved on.
+here, there = client["parts"], host["parts"]
+both = [part for part in here if part in there]
+if both:
+    apart = [sum((a - b) ** 2 for a, b in zip(here[part], there[part])) ** 0.5 for part in both]
+    near = sum(distance < 0.3 for distance in apart)
+    print(f"{near} of {len(both)} parts on the track within 0.3 m ({len(here)} here, {len(there)} there)")
+    checks["most parts lie where the host has them"] = near >= 0.7 * len(both)
 for name, ok in checks.items():
     print(("PASS " if ok else "FAIL ") + name)
 sys.exit(0 if all(checks.values()) else 1)

@@ -60,6 +60,15 @@ const RUTS_AT_ONCE := 3
 const RUT_BYTES := 300  # that no other piece is added to
 const EXTRAS := 6  # spare bytes a body has in a snapshot
 const RPM_STEP := 40.0
+## Host: where the parts lie that came off cars (DroppedParts). Every one that
+## has come to rest goes out once; of those on the move each player gets the
+## nearest, 28 bytes each: at most 2.4 kB/s, and nothing while all lie still.
+const EVENT_PARTS := 4
+const PARTS_EVERY := 12  # physics ticks
+const PARTS_MOVING := 8
+const PARTS_SETTLED := 16
+## Parts can be this far (m) past what there is of the track.
+const PARTS_BEYOND := 40.0
 const RESET_REPEATS := 6
 const RESET_COOLDOWN_MS := 2000
 
@@ -112,6 +121,7 @@ var _last_reset := {}            # car id -> msec
 var _ready_peers := {}           # peers that have sent input (round loaded)
 var _loading_peers := {}         # peer -> {percent, heard (ms), moved (ms)}
 var _waiting_since := 0.0
+var _parts: DroppedParts
 
 
 func setup(round_ref: Node) -> void:
@@ -125,6 +135,11 @@ func setup(round_ref: Node) -> void:
 	_waiting_since = _heard_ms
 	if round_node.ruts() != null:
 		round_node.ruts().ground.set_ruts_from_host(not _is_host())
+	_parts = DroppedParts.beside(round_node)
+	_parts.cars = round_node.cars
+	_parts.bounds = (round_node.get_node("Track") as RaceTrack).bounds().grow(PARTS_BEYOND)
+	if not _is_host():
+		_parts.own_car = round_node.player
 	if _is_host():
 		for i in round_node.cars.size():
 			round_node.cars[i].impacted.connect(_on_host_impact.bind(i))
@@ -196,6 +211,8 @@ func _physics_process(_delta: float) -> void:
 			_send_snapshots()
 		if tick % RUTS_EVERY == 0:
 			_send_ruts()
+		if tick % PARTS_EVERY == PARTS_EVERY / 2:
+			_send_parts()
 	else:
 		# Not as the packet arrives: between physics steps a body's node still
 		# has the transform from before the last step, and correcting from that
@@ -292,6 +309,30 @@ func _send_ruts() -> void:
 		sent += packet.size()
 		if sent >= RUT_BYTES:
 			return
+
+
+func _send_parts() -> void:
+	var peers := _round_peers().filter(func(peer: int) -> bool: return _ready_peers.has(peer))
+	if peers.is_empty():
+		return
+	var settled := _parts_packet(_parts.take_settled(PARTS_SETTLED))
+	for peer: int in peers:
+		if not settled.is_empty():
+			Net.send_packet(peer, Net.Kind.EVENT, settled, true)
+		for i in round_node.car_specs.size():
+			if round_node.car_specs[i].kind == "human" and round_node.car_specs[i].peer == peer:
+				var moving := _parts_packet(_parts.moving_near(round_node.cars[i].global_position, PARTS_MOVING))
+				if not moving.is_empty():
+					Net.send_packet(peer, Net.Kind.EVENT, moving)
+
+
+func _parts_packet(parts: Array[DroppedParts.Part]) -> PackedByteArray:
+	var news := _parts.tell(parts, tick)
+	if news.is_empty():
+		return news
+	var packet := PackedByteArray([EVENT_PARTS, round_node.round_id])
+	packet.append_array(news)
+	return packet
 
 
 ## Connected players with a car in this round. Others wait in the lobby.
@@ -392,6 +433,8 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 		_ready_peers[from_peer] = true
 		if round_node.ruts() != null:
 			round_node.ruts().ground.tell_ruts_anew()
+		if _parts != null:
+			_parts.tell_anew()
 	for i in round_node.cars.size():
 		var driver: Node = round_node.cars[i].get_node_or_null("NetInputDriver")
 		if driver == null or driver.peer != from_peer:
@@ -764,6 +807,9 @@ func _client_receive_event(data: PackedByteArray) -> void:
 	if data.size() > 2 and data[0] == EVENT_RUTS and data[1] == round_node.round_id:
 		if round_node.ruts() != null:
 			round_node.ruts().ground.hear_ruts(data.slice(2))
+		return
+	if data.size() > 2 and data[0] == EVENT_PARTS and data[1] == round_node.round_id:
+		_parts.hear(data.slice(2))
 		return
 	if data.size() != 3 + 8 * 4 or data[0] != EVENT_IMPACT or data[1] != round_node.round_id:
 		return
