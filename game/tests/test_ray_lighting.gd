@@ -269,3 +269,17 @@ func test_parts_fewer_rays_need_less_than_twice_the_work_of_one_run() -> void:
 
 	# Assert
 	assert_true(groups < 430 * 180 * 2, "%d groups" % groups)
+
+
+func test_measure_of_bent_mesh_agrees_with_the_engine() -> void:
+	# Arrange
+	var bent := ArrayMesh.new()
+	bent.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, BoxMesh.new().get_mesh_arrays())
+	var info := RenderingServer.mesh_get_surface(bent.get_rid(), 0)
+
+	# Act
+	var measure := RayScene.measure_of(bent, 0)
+
+	# Assert
+	assert_true(measure.y == 24, "a box has 24 corners, not %d" % measure.y)
+	assert_true(info.is_empty() or measure == Vector2i(info.format, info.vertex_count), "%s against %s" % [measure, info.get("vertex_count")])

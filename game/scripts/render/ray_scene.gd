@@ -423,18 +423,27 @@ func _shape_of(mesh: Mesh, surface: int, material: Material) -> Shape:
 	return shape
 
 
+## A surface's format and number of corners. An ArrayMesh knows them itself. Asking
+## the engine for its surface fetches every corner back from the card, and the
+## processor and the card then wait for each other: 3 ms for each bent panel.
+static func measure_of(mesh: Mesh, surface: int) -> Vector2i:
+	if mesh is ArrayMesh:
+		return Vector2i((mesh as ArrayMesh).surface_get_format(surface), (mesh as ArrayMesh).surface_get_array_len(surface))
+	var info := RenderingServer.mesh_get_surface(mesh.get_rid(), surface)
+	return Vector2i(info.format, info.vertex_count)
+
+
 ## (Re)builds a shape from the mesh the engine is drawing right now.
 func _shape_up(shape: Shape) -> bool:
-	var mesh := shape.mesh.get_rid()
-	var info := RenderingServer.mesh_get_surface(mesh, shape.surface)
-	if info.format & RenderingServer.ARRAY_FLAG_COMPRESS_ATTRIBUTES or info.format & RenderingServer.ARRAY_FLAG_USE_2D_VERTICES:
+	var measure := measure_of(shape.mesh, shape.surface)
+	if measure.x & RenderingServer.ARRAY_FLAG_COMPRESS_ATTRIBUTES or measure.x & RenderingServer.ARRAY_FLAG_USE_2D_VERTICES:
 		return false  # none of ours are
-	shape.vertices = RenderingServer.mesh_surface_get_vertex_buffer_rd_rid(mesh, shape.surface)
-	shape.corner_count = info.vertex_count
+	shape.vertices = RenderingServer.mesh_surface_get_vertex_buffer_rd_rid(shape.mesh.get_rid(), shape.surface)
+	shape.corner_count = measure.y
 	var geometry := RDAccelerationStructureGeometry.new()
 	geometry.flags = RenderingDevice.ACCELERATION_STRUCTURE_GEOMETRY_OPAQUE_BIT
 	geometry.vertex_buffer = shape.vertices
-	geometry.vertex_count = info.vertex_count
+	geometry.vertex_count = shape.corner_count
 	geometry.vertex_stride = 12
 	geometry.vertex_format = RenderingDevice.DATA_FORMAT_R32G32B32_SFLOAT
 	geometry.index_buffer = shape.indices
