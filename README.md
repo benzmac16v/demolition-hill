@@ -21,7 +21,8 @@ classic last-car-running demo derby too.
   internet with no VPN, open port or account. On the same network, games also
   show up in a list, and the address in the lobby works too.
   Up to 16 players; bots fill the empty slots.
-- The host picks the **event** (king of the hill, race, demo derby or arcade race), the
+- The host picks the **event** (king of the hill, race, demo derby,
+  arcade race or monster truck freestyle), the
   **track** (oval, figure 8, road course or one of four long ones) and its
   **surface** (dirt, paved or snow). Turns are banked: steepest on the paved
   oval, gentlest on the road course. Snow is the Christmas fair: packed snow
@@ -56,7 +57,12 @@ classic last-car-running demo derby too.
   wrenches, cherry bombs, spare tires, tow hooks and more to use on the others.
 - **Demo derby:** everyone in a walled arena, and the last car running wins.
   Go a minute without a hit and you're out, so no hiding. Reset only tips a
-  car back on its wheels. The last three standing score 3, 2, 1.
+  car back on its wheels. The last three standing score 3, 2, 1. The host can
+  let **monster trucks** in (off to begin with).
+- **Monster truck freestyle:** two minutes in the arena with two dirt ramps and
+  rows of junk cars. Points for time in the air, metal crushed, wheelies and
+  saves. Whoever didn't pick a truck is given one. The rear axle steers too:
+  Z / X or D-pad left / right, and V or D-pad down puts it on automatic.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |

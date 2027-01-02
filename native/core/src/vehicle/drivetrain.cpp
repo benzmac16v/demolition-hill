@@ -64,6 +64,8 @@ DriverInput sanitize(const DriverInput& input) {
     out.throttle = clamp_finite(input.throttle, 0.0, 1.0);
     out.brake = clamp_finite(input.brake, 0.0, 1.0);
     out.steer = clamp_finite(input.steer, -1.0, 1.0);
+    out.rear_steer = clamp_finite(input.rear_steer, -1.0, 1.0);
+    out.auto_rear_steer = input.auto_rear_steer;
     out.handbrake = input.handbrake;
     out.gear = input.gear;
     out.help = input.help;

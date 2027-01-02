@@ -20,6 +20,7 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include "dh/damage/crumple.hpp"
 #include "dh/damage/damage_model.hpp"
+#include "dh/damage/top_crush.hpp"
 #include "dh/vehicle/ruts.hpp"
 #include "dh/vehicle/vehicle_sim.hpp"
 
@@ -46,6 +47,13 @@ public:
     void _notification(int what);
 
     void set_driver_input(double throttle, double brake, double steer, bool handbrake);
+    // For cars whose back wheels steer: 1 turns the car right. With `automatic`
+    // they turn against the front ones by themselves while it's let go of.
+    void set_rear_steer(double steer, bool automatic);
+    double get_rear_steer() const { return input_.rear_steer; }
+    bool get_auto_rear_steer() const { return input_.auto_rear_steer; }
+    // Where the back wheels point now, rad, + = right.
+    double get_rear_steer_angle() const { return sim_.rear_steer_angle(); }
     void reset_dynamics();
     // The input currently applied: [throttle, brake, steer, handbrake (0/1)].
     godot::PackedFloat32Array get_driver_input() const;
@@ -126,6 +134,14 @@ public:
     DH_PARAM(rear_roll_steer)
     DH_PARAM(cornering_stiffness)
     DH_PARAM(relaxation_length)
+    DH_PARAM(nominal_load)
+    // A truck on huge soft tires and solid axles (vehicle_soft_tires.cpp).
+    DH_PARAM(tread_width)
+    DH_PARAM(tire_rate)
+    DH_PARAM(tire_damping)
+    DH_PARAM(gas_rise)
+    DH_PARAM(bump_stop_rate)
+    DH_PARAM(rear_steer_deg)
 #undef DH_PARAM
     // Which set is on the wheels (vehicle::Tires).
     void set_tires(int tires);
@@ -152,6 +168,33 @@ public:
     // This and locked_differential each switch the other off.
     void set_limited_slip(bool limited);
     bool get_limited_slip() const;
+    void set_solid_axles(bool solid);
+    bool get_solid_axles() const { return params_.solid_axles; }
+    void set_front_locked(bool locked);
+    bool get_front_locked() const { return params_.front_locked; }
+    // How far a soft tire is squashed on the ground, m.
+    double get_wheel_squash(int wheel) const;
+    double get_shock(int wheel) const;
+
+    // The bodywork's height at each of TOP_ACROSS x TOP_ALONG places, for
+    // trucks to climb on and press flat (dh::damage::TopCrush). `caged`: there's
+    // a roll cage under the roof. An empty array takes it away again: wheels
+    // then meet the rigid colliders, as those of ordinary cars always do.
+    void set_top(const godot::PackedFloat32Array& heights, bool caged);
+    bool has_top() const { return top_.built(); }
+    // `heights` raised to where a mesh passes over the places. Start with an empty one.
+    static godot::PackedFloat32Array top_of(const godot::PackedFloat32Array& heights, const godot::PackedVector3Array& vertices,
+                                            const godot::PackedInt32Array& indices, const godot::Transform3D& to_car,
+                                            const godot::Vector2& size);
+    // Drawn metal, brought down from a get_top_crush() to a later one; empty if that moved nothing.
+    godot::PackedVector3Array flatten(const godot::PackedVector3Array& current, const godot::Transform3D& to_car,
+                                      const godot::PackedFloat32Array& from, const godot::PackedFloat32Array& to) const;
+    static godot::Vector2 top_place(int column, const godot::Vector2& size);
+    // How far each place has come down, m.
+    godot::PackedFloat32Array get_top_crush() const;
+    double get_roof_drop() const { return top_.built() ? top_.roof_drop() : 0.0; }
+    godot::PackedByteArray get_top_state() const;
+    void set_top_state(const godot::PackedByteArray& bytes);
     double get_brake_heat(int axle) const;  // degrees C; 0 front, 1 rear
     // Damage (gameplay zones, see dh::damage). Collisions are read from the
     // body's contact impulses; disabled bodies (truck, trailer) never take any.
@@ -194,6 +237,7 @@ private:
         bool in_contact = false;
         double compression = 0.0;
         double closing = 0.0;  // m/s, + compressing
+        double shock = 0.0;    // m, the shock's part of it on soft tires
         int surface = 0;
         double spin_angle = 0.0;
         godot::Vector3 contact_point;
@@ -220,6 +264,33 @@ private:
         int64_t collider_id = 0;
         double compression = 0.0;
     };
+
+    // Something besides the ground that a soft tire is pressed against.
+    struct SoftTouch {
+        vehicle::TireTouch touch;
+        godot::Vector3 point;
+        godot::Vector3 normal;              // out of the thing
+        godot::RigidBody3D* body = nullptr; // null if it can't move, or pushes back by itself
+        DHVehicle* car = nullptr;           // if it has a top to fold
+        double grip = 0.0;
+    };
+    bool is_soft() const { return sim_.has_soft_tires(); }
+    godot::Basis axle_tilt(int wheel) const;
+    godot::Vector3 hub_of(const godot::Transform3D& xf, const godot::Vector3& up, int wheel) const;
+    damage::TopWheel tire_in(const godot::Transform3D& to_car, const godot::Transform3D& xf, const godot::Vector3& up, int wheel) const;
+    void keep_off_tops();
+    SoftTouch touch_car(godot::PhysicsDirectBodyState3D* self, const godot::Transform3D& xf, const godot::Vector3& up, int wheel) const;
+    SoftTouch touch_wall(godot::PhysicsDirectSpaceState3D* space, godot::PhysicsDirectBodyState3D* self,
+                         const godot::Transform3D& xf, const godot::Vector3& up, int wheel);
+    SoftTouch touch_tire(godot::PhysicsDirectBodyState3D* self, const godot::Transform3D& xf, const godot::Vector3& up, int wheel) const;
+    SoftTouch touch_things(godot::PhysicsDirectSpaceState3D* space, godot::PhysicsDirectBodyState3D* self,
+                           const godot::Transform3D& xf, const godot::Vector3& up, int wheel);
+    void lean_on_things(godot::PhysicsDirectBodyState3D* self, const godot::Transform3D& xf, const godot::Vector3& up, int wheel,
+                        const SoftTouch& touch, double force, double delta);
+    void press_top(const godot::Transform3D& xf, const godot::Vector3& up, int wheel, const SoftTouch& touch, double force, double delta);
+    void be_flattened(const damage::TopPressed& pressed);
+    void tell_flattened();
+    void join_soft_trucks(bool joined);
 
     Footing footing_under(const WheelHit& hit, const godot::Vector3& point) const;
     // Sets the wheel down in the ruts. False if it hangs over one.
@@ -334,6 +405,16 @@ private:
     godot::Ref<godot::PhysicsShapeQueryParameters3D> crumple_query_;
     godot::Ref<godot::PhysicsRayQueryParameters3D> crumple_ray_;
     static std::vector<DHVehicle*> crumple_cars_;
+
+    godot::Ref<godot::PhysicsRayQueryParameters3D> wall_ray_;  // soft tires only
+    double tread_width_ = 0.24;  // m, width of the wheel probe cylinder
+    damage::TopCrush top_;
+    damage::TopPressed flattened_;  // since it was last told
+    double flat_side_ = 0.0;
+    int flat_quiet_ = 0;
+    int tops_kept_off_ = -1;       // the count of tops_changed_ that wheel_query_ leaves out
+    static int tops_changed_;
+    static std::vector<DHVehicle*> soft_trucks_;
 };
 
 }  // namespace dh

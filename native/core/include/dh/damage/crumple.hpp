@@ -72,6 +72,11 @@ public:
     // the metal only flexes.
     double press(int node, double crush, double closing, bool yields = true);
 
+    // Pushed at with `force` newtons by something soft (a tire) that bears on
+    // `strips` of them: folds the strip until it holds that, by at most `most`
+    // metres. Returns how far it gave.
+    double yield_to(int node, double force, double strips, double most);
+
     // At least this share of a face's metal is crushed (a client catching up
     // with the host's damage). Never un-crushes.
     void ensure_crushed(int face, double share);

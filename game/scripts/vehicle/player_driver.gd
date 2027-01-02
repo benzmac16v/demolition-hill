@@ -93,6 +93,7 @@ func _physics_process(delta: float) -> void:
 		last_steer = sin(_time * 0.7) * 0.15
 		last_handbrake = false
 		_car.set_driver_input(last_throttle, last_brake, last_steer, false)
+		_car.set_rear_steer(0.0, true)
 		return
 	var target := Input.get_action_strength("throttle")
 	_throttle = minf(target, _throttle + throttle_rise_rate * delta)
@@ -102,6 +103,7 @@ func _physics_process(delta: float) -> void:
 	last_handbrake = Input.is_action_pressed("handbrake")
 	_car.set_driver_input(last_throttle, last_brake, last_steer, last_handbrake)
 	_car.set_driving_help(Settings.driving_help)
+	_steer_rear()
 	if Input.is_action_just_pressed("gearbox"):
 		Settings.manual_gearbox = not Settings.manual_gearbox
 		if DisplayServer.get_name() != "headless":
@@ -115,6 +117,18 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("shift_down"):
 		_shift(-1)
 	_car.set_gear_request(gear)
+
+
+## A monster truck's back wheels have a lever of their own. Left alone they
+## follow the front ones round by themselves, unless that's switched off.
+func _steer_rear() -> void:
+	if _car.rear_steer_deg <= 0.0:
+		return
+	if Input.is_action_just_pressed("rear_auto"):
+		Settings.auto_rear_steer = not Settings.auto_rear_steer
+		if DisplayServer.get_name() != "headless":
+			Settings.save()
+	_car.set_rear_steer(Input.get_axis("rear_left", "rear_right"), Settings.auto_rear_steer)
 
 
 ## One gear up or down. A shift that would over-rev the engine, or that swaps

@@ -1,0 +1,13 @@
+{
+	"name": "Marsh Hornet",
+	"monster": true,
+	"base": "suv",
+	"decade": 1970,
+	"about": "Lighter on its feet. Lands harder than it looks.",
+	"price": 90000,
+	"engine": "open_header_v8",
+	"wheels": "steel",
+	"size": { "length": 5.9, "width": 2.06, "wheelbase": 3.65, "track": 2.6, "wheel_radius": 0.84, "wheel_width": 1.09, "lift": 0.91 },
+	"drive": { "mass": 5150, "power": 4.0, "brakes": 1.0, "body": 4.0, "height": 0.0, "balance": 0.0, "tires": 7.5, "slip": 0.35,
+		"front_drive": 0.5, "drag": 5.5, "give": 0.01, "final": 16.0, "ratios": [1.8, 1.0], "locked": 1, "idle": 1200, "redline": 8000 }
+}

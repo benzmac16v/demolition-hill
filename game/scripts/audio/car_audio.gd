@@ -57,6 +57,8 @@ const CLUNK_GAP := 0.16
 const STEAM_HEALTH := 45.0
 ## Teeth meeting per engine turn: reverse and low gears are cut straight, and
 ## sing.
+## Two rotors of three lobes, turned 1.3 times as fast as the crank.
+const BLOWER_MESH := 7.8
 const WHINE_TEETH := {-1: 17.0, 1: 21.0, 2: 24.0, 3: 27.0}
 const WHINE_LEVEL := {-1: 0.8, 1: 0.2, 2: 0.1, 3: 0.05}
 const CRANK_SECONDS := 0.75
@@ -103,6 +105,7 @@ var _loads := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _shake := 0.0  # how hard the wheels are being jolted, 0..1
 var _since_clunk := 0.0
 var _gear := 0
+var _blown := false
 ## Seconds since the starter was turned; negative before, INF once running.
 var _started := INF
 
@@ -162,6 +165,8 @@ static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound
 		sound.clatter = 1.0
 		sound.gearing = 0.8
 		return sound
+	if CarCatalog.is_monster(style):
+		return _blown_big_block(rng, sound)
 	var voice := _choose(style, rng)
 	sound.cylinders = voice.cylinders
 	sound.header_length = _pick(rng, voice.header)
@@ -178,6 +183,24 @@ static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound
 	var spec := CarSpecs.of(style)
 	sound.idle_rpm = spec.idle
 	sound.redline_rpm = spec.redline * maxf(sound.gearing, 1.0)
+	return sound
+
+
+## A monster truck's: a pipe the length of an arm to each cylinder and nothing
+## after it, high compression, and a blower's open mouth on top.
+static func _blown_big_block(rng: RandomNumberGenerator, sound: DHEngineSound) -> DHEngineSound:
+	sound.cylinders = 8
+	sound.header_length = rng.randf_range(0.60, 0.72)
+	sound.pipe_length = 0.15
+	sound.muffler_ratio = 1.0
+	sound.muffler_hz = 9000.0
+	sound.tail_length = 0.12
+	sound.leak = 0.2
+	sound.intake = 1.0
+	sound.lope = rng.randf_range(0.75, 0.95)
+	sound.clatter = 0.45
+	sound.idle_rpm = 1200.0
+	sound.redline_rpm = 8000.0
 	return sound
 
 
@@ -209,6 +232,7 @@ func _ready() -> void:
 	_vehicle = get_parent() as DHVehicle
 	if engine_sound == null:
 		engine_sound = voice_for(CarBodyBuilder.Style.SEDAN, false, hash(get_parent().name))
+	_blown = CarCatalog.is_monster((get_parent() as Car).body_style) if get_parent() is Car else false
 	_engine = _player(engine_sound, &"Pack", 9.0, 200.0)
 	# Passing cars rise and fall in pitch; the synth turns this into revs.
 	_engine.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
@@ -316,7 +340,10 @@ func _update_engine(delta: float, followed: bool) -> void:
 	# A battered engine misfires, then loses cylinders.
 	engine_sound.set_roughness(1.0 - clampf(_vehicle.get_zone_health(4) / 100.0, 0.0, 1.0))
 	var gear := _vehicle.get_gear()
-	if followed and not _vehicle.freeze:
+	if _blown:
+		# The blower drowns the gears: lobes meshing, harder the more it's asked for.
+		engine_sound.set_whine(rpm / 60.0 * BLOWER_MESH, lerpf(0.35, 1.0, throttle) * clampf(rpm / 5000.0, 0.15, 1.2))
+	elif followed and not _vehicle.freeze:
 		engine_sound.set_whine(rpm / 60.0 * WHINE_TEETH.get(gear, 27.0),
 			WHINE_LEVEL.get(gear, 0.0) * clampf(absf(_vehicle.get_forward_speed()) / 6.0, 0.0, 1.0))
 	else:

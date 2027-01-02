@@ -7,6 +7,8 @@ extends DHVehicle
 
 signal horn_pressed(down: bool)
 
+## Origin height a sedan is set down from, metres above the ground.
+const DROP_HEIGHT := 0.8
 const WHEEL_NODES := ["Wheels/FL", "Wheels/FR", "Wheels/RL", "Wheels/RR"]
 const DAMAGE_VISUALS := preload("res://scripts/vehicle/damage_visuals.gd")
 ## Steel wheels: primer, black, rusty, white.
@@ -87,14 +89,16 @@ func _ready() -> void:
 	if body_style >= 0:
 		CarSpecs.apply(self, body_style)
 		CarBodyBuilder.build(self, body_style, number, hash(name) ^ number)
-		Accessories.install(self)
-		PaintSheet.apply(self)
+		if not CarCatalog.is_monster(body_style):  # no roof racks or paint sheets for those
+			Accessories.install(self)
+			PaintSheet.apply(self)
 	elif truck_body:
 		CarBodyBuilder.build_pickup(self, hash(name))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name) ^ number
 	dirt = rng.randf_range(0.2, 0.5)
-	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
+	if not CarCatalog.is_monster(body_style):
+		CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
 	if PhotorealCar.wanted(PhotorealCar.TRUCK if truck_body else body_style):
 		PhotorealCar.dress_wheels(self)
 	impacted.connect(_shake_off)
@@ -185,10 +189,17 @@ func shown_gear() -> int:
 	return told_gear if freeze else get_gear()
 
 
+## How far above the ground a car of `style` is set down, metres: just over
+## where it comes to rest. From any higher a heavy one on small wheels lands on
+## its belly and is wrecked before it has moved.
+static func drop_height(style: int) -> float:
+	return DROP_HEIGHT + CarCatalog.stands_higher(style)
+
+
 ## Puts the car upright at `xform` (raised slightly) and clears all motion.
 func respawn(xform: Transform3D) -> void:
 	var target := xform
-	target.origin += Vector3.UP * (1.0 + maxf(CarCatalog.stands_higher(body_style), 0.0))
+	target.origin += Vector3.UP * drop_height(body_style)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, target)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)

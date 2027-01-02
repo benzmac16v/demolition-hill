@@ -22,13 +22,15 @@
 # way while the next one loads, and its ticks and input numbers start over.
 extends Node
 
-const VERSION := 9
+const VERSION := 10
 const PHASE_WAITING := 255
 const NO_PLACE := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
 ## On the horn: the same bit of the flags in an input and of each car's in a
 ## snapshot. Older versions leave it alone.
 const HORN_BIT := 64
+## In an input: the rear axle steers by itself (monster trucks).
+const AUTO_REAR_BIT := 128
 const SNAPSHOT_INTERVAL := 4        # physics ticks -> 30 Hz at 120 Hz
 const DAMAGE_EVERY := 10            # snapshots
 const INPUT_INTERVAL := 2           # physics ticks -> 60 Hz
@@ -53,6 +55,10 @@ const FIRST_RTT_MS := 60.0
 const TICK_MS := SnapshotClock.TICK_MS
 const EVENT_IMPACT := 1
 const EVENT_RUTS := 3  # ArcadeRace has 2
+## A car that a monster truck drove over: how far each place of its top is down.
+const EVENT_FLAT := 5  # 4 is EVENT_PARTS
+const FLAT_BYTES := DHVehicle.TOP_ACROSS * DHVehicle.TOP_ALONG
+const FLAT_EVERY := 24  # physics ticks
 ## Host: what has changed in the ground goes out a piece of it at a time, worst
 ## first. About 3 kB/s for each player at most; a relay has little to spare.
 const RUTS_EVERY := 12  # physics ticks
@@ -114,6 +120,7 @@ var view_error_sum := 0.0
 var view_errors := 0
 var _view_log: Array = []        # [present tick, positions]
 var inputs_received := 0
+var _flatter := {}  # host: cars to tell about
 
 # Host state.
 var _snapshot_count := 0
@@ -143,6 +150,9 @@ func setup(round_ref: Node) -> void:
 	if _is_host():
 		for i in round_node.cars.size():
 			round_node.cars[i].impacted.connect(_on_host_impact.bind(i))
+			var flat: FlatMetal = FlatMetal.of(round_node.cars[i])
+			if flat != null:
+				flat.flatter.connect(func(): _flatter[i] = true)
 
 
 ## Host: every client with a car in this round (and still connected) has
@@ -213,6 +223,8 @@ func _physics_process(_delta: float) -> void:
 			_send_ruts()
 		if tick % PARTS_EVERY == PARTS_EVERY / 2:
 			_send_parts()
+		if tick % FLAT_EVERY == 0:
+			_send_flat()
 	else:
 		# Not as the packet arrives: between physics steps a body's node still
 		# has the transform from before the last step, and correcting from that
@@ -335,6 +347,16 @@ func _parts_packet(parts: Array[DroppedParts.Part]) -> PackedByteArray:
 	return packet
 
 
+func _send_flat() -> void:
+	for id: int in _flatter:
+		var packet := PackedByteArray([EVENT_FLAT, round_node.round_id, id])
+		packet.append_array(round_node.cars[id].get_top_state())
+		for peer in _round_peers():
+			if _ready_peers.has(peer):
+				Net.send_packet(peer, Net.Kind.EVENT, packet, true)
+	_flatter.clear()
+
+
 ## Connected players with a car in this round. Others wait in the lobby.
 func _round_peers() -> Array:
 	var peers: Array = []
@@ -370,7 +392,8 @@ func _encode_bodies() -> PackedByteArray:
 		linear.append(body.linear_velocity)
 		angular.append(body.angular_velocity)
 		var gear := clampi(body.get_gear() + 2, 0, 15)
-		extras.append_array([gear, clampi(roundi(body.get_engine_rpm() / RPM_STEP), 0, 255), 0, 0, 0, 0])
+		var points: int = clampi(round_node.points(round_node.cars.find(body)), 0, 0xFFFF)
+		extras.append_array([gear, clampi(roundi(body.get_engine_rpm() / RPM_STEP), 0, 255), points & 0xFF, points >> 8, 0, 0])
 	return DHSnapshotCodec.encode(positions, rotations, linear, angular, extras)
 
 
@@ -418,7 +441,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 	if data.size() == 3:
 		_host_receive_loading(from_peer, data)
 		return
-	if data.size() != 8 or data[0] != round_node.round_id:
+	if data.size() != 9 or data[0] != round_node.round_id:
 		return
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
@@ -429,12 +452,16 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 	var steer := clampf(buf.get_8() / 127.0, -1.0, 1.0)
 	var flags := buf.get_u8()
 	var gear := buf.get_8()  # checked by set_gear_request
+	var rear := clampf(buf.get_8() / 127.0, -1.0, 1.0)
 	if not _ready_peers.has(from_peer):
 		_ready_peers[from_peer] = true
 		if round_node.ruts() != null:
 			round_node.ruts().ground.tell_ruts_anew()
 		if _parts != null:
 			_parts.tell_anew()
+		for i in round_node.cars.size():
+			if round_node.cars[i].get_roof_drop() > 0.0:
+				_flatter[i] = true
 	for i in round_node.cars.size():
 		var driver: Node = round_node.cars[i].get_node_or_null("NetInputDriver")
 		if driver == null or driver.peer != from_peer:
@@ -443,7 +470,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 		if reset:
 			_last_reset[i] = Time.get_ticks_msec()
 		inputs_received += 1
-		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear, (flags & 4) == 0, (flags >> 3) & 3, (flags & 32) != 0, (flags & HORN_BIT) != 0)
+		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear, (flags & 4) == 0, (flags >> 3) & 3, (flags & 32) != 0, (flags & HORN_BIT) != 0, rear, (flags & AUTO_REAR_BIT) != 0)
 		return
 
 
@@ -459,6 +486,8 @@ func _send_input() -> void:
 	if _use_back:
 		flags |= 32
 	flags |= horn_bit(round_node.player)
+	if round_node.player.get_auto_rear_steer():
+		flags |= AUTO_REAR_BIT
 	if _reset_pending > 0:
 		flags |= 2
 		_reset_pending -= 1
@@ -470,6 +499,7 @@ func _send_input() -> void:
 	buf.put_8(clampi(roundi(input[2] * 127.0), -127, 127))
 	buf.put_u8(flags)
 	buf.put_8(round_node.player.get_gear_request())
+	buf.put_8(clampi(roundi(round_node.player.get_rear_steer() * 127.0), -127, 127))
 	Net.send_packet(1, Net.Kind.INPUT, buf.data_array)
 	_sent[_input_seq] = _now_ms()
 	_sent.erase((_input_seq - HISTORY_SIZE) & 0xFFFF)
@@ -500,6 +530,10 @@ func _client_receive_snapshot(data: PackedByteArray) -> void:
 			round_node.cars[i].remote_braking = (snap.bits[i] & 32) != 0
 			hear_horn(round_node.cars[i], snap.bits[i])
 	_hear_engine(snap.extras.slice((me + _first) * EXTRAS), round_node.player)
+	var points := PackedInt32Array()
+	for i in round_node.cars.size():
+		points.append(snap.extras[(i + _first) * EXTRAS + 2] | snap.extras[(i + _first) * EXTRAS + 3] << 8)
+	round_node.replicated.points = points
 	_unreconciled = snap
 
 
@@ -810,6 +844,10 @@ func _client_receive_event(data: PackedByteArray) -> void:
 		return
 	if data.size() > 2 and data[0] == EVENT_PARTS and data[1] == round_node.round_id:
 		_parts.hear(data.slice(2))
+		return
+	if data.size() == 3 + FLAT_BYTES and data[0] == EVENT_FLAT and data[1] == round_node.round_id:
+		if data[2] < round_node.cars.size() and FlatMetal.of(round_node.cars[data[2]]) != null:
+			FlatMetal.of(round_node.cars[data[2]]).hear(data.slice(3))
 		return
 	if data.size() != 3 + 8 * 4 or data[0] != EVENT_IMPACT or data[1] != round_node.round_id:
 		return

@@ -28,7 +28,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDegToRad = kPi / 180.0;
-constexpr real_t kWheelWidth = 0.24f;          // m, width of the wheel probe cylinder
+constexpr double kLugsInMetal = 1.25;          // 12 cm of tread biting into folding sheet metal
 constexpr real_t kMinGroundNormalDot = 0.35f;  // steeper contacts (walls) aren't ground
 constexpr real_t kMovingGroundSpeed = 0.5f;    // m/s; ground body counts as moving above this
 constexpr real_t kLeastUpright = 0.5f;         // the strut's share of a push from a slope, at least
@@ -118,7 +118,7 @@ int64_t DHVehicle::sim_time_usec_ = 0;
 DHVehicle::DHVehicle() : sim_(params_) {
     wheel_shape_.instantiate();
     wheel_shape_->set_radius(static_cast<real_t>(params_.wheel_radius));
-    wheel_shape_->set_height(kWheelWidth);
+    wheel_shape_->set_height(static_cast<real_t>(tread_width_));
     wheel_query_.instantiate();
     wheel_query_->set_shape(wheel_shape_);
 }
@@ -133,9 +133,13 @@ void DHVehicle::_notification(int what) {
             break;
         case NOTIFICATION_ENTER_TREE:
             join_crumple_cars(crumple_zones_ && !Engine::get_singleton()->is_editor_hint());
+            tops_changed_ += top_.built() ? 1 : 0;
+            join_soft_trucks(is_soft() && !Engine::get_singleton()->is_editor_hint());
             break;
         case NOTIFICATION_EXIT_TREE:
             join_crumple_cars(false);
+            tops_changed_ += top_.built() ? 1 : 0;
+            join_soft_trucks(false);
             break;
         default:
             break;
@@ -156,6 +160,7 @@ void DHVehicle::on_ready() {
     exclude.push_back(get_rid());
     wheel_query_->set_exclude(exclude);
     wheel_query_->set_collision_mask(wheel_collision_mask_);
+    join_soft_trucks(is_soft());
     if (damage_enabled_) {
         set_contact_monitor(true);
         set_max_contacts_reported(std::max(get_max_contacts_reported(), 8));
@@ -300,6 +305,8 @@ void DHVehicle::reset_damage() {
     pending_impacts_.clear();
     crashes_.clear();
     crumple_.reset();
+    top_.reset();
+    flattened_ = {};
     shaken_ = {};
     update_damage_effects();
 }
@@ -402,7 +409,7 @@ DHVehicle::WheelHit DHVehicle::sweep_wheel(PhysicsDirectSpaceState3D* space, con
                                            int wheel, double from, double length) {
     WheelHit hit;
     // Cylinder axis (local Y) turned onto the axle (car X).
-    const Transform3D start(xf.basis * Basis(Vector3(0, 0, 1), static_cast<real_t>(kPi * 0.5)),
+    const Transform3D start(xf.basis * axle_tilt(wheel) * Basis(Vector3(0, 0, 1), static_cast<real_t>(kPi * 0.5)),
                             xf.xform(mount_local(wheel)) + up * static_cast<real_t>(from));
     const Vector3 motion = -up * static_cast<real_t>(length);
     wheel_query_->set_transform(start);
@@ -517,6 +524,12 @@ void DHVehicle::physics_tick(double delta) {
     const Vector3 velocity = self->get_linear_velocity();
     forward_speed_ = velocity.dot(body_forward);
 
+    if (flattened_.total() > 0.0 && ++flat_quiet_ > 3) {
+        tell_flattened();
+    }
+    if (is_soft()) {
+        keep_off_tops();
+    }
     if (is_freeze_enabled()) {
         // Moved by something else (a network client's view of a remote car):
         // keep the wheels on the ground and rolling, apply no forces.
@@ -532,6 +545,14 @@ void DHVehicle::physics_tick(double delta) {
                     ws.compression = std::clamp(ws.compression - footing.map->ruts().under(footing.at.at).depth, 0.0,
                                                 params_.suspension.rest_length);
                 }
+            }
+            if (is_soft()) {
+                // The ground's share of the shock, and what it takes to stand on a car.
+                const SoftTouch car = touch_car(self, xf, up, i);
+                const double give = params_.tire_spring.rate / (params_.tire_spring.rate + params_.suspension.spring_rate);
+                const double wanted = std::max(ws.compression * give, car.touch.upright > 0.3 ? ws.shock + car.touch.squash * give : 0.0);
+                ws.in_contact = ws.in_contact || car.touch.squash > 0.0;
+                ws.shock += (std::min(wanted, params_.suspension.travel) - ws.shock) * std::min(1.0, delta / 0.05);
             }
             ws.spin_angle = std::fmod(ws.spin_angle - forward_speed_ / params_.wheel_radius * delta,
                                       2.0 * 3.14159265358979323846);
@@ -550,10 +571,38 @@ void DHVehicle::physics_tick(double delta) {
     std::array<Object*, vehicle::kWheelCount> ground{};
     std::array<Footing, vehicle::kWheelCount> footing{};
     std::array<Vector3, vehicle::kWheelCount> over_ground{};
+    std::array<SoftTouch, vehicle::kWheelCount> beside{};
+    std::array<SoftTouch, vehicle::kWheelCount> standing_on{};
+    const bool soft = is_soft();
     for (int i = 0; i < vehicle::kWheelCount; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         WheelState& ws = wheels_[idx];
-        const WheelHit hit = probe_wheel(space, xf, up, i);
+        WheelHit hit = probe_wheel(space, xf, up, i);
+        // Which of two things a soft tire stands on: the one it's pressed into more.
+        const SoftTouch thing = soft ? touch_things(space, self, xf, up, i) : SoftTouch{};
+        const double into_ground = hit.hit ? (hit.compression - ws.shock) * static_cast<double>(hit.normal.dot(up)) : 0.0;
+        const bool on_thing = thing.car != nullptr && thing.touch.squash > std::max(into_ground, 0.0);
+        if (on_thing) {
+            if (into_ground > 0.0) {
+                beside[idx].touch = {into_ground, 0.0, static_cast<double>(hit.normal.dot(up))};
+                beside[idx].point = hit.point;
+                beside[idx].normal = hit.normal;
+            }
+            standing_on[idx] = thing;
+            hit.hit = true;
+            hit.point = thing.point;
+            hit.normal = thing.normal;
+            hit.collider = thing.car;
+            hit.rid = thing.car->get_rid();
+            hit.shape = 0;
+            hit.collider_id = static_cast<int64_t>(thing.car->get_instance_id());
+            hit.compression = std::min(ws.shock + thing.touch.squash, params_.suspension.rest_length);
+        } else {
+            beside[idx] = thing;
+            // The sweep finds ground that the drooping shock hasn't got down to yet.
+            hit.hit = hit.hit && (!soft || into_ground > 0.0);
+        }
+        contacts[idx].other = beside[idx].touch;
         ws.in_contact = hit.hit;
         if (!ws.in_contact) {
             ws.compression = 0.0;
@@ -585,8 +634,13 @@ void DHVehicle::physics_tick(double delta) {
         // ground: push at the middle of it, or the edges prop the body up.
         const double drop = params_.suspension.rest_length - hit.compression + params_.wheel_radius;
         const Vector3 foot = xf.xform(mount_local(i)) - up * static_cast<real_t>(drop);
-        ws.contact_point = point - wheel_side[idx] * (point - foot).dot(wheel_side[idx]);
-        footing[idx] = footing_under(hit, ws.contact_point);
+        ws.contact_point = on_thing ? point : point - wheel_side[idx] * (point - foot).dot(wheel_side[idx]);
+        if (on_thing) {
+            footing[idx].ground = uniform_ground(static_cast<int>(vehicle::Surface::Steel), tires_);
+            footing[idx].ground.grip.mu = kLugsInMetal;
+        } else {
+            footing[idx] = footing_under(hit, ws.contact_point);
+        }
         ws.surface = footing[idx].ground.surface;
         if (!stand_in_ruts(i, footing[idx], hit, delta)) {
             ws.in_contact = false;
@@ -601,8 +655,8 @@ void DHVehicle::physics_tick(double delta) {
             // Braking on a moving body (or one that asks for it, like the
             // trailer deck even when the rig is stopped) holds the car
             // instead of selecting reverse.
-            on_moving_ground = on_moving_ground || ground_velocity.length() > kMovingGroundSpeed ||
-                               collider->has_meta(no_reverse_meta_key());
+            on_moving_ground = !on_thing && (on_moving_ground || ground_velocity.length() > kMovingGroundSpeed ||
+                               collider->has_meta(no_reverse_meta_key()));
         }
         over_ground[idx] = v_rel;
         relative_speed_sum += v_rel.dot(body_forward);
@@ -613,6 +667,11 @@ void DHVehicle::physics_tick(double delta) {
         wheel_normal[idx] = normal;
         c.compression_velocity = closing_speed(v_rel, normal, up) + ws.rut.speed;
         ws.closing = c.compression_velocity;
+        if (soft) {
+            const double upright = normal.dot(up);
+            c.touch = on_thing ? thing.touch
+                               : vehicle::TireTouch{(ws.compression - ws.shock) * upright, c.compression_velocity * upright, upright};
+        }
         c.ground_vx = v_rel.dot(fwd);
         c.ground_vy = v_rel.dot(wheel_side[idx]);
         c.falls_right = footing[idx].uphill.dot(wheel_side[idx]);  // that axis points left
@@ -628,6 +687,10 @@ void DHVehicle::physics_tick(double delta) {
         WheelState& ws = wheels_[idx];
         const vehicle::WheelOutput& out = sim_.wheels()[idx];
         ws.spin_angle = std::fmod(ws.spin_angle - out.omega * delta, 2.0 * 3.14159265358979323846);
+        ws.shock = out.shock;
+        if (out.other_force > 0.0) {
+            lean_on_things(self, xf, up, i, beside[idx], out.other_force, delta);
+        }
         if (!ws.in_contact) {
             continue;
         }
@@ -639,7 +702,8 @@ void DHVehicle::physics_tick(double delta) {
         const Vector3 downhill = footing[idx].uphill * static_cast<real_t>(-out.ground_load * wheels_[idx].rut.load);
         // Ground pushes square to itself, however the car leans over it. The strut
         // only takes the part along itself; the links hold the rest.
-        const Vector3 push = wheel_normal[idx] / std::max(wheel_normal[idx].dot(up), kLeastUpright);
+        // A soft tire's force is square to the ground already.
+        const Vector3 push = soft ? wheel_normal[idx] : wheel_normal[idx] / std::max(wheel_normal[idx].dot(up), kLeastUpright);
         apply_force(push * static_cast<real_t>(out.suspension_force) + along + downhill, arm);
         press_ruts(i, footing[idx], over_ground[idx], delta);
         apply_force(side, arm + up * static_cast<real_t>(out.side_force_height));
@@ -647,6 +711,9 @@ void DHVehicle::physics_tick(double delta) {
         // Newton's third law for dynamic ground (other cars, the trailer).
         if (RigidBody3D* other = Object::cast_to<RigidBody3D>(ground[idx])) {
             other->apply_force(-force, ws.contact_point - other->get_global_position());
+        }
+        if (standing_on[idx].car != nullptr) {
+            press_top(xf, up, i, standing_on[idx], out.ground_load, delta);
         }
     }
 
@@ -700,6 +767,9 @@ PackedFloat32Array DHVehicle::get_driver_input() const {
 void DHVehicle::reset_dynamics() {
     sim_.reset();
     input_ = {};
+    for (WheelState& ws : wheels_) {
+        ws.shock = 0.0;
+    }
 }
 
 bool DHVehicle::is_wheel_in_contact(int wheel) const {
@@ -756,10 +826,10 @@ Transform3D DHVehicle::get_wheel_transform(int wheel) const {
     ERR_FAIL_COND_V(!valid_wheel(wheel), Transform3D());
     const auto idx = static_cast<std::size_t>(wheel);
     const WheelState& ws = wheels_[idx];
-    const double compression = ws.in_contact ? std::min(ws.compression, params_.suspension.rest_length) : 0.0;
+    const double compression = is_soft() ? ws.shock : ws.in_contact ? std::min(ws.compression, params_.suspension.rest_length) : 0.0;
     Vector3 origin = mount_local(wheel);
     origin.y -= static_cast<real_t>(params_.suspension.rest_length - compression);
-    Basis basis = Basis(Vector3(0, 1, 0), static_cast<real_t>(-sim_.wheels()[idx].steer_angle)) *
+    Basis basis = axle_tilt(wheel) * Basis(Vector3(0, 1, 0), static_cast<real_t>(-sim_.wheels()[idx].steer_angle)) *
                   Basis(Vector3(1, 0, 0), static_cast<real_t>(ws.spin_angle));
     return Transform3D(basis, origin);
 }
@@ -774,6 +844,10 @@ void DHVehicle::rebuild_sim() {
     sim_ = vehicle::VehicleSim(params_);
     if (wheel_shape_.is_valid()) {
         wheel_shape_->set_radius(static_cast<real_t>(params_.wheel_radius));
+        wheel_shape_->set_height(static_cast<real_t>(tread_width_));
+    }
+    if (is_inside_tree() && !Engine::get_singleton()->is_editor_hint()) {
+        join_soft_trucks(is_soft());
     }
 }
 
@@ -832,6 +906,16 @@ void DHVehicle::set_engine(double idle_rpm, double redline_rpm, const PackedFloa
     }
     vehicle::set_engine(params_.engine, idle_rpm, redline_rpm, curve);
     vehicle::match_shift_points(params_.gearbox, redline_rpm);
+    rebuild_sim();
+}
+
+void DHVehicle::set_solid_axles(bool solid) {
+    params_.solid_axles = solid;
+    rebuild_sim();
+}
+
+void DHVehicle::set_front_locked(bool locked) {
+    params_.front_locked = locked;
     rebuild_sim();
 }
 
@@ -914,6 +998,13 @@ DH_PLAIN(front_roll_steer, params_.front_roll_steer, -1.0, 1.0)
 DH_PLAIN(rear_roll_steer, params_.rear_roll_steer, -1.0, 1.0)
 DH_PLAIN(cornering_stiffness, params_.tire.cornering_stiffness, 1.0, 60.0)
 DH_PLAIN(relaxation_length, params_.relaxation_length, 0.0, 3.0)
+DH_PLAIN(nominal_load, params_.tire.nominal_load, 500.0, 100000.0)
+DH_PLAIN(tread_width, tread_width_, 0.05, 1.6)
+DH_PLAIN(tire_rate, params_.tire_spring.rate, 0.0, 5000000.0)
+DH_PLAIN(tire_damping, params_.tire_spring.damping, 0.0, 100000.0)
+DH_PLAIN(gas_rise, params_.suspension.gas_rise, 0.0, 10.0)
+DH_PLAIN(bump_stop_rate, params_.suspension.bump_stop_rate, 1000.0, 5000000.0)
+DH_DEGREES(rear_steer_deg, params_.rear_steering.max_angle, 0.0, 45.0)
 
 #undef DH_PLAIN
 #undef DH_DEGREES
@@ -922,6 +1013,23 @@ DH_PLAIN(relaxation_length, params_.relaxation_length, 0.0, 3.0)
 void DHVehicle::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_driver_input", "throttle", "brake", "steer", "handbrake"),
                          &DHVehicle::set_driver_input);
+    ClassDB::bind_method(D_METHOD("set_rear_steer", "steer", "automatic"), &DHVehicle::set_rear_steer);
+    ClassDB::bind_method(D_METHOD("get_rear_steer"), &DHVehicle::get_rear_steer);
+    ClassDB::bind_method(D_METHOD("get_auto_rear_steer"), &DHVehicle::get_auto_rear_steer);
+    ClassDB::bind_method(D_METHOD("get_rear_steer_angle"), &DHVehicle::get_rear_steer_angle);
+    ClassDB::bind_method(D_METHOD("get_wheel_squash", "wheel"), &DHVehicle::get_wheel_squash);
+    ClassDB::bind_method(D_METHOD("get_shock", "wheel"), &DHVehicle::get_shock);
+    ClassDB::bind_method(D_METHOD("set_top", "heights", "caged"), &DHVehicle::set_top);
+    ClassDB::bind_method(D_METHOD("has_top"), &DHVehicle::has_top);
+    ClassDB::bind_static_method("DHVehicle", D_METHOD("top_of", "heights", "vertices", "indices", "to_car", "size"), &DHVehicle::top_of);
+    ClassDB::bind_method(D_METHOD("flatten", "current", "to_car", "from", "to"), &DHVehicle::flatten);
+    ClassDB::bind_static_method("DHVehicle", D_METHOD("top_place", "column", "size"), &DHVehicle::top_place);
+    ClassDB::bind_integer_constant(get_class_static(), StringName(), "TOP_ACROSS", damage::kTopAcross);
+    ClassDB::bind_integer_constant(get_class_static(), StringName(), "TOP_ALONG", damage::kTopAlong);
+    ClassDB::bind_method(D_METHOD("get_top_crush"), &DHVehicle::get_top_crush);
+    ClassDB::bind_method(D_METHOD("get_roof_drop"), &DHVehicle::get_roof_drop);
+    ClassDB::bind_method(D_METHOD("get_top_state"), &DHVehicle::get_top_state);
+    ClassDB::bind_method(D_METHOD("set_top_state", "bytes"), &DHVehicle::set_top_state);
     ClassDB::bind_method(D_METHOD("reset_dynamics"), &DHVehicle::reset_dynamics);
     ClassDB::bind_method(D_METHOD("get_forward_speed"), &DHVehicle::get_forward_speed);
     ClassDB::bind_method(D_METHOD("get_ground_relative_speed"), &DHVehicle::get_ground_relative_speed);
@@ -976,6 +1084,21 @@ void DHVehicle::_bind_methods() {
     DH_BIND(sliding_grip)
     DH_BIND(cornering_stiffness)
     DH_BIND(relaxation_length)
+    DH_BIND(nominal_load)
+    ADD_GROUP("Soft Tires", "");
+    DH_BIND(tread_width)
+    DH_BIND(tire_rate)
+    DH_BIND(tire_damping)
+    DH_BIND(gas_rise)
+    DH_BIND(bump_stop_rate)
+    DH_BIND(rear_steer_deg)
+    ClassDB::bind_method(D_METHOD("set_solid_axles", "solid"), &DHVehicle::set_solid_axles);
+    ClassDB::bind_method(D_METHOD("get_solid_axles"), &DHVehicle::get_solid_axles);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "solid_axles"), "set_solid_axles", "get_solid_axles");
+    ClassDB::bind_method(D_METHOD("set_front_locked", "locked"), &DHVehicle::set_front_locked);
+    ClassDB::bind_method(D_METHOD("get_front_locked"), &DHVehicle::get_front_locked);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "front_locked"), "set_front_locked", "get_front_locked");
+    ADD_GROUP("Tires", "");
     ClassDB::bind_method(D_METHOD("set_tire_model", "model"), &DHVehicle::set_tire_model);
     ClassDB::bind_method(D_METHOD("get_tire_model"), &DHVehicle::get_tire_model);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "tire_model", PROPERTY_HINT_ENUM, "Simple,Measured"),
@@ -1053,6 +1176,9 @@ void DHVehicle::_bind_methods() {
                           PropertyInfo(Variant::VECTOR3, "local_normal"), PropertyInfo(Variant::FLOAT, "impulse"),
                           PropertyInfo(Variant::FLOAT, "damage")));
     ADD_SIGNAL(MethodInfo("destroyed"));
+    // Something drove over it: where, m^3 pressed flat, health lost.
+    ADD_SIGNAL(MethodInfo("flattened", PropertyInfo(Variant::VECTOR3, "local_point"), PropertyInfo(Variant::FLOAT, "volume"),
+                          PropertyInfo(Variant::FLOAT, "damage")));
 }
 
 }  // namespace dh

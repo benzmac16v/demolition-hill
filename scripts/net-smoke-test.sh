@@ -13,7 +13,7 @@
 # it joins by the lobby's code instead, over the real internet (not for CI).
 #
 # usage: scripts/net-smoke-test.sh GODOT [lag_ms] [loss_percent] [max_mean_error_m]
-# EVENT (king, race, demo), LAYOUT (oval, figure, road), PAVING (dirt, paved,
+# EVENT (king, race, demo, monster), LAYOUT (oval, figure, road), PAVING (dirt, paved,
 # snow), BOTS and CAR (a body style's number, 0 is the sedan) in the environment
 # pick another round than the plain hill.
 set -euo pipefail
@@ -84,7 +84,9 @@ checks = {
 if host["contest"] == "King of the hill":
     checks["client boarded the trailer"] = client["boardings"] >= 1
 else:
-    checks["client knows everyone's place"] = sorted(client["order"]) == list(range(client["cars"]))
+    # Junk cars come after those who drive, and have no place.
+    junk = sum(1 for health in host["health"] if health[4] == 0) if host["contest"] == "Monster truck freestyle" else 0
+    checks["client knows everyone's place"] = sorted(client["order"]) == list(range(client["cars"] - junk))
 # The host reports last: what was hit meanwhile has moved on.
 here, there = client["parts"], host["parts"]
 both = [part for part in here if part in there]

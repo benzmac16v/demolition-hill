@@ -6,6 +6,7 @@
 #   DERBY - last car running in the arena wins.
 #   ARCADE - a race on a longer track, with crates of things to throw (see
 #           ArcadeRace).
+#   MONSTER - monster truck freestyle in the arena: ramps, junk cars, points.
 #
 # Modes:
 #   OFFLINE - everything local (single player with bots).
@@ -18,21 +19,24 @@
 # winner, order, ...).
 extends Node3D
 
-enum Contest { HILL, RACE, DERBY, ARCADE }
-const CONTEST_NAMES := ["King of the hill", "Race", "Demo derby", "Arcade race"]
+enum Contest { HILL, RACE, DERBY, ARCADE, MONSTER }
+const CONTEST_NAMES := ["King of the hill", "Race", "Demo derby", "Arcade race", "Monster truck freestyle"]
+## Whether a derby takes monster trucks among the cars (Game.trucks).
+const TRUCK_RULES := ["Not in the derby", "Allowed in the derby"]
 enum Mode { OFFLINE, HOST, CLIENT }
 ## WAITING: network host waits for every client to load (see RoundNet).
 ## COUNTDOWN: everything held still. RACING: go.
 enum Phase { WAITING, COUNTDOWN, RACING }
 
 const COUNTDOWN_SECONDS := 3.0
-const DRIVER_NODES := ["PlayerDriver", "Chaser", "Racer", "Derby", "NetInputDriver", "TruckDriver"]
+const DRIVER_NODES := ["PlayerDriver", "Chaser", "Racer", "Derby", "Freestyle", "NetInputDriver", "TruckDriver"]
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 const PLAYER_DRIVER := preload("res://scripts/vehicle/player_driver.gd")
 const CHASER_DRIVER := preload("res://scripts/vehicle/chaser_driver.gd")
 const RACER_DRIVER := preload("res://scripts/vehicle/racer_driver.gd")
 const DERBY_DRIVER := preload("res://scripts/vehicle/derby_driver.gd")
+const FREESTYLE_DRIVER := preload("res://scripts/vehicle/freestyle_driver.gd")
 const TRUCK_DRIVER := preload("res://scripts/vehicle/truck_driver.gd")
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
 const ROUND_NET := preload("res://scripts/net/round_net.gd")
@@ -65,6 +69,7 @@ var player_id := 0
 var rules := DHHillRules.new()
 var race := RaceRules.new()
 var derby := DerbyRules.new()
+var freestyle := FreestyleRules.new()
 ## The crates and everything out of them: only in an arcade race.
 var arcade: ArcadeRace
 var arcade_show: ArcadeShow
@@ -103,7 +108,7 @@ var _rays: RayLighting
 
 ## Replicated scoring (CLIENT), written by RoundNet.
 var replicated := {"finished": false, "winner": -1, "second": -1, "hold": PackedFloat32Array(), "holding": PackedByteArray(), "lapped": PackedByteArray(),
-	"done": PackedByteArray(), "order": []}
+	"done": PackedByteArray(), "order": [], "points": PackedInt32Array()}
 
 var _bot_rng := RandomNumberGenerator.new()
 var _truck_lap := DHLapProgress.new()
@@ -123,7 +128,7 @@ func _enter_tree() -> void:
 	var track := $Track as RaceTrack
 	contest = clean_choice(Game.round_config.get("contest"), CONTEST_NAMES) as Contest
 	track.layout = TrackCatalog.unpack_layout(Game.round_config) as RaceTrack.Layout
-	if contest == Contest.DERBY:
+	if contest in [Contest.DERBY, Contest.MONSTER]:
 		track.layout = RaceTrack.Layout.ARENA
 	track.paving = clean_choice(Game.round_config.get("paving"), RaceTrack.PAVING_NAMES) as RaceTrack.Paving
 	track.weather = clean_choice(Game.round_config.get("weather"), Conditions.WEATHER_NAMES) as Conditions.Weather
@@ -157,10 +162,15 @@ func _ready() -> void:
 
 	# The starting order is shuffled by the round seed so nobody always starts
 	# at the front.
-	var slots := range(car_specs.size())
+	if contest == Contest.MONSTER:
+		StuntCourse.build(_track)
+	var slots := range(_contestants())
 	_shuffle(slots, rng)
 	for i in car_specs.size():
 		var spec: Dictionary = car_specs[i]
+		if spec.kind == "junk":
+			_spawn_junk(i, spec)
+			continue
 		_attach_driver(_spawn_car(_start_place(slots[i]), spec), spec, i)
 	if rig != null and mode != Mode.CLIENT:
 		rig.truck.get_node("TruckDriver").riders = cars
@@ -170,6 +180,7 @@ func _ready() -> void:
 	EngineBay.prepared()
 	_start_laps()
 	derby.setup(cars.size())
+	freestyle.setup(range(_contestants()))
 	race.laps = RaceRules.laps_for(_track.lap_length(), ArcadeRace.DISTANCE if contest == Contest.ARCADE else RaceRules.LONG_RACE)
 	rules.hold_laps = ride_laps()
 	if contest == Contest.ARCADE:
@@ -187,12 +198,12 @@ func _ready() -> void:
 	add_child(crowd)
 	crowd.setup(self, FairDressing.grandstand_seats(_track))
 	_camera.target = player
-	if contest == Contest.DERBY:
+	if contest in [Contest.DERBY, Contest.MONSTER]:
 		_camera.arena = _track
 	_camera.global_position = player.global_position + Vector3(0, 3, 0) + player.global_basis.z * 6.0
 	_hud.car = player
 	_hud.track = _track
-	_hud.set_laps({Contest.HILL: 0, Contest.DERBY: -1}.get(contest, race.laps))
+	_hud.set_laps({Contest.HILL: 0, Contest.DERBY: -1, Contest.MONSTER: -1}.get(contest, race.laps))
 	_overlay.setup(self)
 	if Settings.ray_traced():
 		_rays = RayLighting.attach(self, $WorldEnvironment)
@@ -321,12 +332,32 @@ func _apply_config(config: Dictionary) -> void:
 		for i in bot_count:
 			specs.append({"kind": "bot", "peer": 0, "name": "Bot%d" % (i + 1), "paint": BOT_PAINT[i % BOT_PAINT.size()],
 				"style": (i + 1) % CarBodyBuilder.STYLE_NAMES.size(), "number": 10 + i})
-	car_specs = specs.slice(0, MAX_CARS)
+		if contest == Contest.MONSTER:
+			var scrapyard := RandomNumberGenerator.new()
+			scrapyard.seed = round_seed
+			specs.append_array(Game._junk(mini(MAX_CARS - specs.size(), StuntCourse.MOST_JUNK), scrapyard))
+	car_specs = []
+	for spec: Dictionary in specs.slice(0, MAX_CARS):
+		var style := int(spec.get("style", 0))
+		if spec.kind != "junk":
+			style = CarCatalog.allowed(style, contest == Contest.MONSTER, _trucks_too(config), car_specs.size())
+		car_specs.append(spec.merged({"style": style}, true))
 	var local_peer: int = Net.local_id() if mode != Mode.OFFLINE else 1
 	player_id = 0
 	for i in car_specs.size():
 		if car_specs[i].kind == "human" and car_specs[i].peer == local_peer:
 			player_id = i
+
+
+## Whether monster trucks may run among the cars: only in a derby whose host
+## wants them. They don't fit on the trailer, or beside anybody on the track.
+func _trucks_too(config: Dictionary) -> bool:
+	return contest == Contest.DERBY and clean_choice(config.get("trucks"), TRUCK_RULES) == 1
+
+
+## Those who take part. Junk comes after them in `cars`.
+func _contestants() -> int:
+	return car_specs.filter(func(spec): return spec.kind != "junk").size()
 
 
 func _physics_process(delta: float) -> void:
@@ -339,7 +370,7 @@ func _physics_process(delta: float) -> void:
 	var alive := PackedInt32Array()
 	var totals := PackedFloat64Array()
 	for i in cars.size():
-		if contest != Contest.DERBY:  # nobody counts laps in there
+		if not contest in [Contest.DERBY, Contest.MONSTER]:  # nobody counts laps in there
 			_car_laps[i].update(_track.lap_fraction(cars[i].global_position, cars[i]))
 		# In an arcade race a wreck is towed back and carries on.
 		alive.append(1 if cars[i].is_alive() or contest == Contest.ARCADE else 0)
@@ -369,12 +400,46 @@ func _physics_process(delta: float) -> void:
 				_stop_engine(cars[id])
 			if RoundClock.is_over(elapsed):
 				derby.call_time(health)
+		Contest.MONSTER:
+			_score_freestyle(delta)
 	if RoundClock.is_over(elapsed) and not is_finished():
 		(rules if contest == Contest.HILL else race).call_time()
 	if is_finished() and not _scored:
 		_scored = true
 		Game.record_result(self)
 		_settle_career()
+
+
+func _score_freestyle(delta: float) -> void:
+	var grounded := {}
+	var upright := {}
+	var running := {}
+	for id in freestyle.drivers:
+		var bits := 0
+		for wheel in 4:
+			bits |= (1 << wheel) if cars[id].is_wheel_in_contact(wheel) else 0
+		grounded[id] = bits
+		upright[id] = cars[id].global_basis.y.y
+		running[id] = cars[id].is_alive()
+	freestyle.update(delta, grounded, upright, running)
+
+
+## Something drove over car `id`: the truck with a tire nearest to it did.
+func _on_flattened(point: Vector3, volume: float, damage: float, id: int) -> void:
+	if contest == Contest.DERBY:
+		_on_derby_impact(point, Vector3.UP, 0.0, damage, id)
+		return
+	var at := cars[id].to_global(point)
+	var nearest := 4.0
+	var who := -1
+	for driver in freestyle.drivers:
+		for wheel in 4:
+			var away := (cars[driver].global_transform * cars[driver].get_wheel_transform(wheel).origin).distance_to(at)
+			if driver != id and away < nearest:
+				nearest = away
+				who = driver
+	if phase == Phase.RACING:
+		freestyle.crushed(who, volume)
 
 
 ## Career mode: the prize and the damage go in the books, once: when the
@@ -525,7 +590,7 @@ func _use_item(back: bool) -> void:
 func is_finished() -> bool:
 	if mode == Mode.CLIENT:
 		return replicated.finished
-	return [rules, race, derby, race][contest].is_finished()
+	return [rules, race, derby, race, freestyle][contest].is_finished()
 
 
 func winner() -> int:
@@ -555,6 +620,8 @@ func order() -> Array:
 			return race.order()
 		Contest.DERBY:
 			return derby.order()
+		Contest.MONSTER:
+			return freestyle.order()
 	return [rules.get_winner(), rules.get_second()].filter(func(id): return id >= 0)
 
 
@@ -564,7 +631,7 @@ func placed() -> Array:
 	match contest:
 		Contest.RACE, Contest.ARCADE:
 			return order().filter(is_done)
-		Contest.DERBY:
+		Contest.DERBY, Contest.MONSTER:
 			return order() if is_finished() else []
 	return [winner(), second()].filter(func(id): return id >= 0)
 
@@ -592,7 +659,14 @@ func is_holding(id: int) -> bool:
 func hold_progress(id: int) -> float:
 	if mode == Mode.CLIENT:
 		return replicated.hold[id] if id < replicated.hold.size() else 0.0
-	return [rules.get_hold_progress, race.progress, derby.progress, race.progress][contest].call(id)
+	return [rules.get_hold_progress, race.progress, derby.progress, race.progress, freestyle.progress][contest].call(id)
+
+
+## Freestyle points.
+func points(id: int) -> int:
+	if mode == Mode.CLIENT:
+		return replicated.points[id] if id < replicated.points.size() else 0
+	return roundi(freestyle.points.get(id, 0.0))
 
 
 func is_lapped(id: int) -> bool:
@@ -644,8 +718,10 @@ func _start_place(slot: int) -> Transform3D:
 	match contest:
 		Contest.RACE, Contest.ARCADE:
 			return _grid_transform(_track.lap_length() - 6.0, slot)
+		Contest.MONSTER:
+			return _track.global_transform * StuntCourse.truck_place(slot, _contestants())
 		Contest.DERBY:
-			var place := _track.transform_at(_track.lap_length() * (slot + 0.5) / car_specs.size(), 5.0)
+			var place := _track.transform_at(_track.lap_length() * (slot + 0.5) / _contestants(), 5.0)
 			return Transform3D(Basis.looking_at(-place.basis.x, Vector3.UP), place.origin)
 	var head_start := LONG_HEAD_START / _track.lap_length() if _is_long() else TRUCK_HEAD_START_LAPS
 	for arg in OS.get_cmdline_user_args():
@@ -691,7 +767,7 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 	car.accessories = AccessoryCatalog.clean(spec.get("accessories"))
 	car.job = PaintCatalog.clean(spec.get("job"))
 	car.horn_sound = HornCatalog.clean(spec.get("horn"))
-	car.transform = xform.translated(Vector3.UP * (0.8 + maxf(CarCatalog.stands_higher(car.body_style), 0.0)))
+	car.transform = xform.translated(Vector3.UP * Car.drop_height(car.body_style))
 	if mode == Mode.CLIENT:
 		car.damage_enabled = false  # the host owns damage
 		car.show_damage = true
@@ -702,8 +778,38 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 		car.arrive_damaged(spec.health)
 	if contest == Contest.DERBY and mode != Mode.CLIENT:
 		car.impacted.connect(_on_derby_impact.bind(cars.size()))
+	# Only where trucks run is a car anything but a solid box to them.
+	if contest == Contest.MONSTER or _has_trucks():
+		if not CarCatalog.is_monster(car.body_style):
+			FlatMetal.install(car, spec.kind != "junk")
+			if mode != Mode.CLIENT:
+				car.flattened.connect(_on_flattened.bind(cars.size()))
 	cars.append(car)
 	return car
+
+
+func _has_trucks() -> bool:
+	return car_specs.any(func(spec): return CarCatalog.is_monster(int(spec.style)))
+
+
+## An old car with no engine in it, to be driven over.
+func _spawn_junk(id: int, spec: Dictionary) -> void:
+	var place := _track.global_transform * StuntCourse.junk_place(id - _contestants())
+	var car := _spawn_car(place, spec)
+	car.name = "Junk%d" % id
+	(car.get_node(^"DamageVisuals") as DamageVisuals).cold = true
+	var cab := car.get_node_or_null(^"Details/Cab") as CabInterior
+	if cab != null and cab.driver != null:
+		cab.driver.visible = false  # nobody's in it
+	var state := car.get_damage_state()
+	state[Car.Zone.ENGINE] = 0
+	state[Car.Zone.RADIATOR] = 0
+	car.set_damage_state(state)
+	car.set_gear_request(0)
+	car.set_driver_input(0.0, 1.0, 0.0, true)  # rusted solid
+	if mode == Mode.CLIENT:
+		car.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		car.freeze = true
 
 
 func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
@@ -745,6 +851,8 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 				bot.skill = _bot_rng.randf_range(0.88, 1.02) if _rival_skill < 0.0 else lerpf(0.84, 1.0, _rival_skill) + _bot_rng.randf_range(0.0, 0.04)
 			Contest.DERBY:
 				bot.rng.seed = _bot_rng.randi()
+			Contest.MONSTER:
+				bot.rng.seed = _bot_rng.randi()
 
 
 func _attach_bot(car: Car) -> Node:
@@ -754,6 +862,8 @@ func _attach_bot(car: Car) -> Node:
 			bot = _attach(car, RACER_DRIVER, "Racer")
 		Contest.DERBY:
 			bot = _attach(car, DERBY_DRIVER, "Derby")
+		Contest.MONSTER:
+			bot = _attach(car, FREESTYLE_DRIVER, "Freestyle")
 		_:
 			bot = _attach(car, CHASER_DRIVER, "Chaser")
 			bot.truck = rig.truck
@@ -808,8 +918,9 @@ func _on_reset_requested() -> void:
 func respawn_car(car: Car) -> void:
 	if not car.is_alive():
 		return
-	if contest == Contest.DERBY:
+	if contest in [Contest.DERBY, Contest.MONSTER]:
 		_right_car(car)
+		freestyle.righted(cars.find(car))
 		return
 	var lap := _track.lap_length()
 	var here := _track.lap_fraction(car.global_position, car) * lap
@@ -851,7 +962,7 @@ func _right_car(car: Car) -> void:
 
 func _spot_is_clear(xform: Transform3D, ignore: Car) -> bool:
 	var box := BoxShape3D.new()
-	box.size = Vector3(2.6, 1.4, 5.5)
+	box.size = Vector3(4.2, 1.8, 6.4) if CarCatalog.is_monster(ignore.body_style) else Vector3(2.6, 1.4, 5.5)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = box
 	query.transform = xform.translated(Vector3.UP * 1.0)

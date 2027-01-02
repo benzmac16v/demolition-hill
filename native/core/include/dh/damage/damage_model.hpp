@@ -45,6 +45,11 @@ struct DamageParams {
     double corner_firmness = 4.0;          // a sound corner of the body against its spring
     double overheat_rate = 1.0;            // engine health/s once the radiator is gone, at half load
     double overheat_idling = 0.4;          // share of that with no load; flat out it's as much more
+    // Driven over: health lost for every m^3 of the car pressed flat. A hood has
+    // about 0.5 of them above its engine, a roof 0.7 down to the doors.
+    double flat_body = 160.0;              // by the zone it belongs to; the roof stands on both sides
+    double flat_engine = 220.0;            // under the hood
+    double flat_radiator = 260.0;
     double half_length = 2.4;              // m, body footprint used to pick a zone
     double half_width = 0.9;               // m
     double wheel_x = 0.8;                  // m, half track
@@ -83,6 +88,9 @@ public:
 
     // Applies one impact; returns the total health removed.
     double apply_impact(const ImpactEvent& event);
+    // m^3 of hood, roof and trunk pressed flat by something driving over it.
+    // Returns the total health removed.
+    double apply_flattening(double hood, double roof, double trunk, double side);
     // Time-based damage (an engine with no radiator overheats).
     // load: 0..1, how hard the engine is working.
     void step(double dt, double load = 0.5);
