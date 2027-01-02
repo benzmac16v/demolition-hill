@@ -7,7 +7,8 @@
 # --join=ADDRESS or CODE, --port=N,
 # --name=NAME, --bots=N, --seed=N, --layout="figure 8", --paving=paved,
 # --daytime=sunset, --weather=rain,
-# --ai-cars=wagon (every bot's car) or wagon,sedan (one each),
+# --ai-cars=wagon (every bot's car) or wagon,sedan (one each), --ai-drivers=bully
+# likewise, --ai-skill=hard,
 # --autostart=PLAYERS (host starts once that many are in), --offline,
 # --career (open the career page).
 # --net-lag/--net-loss are read by Net.
@@ -721,7 +722,7 @@ func _open(page: String) -> void:
 	_page = page
 	for key in _pages:
 		(_pages[key][0] as Control).visible = key == page
-	_title.visible = page != "lobby"
+	_title.visible = not page in ["lobby", "play", "arcade"]  # those need the room
 	_version_row.visible = page != "lobby"
 	if page == "career":
 		_career_page.enter()
@@ -846,7 +847,7 @@ func _round_options(parent: Node, label_width := 150.0, without := []) -> void:
 	refresh_round_options()
 
 
-## What the bots drive, and the list of them.
+## What the bots are like, and the list of them.
 func field_options(parent: Node, label_width := 150.0) -> FieldOptions:
 	var options := FieldOptions.new()
 	options.setup(label_width)
@@ -964,6 +965,11 @@ func _handle_command_line() -> void:
 			_bots_spin.value = clampi(int(arg.get_slice("=", 1)), 0, Game.MAX_BOTS)
 		elif arg.begins_with("--ai-cars="):
 			Game.field.ask_for_cars(arg.get_slice("=", 1))
+		elif arg.begins_with("--ai-drivers="):
+			Game.field.ask_for_drivers(arg.get_slice("=", 1))
+		elif arg.begins_with("--ai-skill="):
+			var level := BotPersonality.LEVEL_NAMES.find(arg.get_slice("=", 1).capitalize())
+			Game.field.level = level if level >= 0 else BotPersonality.Level.NORMAL
 		elif arg.begins_with("--seed="):
 			Game.seed_override = absi(int(arg.get_slice("=", 1)))
 			Game.field.draw_again(Game.seed_override)

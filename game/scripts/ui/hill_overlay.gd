@@ -192,10 +192,10 @@ func _show_result() -> void:
 	_banner.visible = _round.is_finished()
 	if _banner.visible:
 		var winner: int = _round.winner()
-		var text := "No winner" if winner < 0 else ("YOU WIN!" if winner == me else "%s wins" % _round.car_name(winner))
+		var text := "No winner" if winner < 0 else ("YOU WIN!" if winner == me else "%s wins" % _round.car_title(winner))
 		var places: Array = _round.placed()
 		for place in range(1, mini(places.size(), 3)):
-			text += "\n%s: %s" % [_ordinal(place), _round.car_name(places[place])]
+			text += "\n%s: %s" % [_ordinal(place), _round.car_title(places[place])]
 		if not _round.career_event.is_empty():
 			_banner.text = "%s\n\n%s\n\nPress %s for the garage" % [text, prize_text(_round.career_event, places.find(me)), InputSetup.hint("restart_round")]
 			return
@@ -218,7 +218,7 @@ func _scoreboard() -> String:
 		if _round.car_specs[id].kind == "junk":
 			continue
 		var key: String = Game.score_key(_round.car_specs[id])
-		rows.append([int(totals.get(key, 0)), _round.car_name(id)])
+		rows.append([int(totals.get(key, 0)), _round.car_title(id)])
 	rows.sort_custom(func(a, b): return a[0] > b[0])
 	var lines := PackedStringArray(["Standings"])
 	for row in rows.slice(0, 8):

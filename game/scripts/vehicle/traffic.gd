@@ -18,6 +18,8 @@ const LOOK_AHEAD := 45.0
 
 ## Cars this bot isn't trying to avoid right now (it means to hit them).
 var ignored: Array = []
+## Metres it stays behind the car in front.
+var room := 2.0
 var _car: DHVehicle
 var _track: RaceTrack
 var _trailer: Trailer
@@ -57,6 +59,23 @@ func update(delta: float) -> void:
 			continue
 		var drift := (other.linear_velocity - _car.linear_velocity).dot(side)
 		_near.append([other, -at.z, at.x, other.linear_velocity.dot(nose), drift, length_between(other), width_between(other)])
+
+
+## The cars around, as of the last look (see _near).
+func near() -> Array:
+	return _near
+
+
+## The car nearest to `car`, close enough to have touched it, or null.
+static func nearest_to(car: DHVehicle) -> DHVehicle:
+	var found: DHVehicle = null
+	var nearest := 7.0
+	for node in car.get_tree().get_nodes_in_group(GROUP):
+		var other := node as DHVehicle
+		if other != null and other != car and other.global_position.distance_to(car.global_position) < nearest:
+			nearest = other.global_position.distance_to(car.global_position)
+			found = other
+	return found
 
 
 ## The lateral line (metres from the centreline) with the most room, near
@@ -129,7 +148,7 @@ func limit_speed(desired: float) -> float:
 			continue
 		# Fast enough to arrive at a car's gap with the brakes comfortably on.
 		var theirs := maxf(float(seen[3]), 0.0)
-		var safe := theirs + sqrt(2.0 * 3.0 * maxf(gap - 2.0, 0.0)) if gap > 2.0 else theirs - (2.0 - gap)
+		var safe := theirs + sqrt(2.0 * 3.0 * maxf(gap - room, 0.0)) if gap > room else theirs - (room - gap)
 		# Keep rolling behind something parked, to be able to steer round it.
 		desired = minf(desired, maxf(safe, 2.5))
 	return desired

@@ -258,7 +258,7 @@ func _load_field() -> void:
 
 ## The host's choices for the next round, as they go into its config.
 func picks() -> Dictionary:
-	return TrackCatalog.pack({"contest": contest, "layout": layout, "paving": paving, "daytime": daytime, "weather": weather, "trucks": trucks})
+	return TrackCatalog.pack({"contest": contest, "layout": layout, "paving": paving, "daytime": daytime, "weather": weather, "trucks": trucks, "level": field.level})
 
 
 func restart_round() -> void:
@@ -346,7 +346,7 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		while taken.has(number):
 			number = rng.randi_range(1, 99)
 		taken[number] = true
-		cars.append({"kind": "bot", "peer": 0, "name": bot.name,
+		cars.append({"kind": "bot", "peer": 0, "name": bot.name, "driver": bot.driver,
 			"paint": CarBodyBuilder.period_paint(bot.style, rng), "style": bot.style, "number": number,
 			"tires": Tires.best(paving, weather) if rng.randf() < BOTS_ON_THE_RIGHT_TIRES else 0,
 			"accessories": AccessoryCatalog.pick(rng.randi()), "job": PaintCatalog.pick(rng.randi())})
@@ -379,7 +379,8 @@ func _on_round_start_requested(config: Dictionary) -> void:
 		"paving": HILL_ROUND.clean_choice(config.get("paving"), RaceTrack.PAVING_NAMES),
 		"daytime": HILL_ROUND.clean_choice(config.get("daytime"), Conditions.DAYTIME_NAMES),
 		"weather": HILL_ROUND.clean_choice(config.get("weather"), Conditions.WEATHER_NAMES),
-		"trucks": HILL_ROUND.clean_choice(config.get("trucks"), HILL_ROUND.TRUCK_RULES), "scores": _validated_scores(config.get("scores"))}
+		"trucks": HILL_ROUND.clean_choice(config.get("trucks"), HILL_ROUND.TRUCK_RULES),
+		"level": HILL_ROUND.clean_choice(config.get("level"), BotPersonality.LEVEL_NAMES), "scores": _validated_scores(config.get("scores"))}
 	round_config = TrackCatalog.pack(round_config)
 	_enter_round()
 
@@ -408,5 +409,7 @@ static func _validated_cars(raw) -> Array:
 		var look := NET_SESSION._entry(str(entry.get("name", "")), entry)
 		look.kind = kind
 		look.peer = int(entry.get("peer", 0))
+		if kind == "bot":
+			look.driver = BotPersonality.clean(entry.get("driver"))
 		cars.append(look)
 	return cars

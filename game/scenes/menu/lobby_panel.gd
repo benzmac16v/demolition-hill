@@ -9,6 +9,7 @@ signal note(text: String)
 
 const ADDRESS_REFRESH_SECONDS := 2.0
 const CHAT_LINES := 60
+const LABEL_WIDTH := 86.0
 const MENU := preload("res://scenes/menu/main_menu.gd")
 
 var first_control: Control
@@ -68,15 +69,25 @@ func setup(menu: Control) -> void:
 	_mods_scroll.add_child(_mods)
 	_mods.wanted.connect(Net.mod_share.fetch)
 
+	# Up here, or setting up the bots pushes them off a small screen.
+	var buttons := HBoxContainer.new()
+	column.add_child(buttons)
+	_start = MENU._button(buttons, "Start round", Game.start_network_round)
+	_ready_button = MENU._button(buttons, "I'm ready", func(): Net.set_ready(not _am_ready()))
+	for button in [_start, _ready_button]:
+		button.theme_type_variation = &"Go"
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	MENU._button(buttons, "Leave", func(): leave_pressed.emit())
+
 	var car_row := HBoxContainer.new()
 	column.add_child(car_row)
-	_label(car_row, "Your car")
+	_label(car_row, "Your car").custom_minimum_size.x = LABEL_WIDTH
 	_style = OptionButton.new()
 	menu.list_cars(_style)
 	_style.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style.item_selected.connect(_on_style)
 	car_row.add_child(_style)
-	menu.tire_option(column, 74.0)
+	menu.tire_option(column, LABEL_WIDTH)
 
 	_next_up = _label(column, "", &"Strong")
 	_next_up.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -89,7 +100,7 @@ func setup(menu: Control) -> void:
 	_bots = MENU._labeled(_host_options, "Bots", MENU._spin(0, Game.MAX_BOTS, Game.bot_count), 74.0)
 	_bots.value_changed.connect(func(value): Game.bot_count = int(value))
 	menu._round_options(_host_options, 74.0)
-	_field = menu.field_options(column, 74.0)
+	_field = menu.field_options(column, LABEL_WIDTH)
 	_guest_bots = _label(column, "", &"Small")
 	_guest_bots.autowrap_mode = TextServer.AUTOWRAP_WORD
 
@@ -107,14 +118,6 @@ func setup(menu: Control) -> void:
 		_chat_edit.clear())
 	column.add_child(_chat_edit)
 
-	var buttons := HBoxContainer.new()
-	column.add_child(buttons)
-	_start = MENU._button(buttons, "Start round", Game.start_network_round)
-	_ready_button = MENU._button(buttons, "I'm ready", func(): Net.set_ready(not _am_ready()))
-	for button in [_start, _ready_button]:
-		button.theme_type_variation = &"Go"
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	MENU._button(buttons, "Leave", func(): leave_pressed.emit())
 	first_control = _ready_button
 
 	Net.roster_changed.connect(_refresh)
@@ -230,7 +233,8 @@ static func describe(info: Dictionary) -> String:
 ## The bots one by one, in the host's words (checked likewise).
 static func describe_bots(info: Dictionary) -> String:
 	var bots := BotField.read(info.get("field"))
-	return "" if bots.is_empty() else "Bots: " + ", ".join(bots.map(func(bot): return "%s (%s)" % bot))
+	var level: String = BotPersonality.LEVEL_NAMES[MENU.HILL_ROUND.clean_choice(info.get("level", BotPersonality.Level.NORMAL), BotPersonality.LEVEL_NAMES)]
+	return "" if bots.is_empty() else "Bots (%s): " % level.to_lower() + BotField.tell(bots)
 
 
 func _am_ready() -> bool:

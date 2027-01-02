@@ -380,6 +380,7 @@ func round_config(event: Dictionary) -> Dictionary:
 	var taken := {mine.number: true}
 	# The better the league, the more of them turn up on the right tires.
 	var right := Tires.best(event.paving, event.weather)
+	var drivers := BotField.mixed(hash([event, played, money]))
 	for i: int in about.rivals:
 		var rival := _used_car(rng.randf_range(lerpf(0.45, 0.85, about.skill), 1.0))
 		while taken.has(rival.number):
@@ -388,7 +389,7 @@ func round_config(event: Dictionary) -> Dictionary:
 		# Theirs starts, whatever the rest is like.
 		rival.health[Car.Zone.ENGINE] = maxi(rival.health[Car.Zone.ENGINE], 50)
 		rival.health[Car.Zone.RADIATOR] = maxi(rival.health[Car.Zone.RADIATOR], 40)
-		rival.merge({"kind": "bot", "peer": 0, "name": BotField.NAMES[i % BotField.NAMES.size()]})
+		rival.merge({"kind": "bot", "peer": 0, "name": BotField.NAMES[i % BotField.NAMES.size()], "driver": drivers[i]})
 		rival.tires = right if rng.randf() < lerpf(0.15, 0.95, about.skill) else Tires.Kind.ALL_TERRAIN
 		rival.accessories = AccessoryCatalog.pick(hash([rival.number, rival.style]))
 		rival.job = PaintCatalog.pick(hash([rival.style, rival.number]))

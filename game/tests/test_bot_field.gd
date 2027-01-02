@@ -144,10 +144,10 @@ func test_nonsense_in_a_settings_file_leaves_a_field_that_works() -> void:
 
 
 func test_field_from_the_network_keeps_only_bots_and_plain_text() -> void:
-	var read := BotField.read([["Rusty", "Wagon"], "x", ["Dent"], [1, 2], ["A\n\u202E", "y".repeat(500)], null])
+	var read := BotField.read([["Rusty", "Wagon", 2], "x", ["Dent"], [1, 2, 3], ["A\n\u202E", "y".repeat(500), 99], null])
 
-	assert_true(read.size() == 2 and read[0] == ["Rusty", "Wagon"], "read %s" % [read])
-	assert_true(read[1][0] == "A" and read[1][1].length() <= CarCatalog.MAX_NAME, "read %s" % [read[1]])
+	assert_true(read.size() == 2 and read[0] == ["Rusty", "Wagon", 2], "read %s" % [read])
+	assert_true(read[1][0] == "A" and read[1][1].length() <= CarCatalog.MAX_NAME and read[1][2] == -1, "read %s" % [read[1]])
 	assert_true(BotField.read(range(5000)).is_empty() and BotField.read({"a": 1}).is_empty(), "nonsense became bots")
 
 

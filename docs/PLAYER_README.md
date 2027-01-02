@@ -43,6 +43,19 @@ drive: random, all the same, one for each, or random from a set you tick. The
 list shows who comes in what. It's remembered for next time. In career mode your
 rivals bring their own.
 
+**AI drivers** have personalities, which you pick in the same place:
+
+- Bully: goes looking for contact, and picks on the weakest.
+- Clean racer: quick and tidy, leaves room.
+- Survivor: stays out of trouble and strikes late in a derby.
+- Hothead: brakes late, slides, sometimes spins, and goes after whoever hit it.
+- Rookie: slow and hesitant.
+- Showman: sideways in the turns.
+- Old hand: steady, hard to pass, and hits with the back end in a derby.
+
+**AI skill** makes all of them better or worse. They drive the same cars as you
+do, and nobody gets a helping hand for being behind.
+
 **Accessories:** under **Your car > Accessories**, bolt something on the roof,
 hood, trunk, front, rear and sides. Some add power, strength or weight. They can be
 knocked off, and then their effect goes too. In career

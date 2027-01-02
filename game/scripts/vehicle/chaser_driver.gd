@@ -87,6 +87,8 @@ func _physics_process(tick: float) -> void:
 	if track != null and lapped:
 		_unlap()
 		return
+	if _picks_a_fight():
+		return
 	if track != null and _follow_track(tr * Vector3(0.0, 0.0, ramp_tail_z), truck_speed):
 		return
 	if _charging() and threat_car != null and _flank_attack(local, tr, truck_speed):
@@ -152,7 +154,7 @@ func _must_queue(local: Vector3, delta: float) -> bool:
 		return false
 	_queue_ahead_z = trailer.to_local(ahead.global_position).z
 	_queued_for += delta
-	if _queued_for > lerpf(14.0, 5.0, aggression):
+	if _queued_for > lerpf(14.0, 5.0, aggression) * (mood.who.patience if mood != null else 1.0):
 		_queued_for = 0.0
 		_barging_left = 3.0
 		return false
