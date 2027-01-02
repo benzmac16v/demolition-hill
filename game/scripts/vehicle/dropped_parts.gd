@@ -88,6 +88,13 @@ const GRIP := 0.8
 ## the curled edge that does this to a real panel isn't there.
 const FLICK := Vector3(0.1, 0.07, 0.12)
 const FLICK_SPEED := 2.0  # m/s; slower it's only stood on
+## A monster truck has no bodywork down there, and a tire as tall as it is meant
+## to go over things: what stands in front of one is knocked flat and then
+## climbed. Share of the truck's speed it goes along at, how fast it tips at
+## most (rad/s), and the seconds it has to fall before it's knocked again.
+const TOPPLE := 0.5
+const TOPPLE_SPIN := 8.0
+const TOPPLE_AGAIN := 0.5
 
 ## How a part is, as sent: bits of the third extra byte.
 const TOLD_RESTING := 1
@@ -127,6 +134,7 @@ class Part:
 	var earlier := Vector3.ZERO
 	var ridden_by: DHVehicle  # a wheel was on it a tick ago
 	var flicks := 0
+	var toppled := 0.0  # seconds until it can be again
 	var knocked := {}  # car id -> seconds until that one feels it again
 	var scenery := false
 	var untold := false
@@ -159,6 +167,7 @@ var _parts: Array[Part] = []  # oldest first
 var _awake: Array[Part] = []
 var _cores := {}  # car id -> AABB of its rigid core
 var _vehicles_here: Array[DHVehicle] = []
+var _monsters: Array[DHVehicle] = []  # those of them
 var _beside_us := -1
 var _missing := {}  # [car, piece] -> word, for what hasn't come off here yet
 
@@ -287,9 +296,12 @@ func _vehicles() -> Array[DHVehicle]:
 	if beside_us != _beside_us or not _vehicles_here.all(is_instance_valid):
 		_beside_us = beside_us
 		_vehicles_here.clear()
+		_monsters.clear()
 		for node in get_parent().get_children():
 			if node is DHVehicle:
 				_vehicles_here.append(node)
+				if node is Car and CarCatalog.is_monster((node as Car).body_style):
+					_monsters.append(node)
 	return _vehicles_here
 
 
@@ -346,6 +358,7 @@ func _on_sleep_changed(part: Part) -> void:
 func _physics_process(delta: float) -> void:
 	for i in range(_awake.size() - 1, -1, -1):
 		_tend(_awake[i], delta)
+	_topple(delta)
 	if own_car != null:
 		for part in _parts:
 			if part.heard:
@@ -418,6 +431,35 @@ func _feel_wheels(part: Part) -> void:
 		body.linear_velocity *= (fastest + THROWN) / speed
 	if body.angular_velocity.length() > THROWN_SPIN:
 		body.angular_velocity = body.angular_velocity.limit_length(THROWN_SPIN)
+
+
+## Online only under our own truck: the host tells of the rest.
+func _topple(delta: float) -> void:
+	_vehicles()
+	for truck in _monsters:
+		if own_car != null and truck != own_car or truck.linear_velocity.length_squared() < 0.25:
+			continue
+		for part in _parts:
+			part.toppled = maxf(part.toppled - delta, 0.0)
+			if part.body.collision_layer != STANDING or part.toppled > 0.0 or not _tire_at(truck, part):
+				continue
+			part.toppled = TOPPLE_AGAIN
+			var way := truck.linear_velocity * Vector3(1.0, 0.0, 1.0)
+			part.body.sleeping = false
+			part.body.linear_velocity = way * TOPPLE
+			part.body.angular_velocity = Vector3.UP.cross(way / maxf(part.height(), CLIMBED)).limit_length(TOPPLE_SPIN)
+
+
+## Whether a tire of `truck` is against `part`.
+func _tire_at(truck: DHVehicle, part: Part) -> bool:
+	if truck.global_position.distance_squared_to(part.body.global_position) > 36.0:
+		return false
+	for wheel in 4:
+		var to_wheel := (truck.global_transform * truck.get_wheel_transform(wheel)).affine_inverse() * part.body.global_transform
+		var tire := AABB(Vector3(-truck.tread_width * 0.5, -truck.wheel_radius, -truck.wheel_radius), Vector3(truck.tread_width, truck.wheel_radius * 2.0, truck.wheel_radius * 2.0))
+		if tire.intersects(to_wheel * part.box()):
+			return true
+	return false
 
 
 func _flick(part: Part, car: DHVehicle) -> void:

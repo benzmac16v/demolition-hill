@@ -338,6 +338,58 @@ func test_truck_engine_has_open_pipes_and_an_open_intake() -> void:
 	assert_almost(sound.intake, 1.0, "the intake")
 
 
+## A truck rolling at `speed` over a part of `size` in its left wheels' way.
+func _over_a_part(speed: float, size: Vector3, mass: float) -> Dictionary:
+	var place := Node3D.new()
+	spawn(place)
+	var truck: Car = SEDAN.instantiate()
+	truck.body_style = MonsterTruck.ours()[0]
+	truck.audio_enabled = false
+	truck.can_sleep = false
+	truck.position.y = MonsterTruck.stands()
+	place.add_child(truck)
+	var body := RigidBody3D.new()
+	place.add_child(body)
+	body.position = Vector3(truck.get_wheel_transform(0).origin.x, size.y * 0.5 + 0.05, -15.0)
+	var part := DroppedParts.beside(place).add(body, size, mass)
+	await physics_frames(3 * TICKS_PER_SECOND)
+	var solid := part.solid
+	truck.linear_velocity = Vector3(0.0, 0.0, -speed)
+	var seen := {"solid": solid, "ridden": false, "lift": 0.0, "highest": 0.0}
+	var stood := truck.global_position.y
+	for i in 8 * TICKS_PER_SECOND:
+		await physics_frames(1)
+		seen.ridden = seen.ridden or part.ridden_by == truck
+		seen.lift = maxf(seen.lift, truck.global_position.y - stood)
+		seen.highest = maxf(seen.highest, body.global_position.y)
+		if truck.global_position.z < -25.0:
+			break
+	seen.past = truck.global_position.z
+	seen.aside = absf(truck.global_position.x)
+	await physics_frames(3 * TICKS_PER_SECOND)  # until the part lies still
+	seen.depth = body.global_position.y
+	seen.flew = Vector2(body.global_position.x - truck.get_wheel_transform(0).origin.x, body.global_position.z + 15.0).length()
+	seen.stands = part.height()
+	seen.health = truck.get_zone_health(Car.Zone.FRONT)
+	return seen
+
+
+func test_truck_rolls_over_dropped_parts_without_a_scratch() -> void:
+	for speed: float in [6.0, 16.0]:
+		for kind: Array in [["hood", Vector3(1.6, 0.1, 1.6), 22.0], ["fender on its edge", Vector3(0.1, 0.7, 1.1), 14.0]]:
+			cleanup()
+			_ground()
+
+			var seen: Dictionary = await _over_a_part(speed, kind[1], kind[2])
+
+			var what := "%s at %d m/s: %s" % [kind[0], speed, seen]
+			assert_true(seen.solid and seen.past < -25.0, "stopped by a " + what)
+			assert_true((seen.ridden or seen.flew > 0.5) and seen.stands < 0.3, "went through a " + what)
+			assert_true(seen.lift < 0.25 and seen.aside < 0.6, "thrown by a " + what)
+			assert_true(seen.highest < 1.5 and seen.flew < 12.0 and seen.depth > -0.1, "flung or buried a " + what)
+			assert_almost(seen.health, 100.0, "the nose after a " + what, 0.01)
+
+
 func test_truck_handbrake_locks_the_rears_in_a_third_of_a_second_against_the_engine() -> void:
 	_ground()
 	var truck := _truck()
@@ -356,3 +408,10 @@ func test_truck_handbrake_locks_the_rears_in_a_third_of_a_second_against_the_eng
 
 	assert_true(took <= 0.34, "took %.2f s" % took)
 	assert_true(front > -0.3, "the front tires slip by %.2f" % front)
+
+
+func test_truck_has_no_second_engine_under_its_hood() -> void:
+	var truck := _truck()
+
+	assert_true(truck.get_node_or_null(^"Details/Frame") != null, "no frame, so no blown V8 either")
+	assert_true(truck.get_node_or_null(^"Details/EngineBay") == null and truck.get_node_or_null(^"Details/RunningGear") == null, "an ordinary car's engine as well")
