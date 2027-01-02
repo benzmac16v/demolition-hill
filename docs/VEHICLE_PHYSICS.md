@@ -104,6 +104,14 @@ How cars work in Demo Hill, and which settings to change when tuning.
   up with the wheels, so they break loose and grip again more slowly.
 - **Brakes** heat up, by about 50 °C a stop from 60 mph, and fade from 300 °C to
   60% at 550. That takes a paved race, not a derby. The curve is an estimate.
+- **Handbrake:** back wheels only, 2,600 N·m each on the sedan and in proportion
+  to weight on the others, pulled over 0.2 s. That's an estimate for a cable
+  brake in good order on self-energizing drums: about twice what it takes to
+  lock them on dry asphalt, since the engine may still be pushing. They stop
+  in 0.2 to 0.35 s from 20 to 60 mph with the throttle wide open; at half the torque
+  a rear-driven car's never did. Only floored in first does a strong engine
+  turn them against it. A locked tire slides straight against its travel and
+  holds next to nothing sideways, which is what brings the tail round.
 - **Limited slip:** clutches hold 100 N·m plus a fifth of the drive between the
   back wheels, and slip in a turn. The wagon, fleet car, cruiser, wedge and
   muscle car have them; see "Which end lets go".
@@ -132,7 +140,8 @@ How cars work in Demo Hill, and which settings to change when tuning.
   like a shopping trolley's. So with the stick let go they turn into the slide
   by themselves, at up to 120° a second, once the tail is out by 3 to 9 degrees
   and the car does 3 to 5 m/s. After a dab of the handbrake at 65 km/h every car
-  comes back straight; they used to spin right round.
+  comes back straight; they used to spin right round. The light hatch still
+  does if it's held for 0.4 s with the wheel turned.
 - **Ruts pull at the wheel:** the side of a groove turns the front wheels down
   into it by up to 2 degrees.
 - **Lifting off:** engine braking (which fades out over the first 15% of the
@@ -456,7 +465,7 @@ One sedan, bashed further and further, on dry asphalt:
 | Drivetrain | `engine_brake_torque` | How much lifting off slows the car and tucks the nose in. |
 | Drivetrain | `locked_differential` | Welded diff (derby classic): more push mid-corner, both rear tires always drive. |
 | Drivetrain | `limited_slip` | Clutches between the back wheels instead: they pull together, but still turn. |
-| Drivetrain | `handbrake_torque` | How hard the handbrake rotates the car. Real ones just about lock the back wheels on pavement. |
+| Drivetrain | `handbrake_torque` | How soon the handbrake locks the back wheels. At 1,300 on the sedan half throttle kept them turning. |
 | Suspension | `spring_rate`, dampers | Body float vs. twitchiness. Soft 70s springs are about 1.5 Hz. |
 | Suspension | `front_anti_roll` / `rear_anti_roll` | More rear = more oversteer. |
 | Suspension | `rear_roll_center` | Higher = flatter cornering, but the tail steps out more when you lift. Needs soft rear roll stiffness beside it. |
