@@ -37,7 +37,17 @@ class ScriptErrors:
 
 
 func _initialize() -> void:
+	process_frame.connect(_wait_for_audio)
 	_run.call_deferred()
+
+
+## The engine throws away what a sound was mixed with two frames after it
+## changed, trusting the audio thread to be done with it. Tests run frames far
+## faster than that, and on a busy computer the thread was still reading and
+## crashed (#105). Once a frame, let it finish.
+func _wait_for_audio() -> void:
+	AudioServer.lock()
+	AudioServer.unlock()
 
 
 func _run() -> void:

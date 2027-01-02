@@ -180,6 +180,7 @@ func test_crowd_cheers_boarding_and_gasps_when_a_leader_falls() -> void:
 func test_settings_builds_a_bus_for_each_kind_of_sound() -> void:
 	for bus in ["Engines", "Pack", "Effects", "Mechanical", "Impacts", "Crowd"]:
 		assert_true(AudioServer.get_bus_index(bus) > 0, "missing bus %s" % bus)
+		assert_true(AudioServer.get_bus_send(AudioServer.get_bus_index(bus)) == &"Master", "%s goes nowhere" % bus)
 
 
 func test_followed_engine_leads_and_far_cars_are_turned_down() -> void:
