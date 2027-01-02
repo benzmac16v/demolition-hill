@@ -86,6 +86,8 @@ func _process(delta: float) -> void:
 			_show_race()
 		_round.Contest.DERBY:
 			_show_derby()
+		_round.Contest.MONSTER:
+			_show_freestyle()
 		_:
 			_show_hill()
 	if _round.is_closing():
@@ -138,6 +140,19 @@ func _show_derby() -> void:
 		_hold.value = left / DerbyRules.WARNING_SECONDS * 100.0
 	else:
 		_status.text = "Last car running wins!"
+
+
+func _show_freestyle() -> void:
+	var me: int = _round.player_id
+	var left := ceili(maxf(FreestyleRules.LIMIT - _round.elapsed, 0.0))
+	var names := PackedStringArray()
+	var order: Array = _round.order()
+	for place in mini(order.size(), 4):
+		names.append("%d. %s %d" % [place + 1, _round.car_name(order[place]), _round.points(order[place])])
+	_riders.text = "   ".join(names)
+	var shout: String = _round.freestyle.call_for(me)
+	_status.text = "%d:%02d   %d points%s" % [left / 60, left % 60, _round.points(me), "   %s" % shout if shout != "" else ""]
+	_hold.visible = false
 
 
 func _show_hill() -> void:
@@ -200,6 +215,8 @@ func _scoreboard() -> String:
 	var totals: Dictionary = Game.with_result(_round.scores_before, _round)
 	var rows: Array = []
 	for id in _round.car_specs.size():
+		if _round.car_specs[id].kind == "junk":
+			continue
 		var key: String = Game.score_key(_round.car_specs[id])
 		rows.append([int(totals.get(key, 0)), _round.car_name(id)])
 	rows.sort_custom(func(a, b): return a[0] > b[0])

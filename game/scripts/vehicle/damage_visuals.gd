@@ -56,6 +56,9 @@ const MASK_FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_
 static var _waiting: Array[DamageVisuals] = []
 static var _worked_frame := -1
 
+## No engine in it, so nothing to smoke.
+var cold := false
+
 var _car: DHVehicle
 var _meshes: Array[Dictionary] = []  # see _make_crushable
 var _reported := false
@@ -185,6 +188,18 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 	_fit_in = FOLDED_AFTER
 
 
+## Driven over: everything drawn comes down with the metal underneath, from one
+## DHVehicle.get_top_crush() to a later one (see FlatMetal).
+func flatten(from: PackedFloat32Array, to: PackedFloat32Array) -> void:
+	for entry in _meshes:
+		var hits: Array = entry.hits
+		if not hits.is_empty() and hits[-1].has("flat_to"):
+			hits[-1].flat_to = to  # not drawn yet: in one go
+		else:
+			hits.append({"flat_from": from, "flat_to": to})
+	_hit = true
+
+
 ## Whether these can be a hit on a car at all: real numbers, somewhere on it and no
 ## harder than things hit each other here.
 static func is_hit(point: Vector3, normal: Vector3, impulse: float, damage: float) -> bool:
@@ -310,7 +325,7 @@ func _apply_next() -> bool:
 			hits.clear()
 			continue
 		var now := Time.get_ticks_msec()
-		var rubs_only := hits.all(func(hit: Dictionary) -> bool: return not (hit.has("depth") or hit.has("fit")))
+		var rubs_only := hits.all(func(hit: Dictionary) -> bool: return not (hit.has("depth") or hit.has("fit") or hit.has("flat_to")))
 		if rubs_only and now - int(entry.rebuilt_at) < SCRAPE_INTERVAL_MS:
 			_hit = true  # not yet: ask again next frame
 			continue
@@ -322,6 +337,15 @@ func _apply_next() -> bool:
 		var bent := false
 		var moved := false
 		for hit in hits:
+			if hit.has("flat_to"):
+				var flat := _car.flatten(current, entry.to_car, hit.flat_from, hit.flat_to)
+				if not flat.is_empty():
+					if entry.lamps:
+						colors = _broken_under(colors, current, flat)
+					current = flat
+					bent = true
+					moved = true
+				continue
 			if hit.has("fit"):
 				var beam: Dictionary = entry.beam
 				if beam.is_empty():
@@ -380,6 +404,15 @@ func _apply_next() -> bool:
 		entry.cost = Time.get_ticks_usec() - began
 		return true
 	return false
+
+
+## Lamps that went down with the metal round them don't shine any more.
+static func _broken_under(colors: PackedColorArray, before: PackedVector3Array, after: PackedVector3Array) -> PackedColorArray:
+	const SURVIVES := 0.03
+	for i in colors.size():
+		if before[i].distance_squared_to(after[i]) > SURVIVES * SURVIVES:
+			colors[i].a = 0.0
+	return colors
 
 
 func _make_crushable(instance: MeshInstance3D, lamps: bool) -> Dictionary:
@@ -577,7 +610,7 @@ func _refresh_effects() -> void:
 	if now == _shown_health:
 		return
 	_shown_health = now
-	var smokes := engine < 60.0 or not alive
+	var smokes := (engine < 60.0 or not alive) and not cold
 	if not _smoke is PhotoPlume:
 		_smoke.emitting = smokes
 		_steam.emitting = alive and radiator <= 0.0

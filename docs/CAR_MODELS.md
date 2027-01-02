@@ -114,6 +114,43 @@ what each corner of the mesh tells `engine_photo.gdshader`: the material, the
 shade it lies in, and whether it goes with the nose, goes with the engine or
 comes loose in a crash.
 
+## Adding a style
+
+An ordinary car is either a **recipe** or a **style of ours**. Monster trucks are
+recipes: start there if the new one may stay out of the ordinary mix.
+
+**As a recipe** (MODDING.md has the keys). Nothing that's counted by style
+changes; it travels in the round's cars, and saves keep it.
+
+1. Its JSON, and somebody who calls `CarCatalog.admit()` with it
+   (`MonsterTruck.ours()`).
+2. `CarCatalog.choices()` and the garage list (`main_menu.gd`, `list_cars`), if it
+   has rules of its own about where it may turn up (`CarCatalog.allowed()`).
+3. Whatever a recipe can't say: in its own file, called from `CarCatalog.fit()`
+   and `tune()`; looks from the top of `CarBodyBuilder.build()`.
+
+**As the fifteenth style of ours**, every one of these needs its entry. The list's
+order is the style's number in saves and on the network: add at the end.
+
+| Where | What |
+| --- | --- |
+| `car_body_builder.gd` | `Style`, `STYLE_NAMES`, `SIZES`, `STYLES` (shape), `WHEEL_LOOKS` |
+| `car_catalog.gd` | `OURS`, the count |
+| `car_specs.gd` | `SPECS`: weight, engine, gears, brakes, grip |
+| `photoreal_car.gd` | `BODIES`: model, sheets, joints, heights, bumper, wheel |
+| `scripts/photoreal/` | `<name>_shape.py`, `<name>_mesh.py`, and the sheets they bake |
+| `career.gd` | `PRICES` |
+| `car_audio.gd` | `voices_for_style`, unless the default V8s fit |
+| `running_gear.gd` | engine and axles, where they differ |
+| `docs/MODDING.md`, this file | the names `base` can have; what it's based on |
+| `test_car_specs.gd` | `FRONT_DRIVEN`, and slide limits if it has its own |
+| `scripts/build-shader-kinds.gd` | the number of cars it builds; run it both ways |
+
+Snapshots, paint jobs, accessories, AI choice and the tests that go through
+every style count `STYLE_NAMES` or `CarCatalog.OURS` by themselves. A new network
+number for a style needs a new snapshot `VERSION`. The release's native library
+must be rebuilt if `native/` changed.
+
 ## Where models go
 
 | Folder | Use |

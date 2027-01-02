@@ -174,9 +174,9 @@ func test_input_from_the_last_round_is_ignored() -> void:
 	net.round_node = round_node
 
 	# Act: a leftover of round 4 with a high sequence, then the new round's first.
-	net._host_receive_input(7, PackedByteArray([4, 0x88, 0x13, 255, 0, 0, 0, 100]))
+	net._host_receive_input(7, PackedByteArray([4, 0x88, 0x13, 255, 0, 0, 0, 100, 0]))
 	var ready_early: bool = net._ready_peers.has(7)
-	net._host_receive_input(7, PackedByteArray([5, 1, 0, 255, 0, 0, 0, 2]))
+	net._host_receive_input(7, PackedByteArray([5, 1, 0, 255, 0, 0, 0, 2, 0]))
 
 	# Assert
 	assert_true(not ready_early, "an old packet marked the player as loaded")
@@ -184,9 +184,37 @@ func test_input_from_the_last_round_is_ignored() -> void:
 	await physics_frames(2)
 	assert_true(car.get_gear_request() == 2, "a manual driver's gear got lost (%d)" % car.get_gear_request())
 	assert_true(car.get_driving_help(), "help went off by itself")
-	net._host_receive_input(7, PackedByteArray([5, 2, 0, 255, 0, 0, 4, 2]))
+	net._host_receive_input(7, PackedByteArray([5, 2, 0, 255, 0, 0, 4, 2, 0]))
 	await physics_frames(2)
 	assert_true(not car.get_driving_help(), "a player without driving help got it anyway")
+	net.free()
+	round_node.free()
+
+
+func test_rear_axle_steering_reaches_the_host() -> void:
+	# Arrange
+	var car: DHVehicle = SEDAN.instantiate()
+	spawn(car)
+	var driver := Node.new()
+	driver.set_script(NET_INPUT_DRIVER)
+	driver.name = "NetInputDriver"
+	driver.peer = 7
+	car.add_child(driver)
+	var net: Node = ROUND_NET.new()
+	var round_node := FakeRound.new([car], 5)
+	net.round_node = round_node
+
+	# Act: half left at the rear, by hand, then automatic.
+	net._host_receive_input(7, PackedByteArray([5, 1, 0, 0, 0, 0, 0, 2, 256 - 64]))
+	await physics_frames(2)
+	var by_hand: float = car.get_rear_steer()
+	var was_automatic: bool = car.get_auto_rear_steer()
+	net._host_receive_input(7, PackedByteArray([5, 2, 0, 0, 0, 0, 128, 2, 0]))
+	await physics_frames(2)
+
+	# Assert
+	assert_almost(by_hand, -0.5, "steering at the rear", 0.01)
+	assert_true(not was_automatic and car.get_auto_rear_steer(), "the automatic didn't follow")
 	net.free()
 	round_node.free()
 

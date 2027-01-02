@@ -24,11 +24,13 @@ var layout := 0
 var paving := 0
 var daytime := 0
 var weather := 0
+## Monster trucks in the derby, too (HILL_ROUND.TRUCK_RULES).
+var trucks := 0
 ## Session points by score key ("p<peer>" for players, "bot<n>" for bots);
 ## the host is authoritative and sends them with every round start.
 var scores := {}
 ## Points by place, for each event.
-const POINTS := [[2, 1], [3, 2, 1], [3, 2, 1], [3, 2, 1]]
+const POINTS := [[2, 1], [3, 2, 1], [3, 2, 1], [3, 2, 1], [3, 2, 1]]
 ## Counts network rounds so packets of the last one can be told apart.
 var round_id := 0
 ## Shown once by the menu: why the player is back there.
@@ -223,7 +225,7 @@ func start_network_round() -> void:
 
 ## The host's choices for the next round, as they go into its config.
 func picks() -> Dictionary:
-	return TrackCatalog.pack({"contest": contest, "layout": layout, "paving": paving, "daytime": daytime, "weather": weather})
+	return TrackCatalog.pack({"contest": contest, "layout": layout, "paving": paving, "daytime": daytime, "weather": weather, "trucks": trucks})
 
 
 func restart_round() -> void:
@@ -286,6 +288,8 @@ func _next_seed() -> int:
 
 ## The rest run all-terrains, so nobody has to change tires to keep up.
 const BOTS_ON_THE_RIGHT_TIRES := 0.5
+## How many of them bring a monster truck to a derby that takes those.
+const BOTS_IN_TRUCKS := 0.25
 
 
 func _cars_for(players: Dictionary, bots: int) -> Array:
@@ -310,10 +314,24 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 			number = rng.randi_range(1, 99)
 		taken[number] = true
 		var style: int = styles[rng.randi_range(0, styles.size() - 1)]
+		if contest == HILL_ROUND.Contest.DERBY and trucks == 1 and rng.randf() < BOTS_IN_TRUCKS:
+			style = MonsterTruck.ours()[rng.randi_range(0, MonsterTruck.ours().size() - 1)]
 		cars.append({"kind": "bot", "peer": 0, "name": BOT_NAMES[i % BOT_NAMES.size()],
 			"paint": CarBodyBuilder.period_paint(style, rng), "style": style, "number": number,
 			"tires": Tires.best(paving, weather) if rng.randf() < BOTS_ON_THE_RIGHT_TIRES else 0,
 			"accessories": AccessoryCatalog.pick(rng.randi()), "job": PaintCatalog.pick(rng.randi())})
+	if contest == HILL_ROUND.Contest.MONSTER:
+		cars.append_array(_junk(mini(HILL_ROUND.MAX_CARS - cars.size(), StuntCourse.MOST_JUNK), rng))
+	return cars
+
+
+## Cars to drive over: whatever the scrapyard had.
+static func _junk(count: int, rng: RandomNumberGenerator) -> Array:
+	var cars: Array = []
+	for i in count:
+		var style := rng.randi_range(0, CarCatalog.OURS - 1)
+		cars.append({"kind": "junk", "peer": 0, "name": "Junk %d" % (i + 1), "paint": CarBodyBuilder.period_paint(style, rng), "style": style,
+			"number": 0, "tires": 0, "accessories": [], "job": -1})
 	return cars
 
 
@@ -330,7 +348,8 @@ func _on_round_start_requested(config: Dictionary) -> void:
 		"layout": TrackCatalog.unpack_layout(config),
 		"paving": HILL_ROUND.clean_choice(config.get("paving"), RaceTrack.PAVING_NAMES),
 		"daytime": HILL_ROUND.clean_choice(config.get("daytime"), Conditions.DAYTIME_NAMES),
-		"weather": HILL_ROUND.clean_choice(config.get("weather"), Conditions.WEATHER_NAMES), "scores": _validated_scores(config.get("scores"))}
+		"weather": HILL_ROUND.clean_choice(config.get("weather"), Conditions.WEATHER_NAMES),
+		"trucks": HILL_ROUND.clean_choice(config.get("trucks"), HILL_ROUND.TRUCK_RULES), "scores": _validated_scores(config.get("scores"))}
 	round_config = TrackCatalog.pack(round_config)
 	_enter_round()
 
@@ -354,7 +373,7 @@ static func _validated_cars(raw) -> Array:
 		if typeof(entry) != TYPE_DICTIONARY:
 			return []
 		var kind = entry.get("kind")
-		if kind != "human" and kind != "bot":
+		if not kind in ["human", "bot", "junk"]:
 			return []
 		var look := NET_SESSION._entry(str(entry.get("name", "")), entry)
 		look.kind = kind

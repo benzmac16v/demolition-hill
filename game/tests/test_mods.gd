@@ -277,7 +277,7 @@ func test_menu_offers_mod_cars() -> void:
 	menu._open("mods")
 	menu._open("garage")
 	var list: OptionButton = menu._style_option
-	assert_true(list.item_count == CarCatalog.OURS + 5, "%d cars listed" % list.item_count)
+	assert_true(list.item_count == CarCatalog.OURS + 5 + MonsterTruck.ours().size(), "%d cars listed" % list.item_count)
 	menu.pick_car(cars[0])
 	assert_true(Net.local_look.style == cars[0] and list.get_selected_id() == cars[0], "picked %d" % Net.local_look.style)
 	Mods.refresh(["example"])

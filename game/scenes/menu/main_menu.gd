@@ -26,6 +26,7 @@ const ROUND_OPTIONS := [
 	{"setting": "paving", "label": "Surface", "names": RaceTrack.PAVING_NAMES},
 	{"setting": "daytime", "label": "Time", "names": Conditions.DAYTIME_NAMES},
 	{"setting": "weather", "label": "Weather", "names": Conditions.WEATHER_NAMES},
+	{"setting": "trucks", "label": "Monster trucks", "names": HILL_ROUND.TRUCK_RULES},
 ]
 
 const PANEL_WIDTH := 640.0
@@ -619,7 +620,7 @@ func mods_changed() -> void:
 ## the track.
 func _keep_up_with_mods() -> void:
 	var style: int = Net.local_look.style
-	if not CarCatalog.is_ours(style) and not CarCatalog.recipe(style).listed:
+	if not CarCatalog.is_ours(style) and not CarCatalog.recipe(style).listed and not MonsterTruck.ours().has(style):
 		Net.local_look.style = maxi(CarCatalog.find(CarCatalog.id_of(style)), 0)
 	var kept := []
 	for number: int in Net.local_look.accessories:
@@ -635,7 +636,7 @@ func _keep_up_with_mods() -> void:
 ## Item ids are the cars' numbers.
 func list_cars(list: OptionButton) -> void:
 	list.clear()
-	for style in CarCatalog.choices():
+	for style in CarCatalog.choices() + CarCatalog.monsters():
 		list.add_item(CarBodyBuilder.style_label(style), style)
 	list.select(maxi(list.get_item_index(Net.local_look.style), 0))
 
@@ -860,7 +861,9 @@ func refresh_round_options() -> void:
 		list.select(maxi(list.get_item_index(Game.get(entry[1])), 0))
 		# The derby has its own arena.
 		if entry[1] == "layout":
-			list.disabled = Game.contest == HILL_ROUND.Contest.DERBY
+			list.disabled = Game.contest in [HILL_ROUND.Contest.DERBY, HILL_ROUND.Contest.MONSTER]
+		if entry[1] == "trucks":
+			list.disabled = Game.contest != HILL_ROUND.Contest.DERBY
 	refresh_tires()
 
 

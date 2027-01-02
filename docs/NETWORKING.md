@@ -70,7 +70,7 @@ impact events on channel 2. RPCs, and impacts that dent, go reliably.
 **Snapshot** (host → each client, 30 Hz):
 
 ```
-u8  version (9)
+u8  version (10)
 u8  round of the session (0-255, wrapping)
 u32 host physics tick
 u16 last input sequence the host applied from *this* client
@@ -85,18 +85,27 @@ bodies: truck and trailer (king of the hill only), cars in id order (DHSnapshotC
 
 **Body** (28 bytes): position as int16 at 1/128 m (±256 m), rotation as a
 "smallest three" quaternion in 4 bytes, linear and angular velocity as half
-floats, and 6 extra bytes (gear and rpm/40 so far).
+floats, and 6 extra bytes (gear, rpm/40, and freestyle points as a
+u16; two are spare).
 
-**Input** (client → host, 60 Hz, 8 bytes): u8 round, u16 sequence, u8 throttle, u8
+**Input** (client → host, 60 Hz, 9 bytes): u8 round, u16 sequence, u8 throttle, u8
 brake, i8 steer, u8 flags, i8 gear asked for (manual
-transmission). Flags: 1 handbrake, 2 reset, 4 no driving help, 8 and 16 a
-count of items used (0-3, round again), 32 the last one went backward, 64 on the horn. A
+transmission), i8 rear axle steering (monster trucks). Flags: 1 handbrake, 2
+reset, 4 no driving help, 8 and 16 a count of items used (0-3, round again), 32
+the last one went backward, 64 on the horn, 128 the rear axle steers by itself. A
 count in every packet, so a lost packet doesn't lose a throw. The host ignores any other length.
 
 **Impact event** (host → each client; reliable if it dents, since rubs that
 only mark the paint come ten times a second): u8 event (1), u8 round, u8
 car, f32 × 3 point and f32 × 3 normal in the car's space, f32 impulse, f32
 damage.
+
+**Flattened cars** (host → each client, reliable, up to five times a second):
+u8 5, u8 round, u8 car, then 207 bytes: how far each place of its top is
+pressed down, 9 across by 23 along (`DHVehicle.get_top_state`). Only for cars a
+monster truck has driven over since; somebody who joins late gets all of them.
+A remote truck's rear axle is shown straight: its steering isn't sent, like the
+front wheels' of any remote car.
 
 **Arcade events** (host → each client, reliable): u8 2, u8 round, u8 what, then
 

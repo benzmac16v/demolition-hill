@@ -211,9 +211,12 @@ static func describe(info: Dictionary) -> String:
 		picks[option.setting] = option.names[MENU.HILL_ROUND.clean_choice(info.get(option.setting), option.names)]
 	var raw_bots = info.get("bots")
 	var bots: int = clampi(raw_bots, 0, Game.MAX_BOTS) if typeof(raw_bots) == TYPE_INT else 0
-	var where := "" if picks.contest == MENU.HILL_ROUND.CONTEST_NAMES[MENU.HILL_ROUND.Contest.DERBY] else ", %s" % picks.layout
+	var names: Array = MENU.HILL_ROUND.CONTEST_NAMES
+	var derby: bool = picks.contest == names[MENU.HILL_ROUND.Contest.DERBY]
+	var where := "" if derby or picks.contest == names[MENU.HILL_ROUND.Contest.MONSTER] else ", %s" % picks.layout
 	var sky := Conditions.describe(Conditions.DAYTIME_NAMES.find(picks.daytime), Conditions.WEATHER_NAMES.find(picks.weather))
-	return "Next: %s%s, %s, %s, %s" % [picks.contest, where, picks.paving, sky, "no bots" if bots == 0 else ("1 bot" if bots == 1 else "%d bots" % bots)]
+	return "Next: %s%s, %s, %s, %s" % [picks.contest, where, picks.paving, sky, "no bots" if bots == 0 else ("1 bot" if bots == 1 else "%d bots" % bots)] \
+		+ (", monster trucks allowed" if derby and picks.trucks == MENU.HILL_ROUND.TRUCK_RULES[1] else "")
 
 
 func _am_ready() -> bool:

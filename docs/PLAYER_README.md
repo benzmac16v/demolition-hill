@@ -63,6 +63,9 @@ you back. With a mouse, drag the corners about.
   spare tires, tow hooks, mud, armor and duct tape. A wreck is towed back in.
 - Demo derby: last car running wins. Hit somebody at least once a minute or
   you're out.
+- Monster truck freestyle: two minutes of ramps and junk cars. Points for air
+  time, crushing, wheelies and saves. Z / X (D-pad left / right) steer the rear
+  axle, V (D-pad down) lets it steer itself.
 
 After four minutes winning gets easier (shorter rides, a faster hit clock), and
 at eight minutes whoever leads wins.
