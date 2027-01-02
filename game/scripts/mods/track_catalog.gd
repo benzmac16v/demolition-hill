@@ -54,7 +54,7 @@ static func is_ours(layout: int) -> bool:
 
 
 ## The track behind a number, or {} if it's one of ours (or none at all):
-## {id, text, name, about, width, banking, start, heading, segments, crossings, stand, groove, props, listed}.
+## {id, text, name, about, width, banking, start, heading, segments, crossings, sags, stand, groove, props, listed}.
 static func recipe(layout: int) -> Dictionary:
 	return _mods[layout - OURS] if layout >= OURS and layout < count() else {}
 
@@ -145,10 +145,23 @@ static func admit(id: String, text: String, problems := PackedStringArray(), lis
 	var track := read(json.data, problems)
 	if track.is_empty():
 		return -1
+	# Allowed, but whoever made it should know.
+	if not track.sags.is_empty():
+		push_warning("track %s: %s" % [id, sag_warning(track)])
 	track.merge({"id": id, "text": text, "listed": listed})
 	_mods.append(track)
 	_numbers[key] = count() - 1
 	return count() - 1
+
+
+## What to tell the maker of a recipe with `sags`: where along the lap the
+## banking leaves a dip too sharp to drive, which the game rounds off.
+static func sag_warning(track: Dictionary) -> String:
+	var places := PackedStringArray()
+	for along: float in track.sags:
+		places.append("%.0f m" % along)
+	return ("banked turns of opposite hand make a sharp dip %s along the lap, which is rounded off: "
+		+ "a longer straight between them or less banking avoids it") % " and ".join(places)
 
 
 ## A copy of `config` (a round's, the lobby's, a career event) that makes
@@ -211,12 +224,15 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 	var crossings := _crossings(path, width, problems)
 	if not problems.is_empty():
 		return {}
+	var sags := PackedFloat64Array()
+	for sag in path.get_sags():
+		sags.append(sag.x)
 	var stand := _stand(raw, path, width, shape.straights, problems)
 	var props := _props(raw.get("props", []), path, width, problems)
 	if not problems.is_empty():
 		return {}
 	return {"name": title, "about": CarCatalog._text(raw.get("about", ""), CarCatalog.MAX_ABOUT), "width": width, "banking": banking,
-		"start": shape.start, "heading": shape.heading, "segments": shape.segments, "crossings": crossings, "stand": stand, "groove": groove, "props": props}
+		"start": shape.start, "heading": shape.heading, "segments": shape.segments, "crossings": crossings, "sags": sags, "stand": stand, "groove": groove, "props": props}
 
 
 static func _number(raw: Dictionary, key: String, otherwise: float, within: Array, problems: PackedStringArray) -> float:

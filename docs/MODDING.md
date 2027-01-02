@@ -169,6 +169,12 @@ A track may cross itself, on level straights and at 35 degrees or more. It
 can't touch itself otherwise. A lap is 200-2400 m; from 900 m on it's also on offer for arcade races. The ground is flat apart from
 banking: there are no hills or jumps. The derby keeps its own arena.
 
+Where a banked turn one way follows a banked turn the other way, the road dips
+between them and rises again. Keep about 30 m of straight there, or bank
+gently. A dip that bends the road more than about 10 degrees at the bottom would
+catch a car's nose, so the game rounds it off, and warns you in the track editor
+and in its log with the distance along the lap from the start line.
+
 ## An accessory
 
 ```json

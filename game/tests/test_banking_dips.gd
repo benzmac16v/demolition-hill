@@ -49,6 +49,24 @@ func test_shipped_tracks_load_without_rounded_dips_except_known_ones() -> void:
 			track.free()
 
 
+func test_sag_warning_sharp_dips_names_both_places() -> void:
+	var problems := PackedStringArray()
+
+	var recipe := TrackCatalog.read(JSON.parse_string(SHARP), problems)
+
+	assert_true(problems.size() == 0, "a dip is no reason to turn a track down")
+	assert_true(recipe.sags.size() == 2, "places")
+	assert_true("834 m and 969 m" in TrackCatalog.sag_warning(recipe), TrackCatalog.sag_warning(recipe))
+
+
+func test_editor_check_sharp_dips_marks_them_on_the_map() -> void:
+	var draft := TrackDraft.parse(SHARP)
+
+	var checked := draft.check()
+
+	assert_true(checked.spots.size() == 2, "marks")
+
+
 func test_road_rounded_dip_is_solid_where_it_is_drawn() -> void:
 	var track := _sharp_track()
 	await tree.physics_frame

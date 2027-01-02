@@ -202,8 +202,11 @@ func _refresh() -> void:
 	_tool.text = "Adding: %s" % TrackMap.TOOL_NAMES[map.tool]
 	_facts.text = "Lap %d m, %d corners" % [roundi(draft.lap_length()), draft.track.corners.size()]
 	var problems: PackedStringArray = map.checked.problems
+	var dips: bool = problems.is_empty() and not map.checked.recipe.sags.is_empty()
 	_trouble.text = "Ready to race." if problems.is_empty() else "\n".join(Array(problems.slice(0, 4)).map(func(p): return p.left(1).to_upper() + p.substr(1)))
-	_trouble.add_theme_color_override("font_color", FairTheme.GREEN if problems.is_empty() else FairTheme.MUSTARD)
+	if dips:
+		_trouble.text += " But " + TrackCatalog.sag_warning(map.checked.recipe) + "."
+	_trouble.add_theme_color_override("font_color", FairTheme.GREEN if problems.is_empty() and not dips else FairTheme.MUSTARD)
 	_drive.disabled = not problems.is_empty()
 	_save.text = "Saved" if is_saved() else "Save"
 	_delete.disabled = _file == ""
