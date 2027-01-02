@@ -855,6 +855,32 @@ TEST_SUITE("vehicle sim") {
         CHECK(sim.wheels()[kRearLeft].omega > 0.9 * sim.wheels()[kFrontLeft].omega);
     }
 
+    TEST_CASE("driving help lets back tires that slide sideways spin as fast again") {
+        // m/s the back tires outrun the road, floored on ice, as they slide sideways at `side` m/s.
+        const auto spin = [&](double side, double front_drive) {
+            VehicleParams p;
+            p.wheelspin_limit = 0.2;
+            p.front_drive = front_drive;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.throttle = 1.0;
+            auto contacts = resting(0.12, 12.0);
+            for (auto& c : contacts) c.ground = surface_grip(static_cast<int>(Surface::Ice));
+            contacts[kRearLeft].ground_vy = contacts[kRearRight].ground_vy = side;
+            for (int i = 0; i < 360; ++i) sim.step(1.0 / 120.0, in, 12.0, contacts);
+            const std::size_t driven = front_drive > 0.5 ? kFrontLeft : kRearLeft;
+            return sim.wheels()[driven].omega * p.wheel_radius - 12.0;
+        };
+
+        const double straight = spin(0.0, 0.0), sliding = spin(6.0, 0.0);
+
+        CHECK(straight < 6.0);
+        CHECK(sliding > straight + 4.0);
+        CHECK(sliding < straight + 8.0);
+        // Front wheels that pull are steered with: theirs get no more.
+        CHECK(spin(6.0, 1.0) == doctest::Approx(spin(0.0, 1.0)).epsilon(0.05));
+    }
+
     TEST_CASE("drag grows with the square of speed") {
         VehicleSim sim;
 
