@@ -7,6 +7,20 @@ and stay on for one full lap while everyone tries to knock you off.
 Windows may warn about an unknown publisher the first time: choose
 **More info → Run anyway**.
 
+**On a Mac** (Apple silicon, macOS 13 or newer), the first time:
+
+1. Unzip the download and drag **Demo Hill** to your Applications folder.
+2. Open it. macOS says it can't check the app, because we don't pay for an
+   Apple developer account. Press **Done**, not **Move to Trash**.
+3. Open **System Settings → Privacy & Security**, scroll down to the line about
+   Demo Hill, press **Open Anyway** and confirm. On macOS 14 and older you can
+   instead right-click the app and choose **Open**, then **Open** again.
+
+If it still refuses, type `xattr -dr com.apple.quarantine "/Applications/Demo Hill.app"`
+in the Terminal app. Allow the game to find devices on your network, or games
+nearby won't show up. Steer with W/A/S/D rather than the arrow keys: macOS uses
+Ctrl with an arrow itself.
+
 **Play together:** one player picks **Host a game** and sends friends the code
 in the lobby (like `BCDFG-23456`); everyone else types it under **Join a
 game**. It works from anywhere, with no VPN and no account. Every lobby gets a
@@ -21,8 +35,10 @@ players. To stay off those servers, untick the code when you host.
 
 **Update:** the menu shows **Update and restart** when a new version is out.
 **Settings → Version** picks stable or beta versions; you can switch back.
-Everyone in a game needs the same version. If that fails, download the newest
-version from https://github.com/benzmac16v/demo-hill/releases/latest
+Everyone in a game needs the same version. On a Mac the button opens the
+download page instead: replace the app with the new one. If updating fails,
+download the newest version from
+https://github.com/benzmac16v/demo-hill/releases/latest
 
 **Mods:** add cars, tracks and accessories of your own under Mods in the menu,
 which also has examples to try. Each is a small text file, with a 3D model if you

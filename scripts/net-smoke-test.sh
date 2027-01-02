@@ -30,17 +30,24 @@ trap 'rm -rf "$WORK"' EXIT
 
 # A user folder each, with the car set: a new player gets a random one, and the
 # weakest take too long up the ramp to be sure of boarding in the time there is.
+# Godot keeps it under HOME on a Mac and under XDG_DATA_HOME on Linux.
+HOME_VARIABLE=XDG_DATA_HOME
+USERDATA="godot/app_userdata/Demo Hill"
+if [[ $(uname -s) == Darwin ]]; then
+    HOME_VARIABLE=HOME
+    USERDATA="Library/Application Support/Godot/app_userdata/Demo Hill"
+fi
 for side in host client; do
-    mkdir -p "$WORK/$side/godot/app_userdata/Demo Hill"
-    printf '[player]\n\nstyle=%d\nnumber=7\n' "${CAR:-0}" > "$WORK/$side/godot/app_userdata/Demo Hill/settings.cfg"
+    mkdir -p "$WORK/$side/$USERDATA"
+    printf '[player]\n\nstyle=%d\nnumber=7\n' "${CAR:-0}" > "$WORK/$side/$USERDATA/settings.cfg"
 done
 
 net_args=(--net-lag="$LAG" --net-loss="$LOSS")
 host_args=()
 [[ ${INTERNET:-} == 1 ]] && host_args+=(--internet)
-XDG_DATA_HOME="$WORK/host" "$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots="${BOTS:-0}" \
+env "$HOME_VARIABLE=$WORK/host" "$GODOT" --headless --path "$ROOT/game" -- --host --port="$PORT" --bots="${BOTS:-0}" \
     --contest="$EVENT" --layout="${LAYOUT:-oval}" --paving="${PAVING:-dirt}" \
-    --autostart=2 --seed=11 --head-start=0.1 --restart-after=25 --report-after=96 "${host_args[@]}" "${net_args[@]}" > "$WORK/host.log" 2>&1 &
+    --autostart=2 --seed=11 --head-start=0.1 --restart-after=25 --report-after=96 ${host_args[@]+"${host_args[@]}"} "${net_args[@]}" > "$WORK/host.log" 2>&1 &
 host_pid=$!
 sleep 3
 target="${HOST_ADDRESS:-127.0.0.1}:$PORT"
@@ -52,7 +59,7 @@ if [[ ${INTERNET:-} == 1 ]]; then
     done
     [[ -n $target ]] || { echo "no code from the lobby"; kill "$host_pid"; exit 1; }
 fi
-XDG_DATA_HOME="$WORK/client" "$GODOT" --headless --path "$ROOT/game" -- --join="$target" --autopilot=chase --head-start=0.1 \
+env "$HOME_VARIABLE=$WORK/client" "$GODOT" --headless --path "$ROOT/game" -- --join="$target" --autopilot=chase --head-start=0.1 \
     --report-after=90 "${net_args[@]}" > "$WORK/client.log" 2>&1 || true
 wait "$host_pid" || true
 

@@ -32,9 +32,7 @@ func _init() -> void:
 	rays.text = "Ray tracing"
 	rays.button_pressed = Settings.ray_tracing
 	rays.disabled = not Settings.high() or not RayLighting.is_supported()
-	rays.tooltip_text = "Real reflections and bounced light. Needs High or Ultra quality." if RayLighting.is_supported() \
-		else ("Not together with HDR on Windows. Switch HDR off and open the game again." if RenderingServer.get_current_rendering_driver_name() == "d3d12" \
-		else "Your graphics card or its driver can't do this.")
+	rays.tooltip_text = rays_hint(RayLighting.is_supported(), RenderingServer.get_current_rendering_driver_name())
 	rays.toggled.connect(func(on):
 		Settings.ray_tracing = on
 		_apply())
@@ -116,6 +114,18 @@ func _init() -> void:
 	camera.add_child(blur)
 	camera.add_child(lens)
 	add_child(camera)
+
+
+## What ray tracing is, or why it can't be had with this graphics driver.
+static func rays_hint(supported: bool, graphics_driver: String) -> String:
+	if supported:
+		return "Real reflections and bounced light. Needs High or Ultra quality."
+	match graphics_driver:
+		"d3d12":
+			return "Not together with HDR on Windows. Switch HDR off and open the game again."
+		"metal":
+			return "The game can't do this on a Mac."
+	return "Your graphics card or its driver can't do this."
 
 
 ## Adds the choice between stable and beta versions, once they're known.

@@ -8,7 +8,7 @@
 set -euo pipefail
 
 GODOT=${1:?usage: run-tests.sh GODOT [processes]}
-PROCESSES=${2:-$(nproc)}
+PROCESSES=${2:-$(getconf _NPROCESSORS_ONLN)}
 PARTS=$((PROCESSES * 4))   # more parts than processes, so a slow one holds up less
 cd "$(dirname "$0")/.."
 LOGS=$(mktemp -d)
@@ -17,11 +17,17 @@ export GODOT LOGS PARTS
 
 bad=0
 # Each part gets its own user folder: tests write and wipe the same files there.
+# Godot keeps it under HOME on a Mac, which has no timeout command either.
 run_part() {
-    local part=$1 log="$LOGS/$1.log" code=0
+    local part=$1 log="$LOGS/$1.log" code=0 home=$HOME
+    local limit=(timeout 1200)
+    if [[ $(uname -s) == Darwin ]]; then
+        home="$LOGS/$part"
+        limit=(perl -e 'alarm shift; exec @ARGV' 1200)
+    fi
     rm -rf "${LOGS:?}/$part"
     mkdir "$LOGS/$part"
-    XDG_DATA_HOME="$LOGS/$part" timeout 1200 "$GODOT" --headless --fixed-fps 120 --path game \
+    HOME="$home" XDG_DATA_HOME="$LOGS/$part" "${limit[@]}" "$GODOT" --headless --fixed-fps 120 --path game \
         --script res://tests/run_tests.gd -- "--part=$part/$PARTS" > "$log" 2>&1 || code=$?
     if (( code != 0 )); then
         echo "part $part ended with code $code" >> "$log"

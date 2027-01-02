@@ -22,6 +22,10 @@ if(NOT MSVC)  # see native/core/CMakeLists.txt
 endif()
 target_link_libraries(demohill PRIVATE dh_core dh_link godot-cpp)
 target_compile_options(demohill PRIVATE ${DH_WARNINGS})
+if(APPLE)
+    # The one function Godot looks up; see native/link/CMakeLists.txt.
+    target_link_options(demohill PRIVATE "LINKER:-exported_symbol,_demohill_library_init")
+endif()
 
 get_target_property(GODOTCPP_SUFFIX godot-cpp GODOTCPP_SUFFIX)
 set(DH_OUTPUT_DIR "${PROJECT_SOURCE_DIR}/game/bin")

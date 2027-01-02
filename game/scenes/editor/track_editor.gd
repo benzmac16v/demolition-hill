@@ -354,7 +354,7 @@ func _input(event: InputEvent) -> void:
 		_use_page(map.active)
 	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X and map.active or event is InputEventKey and event.keycode == KEY_F5:
 		drive()
-	elif event is InputEventKey and event.keycode == KEY_S and event.ctrl_pressed:
+	elif event is InputEventKey and event.keycode == KEY_S and event.is_command_or_control_pressed():
 		save()
 	elif event.is_action_pressed("ui_cancel"):
 		if _pad._in_popup():
@@ -374,7 +374,7 @@ func _help_text() -> String:
 	if not InputSetup.using_pad:
 		if not map.active:
 			return "Click the map to draw, or press Esc"
-		return "Drag to move   Click an empty spot to add   Right-click to remove   Q / E radius or turn   Tab what to add   Wheel zoom   Arrows pan   Ctrl+Z undo   F5 test drive"
+		return "Drag to move   Click an empty spot to add   Right-click to remove   Q / E radius or turn   Tab what to add   Wheel zoom   Arrows pan   %s+Z undo   F5 test drive" % ("Cmd" if OS.get_name() == "macOS" else "Ctrl")
 	var b := func(button: JoyButton) -> String:
 		var names: Array = InputSetup.PAD_BUTTONS[button]
 		return names[-1] if InputSetup._playstation else names[0]

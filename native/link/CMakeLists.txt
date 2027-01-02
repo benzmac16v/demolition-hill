@@ -8,6 +8,12 @@ endif()
 if(WIN32)
     set(DH_RUST_TARGET x86_64-pc-windows-gnu)
     set(DH_LINK_SYSTEM_LIBS bcrypt advapi32 kernel32 ntdll userenv ws2_32 dbghelp)
+elseif(APPLE)
+    # Apple silicon only: an Intel Mac would need its own target here.
+    set(DH_RUST_TARGET aarch64-apple-darwin)
+    set(DH_LINK_SYSTEM_LIBS "-framework Security" "-framework SystemConfiguration" "-framework CoreFoundation")
+    # The same oldest macOS as the C++ code, or the linker complains.
+    set(DH_CARGO_ENV "${CMAKE_COMMAND}" -E env "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
 else()
     set(DH_RUST_TARGET x86_64-unknown-linux-gnu)
     set(DH_LINK_SYSTEM_LIBS util rt pthread m dl)
@@ -18,7 +24,7 @@ file(GLOB_RECURSE DH_LINK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}
 # Always a release build: the encryption is far too slow without.
 add_custom_command(
     OUTPUT "${DH_LINK_LIBRARY}"
-    COMMAND "${DH_CARGO}" build --release --locked --quiet --lib
+    COMMAND ${DH_CARGO_ENV} "${DH_CARGO}" build --release --locked --quiet --lib
             --target ${DH_RUST_TARGET} --target-dir "${CMAKE_CURRENT_BINARY_DIR}"
     COMMAND "${CMAKE_COMMAND}" -E touch "${DH_LINK_LIBRARY}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -36,11 +42,14 @@ set_target_properties(dh_link PROPERTIES
 )
 add_dependencies(dh_link dh_link_build)
 # Its C functions are for the extension only, not for the whole process.
-target_link_options(dh_link INTERFACE "LINKER:--exclude-libs,libdemohill_link.a")
+# Apple's linker has no such option: native/extension lists what it exports.
+if(NOT APPLE)
+    target_link_options(dh_link INTERFACE "LINKER:--exclude-libs,libdemohill_link.a")
+endif()
 
 if(DH_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME link_tests
-        COMMAND "${DH_CARGO}" test --release --locked --quiet --lib
+        COMMAND ${DH_CARGO_ENV} "${DH_CARGO}" test --release --locked --quiet --lib
                 --target ${DH_RUST_TARGET} --target-dir "${CMAKE_CURRENT_BINARY_DIR}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

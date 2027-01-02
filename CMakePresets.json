@@ -49,15 +49,40 @@
         "CMAKE_BUILD_TYPE": "Release",
         "GODOTCPP_TARGET": "template_release"
       }
+    },
+    {
+      "name": "macos-debug",
+      "displayName": "macOS dev (debug, Apple silicon)",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "GODOTCPP_TARGET": "template_debug",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "13.0"
+      }
+    },
+    {
+      "name": "macos-release",
+      "displayName": "macOS release (Apple silicon)",
+      "inherits": "macos-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "GODOTCPP_TARGET": "template_release",
+        "DH_BUILD_TESTS": "OFF"
+      }
     }
   ],
   "buildPresets": [
     { "name": "linux-debug", "configurePreset": "linux-debug" },
     { "name": "linux-release", "configurePreset": "linux-release" },
     { "name": "windows-cross-debug", "configurePreset": "windows-cross-debug" },
-    { "name": "windows-cross-release", "configurePreset": "windows-cross-release" }
+    { "name": "windows-cross-release", "configurePreset": "windows-cross-release" },
+    { "name": "macos-debug", "configurePreset": "macos-debug" },
+    { "name": "macos-release", "configurePreset": "macos-release" }
   ],
   "testPresets": [
-    { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true } }
+    { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true } },
+    { "name": "macos-debug", "configurePreset": "macos-debug", "output": { "outputOnFailure": true } }
   ]
 }

@@ -177,3 +177,19 @@ func test_photoreal_ultra_asked_on_the_command_line_overrides_the_setting() -> v
 	assert_true(Photoreal.ultra_wanted(PackedStringArray(["--ultra=1"]), false), "asked for, not given")
 	assert_true(not Photoreal.ultra_wanted(PackedStringArray(["--ultra=0"]), true), "turned off, still on")
 	assert_true(Photoreal.ultra_wanted(PackedStringArray(["--photoreal=all"]), true), "the setting was forgotten")
+
+
+func test_first_quality_fits_the_machine() -> void:
+	assert_true(SETTINGS.first_quality("macOS", false) == SETTINGS.Quality.MEDIUM, "a laptop's built-in graphics get High")
+	assert_true(SETTINGS.first_quality("Linux", true) == SETTINGS.Quality.DECK, "the Deck lost its preset")
+	assert_true(SETTINGS.first_quality("Windows", false) == SETTINGS.Quality.HIGH and SETTINGS.first_quality("Linux", false) == SETTINGS.Quality.HIGH, "desktops changed")
+
+
+func test_hdr_arguments_on_a_mac_are_empty() -> void:
+	assert_true(SETTINGS.hdr_arguments("macOS", "", "metal", false).is_empty(), "restarted for nothing: Metal has HDR from the start")
+
+
+func test_rays_hint_says_why_not_for_each_driver() -> void:
+	assert_true(SettingsPage.rays_hint(false, "metal").contains("Mac"), "a Mac player is told to look at their driver")
+	assert_true(SettingsPage.rays_hint(false, "d3d12").contains("HDR"), "HDR isn't named as the reason")
+	assert_true(SettingsPage.rays_hint(true, "vulkan").contains("Needs High or Ultra"), "supported, yet explained away")

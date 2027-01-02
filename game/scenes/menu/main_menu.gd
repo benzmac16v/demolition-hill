@@ -409,14 +409,15 @@ func _build_update_row(column: VBoxContainer) -> void:
 		return
 	var updater := Updater.new()
 	add_child(updater)
+	var by_hand := Updater.by_hand(OS.get_name())
 	var after := "" if updater.from_steam else " and restart"
-	var button := _button(row, "Update" + after, updater.download_and_install)
+	var button := _button(row, "Update" + after, updater.open_page if by_hand else updater.download_and_install)
 	button.visible = false
 	updater.releases_known.connect(func(): _settings_panel.offer_channels(updater))
 	updater.update_found.connect(func(found, newer):
 		label.text = ("Version %s is out (you have %s)" if newer else "Stable is %s (you have %s)") % [found, Net.version()]
 		label.modulate = Color(1.0, 0.8, 0.35)
-		button.text = ("Update" if newer else "Go back") + after
+		button.text = "Open the download page" if by_hand else ("Update" if newer else "Go back") + after
 		button.visible = true)
 	updater.up_to_date.connect(func():
 		label.text = "Version %s (newest)" % Net.version()

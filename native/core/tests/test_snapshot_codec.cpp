@@ -40,7 +40,7 @@ TEST_SUITE("snapshot codec") {
         REQUIRE(decoded.has_value());
         REQUIRE(decoded->size() == 1);
         const BodyState& b = decoded->front();
-        for (int i = 0; i < 3; ++i) {
+        for (std::size_t i = 0; i < 3; ++i) {
             CHECK(std::fabs(b.position[i] - original.position[i]) < 0.005f);
             CHECK(b.linear_velocity[i] == doctest::Approx(original.linear_velocity[i]).epsilon(0.01));
         }

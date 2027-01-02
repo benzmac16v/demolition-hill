@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds and tests the game on a Mac (Apple silicon) and leaves the download,
+# demo-hill-VERSION-macos.zip, with the run. Part of CI, and runs by itself for
+# a version's tag: scripts/release-macos.sh then puts that zip on the release.
+# docs/MAC.md says more.
+name: macOS
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GODOT_VERSION: 4.8-stable
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_MAXSIZE: 500M
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # The Linux job's caches of big files and converted textures serve here
+      # too, but only if this job packs caches as that one does: without zstd.
+      - name: Install build tools
+        run: |
+          brew install --quiet ccache
+          rm -f "$(command -v zstd)"
+
+      - name: List the big files
+        run: git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-files
+      - uses: actions/cache/restore@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-files') }}
+          restore-keys: lfs-
+      - name: Fetch the big files
+        run: rm .lfs-files && git lfs pull
+
+      - name: Install Rust
+        run: scripts/install-rust.sh
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-macos-${{ github.sha }}
+          restore-keys: ccache-macos-
+
+      - name: Build native code
+        run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
+          for preset in macos-debug macos-release; do
+              cmake --preset "$preset"
+              cmake --build --preset "$preset" -j"$(sysctl -n hw.ncpu)"
+          done
+
+      - name: Native unit tests
+        run: ctest --preset macos-debug
+
+      - name: Check what the library exports
+        run: |
+          nm -gU game/bin/libdemohill.macos.template_release.arm64.dylib | tee exports.txt
+          grep -q ' _demohill_library_init$' exports.txt
+
+      - name: Install Godot
+        run: |
+          godot=$(scripts/install-godot.sh "$RUNNER_TEMP/godot")
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: game/.godot/imported
+          key: imported-${{ env.GODOT_VERSION }}-${{ hashFiles('game/assets/**') }}
+          restore-keys: imported-${{ env.GODOT_VERSION }}-
+      - name: Import project
+        run: scripts/import-project.sh "$GODOT"
+
+      - name: GDScript tests
+        run: scripts/run-tests.sh "$GODOT"
+
+      # No added lag here: on this small machine that left the bot too late for
+      # the trailer in three tries out of four. The Linux job adds it.
+      - name: Network smoke test (host + client)
+        run: scripts/net-smoke-test.sh "$GODOT"
+
+      # 1.3 GB to fetch for the one file of it that's kept.
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Application Support/Godot/export_templates
+          key: templates-macos-${{ env.GODOT_VERSION }}
+      # Without these secrets, as today, the app is signed ad hoc.
+      - name: Export the app
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+        run: |
+          version=""
+          if [[ $GITHUB_REF_TYPE == tag ]]; then version=${GITHUB_REF_NAME#v}; fi
+          scripts/export-macos.sh "$GODOT" ${version:+"$version"}
+          echo "ZIP=$(basename dist/*-macos.zip)" >> "$GITHUB_ENV"
+
+      # From the zip, as a player gets it.
+      - name: Play a round in the exported app
+        run: |
+          ditto -x -k "dist/$ZIP" "$RUNNER_TEMP/player"
+          codesign --verify --deep --strict "$RUNNER_TEMP/player/Demo Hill.app"
+          scripts/play-exported-round.sh "$RUNNER_TEMP/player/Demo Hill.app/Contents/MacOS/Demo Hill"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP }}
+          path: dist/${{ env.ZIP }}
+          compression-level: 0  # it's a zip already
+          retention-days: 14
+          if-no-files-found: error

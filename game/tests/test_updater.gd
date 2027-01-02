@@ -162,3 +162,22 @@ func test_players_can_go_to_the_betas_and_back() -> void:
 	assert_true(Updater.offer(stable, beta, true, "0.6.0-beta.1").is_empty(), "offered what's running")
 	assert_true(Updater.offer(stable, beta, false, "0.6.0-beta.1") == stable, "no way back")
 	assert_true(Updater.offer(stable, {}, false, "0.7.0").is_empty(), "an unreleased version is sent back")
+
+
+func test_by_hand_only_a_mac_app_is_replaced_by_the_player() -> void:
+	assert_true(Updater.by_hand("macOS"), "would change files in a signed app")
+	assert_true(not Updater.by_hand("Linux") and not Updater.by_hand("Windows"), "these update themselves")
+
+
+func test_page_for_a_version_is_its_own_release_page() -> void:
+	assert_true(Updater.page_for("0.9.0-beta.1").ends_with("/releases/tag/v0.9.0-beta.1"), "a beta isn't on the downloads page")
+	assert_true(Updater.page_for("") == Updater.DOWNLOADS_PAGE, "nowhere to go without a version")
+
+
+func test_release_picks_the_mac_download_only_once_it_is_there() -> void:
+	# Arrange
+	var with_mac := _release({"name": "demo-hill-1.2.0-macos.zip", "browser_download_url": Updater.DOWNLOAD_PREFIX + "v1.2.0/demo-hill-1.2.0-macos.zip"})
+
+	# Act / Assert
+	assert_true(Updater.pick_asset(with_mac, "macOS").get("version") == "1.2.0", "Mac download not found")
+	assert_true(Updater.pick_asset(_release(), "macOS").is_empty(), "offered a version with no Mac download")

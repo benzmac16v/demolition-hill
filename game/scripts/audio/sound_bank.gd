@@ -51,9 +51,14 @@ static func preload_all() -> void:
 
 
 static func _load(file: String, kind: String, looped: bool) -> AudioStream:
-	if _streams.has(file):
-		return _streams[file]
+	var key := "%s %s" % [file, looped]
+	if _streams.has(key):
+		return _streams[key]
 	var stream := load(DIR + file + (".ogg" if kind in OGG else ".wav")) as AudioStream
+	# load() hands everyone the same one: squeal_1 is a loop under a car and a
+	# one-shot when something is hooked, and each needs its own.
+	if _streams.has("%s %s" % [file, not looped]):
+		stream = stream.duplicate()
 	if stream is AudioStreamWAV:
 		var wav := stream as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if looped else AudioStreamWAV.LOOP_DISABLED
@@ -61,5 +66,5 @@ static func _load(file: String, kind: String, looped: bool) -> AudioStream:
 		wav.loop_end = roundi(wav.get_length() * wav.mix_rate)
 	elif stream is AudioStreamOggVorbis:
 		(stream as AudioStreamOggVorbis).loop = looped
-	_streams[file] = stream
+	_streams[key] = stream
 	return stream
