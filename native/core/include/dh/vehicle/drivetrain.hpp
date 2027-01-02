@@ -69,6 +69,12 @@ struct DriverInput {
     double throttle = 0.0;  // 0..1
     double brake = 0.0;     // 0..1 (also "reverse" pedal at a standstill)
     double steer = 0.0;     // -1 (left) .. 1 (right)
+    // The back wheels' own wheel, for cars that have one: 1 swings the tail out
+    // to the left, which turns the car right.
+    double rear_steer = 0.0;
+    // They turn by themselves, against the front ones at low speed, while
+    // rear_steer is let go of.
+    bool auto_rear_steer = false;
     bool handbrake = false;
     int gear = kAutomatic;  // or the gear the driver wants: -1 reverse, 0 neutral, 1..N
     // Eases off a spinning wheel or a locked brake, as a practised foot would.

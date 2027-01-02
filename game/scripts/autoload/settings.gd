@@ -43,6 +43,8 @@ var motion_blur := true
 var lens_effects := true
 ## Shift gears yourself instead of leaving it to the automatic.
 var manual_gearbox := false
+## A monster truck's back wheels steer by themselves at low speed.
+var auto_rear_steer := true
 ## Ease off spinning wheels and locked brakes for the player. Adds no grip.
 var driving_help := true
 ## Keys and buttons the player has picked (see InputSetup.apply_bindings).
@@ -417,6 +419,7 @@ func save() -> void:
 	config.set_value("graphics", "motion_blur", motion_blur)
 	config.set_value("graphics", "lens_effects", lens_effects)
 	config.set_value("driving", "manual_gearbox", manual_gearbox)
+	config.set_value("driving", "auto_rear_steer", auto_rear_steer)
 	config.set_value("driving", "driving_help", driving_help)
 	config.set_value("controls", "bindings", bindings)
 	config.set_value("controls", "gyro_steering", gyro_steering)
@@ -459,6 +462,7 @@ func _load() -> void:
 	motion_blur = bool(config.get_value("graphics", "motion_blur", true))
 	lens_effects = bool(config.get_value("graphics", "lens_effects", true))
 	manual_gearbox = bool(config.get_value("driving", "manual_gearbox", false))
+	auto_rear_steer = bool(config.get_value("driving", "auto_rear_steer", true))
 	driving_help = bool(config.get_value("driving", "driving_help", true))
 	var off = config.get_value("mods", "off", [])
 	mods_off = off if typeof(off) == TYPE_ARRAY else []

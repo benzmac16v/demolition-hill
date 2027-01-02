@@ -46,6 +46,30 @@ private:
     double angle_ = 0.0;
 };
 
+// A steered back axle, moved by its own hydraulic cylinder.
+struct RearSteerParams {
+    double max_angle = 0.0;     // rad; 0 = the back wheels don't steer
+    double rate = 0.7;          // rad/s the cylinder can manage
+    double auto_share = 0.8;    // of the front wheels' angle that the automatic turns them against it
+    double auto_full = 5.0;     // m/s up to which it does
+    double auto_gone = 13.0;    // m/s from which it leaves them straight
+};
+
+class RearSteering {
+public:
+    explicit RearSteering(const RearSteerParams& params = {}) : params_(params) {}
+
+    // input: -1..1, 1 turns the car right. front: the front wheels' angle, rad.
+    // Returns the back wheels' angle, rad, positive = they point right.
+    double update(double dt, double input, bool automatic, double front, double speed);
+
+    double angle() const { return angle_; }
+
+private:
+    RearSteerParams params_;
+    double angle_ = 0.0;
+};
+
 // Splits a centre steer angle into left/right wheel angles. The inner wheel
 // turns more than the outer one, scaled by params.ackermann.
 WheelAngles ackermann_angles(double centre_angle, double wheelbase, double track_width, double ackermann);

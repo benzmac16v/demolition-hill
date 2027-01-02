@@ -495,6 +495,32 @@ One sedan, bashed further and further, on dry asphalt:
 - **Keyboard throttle:** ramps open over about 0.3 s, so tapping isn't
   required to avoid wheelspin.
 
+## Monster trucks
+
+A car recipe with `"monster": true` (see CAR_MODELS.md). `MonsterTruck.tune()`
+sets what ordinary cars haven't got:
+
+- **Tires are springs.** 1.68 m tall, 1.09 m wide, 330 kN/m and hardly any
+  damping: our estimate for 1.5 bar, as no measurements turned up. Shock and
+  tire are solved together each tick (`settle_soft_corner`), so neither needs
+  smaller steps. A wheel has no weight of its own between the two: unsprung
+  mass isn't modelled.
+- **66 cm of travel** on shocks whose gas stiffens as they close, solid axles
+  both ends, both differentials locked, four driven wheels, two gears.
+- **Both axles steer.** Front 32°, rear 25°. Rear-steer keys, or automatic: the
+  rear turns against the front at low speed and straightens as it speeds up.
+  Turning circle: 19.5 m on the front alone, 9.6 m automatic, 8.2 m by hand.
+- **Centre of mass 1.55 m up.** Turned hard at 18 m/s it goes over.
+
+**Crushing** (`TopCrush`): where trucks run, a car carries a 9 x 23 map of how
+high its metal stands, taken from its drawn mesh (`FlatMetal`). A truck's tires
+rest on that, and it gives under them: hood, trunk and roof each at their own
+load, neighbouring sheet pulled along, pillars folding sideways. The wheel's
+load goes into the car under it. Metal goes down no further than what's under it
+(engine, seats, the cage in a car that's raced; 43 to 64 cm in a junk car), and
+what has gone flat is drawn and hurts front, rear and engine. Cars in rounds
+without trucks have none of this and drive exactly as before.
+
 ## Known gaps (next)
 
 - **Determinism:** the same round seed doesn't replay identically (Jolt

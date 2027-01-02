@@ -89,14 +89,16 @@ func _ready() -> void:
 	if body_style >= 0:
 		CarSpecs.apply(self, body_style)
 		CarBodyBuilder.build(self, body_style, number, hash(name) ^ number)
-		Accessories.install(self)
-		PaintSheet.apply(self)
+		if not CarCatalog.is_monster(body_style):  # no roof racks or paint sheets for those
+			Accessories.install(self)
+			PaintSheet.apply(self)
 	elif truck_body:
 		CarBodyBuilder.build_pickup(self, hash(name))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name) ^ number
 	dirt = rng.randf_range(0.2, 0.5)
-	CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
+	if not CarCatalog.is_monster(body_style):
+		CarBodyBuilder.dress_wheels(self, RIM_TONES[rng.randi_range(0, RIM_TONES.size() - 1)], CarBodyBuilder.wheel_look(body_style), rng, tires)
 	if PhotorealCar.wanted(PhotorealCar.TRUCK if truck_body else body_style):
 		PhotorealCar.dress_wheels(self)
 	impacted.connect(_shake_off)

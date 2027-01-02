@@ -88,6 +88,29 @@ double DamageModel::apply_impact(const ImpactEvent& e) {
     return before - after;
 }
 
+double DamageModel::apply_flattening(double hood, double roof, double trunk, double side) {
+    if (!std::isfinite(hood + roof + trunk + side) || hood < 0.0 || roof < 0.0 || trunk < 0.0) {
+        return 0.0;
+    }
+    const auto sum = [this] {
+        double all = 0.0;
+        for (double h : health_) all += h;
+        return all;
+    };
+    const double before = sum();
+    hurt(kFront, hood * params_.flat_body);
+    hurt(kRear, trunk * params_.flat_body);
+    // `side`: -1 all of it on the left .. 1 on the right.
+    const double right = 0.5 + 0.5 * std::clamp(side, -1.0, 1.0);
+    hurt(kLeft, roof * params_.flat_body * (1.0 - right) * 2.0 * 0.6);
+    hurt(kRight, roof * params_.flat_body * right * 2.0 * 0.6);
+    if (alive()) {
+        hurt(kEngine, hood * params_.flat_engine);
+        hurt(kRadiator, hood * params_.flat_radiator);
+    }
+    return before - sum();
+}
+
 void DamageModel::step(double dt, double load) {
     if (dt > 0.0 && health(kRadiator) <= 0.0 && alive()) {
         hurt(kEngine, params_.overheat_rate * dt *

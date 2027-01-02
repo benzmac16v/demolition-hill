@@ -51,6 +51,7 @@ Start from one of ours and write down only what's different:
 | `engine` | How it sounds: `buzzy_four`, `worn_four`, `straight_six`, `holed_six`, `stock_v8`, `glasspack_v8`, `cammed_v8`, `open_header_v8` |
 | `wheels` | `steel`, `cover`, `rally`, `alloy` or `plastic` |
 | `model` | A `.glb` file beside this one, shown instead of the generated body. See **Models** |
+| `monster` | `true` for a monster truck: springs, tires and looks of its own, and only where the host lets those in |
 | `comment` | For you. The game ignores it |
 
 ### `size`, in metres

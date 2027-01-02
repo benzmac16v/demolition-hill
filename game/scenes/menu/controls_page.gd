@@ -236,6 +236,7 @@ func _reset() -> void:
 	for value in Settings.CONTROL_DEFAULTS:
 		Settings.set(value, Settings.CONTROL_DEFAULTS[value])
 	Settings.manual_gearbox = false
+	Settings.auto_rear_steer = true
 	Settings.driving_help = true
 	Settings.gyro_steering = false
 	Settings.apply_controls()

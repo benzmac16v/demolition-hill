@@ -20,10 +20,10 @@ const MAX_NAME := 32
 const MAX_ABOUT := 160
 
 const DECADES := [1970, 1980, 1990, 2000]
-const KEYS := ["name", "base", "about", "decade", "price", "engine", "wheels", "size", "shape", "drive", "physics", "model", "comment"]
+const KEYS := ["name", "monster", "base", "about", "decade", "price", "engine", "wheels", "size", "shape", "drive", "physics", "model", "comment"]
 ## Metres. The body builder's nose and tail need the shortest.
 const SIZES := {"length": [2.6, 14.0], "width": [1.2, 3.6], "wheelbase": [1.0, 6.0], "track": [0.8, 3.0],
-	"wheel_radius": [0.2, 1.0], "wheel_width": [0.1, 0.8], "lift": [-0.2, 1.2]}
+	"wheel_radius": [0.2, 1.0], "wheel_width": [0.1, 1.3], "lift": [-0.2, 1.2]}
 ## Shares of the sedan's, but for mass (kg), height, balance (m), tires, slip.
 const DRIVE := {"mass": [200.0, 30000.0], "power": [0.0, 50.0], "brakes": [0.0, 40.0], "body": [0.1, 10.0], "firm": [0.2, 6.0],
 	"lean": [0.0, 10.0], "height": [-1.0, 1.0], "balance": [-2.0, 2.0], "tires": [1.0, 60.0], "slip": [0.0, 10.0],
@@ -65,13 +65,37 @@ static func recipe(style: int) -> Dictionary:
 	return _mods[style - OURS] if style >= OURS and style < count() else {}
 
 
-## The cars to pick from: ours, and those of the mods that are on.
+## The cars to pick from: ours, and those of the mods that are on. Monster
+## trucks aren't cars: ask for monsters().
 static func choices() -> Array[int]:
 	var list: Array[int] = []
 	for style in count():
-		if is_ours(style) or recipe(style).listed:
+		if is_ours(style) or (recipe(style).listed and not recipe(style).monster):
 			list.append(style)
 	return list
+
+
+## The monster trucks to pick from, ours first.
+static func monsters() -> Array[int]:
+	var list := MonsterTruck.ours().duplicate()
+	for style in range(OURS, count()):
+		if recipe(style).monster and recipe(style).listed and not list.has(style):
+			list.append(style)
+	return list
+
+
+## Whether it's a truck on tires as tall as a car. Ordinary events have none.
+static func is_monster(style: int) -> bool:
+	return recipe(style).get("monster", false)
+
+
+## What somebody who picked `style` drives where only monster trucks run
+## (`only`), or where they don't at all: a truck becomes the car it's made from,
+## a car one of our trucks, going by `seat` so that not everybody gets the same.
+static func allowed(style: int, only: bool, too: bool, seat := 0) -> int:
+	if only and not is_monster(style):
+		return MonsterTruck.ours()[posmod(seat, MonsterTruck.ours().size())]
+	return base_of(style) if is_monster(style) and not only and not too else style
 
 
 ## A name for messages and saves: "sedan", "rusty-county/hearse".
@@ -81,7 +105,7 @@ static func id_of(style: int) -> String:
 
 ## The car on offer under a name, or -1.
 static func find(id: String) -> int:
-	for style in choices():
+	for style in choices() + monsters():
 		if id_of(style) == id:
 			return style
 	return -1
@@ -221,13 +245,16 @@ static func read(raw, problems: PackedStringArray) -> Dictionary:
 		if not size.has(key):
 			var share: float = {"wheelbase": p.length / was.length, "track": p.half_width / was.half_width}.get(key, 1.0)
 			size[key] = clampf(ours_size[key] * share, SIZES[key][0], SIZES[key][1])
+	if typeof(raw.get("monster", false)) != TYPE_BOOL:
+		problems.append("\"monster\" must be true or false")
 	var physics := _physics(_section(raw, "physics", problems), problems)
 	if raw.has("model") and ModModels.tidy(raw.model) == "":
 		problems.append("\"model\" must be the name of a .glb file beside this one")
 	if not problems.is_empty():
 		return {}
 	return {"name": title, "model": raw.get("model", ""), "about": spec.about, "decade": int(decade) / 10 * 10, "profile": p, "spec": spec, "size": size, "physics": physics,
-		"wheels": look, "engine": engine, "price": int(price), "base": base,}
+		"wheels": look, "engine": engine, "price": int(price), "base": base,
+		"monster": raw.get("monster", false)}
 
 
 ## Stretches one of our shapes to a new length and width.
@@ -440,6 +467,8 @@ static func fit(car: DHVehicle, style: int) -> void:
 		var box := (lower.shape as BoxShape3D).duplicate() as BoxShape3D
 		box.size = Vector3(waist, box.size.y, core_length)
 		lower.shape = box
+	if is_monster(style):
+		MonsterTruck.fit(car)
 	var upper := car.get_node_or_null(^"CabinCollider") as CollisionShape3D
 	if upper != null:
 		var box := (upper.shape as BoxShape3D).duplicate() as BoxShape3D
@@ -462,8 +491,12 @@ static func tune(car: DHVehicle, style: int) -> void:
 	var made := recipe(style)
 	if made.is_empty():
 		return
+	if made.monster:
+		MonsterTruck.tune(car, made.size)
 	for key in made.physics:
 		car.set(key, made.physics[key])
+	if made.monster:
+		return
 	# Big wheels under a heavy car are heavy too. Were they not, one tick's
 	# worth of grip would spin them the other way, and they'd never pull.
 	car.wheel_inertia *= pow(car.wheel_radius / 0.36, 2.0) * maxf(car.mass / 1900.0, 0.5) * maxf(car.grip_scale, 1.0)

@@ -29,6 +29,11 @@ const WIDE_GAIN := 0.4
 @export var base_fov := 70.0
 @export var speed_fov_gain := 0.4  # extra degrees per m/s
 
+## The same for a monster truck, which stands 3 m tall, from its floor up.
+const TRUCK_DISTANCE := 11.5
+const TRUCK_HEIGHT := 2.9
+const TRUCK_EYE := Vector3(0.0, 0.95, -1.7)
+
 ## Stay inside this one's walls (the derby arena), going over the top of a car
 ## that's backed up against them instead of behind the fence.
 var arena: RaceTrack
@@ -92,7 +97,7 @@ func _process(delta: float) -> void:
 		# Ahead of every body style's windscreen (the cabs are open now), and
 		# up over the roof to look back.
 		var back := smoothstep(PI * 0.5, PI, absf(_look))
-		var eye := Vector3(0.0, 0.72, -1.75).lerp(Vector3(0.0, 1.9, 0.0), back)
+		var eye := (TRUCK_EYE if _on_truck() else Vector3(0.0, 0.72, -1.75)).lerp(Vector3(0.0, 1.9, 0.0), back)
 		global_transform = xf.translated_local(eye).rotated_local(Vector3.UP, _look)
 		_fov_16_9 = base_fov + 10.0
 		fov = wide_fov(_fov_16_9, aspect)
@@ -111,7 +116,8 @@ func _process(delta: float) -> void:
 	var view := _heading.rotated(Vector3.UP, _look)
 	# Further back on a wide screen, by as much as the lens is longer, so the
 	# car stays the same size. It trails that much further at speed, too.
-	var goal := xf.origin - view * (distance / _narrow) + Vector3.UP * height
+	var big := _on_truck()
+	var goal := xf.origin - view * ((TRUCK_DISTANCE if big else distance) / _narrow) + Vector3.UP * (TRUCK_HEIGHT if big else height)
 	if arena != null:
 		goal = _inside(goal)
 	var move := 1.0 - exp(-follow_sharpness * _narrow * delta)
@@ -120,6 +126,10 @@ func _process(delta: float) -> void:
 	_fov_16_9 = lerpf(_fov_16_9, base_fov + flat_velocity.length() * speed_fov_gain, blend)
 	fov = wide_fov(_fov_16_9, aspect)
 	_shake()
+
+
+func _on_truck() -> bool:
+	return target is Car and CarCatalog.is_monster((target as Car).body_style)
 
 
 func _follow_crashes(delta: float) -> void:

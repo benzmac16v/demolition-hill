@@ -62,6 +62,20 @@ const ACTIONS := {
 		"keys": [KEY_Q],
 		"buttons": [JOY_BUTTON_LEFT_SHOULDER],
 	},
+	"rear_left": {
+		"deadzone": STICK_DEADZONE,
+		"keys": [KEY_Z],
+		"buttons": [JOY_BUTTON_DPAD_LEFT],
+	},
+	"rear_right": {
+		"deadzone": STICK_DEADZONE,
+		"keys": [KEY_X],
+		"buttons": [JOY_BUTTON_DPAD_RIGHT],
+	},
+	"rear_auto": {
+		"keys": [KEY_V],
+		"buttons": [JOY_BUTTON_DPAD_DOWN],
+	},
 	"gearbox": {
 		"keys": [KEY_G],
 		"buttons": [JOY_BUTTON_DPAD_UP],
@@ -114,6 +128,7 @@ const NAMES := {
 	"throttle": "Throttle", "brake": "Brake / reverse", "steer_left": "Steer left", "steer_right": "Steer right",
 	"handbrake": "Handbrake", "horn": "Horn", "use_item": "Use item (arcade)", "throw_back": "Hold to throw it back",
 	"shift_up": "Shift up", "shift_down": "Shift down", "gearbox": "Automatic / manual",
+	"rear_left": "Rear wheels: turn left", "rear_right": "Rear wheels: turn right", "rear_auto": "Rear wheels: automatic / by hand",
 	"camera": "Change camera", "look_left": "Look left", "look_right": "Look right", "look_back": "Look back",
 	"look_ahead": "Look ahead", "reset_car": "Put me back on the track", "restart_round": "Restart / go again",
 	"pause": "Leave the round", "debug_overlay": "Technical readout",
