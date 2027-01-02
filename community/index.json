@@ -10,6 +10,16 @@
 			"sha256": "36cb5b14202bc4a00a61e4a71d6bfd3cc2fa60bc2482af202ee868c435e18f8a",
 			"size": 2570,
 			"version": "1"
+		},
+		{
+			"about": "A squeeze bulb and a ferry, for under your hood.",
+			"author": "Demo Hill",
+			"id": "roadside-horns",
+			"mark": "0350eaf809cc2cc34a0ddcc836f66ebe1344471e52302f4f276e2320461f3d49",
+			"name": "Roadside horns",
+			"sha256": "a3bda33b2c781c71700ac4f9d73d6ecfb9bad50f64052cb77745758d423fcd0e",
+			"size": 170556,
+			"version": "1"
 		}
 	]
 }

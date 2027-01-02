@@ -661,8 +661,9 @@ func flag(grip: Vector3) -> void:
 # --- Hands ------------------------------------------------------------------------------
 
 ## A hand from the wrist along `reach`, its palm facing `palm`. `curl` 0 is
-## flat, 1 a fist round something `wide` metres across.
-func hand(wrist: Vector3, reach: Vector3, palm: Vector3, side: float, curl: float, wide := 0.06) -> void:
+## flat, 1 a fist round something `wide` metres across. `raised` is a finger
+## (0 the index) that stays straight.
+func hand(wrist: Vector3, reach: Vector3, palm: Vector3, side: float, curl: float, wide := 0.06, raised := -1) -> void:
 	stuff = Stuff.SKIN
 	reach = reach.normalized()
 	palm = (palm - reach * palm.dot(reach)).normalized()
@@ -683,7 +684,7 @@ func hand(wrist: Vector3, reach: Vector3, palm: Vector3, side: float, curl: floa
 	if detail == 3:
 		for i in 4:
 			var root := knuckles + across * lerpf(0.032, -0.032, i / 3.0) - reach * 0.004
-			tube(bend.call(root, [0.078, 0.086, 0.08, 0.063][i], turn), [0.0096, 0.0092, 0.0084, 0.0066], 8)
+			tube(bend.call(root, [0.078, 0.086, 0.08, 0.063][i], turn if i != raised else 0.04), [0.0096, 0.0092, 0.0084, 0.0066], 8)
 	else:
 		var path: Array = bend.call(knuckles - reach * 0.004, 0.082, turn)
 		var rings := []
@@ -692,6 +693,8 @@ func hand(wrist: Vector3, reach: Vector3, palm: Vector3, side: float, curl: floa
 			rings.append([path[i], across * [0.039, 0.038, 0.035, 0.026][i], way.cross(across).normalized() * [0.012, 0.0105, 0.0095, 0.006][i]])
 		loft(rings, sides, true, 2.6)
 	var base := wrist + reach * 0.024 + across * 0.027 + palm * 0.004
+	if raised >= 0:
+		curl = 1.0  # over the fingers that are down
 	tube([base, base + across * 0.022 + reach * 0.022 + palm * 0.006, base + across * lerpf(0.032, 0.02, curl) + reach * 0.044 + palm * lerpf(0.008, 0.026, curl), base + across * lerpf(0.036, 0.008, curl) + reach * 0.062 + palm * lerpf(0.01, 0.042, curl)],
 		[0.0135, 0.0118, 0.0105, 0.0075], [0, 4, 6, 8][detail])
 

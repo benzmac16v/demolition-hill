@@ -25,10 +25,14 @@ instance uniform vec3 hair = vec3(0.05);
 instance uniform vec3 strap = vec3(0.05);
 instance uniform vec3 cap_color = vec3(0.1);
 instance uniform vec3 cap_front = vec3(0.5);
+#ifndef HAIR
+instance uniform vec4 arm_away = vec4(0.0);  // the left arm is out of the window: where its stump goes
+#endif
 #ifdef HAIR
 instance uniform float hatted = 0.0;  // 1 hides the hair a hat covers, 2 their own under longer hair
 #endif
 
+const float ARM_FROM = 0.06;  // as in build-window-arm.py
 const vec3 COLUMN = vec3(0.0, 0.42, 0.9075);  // as in car_interior.gdshader
 
 varying float code;
@@ -54,7 +58,14 @@ void vertex() {
 	// Hands stay on the wheel.
 	float loose = mix(0.45 * smoothstep(0.05, 0.55, VERTEX.y - head_pivot.y + 0.706), 1.0, head);
 	loose *= COLOR.a > 0.6 ? 1.0 - smoothstep(0.3, 1.0, COLOR.g) : 1.0;
+#ifndef HAIR
+	// WindowArm shows it instead.
+	bool away = arm_away.w > 0.5 && COLOR.a > 0.6 && COLOR.g > ARM_FROM && VERTEX.x < 0.0;
+#endif
 	VERTEX += vec3(sway.x, -abs(sway.x) * 0.25, sway.y) * loose;
+#ifndef HAIR
+	VERTEX = away ? arm_away.xyz : VERTEX;
+#endif
 }
 
 void fragment() {

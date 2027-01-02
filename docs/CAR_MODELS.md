@@ -183,6 +183,7 @@ python3 scripts/photoreal/wear_maps.py SCANS game/assets/photoreal   # the ambie
 # MAKEHUMAN: base.obj, default.mhskel, default_weights.mhw and the .target files
 # named in the script; SYSTEM: the unpacked system assets. Both are in ASSETS.md.
 blender -b -P scripts/photoreal/driver_mesh.py -- MAKEHUMAN SYSTEM game/assets/photoreal
+python3 scripts/photoreal/build-window-arm.py -- MAKEHUMAN SYSTEM game/assets/photoreal
 ```
 
 To add another style, start from `muscle_shape.py` (measurements and curves) and

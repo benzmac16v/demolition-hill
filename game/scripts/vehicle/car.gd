@@ -5,6 +5,8 @@
 class_name Car
 extends DHVehicle
 
+signal horn_pressed(down: bool)
+
 const WHEEL_NODES := ["Wheels/FL", "Wheels/FR", "Wheels/RL", "Wheels/RR"]
 const DAMAGE_VISUALS := preload("res://scripts/vehicle/damage_visuals.gd")
 ## Steel wheels: primer, black, rusty, white.
@@ -23,6 +25,8 @@ const SLIDE_SNOW := 2.0
 const KNOCKED_OFF := 0.35
 
 ## Damage zones (DHVehicle.get_zone_health).
+## Side glass is gone once the door has less health than this.
+const GLASS_HOLDS := 85.0
 enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR }
 
 @export var paint := Color(0.55, 0.12, 0.08):
@@ -38,6 +42,8 @@ enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEE
 var accessories: Array = []
 ## Its paint job (PaintCatalog), or -1 for plain paint. Set before adding the car.
 var job := -1
+## Its horn (HornCatalog), or -1 for the one it came with. Set before adding the car.
+var horn_sound := -1
 ## Add engine, tyre and crash sounds.
 @export var audio_enabled := true
 ## Tow truck body (CarBodyBuilder.build_pickup) instead of a derby car.
@@ -53,6 +59,15 @@ var remote_braking := false
 ## while the car is moved for it (on the trailer, wrecked) and doesn't run here.
 var told_rpm := 0.0
 var told_gear := 1
+## Somebody's pressing the horn. Whoever drives says so; see is_honking().
+var horn := false:
+	set(value):
+		if horn != value:
+			horn = value
+			horn_pressed.emit(value)
+## Side windows, if it has any. Derby cars had theirs knocked out before they
+## were let in (docs/ASSUMPTIONS.md 53), so none of ours do.
+var side_glass := false
 
 var _wheels: Array[Node3D] = []
 var _damage_visuals: Node
@@ -88,6 +103,8 @@ func _ready() -> void:
 		audio.name = "Audio"
 		audio.engine_sound = CarAudio.voice_for(body_style, truck_body, hash(name) ^ number)
 		add_child(audio)
+		if body_style >= 0:
+			CarHorn.install(self)
 	var effects := CarEffects.new()
 	effects.name = "Effects"
 	add_child(effects)
@@ -109,9 +126,22 @@ func _ready() -> void:
 	_apply_paint()
 	if PhotorealCar.wanted(body_style):
 		CarShadow.install(self)
+	if body_style >= 0:
+		WindowGesture.install(self)
 	var twist := BodyTwist.new()
 	twist.name = "BodyTwist"
 	add_child(twist)
+
+
+## The horn sounds: pressed, and there's life in the battery. A wreck's is as
+## dead as its engine.
+func is_honking() -> bool:
+	return horn and is_alive()
+
+
+## Nothing between the driver's hand and the open air.
+func is_window_open() -> bool:
+	return not side_glass or get_zone_health(Zone.LEFT) < GLASS_HOLDS
 
 
 func _process(delta: float) -> void:

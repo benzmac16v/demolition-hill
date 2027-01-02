@@ -1,0 +1,12 @@
+{
+	"name": "Dying",
+	"about": "There's water in it, and not much battery.",
+	"file": "dying.wav",
+	"loop": [
+		0.3,
+		2.3
+	],
+	"release": 0.3,
+	"sag": 0.2,
+	"suits": []
+}

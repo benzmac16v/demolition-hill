@@ -90,6 +90,41 @@ carries; panels rattle with every jolt and more as the body is beaten up;
 gears clunk; low gears and reverse whine (your car only); a holed radiator
 steams; the wind picks up. Everyone turns the starter as the countdown begins.
 
+## Horns
+
+`scripts/build-horns.py` makes them from nothing: sines for the partials, a little
+noise for the air. What they should be like was measured in Freesound recordings,
+none of which is in the game. Nobody has compared them by ear.
+
+| Recorded | Notes, Hz | Attack, ms | Dies away, ms |
+| --- | --- | --- | --- |
+| Three old American cars (479995, 438617, 118807) | 301 + 379 | 25 | 180 |
+| 1964 sedan (217138) | 312 + 390 | 8 | - |
+| Small import (54187), strong at 2-4 kHz | 354 + 415 | 11 | 18 |
+| Truck's air horn (131930) | 317 + 385 | 21 | 272 |
+| Ahooga (480002) | 216, then 396 after 0.16 s, then down to about 215 | 45 | 250-280 |
+
+| Ours | Notes, Hz | Attack, ms | Release, ms | Against own engine, dB / dB(A) |
+| --- | --- | --- | --- | --- |
+| Two-tone (sedan, coupe, wagon, muscle, wedge) | 312 + 390 | 26 | 60 | -1 / +9 |
+| Land yacht (cruiser, fleet) | 277 + 349 + 440 | 27 | 70 | 0 / +10 |
+| Import beep (hatch, econobox, compact, midsize, minivan) | 470, strong at 2.3-3.8 kHz | 14 | 30 | -2 / +8 |
+| Air horn (van, suv) | 185 + 233 | 41 | 220 | +1 / +11 |
+| Ahooga | 206-222, then 396 after 0.16 s; falls to 214 | 29 | 340 | -3 / +7 |
+| Dying | 287 + 352, sagging and cutting out | 30 | 300 | -7 / +2 |
+| Five trumpets | a tune of eight notes, 330-523 | 6 | 80 | -2 / +8 |
+
+The last column is what the chase camera hears of the player's own car: the horn
+held, against the engine at full throttle. All but the tune repeat a whole second
+or two of whole hertz, so the loop ends on the wave it began with: the step over
+the seam is smaller than others inside it. None clips.
+
+`CarHorn` plays it behind the grille, on the `Effects` bus and so under the
+slider for crashes and tyres. Below 60% health at the front it goes flat (down to
+0.8 of its pitch), weak (11 dB) and unsteady. A wreck's is as dead as its engine.
+Bots honk one at a time, at a car that stands in their way, with 7 to 16 seconds
+of peace after each (`BotHorns`).
+
 ## Crowd
 
 The old murmur was a recording of people chatting, close up. Turning it down

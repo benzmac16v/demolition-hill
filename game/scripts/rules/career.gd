@@ -375,7 +375,7 @@ func round_config(event: Dictionary) -> Dictionary:
 	var mine := car()
 	_follow_mods()
 	var grid: Array = [{"kind": "human", "peer": 1, "name": "You", "paint": mine.paint, "style": mine.style, "number": mine.number,
-		"health": mine.health.duplicate(), "tires": fitted, "accessories": worn.duplicate(), "job": PaintCatalog.as_now(mine.get("job", -1))}]
+		"health": mine.health.duplicate(), "tires": fitted, "accessories": worn.duplicate(), "job": PaintCatalog.as_now(mine.get("job", -1)), "horn": Net.local_look.get("horn", -1)}]
 	var taken := {mine.number: true}
 	# The better the league, the more of them turn up on the right tires.
 	var right := Tires.best(event.paving, event.weather)

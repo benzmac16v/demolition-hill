@@ -21,7 +21,12 @@ const SMALL_FAR := 25.0
 const HATS := {PersonShape.Hat.CAP: "Cap", PersonShape.Hat.CAP_BACK: "CapBack", PersonShape.Hat.COWBOY: "Cowboy", PersonShape.Hat.BANDANA: "Bandana", PersonShape.Hat.BEER_HELMET: "BeerHelmet"}
 const BEARDS := {PersonShape.Beard.MOUSTACHE: "Moustache", PersonShape.Beard.HORSESHOE: "Horseshoe", PersonShape.Beard.GOATEE: "Goatee", PersonShape.Beard.FULL: "Full"}
 
+## Each one's left arm again, for out of the window (build-window-arm.py).
+const ARMS := FOLDER + "window_arms"
+
 static var _meshes := {}
+static var _arms := {}
+static var _arms_built := {}  # player -> [mesh, joints]
 static var _photo_materials := {}
 
 
@@ -70,6 +75,9 @@ static func take_seat(at: Dictionary, wheel: Vector3, person: Dictionary) -> Pho
 		driver._light_up(at.hip + Vector3(room.end.x, room.position.y, room.position.z))
 	for figure in driver.figures:
 		figure.position = at.hip
+	driver._window = WindowArm.window_of(at)
+	_arm_of(played_by(driver.who))
+	driver._hip = at.hip
 	driver.pose("wheel_pivot", wheel - at.hip)
 	driver.pose("head_pivot", HEAD)
 	driver.pose("cloth", _plain(person.cloth))
@@ -88,6 +96,28 @@ static func take_seat(at: Dictionary, wheel: Vector3, person: Dictionary) -> Pho
 	driver.pose("cap_front", _plain(colors[-1]))
 	driver.pose("hatted", 1.0 if hat != "" else (2.0 if more_hair(person) == "Long" else 0.0))
 	return driver
+
+
+func _window_arm() -> WindowArm:
+	var player := played_by(who)
+	var arm := _arm_of(player)
+	return WindowArm.make(arm[0], _material_of(player), arm[1], _window)
+
+
+## [mesh, joints]. Asked for as they sit down: it takes a frame's time.
+static func _arm_of(player: String) -> Array:
+	if _arms.is_empty():
+		_arms = PhotorealCar.meshes_in(ARMS + ".glb")
+	if not _arms_built.has(player):
+		var joints: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ARMS + ".json"))[player]
+		for joint: String in joints:
+			joints[joint] = Vector3(joints[joint][0], joints[joint][1], joints[joint][2])
+		_arms_built[player] = [WindowArm.rigged((_arms[player] as ArrayMesh).surface_get_arrays(0)), joints]
+	return _arms_built[player]
+
+
+func _arm_wears() -> Array:
+	return ["cloth"]
 
 
 func _ready() -> void:

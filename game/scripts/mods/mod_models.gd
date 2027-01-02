@@ -73,6 +73,24 @@ static func offer_picture(id: String, name: String, file: String, inside: String
 		_where[key_of("paint", id, name)] = [file, inside]
 
 
+## Takes note of a horn's sound, after a look at it.
+static func offer_sound(id: String, recipe: Dictionary, file: String, inside: String, problems: PackedStringArray) -> void:
+	var bytes := _bytes(file, inside)
+	var wrong := PackedStringArray()
+	if bytes.is_empty():
+		wrong.append("is missing")
+	elif HornCatalog.check_sound(recipe, bytes, wrong):
+		_where[key_of("horns", id, recipe.file)] = [file, inside]
+	for problem in wrong:
+		problems.append("%s %s" % [recipe.file, problem])
+
+
+## The file of a sound that offer_sound() took, or nothing.
+static func sound(id: String, file: String) -> PackedByteArray:
+	var key := key_of("horns", id, file)
+	return _bytes(_where[key][0], _where[key][1]) if _where.has(key) else PackedByteArray()
+
+
 ## A picture that offer_picture() took, or null.
 static func picture(key: String) -> Image:
 	if not _where.has(key):

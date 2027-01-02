@@ -1,0 +1,12 @@
+{
+	"name": "Ferry",
+	"about": "Docking in five minutes.",
+	"file": "ferry.wav",
+	"loop": [
+		0.5,
+		1.5
+	],
+	"release": 0.3,
+	"sag": 0.05,
+	"suits": []
+}

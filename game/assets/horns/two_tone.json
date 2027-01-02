@@ -1,0 +1,18 @@
+{
+	"name": "Two-tone",
+	"about": "Two notes a third apart, like most things built in the 70s.",
+	"file": "two_tone.wav",
+	"loop": [
+		0.2,
+		1.2
+	],
+	"release": 0.06,
+	"sag": 0.03,
+	"suits": [
+		"sedan",
+		"coupe",
+		"wagon",
+		"muscle",
+		"wedge"
+	]
+}

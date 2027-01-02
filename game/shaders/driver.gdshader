@@ -18,6 +18,7 @@ instance uniform vec3 cloth = vec3(0.3);
 instance uniform vec3 second = vec3(0.5);
 instance uniform vec4 look = vec4(0.4, 0.5, 0.0, 0.36);  // stubble, age, cut, sleeve
 instance uniform float ink = 0.0;
+instance uniform vec4 arm_away = vec4(0.0);  // the left arm is out of the window: where its stump goes
 
 const vec3 COLUMN = vec3(0.0, 0.42, 0.9075);  // as in car_interior.gdshader
 const float HEAD_HEIGHT = 0.706;              // as in driver.gd
@@ -48,6 +49,9 @@ void vertex() {
 		NORMAL.xz = turned * NORMAL.xz;
 	}
 	VERTEX += vec3(sway.x, -abs(sway.x) * 0.25, sway.y) * UV2.x;
+	if (arm_away.w > 0.5 && part == 2 && UV.y > 0.1 && local_pos.x < 0.0) {
+		VERTEX = arm_away.xyz;
+	}
 }
 
 void fragment() {

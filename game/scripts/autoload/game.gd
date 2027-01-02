@@ -275,7 +275,7 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		var p: Dictionary = players[id]
 		cars.append({"kind": "human", "peer": id, "name": p.name, "paint": p.paint,
 			"style": p.get("style", 0), "number": p.get("number", 0),
-			"tires": p.get("tires", 0), "accessories": p.get("accessories", []), "job": p.get("job", -1)})
+			"tires": p.get("tires", 0), "accessories": p.get("accessories", []), "job": p.get("job", -1), "horn": p.get("horn", -1)})
 		taken[p.get("number", 0)] = true
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()

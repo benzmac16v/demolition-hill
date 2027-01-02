@@ -77,8 +77,8 @@ u16 last input sequence the host applied from *this* client
 u8  phase: 255 waiting for players, 1-254 countdown tenths left, 0 racing
 f32 truck lap total
 u8  finished, i8 winner, i8 second, u8 car count
-per car: u8 hold progress (0-255), u8 bits (holding, lapped, alive, on trailer, done),
-         u8 place in the running order (255 = none)
+per car: u8 hold progress (0-255), u8 bits (holding, lapped, alive, on trailer, done,
+         braking, on the horn), u8 place in the running order (255 = none)
 u8  has damage; if set, 10 bytes per car (every 10th snapshot)
 bodies: truck and trailer (king of the hill only), cars in id order (DHSnapshotCodec)
 ```
@@ -90,7 +90,7 @@ floats, and 6 extra bytes (gear and rpm/40 so far).
 **Input** (client → host, 60 Hz, 8 bytes): u8 round, u16 sequence, u8 throttle, u8
 brake, i8 steer, u8 flags, i8 gear asked for (manual
 transmission). Flags: 1 handbrake, 2 reset, 4 no driving help, 8 and 16 a
-count of items used (0-3, round again), 32 the last one went backward. A
+count of items used (0-3, round again), 32 the last one went backward, 64 on the horn. A
 count in every packet, so a lost packet doesn't lose a throw. The host ignores any other length.
 
 **Impact event** (host → each client; reliable if it dents, since rubs that

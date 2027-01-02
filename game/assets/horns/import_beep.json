@@ -1,0 +1,18 @@
+{
+	"name": "Import beep",
+	"about": "One thin note. Excuse me. Excuse me.",
+	"file": "import_beep.wav",
+	"loop": [
+		0.15,
+		1.15
+	],
+	"release": 0.03,
+	"sag": 0.0,
+	"suits": [
+		"hatch",
+		"econobox",
+		"compact",
+		"midsize",
+		"minivan"
+	]
+}

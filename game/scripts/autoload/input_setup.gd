@@ -45,6 +45,10 @@ const ACTIONS := {
 		"keys": [KEY_F],
 		"buttons": [JOY_BUTTON_B],
 	},
+	"horn": {
+		"keys": [KEY_H],
+		"buttons": [JOY_BUTTON_RIGHT_STICK],
+	},
 	"throw_back": {
 		"deadzone": AIM_DEADZONE,
 		"keys": [KEY_CTRL],
@@ -108,7 +112,7 @@ const ACTIONS := {
 ## What the player is told each one does, in the order they're listed.
 const NAMES := {
 	"throttle": "Throttle", "brake": "Brake / reverse", "steer_left": "Steer left", "steer_right": "Steer right",
-	"handbrake": "Handbrake", "use_item": "Use item (arcade)", "throw_back": "Hold to throw it back",
+	"handbrake": "Handbrake", "horn": "Horn", "use_item": "Use item (arcade)", "throw_back": "Hold to throw it back",
 	"shift_up": "Shift up", "shift_down": "Shift down", "gearbox": "Automatic / manual",
 	"camera": "Change camera", "look_left": "Look left", "look_right": "Look right", "look_back": "Look back",
 	"look_ahead": "Look ahead", "reset_car": "Put me back on the track", "restart_round": "Restart / go again",
@@ -273,9 +277,26 @@ static func apply_bindings(bindings: Dictionary, steering_deadzone := STICK_DEAD
 				if is_pad(old) == is_pad(event):
 					InputMap.action_erase_event(action, old)
 			InputMap.action_add_event(action, event)
+	_make_way(bindings)
 	for action in ["steer_left", "steer_right"]:
 		InputMap.action_set_deadzone(action, minf(steering_deadzone, TILT_DEADZONE) if tilts_stick else steering_deadzone)
 	_pick_menu_stick()
+
+
+## An action that's newer than the player's choices may come with a button
+## they gave to something else. Theirs stays; the new one goes without.
+static func _make_way(bindings: Dictionary) -> void:
+	for action: String in ACTIONS:
+		var chosen = bindings.get(action)
+		if typeof(chosen) != TYPE_DICTIONARY:
+			continue
+		for device in ["keyboard", "pad"]:
+			var mine := event_from(chosen.get(device))
+			if mine == null or is_pad(mine) != (device == "pad"):
+				continue
+			for event in InputMap.action_get_events("horn"):
+				if action != "horn" and describe(event) == describe(mine):
+					InputMap.action_erase_event("horn", event)
 
 
 ## Gives an action a new key or pad button. Whatever else had it gets this
