@@ -292,6 +292,8 @@ func _report_and_quit() -> void:
 		"rtt_ms": net.ping_ms() if net != null else 0.0,
 		"track": TrackCatalog.id_of(_track.layout),
 		"car_ids": cars.map(func(c): return CarCatalog.id_of(c.body_style)),
+		"health": cars.map(func(c): return Array(c.get_damage_state())),
+		"health_shown": _hud.health_shown(),
 		"remote_car_speeds": cars.map(func(c): return snappedf(c.linear_velocity.length(), 0.1)),
 	}
 	print("ROUND_REPORT ", JSON.stringify(report))

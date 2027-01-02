@@ -345,6 +345,37 @@ throttle, and the converter's stall speed follows it too. These are typical
 values for each kind of car, not measurements. *Power* is the engine's most
 torque against the sedan's, set so that 0-60 comes out as its road test says.
 
+**Speed, revs and gears.** The dial shows the engine's revs, the gear it's in
+and how fast the car goes over the ground along its nose (not how fast the
+wheels turn: spinning or locked ones move the needle, not the number). Speed is
+revs / (gear × axle) × the wheel's circumference. Measured on dry asphalt the
+three agree to within 1% at a steady speed in every car. They part only when
+the wheels spin, during a shift (0.35 s), or when the converter holds the
+engine above what the wheels ask for, near idle and below the stall speed
+under power. Top gear at 24 mph is really close to idle: about 960 rpm in the
+muscle car, which idles at 900. `proving_ground.gd -- --tests=gears` measures
+the shifts and the cruising:
+
+| Car | At the redline in each gear, mph | Changes up at, floored, mph | Tops out at, mph | Cruising at 30 / 50 / 70 mph, rpm |
+| --- | --- | --- | --- | --- |
+| Sedan | 62 / 104 / 154 | 54 / 89 | 122 | 970 / 1,620 / 2,280 |
+| Coupe | 63 / 104 / 158 | 54 / 89 | 128 | 990 / 1,650 / 2,310 |
+| Wagon | 59 / 97 / 142 | 51 / 83 | 119 | 970 / 1,620 / 2,280 |
+| Hatch | 33 / 61 / 88 / 121 | 29 / 53 / 76 | 101 | 1,420 / 2,360 / 3,320 |
+| Van | 43 / 73 / 106 | 37 / 62 | 101 | 1,250 / 2,080 / 2,920 |
+| Muscle | 62 / 102 / 150 | 46 (wheels spinning) / 87 | 147 | 1,200 / 2,000 / 2,810 |
+| Fleet | 57 / 97 / 141 | 49 / 83 | 122 | 1,090 / 1,820 / 2,550 |
+| Wedge | 47 / 72 / 104 / 139 / 221 | 41 / 62 / 89 / 118 | 117 | 1,250 (4th) / 1,320 / 1,860 |
+| Econobox | 40 / 70 / 113 | 34 / 61 | 102 | 1,460 / 2,440 / 3,430 |
+| Cruiser | 50 / 91 / 142 / 202 | 43 / 78 / 120 | 121 | 890 / 1,340 / 1,880 |
+| Compact | 36 / 62 / 94 / 129 / 157 | 31 / 53 / 81 / 110 | 113 | 1,300 / 2,170 / 3,060 |
+| Minivan | 44 / 80 / 125 / 182 | 38 / 69 / 107 | 106 | 980 / 1,550 / 2,180 |
+| Midsize | 48 / 87 / 133 / 193 | 41 / 74 / 114 | 119 | 1,040 / 1,640 / 2,300 |
+| SUV | 42 / 80 / 130 / 186 | 37 / 69 / 111 | 112 | 880 / 1,420 / 1,990 |
+
+A real converter slips a few percent at a cruise and more under power; ours
+locks up as soon as the wheels catch the engine, so these revs are a little low.
+
 **Which end lets go.** Steady in a turn every car pushes its nose wide, as
 nearly all road cars do. What the pedals do then depends on what drives it.
 On dry clay, driving help on, at 85% of what each car can corner at and

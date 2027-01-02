@@ -2,7 +2,7 @@
 # Road tests for every body style, printed as a table to hold against figures
 # for real cars (docs/VEHICLE_PHYSICS.md, "Road tests"). Not a test suite:
 # godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground.gd
-#     [-- --surface=7 --tests=stand,accel,brake,skid,corner,step,coast,stop --styles=0,1]
+#     [-- --surface=7 --tests=stand,accel,brake,skid,corner,step,coast,stop,gears --styles=0,1]
 # --help-driver turns driving help on; --sets compares tires, not cars.
 extends SceneTree
 
@@ -296,6 +296,44 @@ func _coast(cars: Array) -> void:
 		await physics_frame
 	for i in cars.size():
 		_put(i, "coast g", (speed[i] - cars[i].linear_velocity.length()) / 5.0 / G)
+
+
+## Where the automatic changes up, floored, and the revs at a steady cruise in
+## the gear it settles in. "off %": the most the speed that follows from the
+## revs, gear and wheel then differs from the real one.
+func _gears(cars: Array) -> void:
+	var was: Array = cars.map(func(car): return car.get_gear())
+	var pedal: Array = cars.map(func(_car): return 0.0)
+	for car in cars:
+		car.position.z = 4000.0  # the ground ends 4.5 km out
+		car.set_driving_help(true)
+	for t in 45 * TPS:
+		_hold_straight(cars, cars.map(func(_car): return 1.0))
+		await physics_frame
+		for i in cars.size():
+			if cars[i].get_gear() != was[i]:
+				was[i] = cars[i].get_gear()
+				_put(i, "into %d mph" % was[i], cars[i].get_forward_speed() / MPH)
+	for mph: int in [70, 50, 30]:
+		for car in cars:
+			car.position.z = 4000.0
+		for t in 60 * TPS:
+			for i in cars.size():
+				var behind: float = mph * MPH - cars[i].get_forward_speed()
+				pedal[i] = clampf(pedal[i] + behind * 0.02 / TPS, 0.0, 0.6)
+			_hold_straight(cars, range(cars.size()).map(func(i): return clampf(pedal[i] + (mph * MPH - cars[i].get_forward_speed()) * 0.15, 0.0, 0.7)))
+			await physics_frame
+		for i in cars.size():
+			var car = cars[i]
+			var turns: float = car.get_engine_rpm() / 60.0 / (car.gear_ratios[car.get_gear() - 1] * car.final_drive)
+			_put(i, "rpm at %d" % mph, car.get_engine_rpm())
+			_put(i, "off %%, %d" % mph, (turns * TAU * car.wheel_radius / car.get_forward_speed() - 1.0) * 100.0)
+
+
+func _hold_straight(cars: Array, throttle: Array) -> void:
+	for i in cars.size():
+		var turned: float = atan2(-cars[i].linear_velocity.x, maxf(-cars[i].linear_velocity.z, 3.0)) + cars[i].rotation.y
+		cars[i].set_driver_input(throttle[i], 0.0, clampf(turned * 2.0 + cars[i].angular_velocity.y * 0.4, -1.0, 1.0), false)
 
 
 func _report() -> void:

@@ -55,6 +55,8 @@ const EVENT_RUTS := 3  # ArcadeRace has 2
 const RUTS_EVERY := 12  # physics ticks
 const RUTS_AT_ONCE := 3
 const RUT_BYTES := 300  # that no other piece is added to
+const EXTRAS := 6  # spare bytes a body has in a snapshot
+const RPM_STEP := 40.0
 const RESET_REPEATS := 6
 const RESET_COOLDOWN_MS := 2000
 
@@ -210,6 +212,26 @@ func _physics_process(_delta: float) -> void:
 
 func _send_snapshots() -> void:
 	_snapshot_count += 1
+	var common := _common_state(_snapshot_count % DAMAGE_EVERY == 0)
+	for peer in _round_peers():
+		Net.send_packet(peer, Net.Kind.SNAPSHOT, _snapshot_for(peer, common))
+
+
+## A snapshot's start, which is each client's own, and the rest.
+func _snapshot_for(peer: int, common: PackedByteArray) -> PackedByteArray:
+	var header := StreamPeerBuffer.new()
+	header.put_u8(VERSION)
+	header.put_u8(round_node.round_id)
+	header.put_u32(tick)
+	header.put_u16(_last_seq_for(peer) & 0xFFFF)
+	var packet := header.data_array
+	packet.append_array(common)
+	return packet
+
+
+## What every client is told alike: the round, each car's health now and then,
+## and where everything is.
+func _common_state(with_damage: bool) -> PackedByteArray:
 	var bodies := _encode_bodies()
 	var cars: Array = round_node.cars
 	var common := StreamPeerBuffer.new()
@@ -232,23 +254,12 @@ func _send_snapshots() -> void:
 		common.put_u8(bits)
 		var place := order.find(i)
 		common.put_u8(place if place >= 0 else NO_PLACE)
-	var with_damage := _snapshot_count % DAMAGE_EVERY == 0
 	common.put_u8(1 if with_damage else 0)
 	if with_damage:
 		for car in cars:
 			common.put_data(car.get_damage_state())
 	common.put_data(bodies)
-	var tail := common.data_array
-
-	for peer in _round_peers():
-		var header := StreamPeerBuffer.new()
-		header.put_u8(VERSION)
-		header.put_u8(round_node.round_id)
-		header.put_u32(tick)
-		header.put_u16(_last_seq_for(peer) & 0xFFFF)
-		var packet := header.data_array
-		packet.append_array(tail)
-		Net.send_packet(peer, Net.Kind.SNAPSHOT, packet)
+	return common.data_array
 
 
 func _send_ruts() -> void:
@@ -304,7 +315,7 @@ func _encode_bodies() -> PackedByteArray:
 		linear.append(body.linear_velocity)
 		angular.append(body.angular_velocity)
 		var gear := clampi(body.get_gear() + 2, 0, 15)
-		extras.append_array([gear, clampi(int(body.get_engine_rpm() / 40.0), 0, 255), 0, 0, 0, 0])
+		extras.append_array([gear, clampi(roundi(body.get_engine_rpm() / RPM_STEP), 0, 255), 0, 0, 0, 0])
 	return DHSnapshotCodec.encode(positions, rotations, linear, angular, extras)
 
 
@@ -429,7 +440,14 @@ func _client_receive_snapshot(data: PackedByteArray) -> void:
 	for i in round_node.cars.size():
 		if i != me:  # its own pedals are right here
 			round_node.cars[i].remote_braking = (snap.bits[i] & 32) != 0
+	_hear_engine(snap.extras.slice((me + _first) * EXTRAS), round_node.player)
 	_unreconciled = snap
+
+
+## What a body's extra bytes say about its engine (see _encode_bodies).
+static func _hear_engine(extras: PackedByteArray, car: Car) -> void:
+	car.told_gear = clampi(extras[0] - 2, -1, car.gear_ratios.size())
+	car.told_rpm = extras[1] * RPM_STEP
 
 
 func _parse_snapshot(data: PackedByteArray) -> Dictionary:
@@ -475,6 +493,7 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 	snap.pos = bodies.positions
 	snap.lin = bodies.linear
 	snap.ang = bodies.angular
+	snap.extras = bodies.extras
 	var rot: Array[Quaternion] = []
 	var r: PackedFloat32Array = bodies.rotations
 	for i in cars.size() + _first:

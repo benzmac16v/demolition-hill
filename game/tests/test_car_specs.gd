@@ -495,3 +495,37 @@ func test_held_in_first_each_engine_stops_at_its_own_redline() -> void:
 	for k in cars.size():
 		var redline := cars[k].get_redline_rpm()
 		assert_true(most[k] > redline * 0.97 and most[k] < redline * 1.06, "car %d got to %.0f of %.0f rpm" % [k, most[k], redline])
+
+
+func test_speed_follows_from_revs_and_gear_in_every_car() -> void:
+	# Arrange: all of them rolling at 20 m/s on dry asphalt.
+	_ground()
+	var cars: Array[Car] = []
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		cars.append(_car(style, Vector3((style - 7) * 20.0, 0.8, 300.0)))
+	await physics_frames(TICKS_PER_SECOND)
+	for car in cars:
+		car.linear_velocity = -car.global_basis.z * 20.0
+	# Act: second by hand, then top. The one shift is over well before the look.
+	for top: bool in [false, true]:
+		for i in 2 * TICKS_PER_SECOND:
+			for car in cars:
+				car.set_gear_request(car.gear_ratios.size() if top else 2)
+				car.set_driver_input(0.15, 0.0, 0.0, false)
+			await tree.physics_frame
+		# Assert
+		for car in cars:
+			var title: String = CarBodyBuilder.STYLE_NAMES[car.body_style]
+			var turns := car.get_engine_rpm() / 60.0 / (car.gear_ratios[car.get_gear() - 1] * car.final_drive)
+			assert_almost(turns * TAU * car.wheel_radius / car.get_forward_speed(), 1.0, "%s in %d" % [title, car.get_gear()], 0.02)
+
+
+func test_every_car_cruises_at_believable_revs() -> void:
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		# Arrange
+		var spec := CarSpecs.of(style)
+		var wheel: float = CarBodyBuilder.SIZES[style].wheel_radius
+		# Act
+		var at_60_mph: float = 60.0 * 0.44704 / (TAU * wheel) * 60.0 * spec.ratios[-1] * spec.final
+		# Assert: from an overdrive's loping to a small three-speed's drone.
+		assert_true(at_60_mph > 1500.0 and at_60_mph < 3000.0, "%s does %.0f rpm at 60 mph" % [CarBodyBuilder.STYLE_NAMES[style], at_60_mph])

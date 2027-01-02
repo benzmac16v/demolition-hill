@@ -11,6 +11,8 @@ const FACE := Color(0.03, 0.03, 0.035, 0.72)
 const INK := Color(0.95, 0.94, 0.9)
 const RED := Color(0.95, 0.2, 0.13)
 const NEEDLE := Color(1.0, 0.5, 0.12)
+## rpm the needle may be off without drawing the dial again: a third of a degree.
+const NEAR_ENOUGH := 8.0
 
 ## Where the red begins, and how far the dial goes.
 var redline := 5000.0
@@ -38,10 +40,10 @@ func set_redline(revs: float) -> void:
 
 
 func show_engine(revs: float, in_gear: int, mph: int, shift: bool, delta: float) -> void:
-	var swung := lerpf(rpm, clampf(revs, 0.0, full_scale), 1.0 - exp(-18.0 * delta))
-	if absf(swung - rpm) < 2.0 and gear == in_gear and speed == mph and shift_up == shift:
+	var aim := clampf(revs, 0.0, full_scale)
+	if absf(aim - rpm) < NEAR_ENOUGH and gear == in_gear and speed == mph and shift_up == shift:
 		return
-	rpm = swung
+	rpm = lerpf(rpm, aim, 1.0 - exp(-18.0 * delta))
 	gear = in_gear
 	speed = mph
 	shift_up = shift
