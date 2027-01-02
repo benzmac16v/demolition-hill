@@ -37,6 +37,10 @@ void fragment() {
 	vec4 mark = texture(marks, local_pos.xy * 1.3 + local_pos.z);
 	float dirt = clamp((0.25 + 0.5 * mark.b + 0.25 * mark.a) * mix(0.75, 1.55, mud_in(dirt_amount)), 0.0, 1.3);
 	vec2 bump = vec2(0.0);
+	// How the light of a burning lamp lies across its lens, about 1 on average,
+	// and where the bulb shows through it.
+	float spread = 1.0;
+	float core = 0.0;
 	// Round lamps have 4.5 added to their UV (muscle_mesh.py).
 	float ring = step(2.0, UV.x) * step(UV.x, 7.0);
 	vec2 glass = UV - vec2(4.5 * ring, 0.0);
@@ -75,6 +79,8 @@ void fragment() {
 		// Lit, every flute shows its own thin picture of the filament.
 		float lines = mix(1.0, 0.30 + 2.1 * pow(0.5 + 0.5 * flute, 5.0), near);
 		float glow = 0.07 + 0.55 * lines * exp(-r * r * 3.2) + 1.9 * exp(-r * r * 30.0);
+		spread = (0.55 + 0.75 * exp(-r * r * 2.0)) * mix(1.0, 0.75 + 0.25 * lines, near);
+		core = exp(-r * r * 22.0);
 		EMISSION = COLOR.rgb * COLOR.a * energy * mix(1.0, headlight, white) * glow * (1.0 - 0.5 * bar * near) * (1.0 - 0.45 * dirt) * (1.0 - 0.8 * rim);
 	} else {
 		// Moulded plastic: pyramids inside the lens, a bulb somewhere behind.
@@ -87,14 +93,31 @@ void fragment() {
 		ALBEDO = lens * 0.5 * mix(vec3(0.42), vec3(1.0), glint * 0.6) * (1.0 - 0.35 * dirt);
 		ALBEDO = mix(ALBEDO, vec3(0.22, 0.16, 0.11), dirt * 0.22);
 		bump = slope * 0.10 * near;
-		float bulb = 0.45 + 0.75 * exp(-pow((fract(abs(local_pos.x) / 0.165 + 0.18) - 0.5) * 3.4, 2.0));
+		float off_bulb = (fract(abs(local_pos.x) / 0.165 + 0.18) - 0.5) * 3.4;
+		float bulb = 0.45 + 0.75 * exp(-off_bulb * off_bulb);
+		spread = (0.45 + 0.65 * bulb) * mix(0.85, glint * 1.3, near);
+		core = exp(-off_bulb * off_bulb * 7.0);
 		EMISSION = COLOR.rgb * COLOR.a * energy * 0.42 * bulb * mix(0.8, glint * 1.3, near) * mix(1.0, headlight, white);
 	}
 	ROUGHNESS = 0.07 + 0.25 * dirt * mark.a;
 	SPECULAR = 0.55;
 	CLEARCOAT = 0.8;
 	CLEARCOAT_ROUGHNESS = 0.05 + 0.2 * mark.a;
-	EMISSION *= mix(1.0, tail, step(0.6, COLOR.r) * step(COLOR.g, 0.2));
+	float red_lens = step(0.6, COLOR.r) * step(COLOR.g, 0.2);
+	if (red_lens > 0.5 && tail > 1.0) {
+		// Ultra's burning tail lamps. The tone mapper bleaches a bright red to
+		// salmon pink, so the light is pure red and held low enough to stay one:
+		// deep when running, brighter under braking with a small hot middle.
+		float level = tail * (0.15 * spread + 0.035 * tail * core);
+		EMISSION = vec3(level * COLOR.a / 0.4 * energy / 3.0 * (1.0 - 0.45 * dirt), 0.0, 0.0);
+		// And the floodlights' white gleam would wash it pink again.
+		ALBEDO *= vec3(0.6, 0.15, 0.15);
+		METALLIC = 0.0;
+		SPECULAR = 0.2;
+		CLEARCOAT = 0.15;
+	} else {
+		EMISSION *= mix(1.0, tail, red_lens);
+	}
 	// Snow cakes what hangs low, the tail worst; headlamps melt their middles.
 	float snow = snow_in(dirt_amount);
 	float snowed = 0.0;
