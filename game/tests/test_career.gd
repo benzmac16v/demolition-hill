@@ -101,7 +101,7 @@ func test_nobody_gets_stuck_without_a_car() -> void:
 		# Arrange: broke, with a wreck.
 		var career := Career.new("", sd)
 		career.league = sd % 5
-		career.cars = [_car(sd % 14, 0)] as Array[Dictionary]
+		career.cars = [_car(sd % CarBodyBuilder.STYLE_NAMES.size(), 0)] as Array[Dictionary]
 		career.money = 0
 
 		# Act

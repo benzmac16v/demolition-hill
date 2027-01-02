@@ -372,7 +372,9 @@ func _break_off(piece: Dictionary) -> void:
 		copy.position -= box.get_center()
 	body.global_transform = node.global_transform.translated_local(box.get_center())
 	body.reset_physics_interpolation()
-	DroppedParts.beside(container).add(body, DroppedParts.flattened(box.size), DroppedParts.mass_of(node.name, box.size, _car as Car), _car, piece.index)
+	var shape := DroppedParts.shape_of(node.name, box.size)
+	var size := box.size if shape != null else DroppedParts.flattened(box.size)
+	DroppedParts.beside(container).add(body, size, DroppedParts.mass_of(node.name, box.size, _car as Car), _car, piece.index, shape)
 	# Thrown off with the car's speed, a little outward and spinning.
 	var out := (piece.hinge as Vector3) * Vector3(1.0, 0.0, 1.0)
 	out = _car.global_basis * out.normalized() if out.length_squared() > 0.01 else Vector3.UP
@@ -392,6 +394,8 @@ func _box_of(node: Node3D) -> AABB:
 		var instance := child as MeshInstance3D
 		if instance == null or instance.mesh == null:
 			continue
+		if DroppedParts.is_wheel(node.name):  # all of it counts: it has no trim
+			return instance.transform * instance.mesh.get_aabb()
 		var corners := visuals.corners_of(instance) if visuals != null else PackedVector3Array()
 		if corners.is_empty():
 			for i in 8:

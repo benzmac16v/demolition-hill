@@ -60,12 +60,21 @@ const BODIES := {
 		"door_number": -0.41, "roof_number": 0.34, "bumper": -0.235, "wheel": "WheelPlastic", "cover": true, "stripes": 0.0, "lid": 0.735},
 	CarBodyBuilder.Style.MIDSIZE: {"model": "midsize", "sheets": "midsize", "joints": Vector4(-1.165, -1.06, 0.196, 1.12), "heights": Vector4(0.47, 0.75, -1.36, 1.36),
 		"door_number": -0.43, "roof_number": 0.35, "bumper": -0.235, "wheel": "WheelAlloy", "cover": true, "stripes": 0.0, "lid": 0.69},
+	CarBodyBuilder.Style.OFFROADER: {"model": "offroader", "sheets": "offroader", "joints": Vector4(-0.79, -0.643, 0.227, 1.097), "heights": Vector4(0.467, 1.11, -1.425, 1.425),
+		"door_number": -0.208, "roof_number": 0.72, "bumper": -0.19, "wheel": "WheelSteel", "stripes": 0.0, "lid": 0.70,
+		"cab_sheet": Vector4(0, 2046, 2795, 2725), "small_sheet": Vector4(1465, 2725, 2395, 3325), "small_scale": 0.4},
+	CarBodyBuilder.Style.BACKWOODS: {"model": "backwoods", "sheets": "backwoods", "joints": Vector4(-0.78, -0.635, 0.444, 0.444), "heights": Vector4(0.459, 1.065, -1.3, 1.3),
+		"door_number": -0.095, "roof_number": 0.14, "bumper": -0.19, "wheel": "WheelSteel", "stripes": 0.0, "lid": 0.68,
+		"cab_sheet": Vector4(0, 2046, 2795, 2725), "small_sheet": Vector4(1465, 2725, 2395, 3325), "small_scale": 0.4},
 	TRUCK: {"model": "truck", "sheets": "truck", "joints": Vector4(-1.545, -1.345, 0.150, 0.376), "heights": Vector4(0.40, 1.19, -1.75, 1.75),
 		"wheel": "WheelSteel", "stripes": 0.0,
 		"cab_sheet": Vector4(1395, 995, 2895, 1675), "small_sheet": Vector4(2525, 0, 4096, 822), "small_scale": 0.73},
 }
-## Radius of the modelled wheels; other sizes are scaled from it.
+## Radius and width of the modelled wheels; other sizes are scaled from them.
 const WHEEL_RADIUS := 0.36
+const WHEEL_WIDTH := 0.255
+## The modelled tail ends this much further in than the generated one.
+const SPARE_IN := -0.05
 ## Scanned maps they all share.
 const MAPS := {"flakes": "flakes", "marks": "marks",
 	"rust_map": "rust", "rust_normal": "rust_normal", "mud_map": "mud", "mud_normal": "mud_normal"}
@@ -145,6 +154,15 @@ static func build(car: DHVehicle, body: MeshInstance3D, cabin: MeshInstance3D, d
 			"reach": Vector3(-0.12 if left else 0.12, 0.0, 0.0), "axis": Vector3.BACK, "dangle_at": 70.0, "drop_at": 35.0, "max_angle": 1.75})
 	_piece(details, "Exhaust", [_part(style, "PaintTrim", "Exhaust", kinds)], {"zone": Car.Zone.REAR, "hinge": Vector3(0.55, -0.43, half - 0.4), "reach": Vector3(0.0, 0.0, 0.4),
 		"axis": Vector3.RIGHT, "dangle_at": 62.0, "drop_at": 25.0, "max_angle": 1.0})
+	if p.has("spare"):
+		# A fifth of the wheels it drives on. dress_wheels() colours it.
+		var at := CarBodyBuilder.spare_place(p) + Vector3(0.0, 0.0, SPARE_IN)
+		var spare := MeshInstance3D.new()
+		spare.name = "Tire"
+		spare.mesh = mesh_of("WheelSteel")
+		spare.material_override = _wheel_look()
+		spare.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5) * Basis.from_scale(_wheel_size(p.spare_size.wheel_radius, p.spare_size)), at)
+		_piece(details, "Spare", [spare], CarBodyBuilder.spare_meta(at, p.spare_size.wheel_radius))
 	for small: Node in details.find_children("*", "MeshInstance3D", true, false):
 		if str(details.get_path_to(small)) in TOO_SMALL:
 			small.set_meta(RayScene.APART, true)
@@ -216,15 +234,9 @@ static func build_truck(car: Node3D, body: MeshInstance3D, cabin: MeshInstance3D
 ## Modelled wheels in place of those CarBodyBuilder.dress_wheels fitted, which has
 ## also picked their colour, tyres and which of them kept their cover.
 static func dress_wheels(car: Node3D) -> void:
-	if _wheel_material == null:
-		_wheel_material = ShaderMaterial.new()
-		_wheel_material.shader = WHEEL_SHADER
-		for map: String in ["flakes", "marks", "rust_map", "mud_map", "mud_normal"]:
-			_wheel_material.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
-		_wheel_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
 	var style: int = TRUCK if (car as Car).truck_body else (car as Car).body_style
 	var made: Dictionary = BODIES[style]
-	var size := Vector3(1.0, 1.0, 1.0) * ((car as DHVehicle).wheel_radius / WHEEL_RADIUS)
+	var size := _wheel_size((car as DHVehicle).wheel_radius, CarBodyBuilder.SIZES.get(style, {}))
 	for wheel: String in CarBodyBuilder.WHEEL_NAMES:
 		var tire := car.get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
 		if tire == null:
@@ -233,9 +245,26 @@ static func dress_wheels(car: Node3D) -> void:
 		# Covers fly off at the first good knock, and good wheels get sold.
 		var kept: bool = (look.x > 0.5 or made.get("capped", false)) and hash(str(car.name) + wheel) % 100 >= COVERS_LOST
 		tire.mesh = mesh_of(made.wheel, style) if kept and has_mesh(made.wheel, style) else mesh_of("WheelSteel")
-		tire.material_override = _wheel_material
+		tire.material_override = _wheel_look()
 		# Modelled with its outside to the right.
 		tire.transform = Transform3D(Basis(Vector3.UP, PI if wheel.ends_with("L") else 0.0).scaled(size), Vector3.ZERO)
+
+
+## How a modelled wheel is stretched: to its radius, and where a style's are
+## narrower for their height than a road car's, to its `wheel_width`.
+static func _wheel_size(radius: float, sizes: Dictionary) -> Vector3:
+	var tall := radius / WHEEL_RADIUS
+	return Vector3(float(sizes.wheel_width) / WHEEL_WIDTH if sizes.has("wheel_width") else tall, tall, tall)
+
+
+static func _wheel_look() -> ShaderMaterial:
+	if _wheel_material == null:
+		_wheel_material = ShaderMaterial.new()
+		_wheel_material.shader = WHEEL_SHADER
+		for map: String in ["flakes", "marks", "rust_map", "mud_map", "mud_normal"]:
+			_wheel_material.set_shader_parameter(map, load(FOLDER + MAPS[map] + ".png"))
+		_wheel_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	return _wheel_material
 
 
 ## The material all of a style's metal is drawn with; `art` is a paint job's sheet.

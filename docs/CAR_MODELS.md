@@ -29,6 +29,8 @@ the eight later cars are approximate.
 | Minivan | 90s family minivan: one sweep from nose to roof, upright tail lamps, grey sills | 4.7-5.1 × 1.7-1.75 m | 4.85 × 1.86 m |
 | Midsize | 2000s family sedan: high belt line, arched roof, big lamps | 4.8-4.9 × 1.45 m | 4.88 × 1.61 m |
 | SUV | 2000s body-on-frame sport utility: tall, square, bare grey bumpers and sills, roof rack | 4.8-5.2 × 1.8-1.95 m | 4.90 × 1.86 m |
+| Offroader | 80s five-door working off-roader: a steel box on a ladder frame, flat glass, hinges outside, lamps on the wings, spare on the back door | about 4.4 × 1.95 m | 4.40 × 1.95 m |
+| Backwoods | 90s two-door farm off-roader: short wheelbase, long tail, fibreglass top behind the doors, spare on the back door | about 4.3 × 1.9 m | 4.30 × 1.90 m |
 | Tow truck | 70s three-quarter-ton pickup with a rack and beacon | 4.9-5.4 × 1.77 m | 5.9 × 1.98 m |
 
 The cars are taller than real ones so that the driver and roll cage fit.
@@ -93,6 +95,8 @@ it, once for every number of cylinders the style can sound like
 | `cross_four` | Four across the car, belt-driven cam, injected | Econobox |
 | `twin_cam_four` | 16-valve four across the car | Compact, Midsize |
 | `cross_v6` | V6 across the car | Minivan |
+| `diesel_five` | Lengthwise five-cylinder diesel: injection pump in line, steel pipes, glow plugs, drum of an air cleaner | Offroader |
+| `diesel_six` | The same with six, longer and taller | Backwoods |
 
 The plain cars get boxes and pipes in the right layout (`RunningGear`). The
 modelled ones have a mesh for every style and engine (`EngineBay`), with the
@@ -269,6 +273,39 @@ cab's size and lean from `CarBodyBuilder.STYLES`, or the cage and driver won't
 fit, copy the import settings of the sedan's files, and add a line to
 `PhotorealCar.BODIES`. `van_shape.py` shows how to do without a trunk and how to
 lay the sheet out for a longer roof.
+
+`offroader_shape.py` and `backwoods_shape.py` show a cab that runs to the tail
+and steel bumpers, and `bush_mesh.py` has what is bolted on from outside: hinges,
+pull handles, steps, a spare's bracket, and `bolted_top`, which makes the cab aft
+of a line of another material.
+
+### Every place a new style touches
+
+Styles are numbered: always add to the end of a list, since saves, replays and
+other players' games know cars by number (`CarCatalog` stores names where it can).
+
+| Where | What |
+| --- | --- |
+| `car_body_builder.gd` | `Style`, `STYLE_NAMES`, `SIZES`, `STYLES`, `WHEEL_LOOKS` |
+| `car_catalog.gd` | `OURS`, how many styles are ours (mod cars are numbered after them) |
+| `car_specs.gd` | `SPECS`: weight, grip, springs, engine, gears, brakes, `engines` |
+| `career.gd` | the price |
+| `car_audio.gd` | `voices_for_style`; a new kind of engine also in `VOICES` and, if the synthesiser can't do it, `engine_synth.cpp` |
+| `engine_bay.gd` | `KINDS`, only for a new engine, and `USUAL` for a new number of cylinders |
+| `scripts/build-horns.py` | the car's horn; rerun it |
+| `dropped_parts.gd` | `MASSES`, only for a part no other car loses, and `shape_of` if a tire can't flatten it |
+| `photoreal_car.gd` | `BODIES`, with the joints and heights from `STYLE_shape.py` |
+| `scripts/photoreal/` | `STYLE_shape.py`, `STYLE_mesh.py`; `CARS`, `FITTED` and perhaps `LATE` in `build-engines.py`; a new engine in `engines.py` |
+| `game/assets/photoreal/` | `STYLE.glb`, `STYLE_mask.png`, `STYLE_normal.png`, `engines/STYLE_ENGINE.glb`, each with the `.import` file of another style less its `uid` line |
+| Documents | the tables above, `VEHICLE_PHYSICS.md` (road tests, `proving_ground.gd`), `MODDING.md` (`base`), `ASSETS.md` |
+
+The garage, menus, bots, network and most tests go through `STYLE_NAMES` and need
+nothing. Monster trucks are recipes, numbered after our styles like mod cars. `CarBodyBuilder.profile` gives the cab's half width and middle to copy to
+`S.CAB` and `S.CAB_Y`; `S.AXLE_Y` has to match the height in `arch_for`. In
+`SIZES`, `lift` raises the body on its springs, `settles` is how far the wheels
+sink into it at rest and `wheel_width` is for tyres narrower than a sedan's. The
+tests that find most mistakes are `test_engine_bay`, `test_photoreal_racer`,
+`test_car_look`, `test_car_specs` and `test_cab_interior`.
 
 On Ultra the metal is drawn with `car_paint_ultra.gdshader`: the same include
 with `ULTRA` defined. `PhotorealCar.history` turns a car's number and style into

@@ -22,6 +22,7 @@ const PRICES := {
 	CarBodyBuilder.Style.WAGON: 1400, CarBodyBuilder.Style.WEDGE: 1500, CarBodyBuilder.Style.MIDSIZE: 1600,
 	CarBodyBuilder.Style.FLEET: 1700, CarBodyBuilder.Style.VAN: 1900, CarBodyBuilder.Style.CRUISER: 2400,
 	CarBodyBuilder.Style.SUV: 2800, CarBodyBuilder.Style.MUSCLE: 3600,
+	CarBodyBuilder.Style.OFFROADER: 2200, CarBodyBuilder.Style.BACKWOODS: 2300,
 }
 ## Share of the price left in a car that's completely wrecked.
 const SCRAP := 0.2

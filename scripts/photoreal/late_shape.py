@@ -231,7 +231,8 @@ def use(**what):
 def tall_charts(front, rear, cab, height, roof):
     """The sheet of a car whose cab runs to the tail: `cab` the low corner and
     size of the drawing of its sides, `height` [low, size] of the glass, `roof`
-    [z where it starts, length]. CAB_SHEET and SMALL_SHEET tell the shader."""
+    [z where it starts, length]. CAB_SHEET and SMALL_SHEET tell the shader. A car
+    with steel bumpers has no covers to draw: None for both."""
     S.CAB_SHARED = (0, 2046, 2795, 2725)
     S.CHARTS["cab"] = dict(at=(0, 2050), low=cab[0], size=cab[1], scale=1.0)
     S.CHARTS["nose"] = dict(at=(2800, 2050), low=(-0.98, -0.42), size=(1.96, 0.84), scale=0.88)
@@ -239,4 +240,5 @@ def tall_charts(front, rear, cab, height, roof):
     S.CHARTS["roof"] = dict(at=(1470, 2730), low=(roof[0], -0.90), size=(roof[1], 1.80), scale=0.40)
     S.CHARTS["front_glass"] = dict(at=(2400, 2730), low=(-0.95, height[0]), size=(1.90, height[1]), scale=0.74)
     S.CHARTS["rear_glass"] = dict(at=(0, 3330), low=(-0.95, height[0]), size=(1.90, height[1]), scale=0.74)
-    cover_charts(front, rear, ((1060, 3330), (1060, 3710)))
+    if front is not None:
+        cover_charts(front, rear, ((1060, 3330), (1060, 3710)))

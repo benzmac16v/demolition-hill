@@ -520,6 +520,10 @@ func test_speed_follows_from_revs_and_gear_in_every_car() -> void:
 			assert_almost(turns * TAU * car.wheel_radius / car.get_forward_speed(), 1.0, "%s in %d" % [title, car.get_gear()], 0.02)
 
 
+## The old diesel off-roader: a 4.88 axle and no overdrive, as the real ones had.
+const SHORT_GEARED := {CarBodyBuilder.Style.OFFROADER: 3500.0}
+
+
 func test_every_car_cruises_at_believable_revs() -> void:
 	for style in CarBodyBuilder.STYLE_NAMES.size():
 		# Arrange
@@ -528,4 +532,4 @@ func test_every_car_cruises_at_believable_revs() -> void:
 		# Act
 		var at_60_mph: float = 60.0 * 0.44704 / (TAU * wheel) * 60.0 * spec.ratios[-1] * spec.final
 		# Assert: from an overdrive's loping to a small three-speed's drone.
-		assert_true(at_60_mph > 1500.0 and at_60_mph < 3000.0, "%s does %.0f rpm at 60 mph" % [CarBodyBuilder.STYLE_NAMES[style], at_60_mph])
+		assert_true(at_60_mph > 1500.0 and at_60_mph < SHORT_GEARED.get(style, 3000.0), "%s does %.0f rpm at 60 mph" % [CarBodyBuilder.STYLE_NAMES[style], at_60_mph])

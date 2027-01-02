@@ -26,9 +26,11 @@ const KINDS := {
 	"port_v8": {"cylinders": 8, "vee": true, "across": false, "injected": true},
 	"v6": {"cylinders": 6, "vee": true, "across": false, "injected": true},
 	"cross_v6": {"cylinders": 6, "vee": true, "across": true, "injected": true, "late": true},
+	"diesel_five": {"cylinders": 5, "vee": false, "across": false, "injected": true, "diesel": true},
+	"diesel_six": {"cylinders": 6, "vee": false, "across": false, "injected": true, "diesel": true},
 }
 ## For cars from mods, by cylinders: along the car, and across it.
-const USUAL := {4: ["inline_four", "cross_four"], 6: ["inline_six", "cross_v6"], 8: ["small_block", "small_block"]}
+const USUAL := {4: ["inline_four", "cross_four"], 5: ["diesel_five", "diesel_five"], 6: ["inline_six", "cross_v6"], 8: ["small_block", "small_block"]}
 ## Old engine paints, by nobody in particular, and bare iron.
 const PAINTS := [Color(0.50, 0.15, 0.04), Color(0.07, 0.15, 0.33), Color(0.05, 0.05, 0.052), Color(0.20, 0.33, 0.30), Color(0.44, 0.07, 0.04), Color(0.36, 0.34, 0.30), Color(0.16, 0.24, 0.13)]
 const BARE := [Color(0.27, 0.24, 0.21), Color(0.52, 0.51, 0.49)]

@@ -1,4 +1,13 @@
 {
+ "backwoods_diesel_six": {
+  "gap": 0.045,
+  "hub": [
+   0.0,
+   0.112,
+   -1.7471
+  ],
+  "room": 0.119
+ },
  "compact_twin_cam_four": {
   "gap": 0.107,
   "hub": [],
@@ -72,6 +81,15 @@
    -1.7836
   ],
   "room": 0.514
+ },
+ "offroader_diesel_five": {
+  "gap": 0.123,
+  "hub": [
+   0.0,
+   0.075,
+   -1.6915
+  ],
+  "room": 0.193
  },
  "sedan_inline_six": {
   "gap": 0.15,

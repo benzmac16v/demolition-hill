@@ -11,9 +11,9 @@
 class_name CarBodyBuilder
 extends RefCounted
 
-enum Style { SEDAN, COUPE, WAGON, HATCH, VAN, MUSCLE, FLEET, WEDGE, ECONOBOX, CRUISER, COMPACT, MINIVAN, MIDSIZE, SUV }
+enum Style { SEDAN, COUPE, WAGON, HATCH, VAN, MUSCLE, FLEET, WEDGE, ECONOBOX, CRUISER, COMPACT, MINIVAN, MIDSIZE, SUV, OFFROADER, BACKWOODS }
 
-const STYLE_NAMES := ["Sedan", "Coupe", "Wagon", "Hatch", "Van", "Muscle", "Fleet", "Wedge", "Econobox", "Cruiser", "Compact", "Minivan", "Midsize", "SUV"]
+const STYLE_NAMES := ["Sedan", "Coupe", "Wagon", "Hatch", "Van", "Muscle", "Fleet", "Wedge", "Econobox", "Cruiser", "Compact", "Minivan", "Midsize", "SUV", "Offroader", "Backwoods"]
 
 ## The sedan's lower collider; the generated bodies are built around it.
 const BODY_SIZE := Vector3(2.0, 0.7, 5.4)
@@ -43,6 +43,12 @@ const BOTTOM := [[-2.72, -0.35], [-2.5, -0.42], [-1.95, -0.51], [-1.5, -0.54], [
 ## half the post between doors. `arch` is how square the front and rear wheel
 ## openings are (2 = round) and how tall the rear one is for its width. `hip` swells the rear wings. What each is modelled on, and how the
 ## sizes compare, is in docs/CAR_MODELS.md.
+## `number` is how far along the cab the one on the doors is, if not halfway to
+## the back of the last. For off-roaders: `spare` is where the spare wheel hangs on the back door
+## ([x, y]; the door's hinges are on that side), `hinges` shows the doors',
+## `wing_lamps` stands the turn lamps on the wings, `shell` is the colour of a
+## bolted-on top, from behind the front seats back, and `workhorse` keeps a later
+## car to enamel and steel, as if it were older.
 const COMMON := {
 	"era": 1970, "length": 5.44, "half_width": 0.99, "bottom": BOTTOM, "plan_radius": 0.18,
 	"shoulder": 0.07, "crown": 0.03, "tumble": 0.045, "tuck": 0.07, "flare": 0.022,
@@ -66,6 +72,8 @@ const SIZES := {
 	Style.MINIVAN: {"length": 4.85, "width": 1.92, "wheelbase": 2.96, "track": 1.6, "wheel_radius": 0.325},
 	Style.MIDSIZE: {"length": 4.88, "width": 1.84, "wheelbase": 2.72, "track": 1.55, "wheel_radius": 0.325},
 	Style.SUV: {"length": 4.9, "width": 1.85, "wheelbase": 2.85, "track": 1.55, "wheel_radius": 0.375},
+	Style.OFFROADER: {"length": 4.4, "width": 1.7, "wheelbase": 2.85, "track": 1.44, "wheel_radius": 0.37, "wheel_width": 0.215, "lift": 0.04, "settles": 0.16},
+	Style.BACKWOODS: {"length": 4.3, "width": 1.69, "wheelbase": 2.6, "track": 1.43, "wheel_radius": 0.385, "wheel_width": 0.225, "lift": 0.02, "settles": 0.15},
 }
 const STYLES := {
 	# Late-70s full-size family sedan: three upright boxes, crisp edges.
@@ -210,6 +218,30 @@ const STYLES := {
 		"arch": [2.5, 2.5, 1.0], "bumper": {"y": -0.2, "height": 0.27, "cover": true, "bare": true}, "finish": 4.0, "trim_y": -0.2, "trim": 0.0, "moulding": false,
 		"front": {"fog": true, "emblem": "hex"},
 	},
+	# 80s five-door off-roader: a tall steel box, flat glass, everything bolted on
+	# where you can reach it.
+	Style.OFFROADER: {
+		"era": 1980, "length": 4.4,
+		"top": [[-2.2, 0.375], [-2.12, 0.4], [-1.5, 0.42], [-0.84, 0.435], [-0.74, 0.46], [2.1, 0.46], [2.2, 0.445]],
+		"bottom": [[-2.2, -0.24], [-2.0, -0.31], [-1.6, -0.4], [1.6, -0.4], [2.0, -0.33], [2.2, -0.27]],
+		"cabin": {"length": 2.9, "z": 0.72, "height": 0.76, "front_rake": 0.24, "rear_rake": 0.06, "roof_inset": 0.085, "quarter": 0.14, "pillar": 0.05, "rear_margin": 0.13, "half_width": 0.932, "bow": 0.05, "rear_bow": 0.03},
+		"doors": [0.03, 0.33, 0.63], "trunk": false, "vinyl": false, "lights": "round1", "grille": "punched", "tail": "column",
+		"nose_lean": 0.008, "bow": 0.024, "line": 0.62, "plan_radius": 0.04, "shoulder": 0.026, "tumble": 0.02, "fender": 0.016, "crease": 0.012, "tail_taper": 0.015,
+		"arch": [2.8, 2.8, 1.0], "bumper": {"y": -0.19, "height": 0.15, "painted": true}, "finish": 0.0, "trim_y": -9.0, "trim": 0.0, "moulding": false,
+		"front": {"emblem": "none", "turn": "wing"}, "number": 0.18, "spare": [-0.14, 0.27], "hinges": true, "wing_lamps": true,
+	},
+	# 90s two-door off-roader: long tail, a fibreglass top that unbolts, and
+	# nothing on it that a farm can't mend.
+	Style.BACKWOODS: {
+		"era": 1990, "workhorse": true, "length": 4.3,
+		"top": [[-2.15, 0.345], [-2.05, 0.385], [-1.5, 0.415], [-0.82, 0.43], [-0.72, 0.45], [2.03, 0.455], [2.15, 0.435]],
+		"bottom": [[-2.15, -0.25], [-1.95, -0.33], [-1.5, -0.42], [1.5, -0.42], [1.9, -0.34], [2.15, -0.27]],
+		"cabin": {"length": 2.84, "z": 0.7, "height": 0.72, "front_rake": 0.36, "rear_rake": 0.12, "roof_inset": 0.11, "quarter": 0.15, "pillar": 0.07, "rear_margin": 0.12, "half_width": 0.908, "bow": 0.09, "rear_bow": 0.05},
+		"doors": [0.03, -1.0, 0.41], "trunk": false, "vinyl": false, "lights": "rect", "grille": "slats", "tail": "rounds",
+		"nose_lean": 0.02, "bow": 0.05, "line": 0.7, "plan_radius": 0.09, "shoulder": 0.045, "tumble": 0.03, "fender": 0.022, "crease": 0.016, "flare": 0.035, "tail_taper": 0.02,
+		"arch": [2.4, 2.4, 1.0], "bumper": {"y": -0.19, "height": 0.16, "painted": true}, "finish": 0.0, "trim_y": -9.0, "trim": 0.0, "moulding": false, "vent": true,
+		"front": {"emblem": "none", "turn": "corner", "corners": true}, "spare": [0.2, 0.25], "shell": Color(0.95, 0.93, 0.86),
+	},
 }
 ## The tow truck: tall flat hood, cab, and a separate bed behind it.
 const PICKUP := {
@@ -231,6 +263,7 @@ const WHEEL_LOOKS := {
 	Style.FLEET: Vector2(0, 0), Style.WEDGE: Vector2(3, 0), Style.ECONOBOX: Vector2(4, 0),
 	Style.CRUISER: Vector2(4, 0), Style.COMPACT: Vector2(4, 0), Style.MINIVAN: Vector2(3, 0),
 	Style.MIDSIZE: Vector2(3, 0), Style.SUV: Vector2(3, 0),
+	Style.OFFROADER: Vector2(0, 0), Style.BACKWOODS: Vector2(0, 0),
 }
 
 ## Vertex colours read by car_paint.gdshader: rgb tints the paint, alpha
@@ -296,6 +329,8 @@ static func profile(style: int) -> Dictionary:
 	p.cabin = cabin
 	p = p.duplicate(true)
 	CarCatalog.resize(p, SIZES.get(style, SIZES[Style.SEDAN]))
+	if p.has("spare"):
+		p.spare_size = {"wheel_radius": SIZES[style].wheel_radius, "wheel_width": SIZES[style].wheel_width}
 	return p
 
 
@@ -305,7 +340,7 @@ static func drawn_cabin(style: int) -> Dictionary:
 
 
 static func is_modern(p: Dictionary) -> bool:
-	return p.get("era", 1970) >= MODERN
+	return p.get("era", 1970) >= MODERN and not p.get("workhorse", false)
 
 
 ## A paint job for a bot's car: its decade's colours, or a rattle-can one.
@@ -473,6 +508,8 @@ static func _shape_cabin(cabin: MeshInstance3D, p: Dictionary) -> void:
 	cabin.mesh = CarShape.cabin(c) if is_modern(p) else _joined(CarShape.cabin(c), _drip_rails(c))
 	if c.get("rack", false):
 		cabin.mesh = _joined(cabin.mesh, _roof_rack(c))
+	if p.has("shell"):
+		cabin.mesh = _bolted_top(cabin.mesh, c.length * (float(p.doors[2]) - 0.5) + 0.05, p.shell)
 	cabin.position = cabin_position(p)
 	cabin.set_instance_shader_parameter("cabin_dims", Vector4(c.length, c.height, c.front_rake, c.rear_rake))
 	cabin.set_instance_shader_parameter("cabin_shape", Vector4(c.get("half_width", 0.88), c.roof_inset, CarShape.glass_bow(c, -1.0), CarShape.glass_bow(c, 1.0)))
@@ -481,6 +518,59 @@ static func _shape_cabin(cabin: MeshInstance3D, p: Dictionary) -> void:
 	var pillars := Vector2(doors[1] if doors[1] > 0.0 else 9.0, doors[2] if doors[2] < 0.86 else 9.0)
 	cabin.set_instance_shader_parameter("panel", Vector4(pillars.x, pillars.y, _trim_type(cabin.get_parent(), p), 1.0 if p.get("moulding", false) else 0.0))
 	cabin.set_instance_shader_parameter("style_shape", Vector4(c.get("quarter", 0.085), c.get("pillar", 0.032), c.get("rear_margin", 0.085), _roof_finish(cabin.get_parent(), p)))
+
+
+## Colours everything of a cabin behind `z`: another material, with a hard edge.
+static func _bolted_top(mesh: ArrayMesh, z: float, color: Color) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var count := at.size()
+	var faces: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var twins := {}  # the same vertices again, for the triangles behind the seam
+	var extra := PackedInt32Array()
+	var ahead := {}  # places the steel reaches to
+	var shared := {}  # and those where the top meets it
+	var behind := PackedByteArray()
+	for pass_ in 2:
+		for t in range(0, faces.size(), 3):
+			if pass_ == 0:
+				behind.append(int((at[faces[t]].z + at[faces[t + 1]].z + at[faces[t + 2]].z) / 3.0 >= z))
+			for k in 3:
+				if pass_ == 0 and behind[t / 3] == 0:
+					ahead[at[faces[t + k]]] = true
+				elif pass_ == 1 and behind[t / 3] == 1 and ahead.has(at[faces[t + k]]):
+					shared[at[faces[t + k]]] = true
+	for i in count:  # drawn onto one straight line
+		if shared.has(at[i]):
+			at[i].z = z
+	arrays[Mesh.ARRAY_VERTEX] = at
+	for t in range(0, faces.size(), 3):
+		if behind[t / 3] == 0:
+			continue
+		for k in 3:
+			var i := faces[t + k]
+			if not twins.has(i):
+				twins[i] = count + extra.size()
+				extra.append(i)
+			faces[t + k] = twins[i]
+	for slot in Mesh.ARRAY_MAX:
+		if slot == Mesh.ARRAY_INDEX or arrays[slot] == null:
+			continue
+		var values = arrays[slot]
+		var each: int = values.size() / count
+		for i in extra:
+			for k in each:
+				values.append(values[i * each + k])
+		arrays[slot] = values
+	var tints: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in range(count, tints.size()):
+		if tints[i].a > 0.9 or tints[i].a < 0.05:  # metal, and where the shader cuts windows
+			tints[i] = Color(color, 0.66)
+	arrays[Mesh.ARRAY_COLOR] = tints
+	arrays[Mesh.ARRAY_INDEX] = faces
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return made
 
 
 ## Door, hood and trunk seams and side trim for car_paint.gdshader.
@@ -550,7 +640,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	var rear_bottom := CarShape._curve(p.bottom, tail) + radius * CarShape.BOTTOM_ROUND
 	# Half the junkers still wear their chrome; the rest are painted black.
 	var bumper: Dictionary = p.bumper
-	var chrome: bool = (rng.randf() < 0.6 or truck) and not bumper.get("plastic", false) and not bumper.get("cover", false)
+	var chrome: bool = (rng.randf() < 0.6 or truck) and not bumper.get("painted", false) and not bumper.get("plastic", false) and not bumper.get("cover", false)
 	var shade := rng.randf_range(0.04, 0.1)
 	var bumper_color := CHROME if chrome else Color(shade, shade, shade * 1.05)
 	if bumper.has("grey"):
@@ -652,7 +742,7 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 			_wrap_tail_lamp(parts, p, side, tail_y)
 		else:
 			_tail_lamps(parts, p.get("tail", "wide"), at_tail, side, tail_face, tail_y)
-	if not truck and not p.get("tail") in ["tall", "blade", "barn", "wrap", "triple", "band"]:
+	if not truck and not p.get("tail") in ["tall", "blade", "barn", "wrap", "triple", "band", "column", "rounds"]:
 		# The frame stands proud of the lamps, so they sit in a recess.
 		_surround(parts, at_tail, 1.0, tail_face + 0.03, tail_y, 0.095, p.get("front", {}).get("frame", "paint") == "chrome", _panel_color(p, 5))
 	if p.get("tail_band", false):
@@ -667,10 +757,15 @@ static func _add_parts(parts: CarParts, p: Dictionary, rng: RandomNumberGenerato
 	if not truck:
 		parts.cylinder_z(parts.chrome, 0.016, 0.02, at_tail.call(0.0, rear_top - 0.03) + Vector3(0.0, 0.0, 0.008), CHROME, 10)
 	var barn: bool = p.get("tail") == "barn"
-	_add_plate(parts, at_tail.call(-0.36 if barn else 0.0, tail_y - 0.02), rng)
+	var spare: bool = p.has("spare")
+	_add_plate(parts, at_tail.call(-0.36 if barn else -signf(p.spare[0]) * 0.42 if spare else 0.0, tail_y - 0.02), rng)
+	if spare:
+		_hang_spare(parts, pieces, p, at_tail)
+	if p.get("hinges", false):
+		_add_hinges(parts, p, arch)
 	if barn:
 		_dress_barn_doors(parts, at_tail, 0.66)
-	elif not truck:
+	elif not truck and not spare:
 		_lettering(parts, at_tail, 0.36, rear_top - 0.055)
 	if p.get("brightwork", false) and arch.w > 0.0:
 		_add_sill_strips(parts, p, arch)
@@ -1066,6 +1161,8 @@ static func _dress_wing(extras: CarParts, index: int, p: Dictionary, arch: Vecto
 			extras.box(extras.paint, Vector3(0.006, 0.15, 0.15), on_side.call(z, 0.12, 0.0), WINDOW_TINT)
 			extras.box(extras.paint, Vector3(0.012, 0.135, 0.135), on_side.call(z, 0.12, 0.001), _panel_color(p, 5))
 		return
+	if p.get("wing_lamps", false):
+		_add_wing_lamp(extras, p, side)
 	# Between the wheel and the door seam, if there's room.
 	var from := arch.x + arch.w + 0.05
 	var to: float = wing_cuts(p, arch).x - 0.04
@@ -1211,6 +1308,8 @@ static func _commit_pieces(details: Node3D, pieces: Dictionary) -> void:
 		node.name = name
 		details.add_child(node)
 		(piece.parts as CarParts).commit(node)
+		if piece.has("wheel"):
+			node.add_child(_spare_wheel(piece.wheel, piece.width, piece.at))
 		var meta: Dictionary = piece.meta
 		for key in meta:
 			node.set_meta("loose_" + key, meta[key])
@@ -1301,6 +1400,8 @@ static func _emblem(parts: CarParts, kind: String, at_nose: Callable, face: floa
 			# Off to one side, in the grille.
 			parts.box(parts.chrome, Vector3(0.11, 0.03, 0.012), at_nose.call(-(face - 0.46), y) + Vector3(0, 0, -0.034), CHROME)
 			parts.box(parts.dark, Vector3(0.03, 0.02, 0.006), at_nose.call(-(face - 0.43), y) + Vector3(0, 0, -0.042), red)
+		"none":
+			pass  # nobody missed it
 		_:
 			parts.box(parts.chrome, Vector3(0.12, 0.022, 0.014), at_nose.call(0.0, y + height * 0.5 + 0.062) + Vector3(0, 0, -0.006), CHROME)
 
@@ -1534,6 +1635,18 @@ static func _tail_lamps(parts: CarParts, kind: String, at_tail: Callable, side: 
 			parts.box(parts.lamps, Vector3(0.09, 0.12, 0.03), at_tail.call(side * (face - 0.42), y) + out * 1.8, clear)
 			for dy in [-0.03, 0.0, 0.03]:
 				parts.box(parts.dark, Vector3(0.5, 0.006, 0.01), at_tail.call(side * (face - 0.24), y + dy) + out * 2.6, Color(0.015, 0.015, 0.015))
+		"column":
+			# A narrow stack on each corner post: turn, stop, reverse.
+			var at: Vector3 = at_tail.call(side * (face - 0.005), y + 0.03)
+			parts.box(parts.dark, Vector3(0.1, 0.33, 0.03), at + out * 0.7, Color(0.03, 0.03, 0.03))
+			for lamp: Array in [[0.105, 0.09, Color(1.0, 0.45, 0.06, 0.15)], [0.0, 0.1, red], [-0.105, 0.09, clear]]:
+				parts.box(parts.lamps, Vector3(0.08, lamp[1], 0.02), at + Vector3(0.0, lamp[0], 0.026), lamp[2])
+		"rounds":
+			# Two round ones a side, off a trailer board.
+			for lamp: Array in [[0.02, 0.085, 0.052, red], [0.02, -0.045, 0.052, Color(1.0, 0.45, 0.06, 0.15)], [0.13, -0.045, 0.036, clear]]:
+				var at: Vector3 = at_tail.call(side * (face - lamp[0]), y + lamp[1])
+				parts.cylinder_z(parts.dark, lamp[2] + 0.01, 0.03, at + out * 0.6, Color(0.03, 0.03, 0.03))
+				parts.cylinder_z(parts.lamps, lamp[2], 0.024, at + out * 1.5, lamp[3])
 		"strip":
 			for i in 3:
 				parts.box(parts.lamps, Vector3(0.14, 0.075, 0.025), at_tail.call(side * (face - 0.08 - 0.165 * i), y) + out, red)
@@ -1569,6 +1682,72 @@ static func _dress_barn_doors(parts: CarParts, at_tail: Callable, half: float) -
 			parts.cylinder_z(parts.chrome, 0.012, 0.03, at_tail.call(side * (half + 0.012), y) + Vector3(0.0, 0.0, 0.008), CHROME, 8)
 	parts.box(parts.dark, Vector3(0.15, 0.05, 0.008), at_tail.call(0.1, 0.17) + Vector3(0.0, 0.0, 0.003), Color(0.02, 0.02, 0.02))
 	parts.box(parts.chrome, Vector3(0.12, 0.022, 0.024), at_tail.call(0.1, 0.17) + Vector3(0.0, 0.0, 0.014), CHROME)
+
+
+## Where a spare wheel hangs: its middle, clear of the back door.
+static func spare_place(p: Dictionary) -> Vector3:
+	return Vector3(p.spare[0], p.spare[1], float(p.length) * 0.5 + 0.055 + float(p.spare_size.wheel_width) * 0.5)
+
+
+## What LooseParts needs to know about a spare. It never hangs: the bracket's
+## three nuts hold until the door is beaten in, then it's off and rolling.
+static func spare_meta(at: Vector3, radius: float) -> Dictionary:
+	return {"zone": Car.Zone.REAR, "hinge": at, "reach": Vector3(0.0, -radius, 0.0), "axis": Vector3.RIGHT, "dangle_at": -1.0, "drop_at": 42.0, "max_angle": 0.1}
+
+
+## The back door: hinges on the spare's side, the handle on the other, and the
+## spare wheel on its bracket, which comes off on its own.
+static func _hang_spare(parts: CarParts, pieces: Dictionary, p: Dictionary, at_tail: Callable) -> void:
+	var side := signf(p.spare[0])
+	for y: float in [0.3, -0.02]:
+		parts.box(parts.dark, Vector3(0.14, 0.04, 0.02), at_tail.call(side * 0.62, y) + Vector3(0.0, 0.0, 0.008), Color(0.06, 0.06, 0.06))
+		parts.tube(parts.dark, at_tail.call(side * 0.68, y - 0.035) + Vector3(0.0, 0.0, 0.016), at_tail.call(side * 0.68, y + 0.035) + Vector3(0.0, 0.0, 0.016), 0.014, Color(0.05, 0.05, 0.05))
+	parts.box(parts.dark, Vector3(0.13, 0.03, 0.03), at_tail.call(-side * 0.5, 0.33) + Vector3(0.0, 0.0, 0.014), Color(0.025, 0.025, 0.025))
+	var size: Dictionary = p.spare_size
+	var at := spare_place(p)
+	# Arms from the door to the hub: part of the door, so they stay.
+	for way: Vector2 in [Vector2(-0.12, 0.1), Vector2(0.12, 0.1), Vector2(0.0, -0.14)]:
+		parts.tube(parts.dark, at_tail.call(at.x + way.x, at.y + way.y), Vector3(at.x, at.y, at.z - 0.02), 0.014, Color(0.04, 0.04, 0.04))
+	var meta := spare_meta(at, size.wheel_radius)
+	var piece := _piece(pieces, "Spare", meta.zone, meta.hinge, meta.reach, meta.axis, meta.dangle_at, meta.drop_at, meta.max_angle)
+	piece.wheel = size.wheel_radius
+	piece.width = size.wheel_width
+	piece.at = at
+
+
+## A wheel lying flat against the back door, its outside to the rear.
+static func _spare_wheel(radius: float, width: float, at: Vector3) -> MeshInstance3D:
+	var wheel := MeshInstance3D.new()
+	wheel.name = "Tire"
+	wheel.mesh = tire_mesh(radius, width)
+	wheel.material_override = tire_material()
+	wheel.position = at
+	wheel.rotation.y = -PI * 0.5
+	wheel.set_instance_shader_parameter("rim_color", Color(0.3, 0.3, 0.31))
+	return wheel
+
+
+## Door hinges that stand outside the skin, two to a door.
+static func _add_hinges(parts: CarParts, p: Dictionary, arch: Vector4) -> void:
+	var c: Dictionary = p.cabin
+	var cowl: float = c.z - c.length * 0.5
+	var doors: Array = p.doors
+	for f: float in ([doors[0], doors[1]] if doors[1] >= 0.0 else [doors[0]]):
+		var z: float = cowl + f * c.length
+		for y: float in [CarShape._curve(p.top, z) - 0.13, CarShape._curve(p.bottom, z) + 0.2]:
+			for side: float in [-1.0, 1.0]:
+				var x := side * (CarShape.side_x(p, z, y, arch) + 0.006)
+				var paint := _panel_color(p, 2)
+				parts.box(parts.paint, Vector3(0.014, 0.05, 0.085), Vector3(x, y, z + 0.005), paint)
+				parts.tube(parts.paint, Vector3(x + side * 0.006, y - 0.034, z - 0.006), Vector3(x + side * 0.006, y + 0.034, z - 0.006), 0.012, paint)
+
+
+## A turn lamp in an oblong housing on top of a front wing, part of it.
+static func _add_wing_lamp(extras: CarParts, p: Dictionary, side: float) -> void:
+	var z: float = -float(p.length) * 0.5 + 0.2
+	var at := Vector3(side * (float(p.half_width) - 0.115), CarShape._curve(p.top, z) + 0.022, z)
+	extras.box(extras.paint, Vector3(0.075, 0.05, 0.15), at, WINDOW_TINT)
+	extras.box(extras.paint, Vector3(0.062, 0.036, 0.012), at + Vector3(0.0, 0.004, -0.078), MARKER_AMBER)
 
 
 ## Bright strips along the sills, in lengths that bend with the doors.
@@ -1626,6 +1805,18 @@ static func _grille(parts: CarParts, kind: String, at_nose: Callable, half_width
 			_strip(parts, parts.dark, at_nose, half_width - 0.06, y + (k - 1.5) * height * 0.27, height * 0.13, 0.012, -0.004, black)
 		return
 	match kind:
+		"punched":
+			# Square holes punched in the front panel itself, in two rows.
+			for row: float in [-0.5, 0.5]:
+				for k in 8:
+					parts.box(parts.dark, Vector3(half_width * 0.17, height * 0.3, 0.02), at_nose.call((k - 3.5) * half_width * 0.235, y + row * height * 0.44) + Vector3(0, 0, -0.002), black)
+			return
+		"slats":
+			# One wide mouth with two flat slats, in a painted surround.
+			_strip(parts, parts.dark, at_nose, half_width, y, height * 0.95, 0.02, -0.006, black)
+			for dy: float in [-0.17, 0.17]:
+				_strip(parts, parts.paint, at_nose, half_width, y + height * dy, height * 0.12, 0.024, -0.016, Color.WHITE)
+			return
 		"formal":
 			# A temple front: fine uprights under a heavy brow.
 			_strip(parts, parts.dark, at_nose, half_width, y, height * 1.1, 0.02, -0.01, black)
@@ -1857,8 +2048,9 @@ static func _liner(parts: CarParts, st: SurfaceTool, side: float, arch: Vector4,
 		var a1 := lerpf(-0.25, PI + 0.25, float(i + 1) / steps)
 		var e0 := arch_edge(p, z == arch.y, arch.w, a0)
 		var e1 := arch_edge(p, z == arch.y, arch.w, a1)
-		var p0 := Vector3(0.0, y + e0.y, z + e0.x)
-		var p1 := Vector3(0.0, y + e1.y, z + e1.x)
+		# A tall car's ends higher up: it mustn't hang out below the sill.
+		var p0 := Vector3(0.0, maxf(y + e0.y, CarShape._curve(p.bottom, z + e0.x) + 0.01), z + e0.x)
+		var p1 := Vector3(0.0, maxf(y + e1.y, CarShape._curve(p.bottom, z + e1.x) + 0.01), z + e1.x)
 		var n0 := Vector3(0.0, -sin(a0), -cos(a0))
 		var n1 := Vector3(0.0, -sin(a1), -cos(a1))
 		var xi := Vector3(side * inner, 0.0, 0.0)
@@ -1878,7 +2070,7 @@ static func _paint_number(body: MeshInstance3D, cabin: MeshInstance3D, number: i
 	var tens := floorf(value / 10.0) if value > 9 else -1.0
 	var ones := float(value % 10)
 	var c: Dictionary = p.cabin
-	var door_z: float = c.z - c.length * 0.5 + p.doors[2] * c.length * 0.5
+	var door_z: float = c.z - c.length * 0.5 + p.get("number", p.doors[2] * 0.5) * c.length
 	if arch.w > 0.0:
 		door_z = maxf(door_z, arch.x + arch.w + 0.32)  # clear of the front wheel
 	if body != null:
@@ -1986,8 +2178,9 @@ static func arch_for(car: Node3D) -> Vector4:
 	var front := vehicle.get_wheel_transform(0).origin
 	var rear := vehicle.get_wheel_transform(2).origin
 	# The transform is at full droop before the first tick; the car settles
-	# about 8 cm onto its springs.
-	return Vector4(front.z, rear.z, front.y + 0.08, vehicle.wheel_radius + ARCH_CLEARANCE)
+	# about 8 cm onto its springs, a tall one with long soft ones further.
+	var settles: float = 0.08 if not car is Car or (car as Car).truck_body else CarCatalog.size_of((car as Car).body_style).get("settles", 0.08)
+	return Vector4(front.z, rear.z, front.y + settles, vehicle.wheel_radius + ARCH_CLEARANCE)
 
 
 ## The paint material every car shares; looks differ by instance uniform.
@@ -2048,15 +2241,23 @@ static func forget_art(art: Texture2D) -> void:
 	PhotorealCar.forget_art(art)
 
 
-## Swaps the scene's plain cylinders for tyres with sidewalls and tread on
-## steel wheels (any vehicle with Wheels/<name>/Tire nodes).
-static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rng: RandomNumberGenerator = null, tires := 0) -> void:
+static func tire_material() -> ShaderMaterial:
 	if _tire_material == null:
 		_tire_material = ShaderMaterial.new()
 		_tire_material.shader = TIRE_SHADER
 		_tire_material.set_shader_parameter("mud_albedo", load("res://assets/textures/muddytracks/albedo.jpg"))
 		_tire_material.set_shader_parameter("rust_albedo", load("res://assets/textures/rust009/albedo.jpg"))
 		_tire_material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
+	return _tire_material
+
+
+## Swaps the scene's plain cylinders for tyres with sidewalls and tread on
+## steel wheels (any vehicle with Wheels/<name>/Tire nodes).
+static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rng: RandomNumberGenerator = null, tires := 0) -> void:
+	var spare := car.get_node_or_null(^"Details/Spare/Tire") as MeshInstance3D
+	if spare != null:
+		spare.set_instance_shader_parameter("rim_color", rim_color)
+		spare.set_instance_shader_parameter("tread_kind", float(tires))
 	for wheel in WHEEL_NAMES:
 		var tire := car.get_node_or_null("Wheels/%s/Tire" % wheel) as MeshInstance3D
 		if tire == null:
@@ -2068,7 +2269,7 @@ static func dress_wheels(car: Node3D, rim_color: Color, look := Vector2.ZERO, rn
 			width = (tire.mesh as CylinderMesh).height
 		tire.mesh = tire_mesh(radius, width)
 		tire.transform = Transform3D.IDENTITY
-		tire.material_override = _tire_material
+		tire.material_override = tire_material()
 		tire.set_instance_shader_parameter("rim_color", rim_color)
 		tire.set_instance_shader_parameter("tread_kind", float(tires))
 		# Covers fall off and spares come from the scrapyard.

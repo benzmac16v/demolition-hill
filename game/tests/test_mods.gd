@@ -160,7 +160,7 @@ func test_a_car_goes_anywhere_and_comes_back_the_same() -> void:
 
 func test_somebody_elses_numbers_mean_nothing_here() -> void:
 	CarCatalog.admit("test/plain", PLAIN)
-	for bad in [{"style": 14}, {"style": -3}, {"style": "x"}, {"car": 5}, {"car": {"id": 1, "recipe": 2}}, {"car": {"id": "a", "recipe": "{"}},
+	for bad in [{"style": CarCatalog.OURS}, {"style": -3}, {"style": "x"}, {"car": 5}, {"car": {"id": 1, "recipe": 2}}, {"car": {"id": "a", "recipe": "{"}},
 			{"car": {"id": "a", "recipe": "x".repeat(CarCatalog.MAX_RECIPE + 1)}}, {"style": NAN}]:
 		assert_true(CarCatalog.is_ours(CarCatalog.unpack_style(bad)), "took %s" % str(bad).left(60))
 
@@ -194,7 +194,7 @@ func test_any_accepted_recipe_builds() -> void:
 			if rng.randf() < 0.3:
 				drive[key] = lerpf(CarCatalog.DRIVE[key][0], CarCatalog.DRIVE[key][1], rng.randf() * rng.randf())
 		var shape := {"cabin": {"height": rng.randf_range(0.25, 1.8)}, "lights": ["wrap", "round1", "none"][rng.randi() % 3], "bumper": {"cover": rng.randf() < 0.5}}
-		var text := JSON.stringify({"name": "R%d" % i, "base": str(CarBodyBuilder.STYLE_NAMES[i % 14]).to_lower(), "decade": 1950 + i, "size": size, "drive": drive, "shape": shape})
+		var text := JSON.stringify({"name": "R%d" % i, "base": str(CarBodyBuilder.STYLE_NAMES[i % CarCatalog.OURS]).to_lower(), "decade": 1950 + i, "size": size, "drive": drive, "shape": shape})
 		var style := CarCatalog.admit("test/random%d" % i, text)
 		if style < 0:
 			continue

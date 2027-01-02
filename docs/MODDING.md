@@ -44,7 +44,7 @@ Start from one of ours and write down only what's different:
 | Key | What it is |
 | --- | --- |
 | `name` | Required. Up to 32 letters |
-| `base` | `sedan` (the default), `coupe`, `wagon`, `hatch`, `van`, `muscle`, `fleet`, `wedge`, `econobox`, `cruiser`, `compact`, `minivan`, `midsize` or `suv` |
+| `base` | `sedan` (the default), `coupe`, `wagon`, `hatch`, `van`, `muscle`, `fleet`, `wedge`, `econobox`, `cruiser`, `compact`, `minivan`, `midsize`, `suv`, `offroader` or `backwoods` |
 | `about` | A line for the menu |
 | `decade` | `1950`, `1970`... Decides how it's built and has aged. Before the 70s counts as 70s, after the 2000s as 2000s |
 | `price` | Dollars for a perfect one, in career mode |
@@ -107,7 +107,7 @@ Set straight on the vehicle, after everything else: `grip_scale` (ours: 1),
 
 The body itself: roof, hood line, lamps, grille, trim. The keys are those of
 `STYLES` in `game/scripts/vehicle/car_body_builder.gd`, where a comment explains
-each and all 14 of our cars serve as examples. The useful ones:
+each and all 16 of our cars serve as examples. The useful ones:
 
 - `cabin`: `height`, `length`, `z` (its middle; - is forward), `front_rake`,
   `rear_rake`, `quarter` (metal behind the last window), `rack`
