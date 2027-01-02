@@ -56,6 +56,16 @@ func test_sound_bank_every_file_loads_and_only_loops_repeat() -> void:
 		assert_true((SoundBank.loop(kind) as AudioStreamOggVorbis).loop, "%s must loop" % kind)
 
 
+func test_sound_bank_one_file_as_a_loop_and_as_a_single_keeps_both() -> void:
+	# Act
+	var once := SoundBank.single("squeal_1") as AudioStreamWAV
+	var looped := SoundBank.loop("squeal_1") as AudioStreamWAV
+
+	# Assert
+	assert_true(once.loop_mode == AudioStreamWAV.LOOP_DISABLED, "a one-shot squeals on for ever")
+	assert_true(looped.loop_mode == AudioStreamWAV.LOOP_FORWARD, "a sliding car falls silent")
+
+
 func test_sound_bank_random_take_never_repeats_back_to_back() -> void:
 	# Arrange
 	var previous := SoundBank.any("crowd_gasp")
