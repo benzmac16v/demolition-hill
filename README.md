@@ -40,6 +40,10 @@ classic last-car-running demo derby too.
   than the menu's white on an HDR monitor. Switch HDR on in the system's
   display settings first. It starts the next time you open the game. On Linux
   it needs a Wayland desktop; on Windows there's no ray tracing while it's on.
+  On Linux it also stays off when the game is started from Steam, because
+  Steam can't stream the HDR window (to a Steam Deck, say) and its controller
+  layout stops working. Start the game without Steam for HDR, or, if you don't
+  stream, put `-- --hdr-in-steam` in the game's launch options in Steam.
 - **King of the hill:** a car counts as on the trailer when at least two wheels are
   on it and its middle is over the deck. Stay on for one full lap of the
   truck to win. A second car still aboard when the winner finishes takes
@@ -85,7 +89,9 @@ Change any of these, the camera speed, shake, vibration and stick feel under
 **Updating:** the menu says when a new version is out; press **Update and
 restart**. **Settings → Version** picks between the latest stable and the
 latest beta version, and you can switch back and forth. Everyone in a game
-needs the same version.
+needs the same version. If you started the game from Steam it asks you to quit
+after the update and start it from Steam again: Steam can't stream a copy that
+the game starts itself, or give it your controller layout.
 
 ## Building
 

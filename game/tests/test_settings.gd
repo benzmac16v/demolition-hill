@@ -86,6 +86,30 @@ func test_hdr_arguments_after_one_restart_are_empty() -> void:
 	assert_true(SETTINGS.hdr_arguments("Windows", "", "vulkan", true).is_empty(), "would restart forever on Windows")
 
 
+func test_hdr_arguments_from_steam_on_linux_keep_the_window_steam_knows() -> void:
+	assert_true(SETTINGS.hdr_arguments("X11", "wayland-0", "vulkan", false, true).is_empty(), "Steam would lose the game")
+
+
+func test_hdr_arguments_from_steam_on_windows_still_ask_for_direct3d() -> void:
+	assert_true(SETTINGS.hdr_arguments("Windows", "", "vulkan", false, true) == PackedStringArray(["--rendering-driver", "d3d12"]), "HDR lost on Windows")
+
+
+func test_hdr_held_off_only_where_steam_is_the_reason() -> void:
+	assert_true(SETTINGS.hdr_held_off("X11", "wayland-0", "vulkan", false, true), "not told why HDR is off")
+	assert_true(not SETTINGS.hdr_held_off("X11", "wayland-0", "vulkan", false, false), "held off without Steam")
+	assert_true(not SETTINGS.hdr_held_off("X11", "", "vulkan", false, true), "Steam blamed where HDR can't work anyway")
+	assert_true(not SETTINGS.hdr_held_off("Windows", "", "vulkan", false, true), "held off on Windows")
+
+
+func test_hdr_note_from_steam_names_the_way_round_it() -> void:
+	# Act
+	var note := SettingsPage._hdr_note(true)
+
+	# Assert
+	assert_true(note.visible and note.text.contains("-- --hdr-in-steam"), "says %s" % note.text)
+	note.free()
+
+
 func test_hdr_cost_on_a_monitor_without_hdr_says_how_to_fix_it() -> void:
 	assert_true(SETTINGS.hdr_cost(true, "d3d12", false, false).contains("isn't in HDR mode"), "lost ray tracing for nothing, untold")
 

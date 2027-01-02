@@ -12,6 +12,7 @@
 #include "ground_cover_node.hpp"
 #include "ground_map.hpp"
 #include "internet_link.hpp"
+#include "quit.hpp"
 #include "ray_mesh_node.hpp"
 #include "snapshot_codec_node.hpp"
 #include "track_path_node.hpp"
@@ -37,6 +38,7 @@ void initialize_demohill(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(dh::DHEngineSound);
     GDREGISTER_CLASS(dh::DHEngineSoundPlayback);
     GDREGISTER_CLASS(dh::DHInternetLink);
+    GDREGISTER_ABSTRACT_CLASS(dh::DHQuit);
 }
 
 void uninitialize_demohill(ModuleInitializationLevel level) {
@@ -55,6 +57,7 @@ GDExtensionBool GDE_EXPORT demohill_library_init(
     GDExtensionBinding::InitObject init_obj(get_proc_address, library, r_initialization);
     init_obj.register_initializer(initialize_demohill);
     init_obj.register_terminator(uninitialize_demohill);
+    init_obj.register_shutdown_callback(dh::DHQuit::finish_tasks);
     init_obj.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_SCENE);
     return init_obj.init();
 }

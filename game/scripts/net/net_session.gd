@@ -203,6 +203,14 @@ static func version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0"))
 
 
+## Hangs up as the game closes, so nobody waits for a player who's gone.
+func say_goodbye() -> void:
+	if _peer != null:
+		_peer.close()
+	if _link != null:
+		_link.close()
+
+
 func leave() -> void:
 	mod_share.close()
 	if _peer != null:

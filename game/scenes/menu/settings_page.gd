@@ -7,6 +7,8 @@ extends VBoxContainer
 signal note(text: String)
 signal controls_wanted
 
+const HDR_AND_STEAM := "HDR stays off when the game is started from Steam on Linux: with it on, Steam can't stream the game to a Steam Deck or another screen, and the controller goes wrong. Start the game without Steam and HDR works. If you don't stream, you can have both: add  -- %s  to the game's launch options in Steam."
+
 var controls: Button
 
 
@@ -107,6 +109,9 @@ func _init() -> void:
 			note.emit("HDR starts the next time you open the game. The monitor's HDR has to be on in the system's display settings." + trade))
 	toggles.add_child(hdr)
 	add_child(toggles)
+	if offer == Settings.HdrOffer.NOT_FROM_STEAM:
+		add_child(_hdr_note(Settings.hdr))
+		hdr.toggled.connect(func(on): get_node("HdrNote").visible = on)
 	var camera := HBoxContainer.new()
 	camera.add_child(blur)
 	camera.add_child(lens)
@@ -126,6 +131,17 @@ func offer_channels(updater: Updater) -> void:
 		Settings.save()
 		updater.choose(index == 1))
 	_row("Version", channel)
+
+
+## Under the switch and not in its tooltip, which a gamepad never shows.
+static func _hdr_note(shown: bool) -> Label:
+	var words := Label.new()
+	words.name = "HdrNote"
+	words.theme_type_variation = &"Small"
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.text = HDR_AND_STEAM % Settings.HDR_IN_STEAM
+	words.visible = shown
+	return words
 
 
 static func _can_blur(quality: int) -> bool:

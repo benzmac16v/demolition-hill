@@ -89,7 +89,7 @@ func _run() -> void:
 			shown.append(sample)
 		next += shown.size()
 		await get_tree().process_frame
-		if _left:
+		if _left or Game.closing:
 			return
 		at_once = pace(at_once, Time.get_ticks_msec() - began)
 		began = Time.get_ticks_msec()
@@ -219,7 +219,7 @@ static func _build_view(parent: Node, environment: Environment, compositor: Comp
 
 ## Compiles every kind of thing the game draws, one by one; left to
 ## themselves they all hold up the first round at once. `tell` gets how far
-## it is, 0 to 1.
+## it is, 0 to 1. Stops early if the game's being closed (Game.closing).
 static func at_launch(parent: Node, tell: Callable) -> void:
 	var tree := parent.get_tree()
 	var compositor: Compositor = null
@@ -237,6 +237,8 @@ static func at_launch(parent: Node, tell: Callable) -> void:
 		var sample := ShaderKinds.sample(kinds[i])
 		stand.add_child(sample)
 		await tree.process_frame
+		if Game.closing:
+			return
 		sample.queue_free()
 	tell.call(1.0)
 	view.queue_free()
@@ -267,7 +269,7 @@ static func _like_a_round() -> Environment:
 static func signature() -> String:
 	return "|".join([ProjectSettings.get_setting("application/config/version", "0"), Engine.get_version_info().hash,
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(), RenderingServer.get_current_rendering_driver_name(),
-		Settings.quality, Settings.motion_blurred(), Settings.ray_traced(), Settings.hdr])
+		Settings.quality, Settings.motion_blurred(), Settings.ray_traced(), Settings.hdr_this_run()])
 
 
 ## Effects that do nothing but ask for the same: with motion blur on, every

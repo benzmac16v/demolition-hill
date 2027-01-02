@@ -12,6 +12,7 @@ add_library(demohill SHARED
     src/snapshot_codec_node.cpp
     src/engine_sound.cpp
     src/internet_link.cpp
+    src/quit.cpp
     src/crush_node.cpp
     src/ray_mesh_node.cpp
 )

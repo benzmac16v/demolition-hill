@@ -405,13 +405,14 @@ func _build_update_row(column: VBoxContainer) -> void:
 		return
 	var updater := Updater.new()
 	add_child(updater)
-	var button := _button(row, "Update and restart", updater.download_and_install)
+	var after := "" if updater.from_steam else " and restart"
+	var button := _button(row, "Update" + after, updater.download_and_install)
 	button.visible = false
 	updater.releases_known.connect(func(): _settings_panel.offer_channels(updater))
 	updater.update_found.connect(func(found, newer):
 		label.text = ("Version %s is out (you have %s)" if newer else "Stable is %s (you have %s)") % [found, Net.version()]
 		label.modulate = Color(1.0, 0.8, 0.35)
-		button.text = "Update and restart" if newer else "Go back and restart"
+		button.text = ("Update" if newer else "Go back") + after
 		button.visible = true)
 	updater.up_to_date.connect(func():
 		label.text = "Version %s (newest)" % Net.version()
@@ -423,7 +424,35 @@ func _build_update_row(column: VBoxContainer) -> void:
 	updater.failed.connect(func(reason):
 		button.disabled = false
 		label.text = "Version %s: %s" % [Net.version(), reason])
+	updater.installed.connect(_show_installed)
 	updater.check()
+
+
+## All that's left to do is quit. The game's files are the new version's by
+## now, so nothing more can be loaded from them: no menu, and no round either.
+func _show_installed() -> void:
+	Net.leave()
+	var page := ColorRect.new()
+	page.name = "Installed"
+	page.color = FairTheme.NIGHT
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(page)
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_child(middle)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 20)
+	middle.add_child(column)
+	var words := Label.new()
+	words.text = "The update is installed.\nQuit, then start the game again from Steam."
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(words)
+	var quit := _button(column, "Quit", func(): get_tree().quit())
+	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_page = "home"  # nothing to go back to
+	(get_node("Scroll") as Control).visible = false  # out of reach of a gamepad too
+	_pad.fallback = func() -> Control: return quit
+	quit.grab_focus()
 
 
 func _build_home(column: VBoxContainer) -> void:

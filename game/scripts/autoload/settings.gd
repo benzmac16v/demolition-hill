@@ -18,6 +18,8 @@ const CONTROL_RANGES := {"look_speed": [30.0, 360.0], "camera_shake": [0.0, 1.0]
 	"steering_deadzone": [0.0, 0.5], "steering_curve": [1.0, 2.5], "engine_vibration": [0.0, 1.0], "gyro_degrees": [15.0, 70.0]}
 ## Set for the copy of the game that _restart_for_hdr() starts.
 const RESTARTED := "DEMO_HILL_RESTARTED"
+## After a "--": HDR on Linux also when started from Steam.
+const HDR_IN_STEAM := "--hdr-in-steam"
 ## Mix at full sliders, dB: leaves room for a crash to stand out before the
 ## master limiter steps in.
 const BUS_TRIM := {&"Engines": 0.0, &"Pack": -7.0, &"Effects": -6.0, &"Mechanical": -6.0, &"Impacts": -2.0, &"Crowd": -14.0}
@@ -76,6 +78,7 @@ var crowd_volume := 1.0
 
 ## Whether this copy was started by _restart_for_hdr().
 var _restarted := false
+var _from_steam := SteamLaunch.here()
 var _hdr_told := false
 
 
@@ -143,29 +146,53 @@ func motion_blurred() -> bool:
 
 
 ## What the HDR setting can do here.
-enum HdrOffer { NO, AFTER_RESTART, YES }
+enum HdrOffer { NO, AFTER_RESTART, YES, NOT_FROM_STEAM }
 
 
 func hdr_offer() -> HdrOffer:
 	if DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT) and DisplayServer.window_is_hdr_output_supported():
 		return HdrOffer.YES
+	if _hdr_held_off():
+		return HdrOffer.NOT_FROM_STEAM
 	return HdrOffer.NO if _hdr_arguments().is_empty() else HdrOffer.AFTER_RESTART
 
 
 func _hdr_arguments() -> PackedStringArray:
 	return hdr_arguments(DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"),
-		RenderingServer.get_current_rendering_driver_name(), _restarted)
+		RenderingServer.get_current_rendering_driver_name(), _restarted, _stays_with_steam())
+
+
+func _stays_with_steam() -> bool:
+	return _from_steam and not HDR_IN_STEAM in OS.get_cmdline_user_args()
+
+
+## Whether HDR would work here, if the game hadn't been started from Steam.
+func _hdr_held_off() -> bool:
+	return hdr_held_off(DisplayServer.get_name(), OS.get_environment("WAYLAND_DISPLAY"),
+		RenderingServer.get_current_rendering_driver_name(), _restarted, _stays_with_steam())
+
+
+static func hdr_held_off(display: String, wayland_display: String, graphics_driver: String, restarted: bool, stay_with_steam: bool) -> bool:
+	return hdr_arguments(display, wayland_display, graphics_driver, restarted, stay_with_steam).is_empty() \
+		and not hdr_arguments(display, wayland_display, graphics_driver, restarted, false).is_empty()
+
+
+## Whether this run is to be HDR: what the player chose, unless that has to
+## wait for a start without Steam.
+func hdr_this_run() -> bool:
+	return hdr and not _hdr_held_off()
 
 
 ## What the game has to be started with before it can be HDR; empty if it is
 ## already, or never can be. On Linux only Wayland windows can, and Godot opens
 ## X11 ones unless told otherwise. On Windows only Direct3D 12 can, and it
 ## can't trace rays, so the game starts on Vulkan. `restarted` stops a second
-## try when the first didn't work out.
-static func hdr_arguments(display: String, wayland_display: String, graphics_driver: String, restarted: bool) -> PackedStringArray:
+## try when the first didn't work out. `stay_with_steam` keeps the X11 window:
+## Steam can't stream the Wayland one, and its controller layout is lost.
+static func hdr_arguments(display: String, wayland_display: String, graphics_driver: String, restarted: bool, stay_with_steam := false) -> PackedStringArray:
 	if restarted:
 		return []
-	if display == "X11" and not wayland_display.is_empty():
+	if display == "X11" and not wayland_display.is_empty() and not stay_with_steam:
 		return ["--display-driver", "wayland"]
 	if display == "Windows" and graphics_driver == "vulkan":
 		return ["--rendering-driver", "d3d12"]
@@ -177,6 +204,8 @@ func hdr_news() -> String:
 	if _hdr_told:
 		return ""
 	_hdr_told = true
+	if hdr and _hdr_held_off():
+		return "HDR is off this time, because the game was started from Steam. Settings says more."
 	return hdr_cost(hdr, RenderingServer.get_current_rendering_driver_name(), hdr_offer() == HdrOffer.YES,
 		ray_tracing and high())
 
@@ -218,7 +247,7 @@ func apply() -> void:
 	var viewport := get_viewport()
 	# The engine drops back to a normal picture by itself while the monitor
 	# isn't in HDR mode, and follows it when that changes.
-	viewport.use_hdr_2d = hdr
+	viewport.use_hdr_2d = hdr_this_run()
 	get_window().hdr_output_requested = hdr and DisplayServer.has_feature(DisplayServer.FEATURE_HDR_OUTPUT) \
 		and _hdr_arguments().is_empty()  # else not before the restart
 	print_verbose("Display: %s, HDR %s" % [DisplayServer.get_name(), "asked for" if hdr else "off"])

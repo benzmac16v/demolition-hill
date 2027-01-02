@@ -17,6 +17,9 @@ signal update_found(version: String, newer: bool)
 signal up_to_date
 signal progress(fraction: float)
 signal failed(reason: String)
+## The new version is in place and this copy has to go, but Steam has to start
+## the next one (see `from_steam`).
+signal installed
 
 const RELEASES_URL := "https://api.github.com/repos/benzmac16v/demo-hill/releases?per_page=50"
 const DOWNLOAD_PREFIX := "https://github.com/benzmac16v/demo-hill/releases/download/"
@@ -36,6 +39,11 @@ var _install_thread: Thread
 ## Remembered from the start: once the file is renamed, Linux reports the
 ## running program under its new name.
 var _program := OS.get_executable_path()
+## Steam streams, and gives its controller layout to, only a copy it started
+## itself. Not one that the game starts.
+var from_steam := SteamLaunch.here()
+## Starts the new version and quits. The tests put something else here.
+var start_again := _restart
 
 
 static func can_update() -> bool:
@@ -53,10 +61,7 @@ func _process(_delta: float) -> void:
 	if _install_thread != null and not _install_thread.is_alive():
 		var problem: String = _install_thread.wait_to_finish()
 		_install_thread = null
-		if problem.is_empty():
-			_restart()
-		else:
-			failed.emit(problem)
+		_on_installed(problem)
 
 
 func _exit_tree() -> void:
@@ -164,6 +169,15 @@ func _on_downloaded(result: int, code: int, _response: PackedStringArray, _body:
 	# Checking and unpacking take a few seconds: keep the menu drawing.
 	_install_thread = Thread.new()
 	_install_thread.start(install.bind(DOWNLOAD_PATH, _asset.sha256, OS.get_executable_path().get_base_dir()))
+
+
+func _on_installed(problem: String) -> void:
+	if not problem.is_empty():
+		failed.emit(problem)
+	elif from_steam:
+		installed.emit()
+	else:
+		start_again.call()
 
 
 func _restart() -> void:
