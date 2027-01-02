@@ -138,3 +138,7 @@ jobs:
 
       - name: Check DLL exports entry point
         run: x86_64-w64-mingw32-objdump -p game/bin/*.dll | grep demohill_library_init
+
+  macos:
+    uses: ./.github/workflows/macos.yml
+    secrets: inherit
