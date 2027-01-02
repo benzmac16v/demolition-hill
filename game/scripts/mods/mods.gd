@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Finds the player's mods in user://mods and puts their cars, tracks
-# and accessories in the catalogs. A mod is a folder or a .zip holding
-# cars/*.json, tracks/*.json, accessories/*.json and, if it likes, a mod.json with its name; one
+# accessories, paint jobs and horns in the catalogs. A mod is a folder or a .zip holding
+# cars/*.json, tracks/*.json, accessories/*.json, paint/*.json, horns/*.json and, if it likes, a mod.json with its name; one
 # car's or track's .json alone will do too. A .glb beside a car or an accessory
 # is its model (ModModels).
 #
@@ -11,14 +11,14 @@
 class_name Mods
 extends RefCounted
 
-const KINDS := ["cars", "tracks", "accessories", "paint"]
+const KINDS := ["cars", "tracks", "accessories", "paint", "horns"]
 const EXAMPLE := "res://assets/mods/example"
 const MAX_MODS := 200
 const MAX_FILES := 256
 const MAX_ZIP := 64 << 20
 
 static var folder := "user://mods"
-## What was found, by name: {id, path, name, version, author, about, on, cars, tracks, accessories, paint, problems}.
+## What was found, by name: {id, path, name, version, author, about, on, cars, tracks, accessories, paint, horns, problems}.
 static var found: Array[Dictionary] = []
 
 
@@ -29,6 +29,7 @@ static func refresh(off: Array) -> void:
 	TrackCatalog.unlist()
 	AccessoryCatalog.unlist()
 	PaintCatalog.unlist()
+	HornCatalog.unlist()
 	ModModels.clear()
 	PaintSheet.clear()
 	var dir := DirAccess.open(folder)
@@ -60,7 +61,7 @@ static func add_example() -> Error:
 			return error
 		# Not ResourceLoader's list: in an exported game that leaves out the models.
 		for name in DirAccess.get_files_at(EXAMPLE.path_join(kind)):
-			if name.get_extension() in ["json", "glb", "png"]:
+			if name.get_extension() in ["json", "glb", "png", "wav"]:
 				files.append(kind.path_join(name))
 	for file: String in files:
 		var out := FileAccess.open(to.path_join(file), FileAccess.WRITE)
@@ -80,7 +81,7 @@ static func remove(mod: Dictionary) -> Error:
 
 static func _read_mod(path: String, off: Array) -> Dictionary:
 	var id := tidy_id(path.get_file().get_basename() if not DirAccess.dir_exists_absolute(path) else path.get_file())
-	var mod := {"id": id, "path": path, "name": id, "version": "", "author": "", "about": "", "on": not off.has(id), "cars": [], "tracks": [], "accessories": [], "paint": [], "problems": PackedStringArray()}
+	var mod := {"id": id, "path": path, "name": id, "version": "", "author": "", "about": "", "on": not off.has(id), "cars": [], "tracks": [], "accessories": [], "paint": [], "horns": [], "problems": PackedStringArray()}
 	if found.any(func(other): return other.id == id):
 		mod.problems.append("another mod is already called %s" % id)
 		return mod
@@ -109,14 +110,19 @@ static func _read_mod(path: String, off: Array) -> Dictionary:
 				number = AccessoryCatalog.admit(full, files[file], problems, mod.on)
 			"paint":
 				number = PaintCatalog.admit(full, files[file], problems, mod.on)
+			"horns":
+				number = HornCatalog.admit(full, files[file], problems, mod.on)
 			_:
 				number = CarCatalog.admit(full, files[file], problems, mod.on)
 		if number >= 0:
 			mod[kind].append(number)
-			var recipe: Dictionary = {"cars": CarCatalog, "tracks": TrackCatalog, "accessories": AccessoryCatalog, "paint": PaintCatalog}[kind].recipe(number)
+			var recipe: Dictionary = {"cars": CarCatalog, "tracks": TrackCatalog, "accessories": AccessoryCatalog, "paint": PaintCatalog, "horns": HornCatalog}[kind].recipe(number)
 			if mod.on and recipe.get("model", "") != "":
 				var beside := _beside(path, kind, recipe.model)
 				ModModels.offer(kind, full, recipe, beside[0], beside[1], problems)
+			if mod.on and kind == "horns":
+				var beside := _beside(path, kind, recipe.file)
+				ModModels.offer_sound(full, recipe, beside[0], beside[1], problems)
 			if mod.on and kind == "paint":
 				for part: Dictionary in recipe.parts:
 					if part.is == "picture":
@@ -125,7 +131,7 @@ static func _read_mod(path: String, off: Array) -> Dictionary:
 		for problem in problems:
 			mod.problems.append("%s: %s" % [file.get_file(), problem])
 	if parts.is_empty() and mod.problems.is_empty():
-		mod.problems.append("there's nothing in it (looked for .json files in cars, tracks, accessories and paint)")
+		mod.problems.append("there's nothing in it (looked for .json files in cars, tracks, accessories, paint and horns)")
 	return mod
 
 
@@ -164,15 +170,17 @@ static func _files_of(path: String, problems: PackedStringArray) -> Dictionary:
 	elif path.get_extension().to_lower() == "json":
 		_take(files, "cars/" + path.get_file(), FileAccess.open(path, FileAccess.READ), problems)
 		# Only a track has corners and only an accessory a mount; a paint job has
-		# parts without one.
+		# parts without one, and a horn only a file.
 		for file: String in files.keys():
-			var data = JSON.parse_string(files[file]) if files[file].contains("\"corners\"") or files[file].contains("\"mount\"") or files[file].contains("\"parts\"") else null
+			var data = JSON.parse_string(files[file]) if files[file].contains("\"corners\"") or files[file].contains("\"mount\"") or files[file].contains("\"parts\"") or files[file].contains("\"file\"") else null
 			if typeof(data) == TYPE_DICTIONARY and data.has("corners"):
 				files = {"tracks/" + path.get_file(): files[file]}
 			elif typeof(data) == TYPE_DICTIONARY and data.has("mount"):
 				files = {"accessories/" + path.get_file(): files[file]}
 			elif typeof(data) == TYPE_DICTIONARY and data.has("parts"):
 				files = {"paint/" + path.get_file(): files[file]}
+			elif typeof(data) == TYPE_DICTIONARY and data.has("file"):
+				files = {"horns/" + path.get_file(): files[file]}
 	else:
 		_unzip(files, path, problems)
 	return files

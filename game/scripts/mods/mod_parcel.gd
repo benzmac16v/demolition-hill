@@ -8,7 +8,7 @@ extends RefCounted
 const MAX_PARCEL := 32 << 20
 const MAX_UNPACKED := 128 << 20
 const MAX_FILES := 600
-const ENDINGS := ["json", "glb", "png", "jpg", "jpeg"]
+const ENDINGS := ["json", "glb", "png", "jpg", "jpeg", "wav"]
 ## Where a mod goes that makes way for another version of itself. Names with a
 ## dot in front aren't read as mods.
 const REPLACED := ".replaced"
@@ -35,7 +35,7 @@ static func contents(path: String) -> Dictionary:
 	return files
 
 
-## The models and pictures a recipe names.
+## The models, pictures and sounds a recipe names.
 static func _beside(kind: String, recipe: Dictionary) -> Array:
 	var files := []
 	if kind in ["cars", "accessories"]:
@@ -44,6 +44,8 @@ static func _beside(kind: String, recipe: Dictionary) -> Array:
 		for part in recipe.parts:
 			if typeof(part) == TYPE_DICTIONARY:
 				files.append(ModModels.tidy(part.get("file"), ["png", "jpg", "jpeg"]))
+	elif kind == "horns":
+		files.append(ModModels.tidy(recipe.get("file"), ["wav"]))
 	return files.filter(func(file): return file != "")
 
 

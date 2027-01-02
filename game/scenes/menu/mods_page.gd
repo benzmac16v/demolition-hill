@@ -60,7 +60,7 @@ func show_mods() -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
-	_hint.text = "Put a mod's folder, .zip or .json in the mods folder. Its cars, tracks, accessories and paint jobs join ours, online too. Friends don't need the mod." \
+	_hint.text = "Put a mod's folder, .zip or .json in the mods folder. Its cars, tracks, accessories, paint jobs and horns join ours, online too. Friends don't need the mod." \
 		if not Mods.found.is_empty() else "No mods yet. Add the examples to try some, then copy one and change it: they're all text files."
 	_example.visible = not Mods.found.any(func(mod): return mod.id == "example")
 	for mod in Mods.found:
@@ -88,6 +88,8 @@ func show_mods() -> void:
 			_line(_list, "Accessories: %s" % ", ".join(mod.accessories.map(func(n): return AccessoryCatalog.recipe(n).name)), &"Small")
 		if not mod.paint.is_empty():
 			_line(_list, "Paint jobs: %s" % ", ".join(mod.paint.map(PaintCatalog.name_of)), &"Small")
+		if not mod.horns.is_empty():
+			_line(_list, "Horns: %s" % ", ".join(mod.horns.map(HornCatalog.name_of)), &"Small")
 		for problem in mod.problems.slice(0, 8):
 			_line(_list, problem, &"Small").add_theme_color_override("font_color", FairTheme.MUSTARD)
 

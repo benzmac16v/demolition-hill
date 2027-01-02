@@ -1,6 +1,6 @@
 # Making a mod
 
-Mods add cars, tracks, accessories and paint jobs. What's next is in `MODDING_PLAN.md`.
+Mods add cars, tracks, accessories, paint jobs and horns. What's next is in `MODDING_PLAN.md`.
 
 ## Quick start
 
@@ -16,8 +16,8 @@ the Steam Deck, and `%APPDATA%\Godot\app_userdata\Demo Hill\mods\` on Windows.
 
 A mod is any of these:
 
-- one car's, track's or accessory's `.json` file
-- a folder with `cars/*.json`, `tracks/*.json`, `accessories/*.json`, `paint/*.json` and, if you like, a `mod.json` holding `name`,
+- one car's, track's, accessory's or horn's `.json` file
+- a folder with `cars/*.json`, `tracks/*.json`, `accessories/*.json`, `paint/*.json`, `horns/*.json` and, if you like, a `mod.json` holding `name`,
   `version`, `author` and `about`
 - that folder as a `.zip`
 
@@ -264,6 +264,44 @@ Every part can have `on` (`sides` if left out), `color` (`"#rrggbbaa"` for
 see-through) and, on the top, `mirror`. Later parts go over earlier ones. The job
 can have `about` and `price` (75 if left out). Friends see all of it but the
 pictures, unless they have the mod too.
+
+## A horn
+
+```json
+{
+	"name": "Ferry",
+	"about": "Docking in five minutes.",
+	"file": "ferry.wav",
+	"loop": [0.5, 1.5],
+	"release": 0.3
+}
+```
+
+It goes in `horns/`, with the sound beside it, and turns up under **Your car >
+Horn**. The example mod has a goose; our own seven are in `game/assets/horns`.
+
+| Key | What it is |
+| --- | --- |
+| `name` | Required. Up to 32 letters |
+| `about` | A line for the menu |
+| `file` | Required. The sound: a `.wav` beside the `.json` |
+| `loop` | `[from, to]` in seconds: the part that repeats while the button's held. What's before it is played once. Left out, all of it repeats |
+| `once` | `true` for a sound that plays to its end, once, however long the button's held. Without `loop` |
+| `release` | Seconds to die away after the button's let go: 0.01 to 1, 0.06 if left out |
+| `sag` | How far the pitch falls meanwhile: 0 to 0.6, a share |
+| `suits` | Styles it belongs to, as in a car's `base`. No car gets it by itself: theirs are always ours |
+
+**What fits.** 16-bit PCM, mono or stereo, 8,000 to 48,000 samples a second, 0.05
+to 8 seconds (3 with `once`) and at most 2 MB. Mono is best: it comes from one
+spot behind the grille. Any loudness will do, the game evens it out, but one that
+clips stays ugly.
+
+**No click.** Let the loop end where the wave is as it was at the start: a whole
+number of waves of every note in it. Whole hertz and a loop of a whole second
+always fit.
+
+**Friends don't need it**, but only hear it if they have the mod too. Only the
+`.json` is sent; anyone else hears the horn your car came with.
 
 ## Models
 

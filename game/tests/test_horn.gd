@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The horn: pressing it, which one sounds and telling others.
+# The horn: pressing it, which one sounds, mods' sounds and telling others.
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -7,6 +7,8 @@ const ROUND_NET := preload("res://scripts/net/round_net.gd")
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
 const PLAYER_DRIVER := preload("res://scripts/vehicle/player_driver.gd")
 const InputScript := preload("res://scripts/autoload/input_setup.gd")
+const FOLDER := "user://test_horn_mods"
+const GOOSE := '{"name": "Goose", "file": "goose.wav", "loop": [0.1, 0.4], "release": 0.1}'
 
 
 ## As much of a round as RoundNet asks about one car.
@@ -26,6 +28,19 @@ func cleanup() -> void:
 	super()
 	Input.action_release("horn")
 	InputScript.apply_bindings({})
+	if Mods.folder == FOLDER:
+		_wipe(FOLDER)
+		Mods.folder = "user://mods"
+		Mods.found.clear()
+		HornCatalog.unlist()
+
+
+func _wipe(path: String) -> void:
+	for sub in DirAccess.get_directories_at(path):
+		_wipe(path.path_join(sub))
+	for file in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(file))
+	DirAccess.remove_absolute(path)
 
 
 func _car(at := Vector3.ZERO, style := CarBodyBuilder.Style.SEDAN, audio := false) -> Car:
@@ -36,6 +51,40 @@ func _car(at := Vector3.ZERO, style := CarBodyBuilder.Style.SEDAN, audio := fals
 	car.freeze = true
 	spawn(car)
 	return car
+
+
+func _wav(seconds := 0.5, rate := 22050, channels := 1, bits := 16, coding := 1, level := 8000) -> PackedByteArray:
+	var frames := roundi(seconds * rate)
+	var data := PackedByteArray()
+	data.resize(frames * channels * bits / 8)
+	if bits == 16:
+		for i in frames * channels:
+			data.encode_s16(i * 2, level if (i / channels / 25) % 2 == 0 else -level)
+	var buf := StreamPeerBuffer.new()
+	buf.put_data("RIFF".to_ascii_buffer())
+	buf.put_u32(36 + data.size())
+	buf.put_data("WAVEfmt ".to_ascii_buffer())
+	buf.put_u32(16)
+	buf.put_u16(coding)
+	buf.put_u16(channels)
+	buf.put_u32(rate)
+	buf.put_u32(rate * channels * bits / 8)
+	buf.put_u16(channels * bits / 8)
+	buf.put_u16(bits)
+	buf.put_data("data".to_ascii_buffer())
+	buf.put_u32(data.size())
+	buf.put_data(data)
+	return buf.data_array
+
+
+func _mod(recipe: String, sound: PackedByteArray) -> Dictionary:
+	Mods.folder = FOLDER
+	DirAccess.make_dir_recursive_absolute(FOLDER + "/Farm/horns")
+	FileAccess.open(FOLDER + "/Farm/horns/goose.json", FileAccess.WRITE).store_string(recipe)
+	if not sound.is_empty():
+		FileAccess.open(FOLDER + "/Farm/horns/goose.wav", FileAccess.WRITE).store_buffer(sound)
+	Mods.refresh([])
+	return Mods.found[0]
 
 
 # --- The button ---------------------------------------------------------------
@@ -131,6 +180,66 @@ func test_horn_behind_a_smashed_nose_is_flat_and_weak() -> void:
 	for i in 20:
 		assert_true(CarHorn.pitch_of(1.0, i * 0.1) < 0.85, "in tune at %.1f s" % (i * 0.1))
 		assert_true(CarHorn.pitch_of(0.0, i * 0.1) == 1.0, "a whole one wavers")
+
+
+# --- Mods -----------------------------------------------------------------------
+
+func test_horn_mod_good_one_is_offered_and_evened_out() -> void:
+	var mod := _mod(GOOSE, _wav(0.5, 22050, 1, 16, 1, 1500))
+	assert_true(mod.problems.is_empty() and mod.horns.size() == 1, "problems: %s" % [mod.problems])
+	var number: int = mod.horns[0]
+	assert_true(HornCatalog.choices().has(number), "not in the list")
+	var sound := HornCatalog.stream(number)
+	assert_true(sound != null and sound.loop_begin == 2205 and sound.loop_end == 8820, "repeats in the wrong place")
+	assert_almost(CarHorn.trim_of(number), HornCatalog.LEVEL_DB - 20.0 * log(1500.0 / 32768.0) / log(10.0), "a quiet one isn't turned up", 0.2)
+
+
+func test_horn_mod_example_has_one_that_sounds() -> void:
+	Mods.folder = FOLDER
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	assert_true(Mods.add_example() == OK, "couldn't write the example")
+	Mods.refresh([])
+	var mod: Dictionary = Mods.found[0]
+	assert_true(mod.problems.is_empty() and mod.horns.size() == 1, "%d horns, problems: %s" % [mod.horns.size(), mod.problems])
+	assert_true(HornCatalog.stream(mod.horns[0]) != null, "it has no sound")
+	assert_true(ModParcel.contents(mod.path).has("horns/goose.wav"), "the sound stays behind when it's passed on")
+
+
+func test_horn_mod_bad_sounds_are_refused_with_a_reason() -> void:
+	var cut := _wav()
+	var bad := {
+		"missing": PackedByteArray(),
+		"isn't a .wav": "OggS and then a good deal more of something that is no wave file".to_ascii_buffer(),
+		"broken": cut.slice(0, 44).slice(0, 36) + PackedByteArray([1, 2, 3, 4, 5, 6, 7, 8]),
+		"16-bit PCM": _wav(0.5, 22050, 1, 8),
+		"PCM": _wav(0.5, 22050, 1, 16, 3),
+		"mono or stereo": _wav(0.5, 22050, 6),
+		"samples a second": _wav(0.5, 96000),
+		"seconds long": _wav(9.0, 8000),
+		"ends at": _wav(0.2),
+		"too big": _wav(8.0, 48000, 2) + _wav(8.0, 48000, 2),
+	}
+	for reason: String in bad:
+		var problems := PackedStringArray()
+		var made := HornCatalog.read(JSON.parse_string(GOOSE), problems)
+		assert_true(not HornCatalog.check_sound(made, bad[reason], problems) and "; ".join(problems).contains(reason) or reason == "missing", "%s: %s" % [reason, problems])
+	var mod := _mod(GOOSE, PackedByteArray())
+	assert_true("; ".join(mod.problems).contains("missing"), "says %s" % [mod.problems])
+
+
+func test_horn_mod_bad_recipes_are_refused() -> void:
+	for text: String in ['[]', '{"file": "a.wav"}', '{"name": "A"}', '{"name": "A", "file": "../a.wav"}', '{"name": "A", "file": "a.ogg"}',
+			'{"name": "A", "file": "a.wav", "loop": [0.4, 0.1]}', '{"name": "A", "file": "a.wav", "loop": "all"}', '{"name": "A", "file": "a.wav", "once": 1}',
+			'{"name": "A", "file": "a.wav", "once": true, "loop": [0, 1]}', '{"name": "A", "file": "a.wav", "release": 9}',
+			'{"name": "A", "file": "a.wav", "sag": -1}', '{"name": "A", "file": "a.wav", "suits": ["tank"]}', '{"name": "A", "file": "a.wav", "volume": 99}']:
+		var problems := PackedStringArray()
+		assert_true(HornCatalog.admit("x/a", text, problems) == -1 and not problems.is_empty(), "%s got in" % text)
+
+
+func test_horn_mod_others_dont_have_sounds_like_the_cars_own() -> void:
+	var number := HornCatalog.unpack({"id": "Farm/goose", "recipe": GOOSE.replace("Goose", "Swan")})
+	assert_true(number >= 0 and HornCatalog.stream(number) == null, "has a sound from nowhere")
+	assert_true(HornCatalog.heard(number, CarBodyBuilder.Style.HATCH) == HornCatalog.default_for(CarBodyBuilder.Style.HATCH), "not the hatchback's own")
 
 
 # --- Online ---------------------------------------------------------------------
