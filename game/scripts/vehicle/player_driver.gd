@@ -4,10 +4,15 @@ extends Node
 
 signal reset_requested
 
-## How fast the throttle can open, per second. Keyboard input is all-or-nothing,
-## so this stops it from instantly lighting up the tires; analog triggers are
-## rarely faster than this anyway. Closing is instant.
-@export var throttle_rise_rate := 3.0
+## How fast the throttle opens and closes, per second. A key is all or
+## nothing, so this is the foot a keyboard hasn't got: it stops a press from
+## instantly lighting up the tires, and lets taps hold the pedal part-way, as a
+## slide on the throttle needs. Closing fully takes a sixth of a second, about
+## what lifting a foot does; triggers are rarely faster than either.
+const THROTTLE_RISE := 3.0
+const THROTTLE_FALL := 6.0
+@export var throttle_rise_rate := THROTTLE_RISE
+@export var throttle_fall_rate := THROTTLE_FALL
 
 const TILT_EVENING := 25.0
 
@@ -75,6 +80,11 @@ func _feel(_point: Vector3, _normal: Vector3, impulse: float, _damage: float) ->
 		_pad.hit(hard)
 
 
+## Where a pedal has got to on its way to `target`.
+static func pedal(now: float, target: float, rise: float, fall: float, delta: float) -> float:
+	return minf(target, now + rise * delta) if target >= now else maxf(target, now - fall * delta)
+
+
 ## The stick's middle can be made finer. Keys are all or nothing either way.
 static func eased(steer: float, curve: float) -> float:
 	return signf(steer) * pow(absf(steer), curve)
@@ -96,7 +106,7 @@ func _physics_process(delta: float) -> void:
 		_car.set_rear_steer(0.0, true)
 		return
 	var target := Input.get_action_strength("throttle")
-	_throttle = minf(target, _throttle + throttle_rise_rate * delta)
+	_throttle = pedal(_throttle, target, throttle_rise_rate, throttle_fall_rate, delta)
 	last_throttle = _throttle
 	last_brake = Input.get_action_strength("brake")
 	last_steer = _steering(delta)
