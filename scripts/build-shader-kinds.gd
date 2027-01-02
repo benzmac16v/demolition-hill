@@ -25,8 +25,8 @@ func _run() -> void:
 	var trial: bool = photoreal.on("ground")
 	# contest, layout, paving, daytime, weather, lite paint, ultra
 	var builder: GDScript = load("res://scripts/vehicle/car_body_builder.gd")
-	for picks: Array in [[0, 0, 0, 0, 0], [1, 2, 1, 2, 1], [2, 0, 0, 1, 2], [0, 1, 2, 3, 0], [3, 0, 0, 0, 1], [3, 0, 2, 0, 0],
-			[0, 0, 0, 0, 0, true], [1, 2, 1, 2, 1, true], [3, 0, 2, 1, 2, true], [0, 0, 0, 0, 0, false, true], [1, 2, 1, 2, 1, false, true]]:
+	for picks: Array in [[0, 0, 0, 0, 0], [1, 2, 1, 2, 1], [2, 0, 0, 1, 2], [0, 1, 2, 3, 0], [3, 0, 0, 0, 1], [3, 0, 2, 0, 0], [4, 0, 0, 0, 0],
+			[0, 0, 0, 0, 0, true], [1, 2, 1, 2, 1, true], [3, 0, 2, 1, 2, true], [0, 0, 0, 0, 0, false, true], [1, 2, 1, 2, 1, false, true], [4, 0, 0, 0, 0, false, true]]:
 		photoreal.ultra_by_default = picks.size() > 6
 		if photoreal.ultra_by_default and not trial:
 			continue
@@ -34,6 +34,11 @@ func _run() -> void:
 		var cars := []
 		for i in 14:
 			cars.append({"kind": "human" if i == 0 else "bot", "peer": 1 if i == 0 else 0, "name": "Car %d" % i, "paint": Color.RED, "style": i, "number": i + 1})
+		if picks[0] == 4:  # monster trucks, and junk for the rest
+			for i in 3:
+				cars[i].style = load("res://scripts/vehicle/monster_truck.gd").ours()[i]
+			for i in range(4, 14):
+				cars[i].kind = "junk"
 		game.round_config = {"mode": 0, "seed": 1, "contest": picks[0], "layout": picks[1], "paving": picks[2], "daytime": picks[3], "weather": picks[4], "cars": cars}
 		var round_node: Node = load("res://scenes/hill/hill_round.tscn").instantiate()
 		root.add_child(round_node)

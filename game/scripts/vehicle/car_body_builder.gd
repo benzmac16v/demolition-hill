@@ -285,6 +285,8 @@ static var _tire_meshes := {}
 static func profile(style: int) -> Dictionary:
 	if not CarCatalog.is_ours(style):
 		var made := CarCatalog.recipe(style)
+		if CarCatalog.is_monster(style):  # the tow truck's body, as a shell
+			return COMMON.merged(PICKUP, true).duplicate(true)
 		return profile(Style.SEDAN) if made.is_empty() else (made.profile as Dictionary).duplicate(true)
 	var p := COMMON.duplicate()
 	p.merge(STYLES.get(style, STYLES[Style.SEDAN]), true)
@@ -355,6 +357,9 @@ static func cabin_position(p: Dictionary) -> Vector3:
 ## Replaces the car's Body and Cabin meshes and adds details. Call before
 ## DamageVisuals is created so it picks up the dense meshes.
 static func build(car: Node3D, style: int, number: int, seed_value: int) -> void:
+	if CarCatalog.is_monster(style):
+		MonsterLooks.build(car as Car, seed_value)
+		return
 	var p := profile(style)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value

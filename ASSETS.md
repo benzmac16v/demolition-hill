@@ -27,6 +27,7 @@ Default license for original contributions: CC-BY-SA 4.0.
 | `game/assets/textures/snow006/` | ambientCG | [Snow006](https://ambientcg.com/a/Snow006) | CC0 1.0 |
 | `game/assets/textures/snow010a/` | ambientCG | [Snow010A](https://ambientcg.com/a/Snow010A) | CC0 1.0 |
 | `game/assets/textures/asphalt031/` | ambientCG | [Asphalt031](https://ambientcg.com/a/Asphalt031) | CC0 1.0 |
+| `game/assets/monster/*.png` | This project | Drawn by `scripts/build-monster-art.py`; lettering in Alfa Slab One (`game/assets/fonts/AlfaSlabOne-OFL.txt`) | CC-BY-SA 4.0 |
 | `game/assets/photoreal/sedan.glb`, `muscle.glb`, `van.glb`, `truck.glb`, `coupe.glb`, `wagon.glb`, `fleet.glb`, `hatch.glb`, `wedge.glb`, `econobox.glb`, `compact.glb`, `minivan.glb`, `suv.glb`, `cruiser.glb`, `midsize.glb` | This project | Made by `scripts/photoreal/sedan_mesh.py` and the `*_mesh.py` beside it named after each | CC-BY-SA 4.0 |
 | `game/assets/photoreal/sheet_normal.png`, `sheet_mask.png`, `muscle_normal.png`, `muscle_mask.png`, `van_normal.png`, `van_mask.png`, `truck_normal.png`, `truck_mask.png`, and `*_normal.png` and `*_mask.png` of `coupe`, `wagon`, `fleet`, `hatch`, `wedge`, `econobox`, `compact`, `minivan`, `suv`, `cruiser` and `midsize` | This project | Made by `scripts/photoreal/car_maps.py` | CC-BY-SA 4.0 |
 | `game/assets/photoreal/engines/*.glb`, `bays.json` | This project | Made by `scripts/photoreal/build-engines.py` | CC-BY-SA 4.0 |
