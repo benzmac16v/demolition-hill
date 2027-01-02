@@ -25,6 +25,8 @@ const SLIDE_SNOW := 2.0
 const KNOCKED_OFF := 0.35
 
 ## Damage zones (DHVehicle.get_zone_health).
+## Side glass is gone once the door has less health than this.
+const GLASS_HOLDS := 85.0
 enum Zone { FRONT, REAR, LEFT, RIGHT, ENGINE, RADIATOR, WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR }
 
 @export var paint := Color(0.55, 0.12, 0.08):
@@ -63,6 +65,9 @@ var horn := false:
 		if horn != value:
 			horn = value
 			horn_pressed.emit(value)
+## Side windows, if it has any. Derby cars had theirs knocked out before they
+## were let in (docs/ASSUMPTIONS.md 53), so none of ours do.
+var side_glass := false
 
 var _wheels: Array[Node3D] = []
 var _damage_visuals: Node
@@ -121,6 +126,8 @@ func _ready() -> void:
 	_apply_paint()
 	if PhotorealCar.wanted(body_style):
 		CarShadow.install(self)
+	if body_style >= 0:
+		WindowGesture.install(self)
 	var twist := BodyTwist.new()
 	twist.name = "BodyTwist"
 	add_child(twist)
@@ -130,6 +137,11 @@ func _ready() -> void:
 ## dead as its engine.
 func is_honking() -> bool:
 	return horn and is_alive()
+
+
+## Nothing between the driver's hand and the open air.
+func is_window_open() -> bool:
+	return not side_glass or get_zone_health(Zone.LEFT) < GLASS_HOLDS
 
 
 func _process(delta: float) -> void:

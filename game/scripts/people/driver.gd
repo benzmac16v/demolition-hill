@@ -38,6 +38,15 @@ var figures: Array[MeshInstance3D] = []
 var _smoke: MeshInstance3D
 var _wind := Vector3.ZERO
 var _sculpting := -1
+## From the shoulder to where the wheel's arm is out of sight, when it's away.
+const TUCKED := Vector3(0.07, -0.02, 0.0)
+
+var _arm: WindowArm
+## The window beside them (WindowArm.window_of); empty for a driver who can't
+## put an arm out of it.
+var _window := {}
+var _hip := Vector3.ZERO
+var _wheel := Vector3.ZERO
 var _sculpted := []  # the detailed figure's data, once it's done
 
 
@@ -99,6 +108,9 @@ static func seat(at: Dictionary, wheel: Vector3, belted: bool, person: Dictionar
 			figure.set_meta(RayScene.FINER, true)
 		driver.add_child(figure)
 		driver.figures.append(figure)
+	driver._window = WindowArm.window_of(at)
+	driver._hip = at.hip
+	driver._wheel = wheel - at.hip
 	driver.pose("wheel_pivot", wheel)
 	driver.pose("head_pivot", at.hip + HEAD)
 	for key in ["skin", "cloth", "second", "ink"]:
@@ -149,6 +161,42 @@ const CIGARETTE := Vector3(0.35, -0.22, -1.0)
 func pose(parameter: StringName, value: Variant) -> void:
 	for figure in figures:
 		figure.set_instance_shader_parameter(parameter, value)
+	if _arm != null and parameter == &"sway":
+		_arm.figure.set_instance_shader_parameter(parameter, value)
+
+
+## Puts the left arm out of the window and gives whoever's that way the finger.
+## `toward_local` is the direction to them in the car's own axes, `amount` how
+## far out the arm is: 0 on the wheel, 1 all the way. See WindowGesture.
+func gesture_out_of_window(toward_local: Vector3, amount: float) -> void:
+	if _window.is_empty():
+		return
+	if _arm == null:
+		if amount <= 0.0:
+			return
+		_arm = _window_arm()
+		_arm.position = _hip
+		add_child(_arm)
+		for parameter in _arm_wears():
+			_arm.figure.set_instance_shader_parameter(parameter, figures[0].get_instance_shader_parameter(parameter))
+		_arm.figure.set_instance_shader_parameter("head_pivot", HEAD)
+	_arm.reach(toward_local, amount)
+	# The one at the wheel shrinks into the shoulder.
+	var shoulder: Vector3 = _arm.built.shoulder + TUCKED + (_hip if figures[0].position == Vector3.ZERO else Vector3.ZERO)
+	pose("arm_away", Vector4(shoulder.x, shoulder.y, shoulder.z, 1.0 if amount > 0.0 else 0.0))
+
+
+func _window_arm() -> WindowArm:
+	var made := WindowArm.sculpt(who, _wheel)
+	var data: Array = made[0]
+	# The shader wants its own things in UV2: bones first, then those back.
+	var own: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+	data[Mesh.ARRAY_TEX_UV2] = made[1]
+	return WindowArm.make(WindowArm.rigged(data, own), _shared_material(), made[2], _window)
+
+
+func _arm_wears() -> Array:
+	return ["skin", "cloth", "second", "ink", "hair", "look"]
 
 
 ## Smoke trails out behind as the car gets going.

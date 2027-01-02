@@ -38,6 +38,11 @@ func _run() -> void:
 		var round_node: Node = load("res://scenes/hill/hill_round.tscn").instantiate()
 		root.add_child(round_node)
 		var extras: Array[Node3D] = []
+		# Arms are only made once somebody's on the horn.
+		for car in round_node.cars:
+			var driver: Node = car.get_node("WindowGesture").driver()
+			if driver != null:
+				driver.gesture_out_of_window(Vector3.LEFT, 1.0)
 		if round_node.arcade_show != null:
 			extras = round_node.arcade_show.samples()
 			extras.append(round_node.arcade_show._flames(0))

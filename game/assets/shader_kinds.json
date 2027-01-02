@@ -68,5 +68,6 @@
 {"format":"34359742527","material":{"shader":"res://shaders/driver.gdshader"},"shadow":false},
 {"format":"34359742527","material":{"shader":"res://shaders/running_gear.gdshader"},"shadow":false},
 {"format":"34359742559","material":{"shader":"res://shaders/car_panel.gdshader"},"shadow":true},
-{"format":"34359742559","material":{"shader":"res://shaders/car_panel_lite.gdshader"},"shadow":true}
+{"format":"34359742559","material":{"shader":"res://shaders/car_panel_lite.gdshader"},"shadow":true},
+{"format":"34359745599","material":{"shader":"res://shaders/driver.gdshader"},"shadow":false}
 ]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The horn: pressing it, which one sounds, mods' sounds, telling others, and
-# bots who do it.
+# the arm out of the window that goes with it.
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -308,3 +308,70 @@ func test_horn_bots_honk_one_at_a_time_and_then_rest() -> void:
 		ticks += now
 	assert_true(most == 1, "%d at once" % most)
 	assert_true(ticks / 60.0 < 9.0, "%.1f s of a minute" % (ticks / 60.0))
+
+
+# --- The arm out of the window -----------------------------------------------------
+
+func test_gesture_nearest_car_is_picked_and_kept_unless_another_is_much_nearer() -> void:
+	var me := _car()
+	var near := _car(Vector3(-6, 0, 0))
+	var far := _car(Vector3(8, 0, 0))
+	assert_true(WindowGesture.nearest(me, [me, far, near], null) == near, "not the nearest")
+	assert_true(WindowGesture.nearest(me, [me, far, near], far) == far, "dithers between two")
+	far.position.x = 20.0
+	assert_true(WindowGesture.nearest(me, [me, far, near], far) == near, "stuck on one far off")
+	assert_true(WindowGesture.nearest(me, [me], null) == null, "found somebody alone")
+
+
+func test_gesture_direction_is_in_the_cars_own_axes() -> void:
+	var me := _car()
+	me.rotation.y = PI * 0.5  # nose to -X
+	var other := _car(Vector3(-10, 0, 0))
+	assert_true(WindowGesture.direction(me, other).distance_to(Vector3.FORWARD) < 0.01, "points %s" % WindowGesture.direction(me, other))
+
+
+func test_gesture_only_without_glass_in_the_window() -> void:
+	var car := _car()
+	_car(Vector3(-5, 0, 0))
+	car.side_glass = true
+	car.horn = true
+	assert_true(not car.get_node("WindowGesture").is_processing(), "an arm through the glass")
+	car.horn = false
+	car.side_glass = false
+	car.horn = true
+	assert_true(car.get_node("WindowGesture").is_processing(), "no arm out of an open window")
+
+
+func test_gesture_goes_out_and_comes_back() -> void:
+	for photoreal in [false, true]:
+		PhotorealCar.forced = photoreal
+		var car := _car()
+		_car(Vector3(-5, 0, 0))
+		PhotorealCar.forced = false
+		var gesture: WindowGesture = car.get_node("WindowGesture")
+		gesture.set_process(false)
+		car.horn = true
+		gesture.set_process(false)
+		for i in 60:
+			gesture._process(1.0 / 60.0)
+		var driver: Driver = gesture.driver()
+		assert_true(gesture._out == 1.0 and driver._arm.visible, "never came out")
+		assert_true(driver.figures[0].get_instance_shader_parameter("arm_away").w == 1.0, "three arms")
+		car.horn = false
+		for i in 120:
+			gesture._process(1.0 / 60.0)
+		assert_true(gesture._out == 0.0 and not driver._arm.visible, "never went back")
+		assert_true(driver.figures[0].get_instance_shader_parameter("arm_away").w == 0.0, "one arm")
+
+
+func test_gesture_arm_keeps_its_length_and_gets_out_over_the_door() -> void:
+	var made := WindowArm.sculpt({"skin": 0}, Vector3(0.0, 0.36, -0.45))
+	var built: Dictionary = made[2]
+	var window := {"sill": 0.3, "side": 0.5}
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK, Vector3.UP]:
+		for step in 11:
+			var at := WindowArm.joints(built, window, way, step / 10.0)
+			assert_almost(at.shoulder.distance_to(at.elbow), built.shoulder.distance_to(built.elbow), "upper arm stretches to %s at %d" % [way, step], 0.005)
+			assert_almost(at.elbow.distance_to(at.wrist), built.elbow.distance_to(built.wrist), "forearm stretches to %s at %d" % [way, step], 0.005)
+		var out := WindowArm.joints(built, window, way, 1.0)
+		assert_true(out.wrist.x < -window.side and out.wrist.y > window.sill, "the hand's at %s, still inside" % out.wrist)
