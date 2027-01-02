@@ -9,6 +9,7 @@ signal note(text: String)
 
 const ADDRESS_REFRESH_SECONDS := 2.0
 const CHAT_LINES := 60
+const LABEL_WIDTH := 86.0
 const MENU := preload("res://scenes/menu/main_menu.gd")
 
 var first_control: Control
@@ -26,6 +27,8 @@ var _shown_addresses: Array[Dictionary] = []
 var _address_timer := 0.0
 var _host_options: GridContainer
 var _bots: SpinBox
+var _field: FieldOptions
+var _guest_bots: Label
 var _next_up: Label
 var _mods_heading: Label
 var _mods_scroll: ScrollContainer
@@ -66,15 +69,25 @@ func setup(menu: Control) -> void:
 	_mods_scroll.add_child(_mods)
 	_mods.wanted.connect(Net.mod_share.fetch)
 
+	# Up here, or setting up the bots pushes them off a small screen.
+	var buttons := HBoxContainer.new()
+	column.add_child(buttons)
+	_start = MENU._button(buttons, "Start round", Game.start_network_round)
+	_ready_button = MENU._button(buttons, "I'm ready", func(): Net.set_ready(not _am_ready()))
+	for button in [_start, _ready_button]:
+		button.theme_type_variation = &"Go"
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	MENU._button(buttons, "Leave", func(): leave_pressed.emit())
+
 	var car_row := HBoxContainer.new()
 	column.add_child(car_row)
-	_label(car_row, "Your car")
+	_label(car_row, "Your car").custom_minimum_size.x = LABEL_WIDTH
 	_style = OptionButton.new()
 	menu.list_cars(_style)
 	_style.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style.item_selected.connect(_on_style)
 	car_row.add_child(_style)
-	menu.tire_option(column, 74.0)
+	menu.tire_option(column, LABEL_WIDTH)
 
 	_next_up = _label(column, "", &"Strong")
 	_next_up.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -87,6 +100,9 @@ func setup(menu: Control) -> void:
 	_bots = MENU._labeled(_host_options, "Bots", MENU._spin(0, Game.MAX_BOTS, Game.bot_count), 74.0)
 	_bots.value_changed.connect(func(value): Game.bot_count = int(value))
 	menu._round_options(_host_options, 74.0)
+	_field = menu.field_options(column, LABEL_WIDTH)
+	_guest_bots = _label(column, "", &"Small")
+	_guest_bots.autowrap_mode = TextServer.AUTOWRAP_WORD
 
 	_chat = RichTextLabel.new()
 	_chat.custom_minimum_size = Vector2(0, 110)
@@ -102,14 +118,6 @@ func setup(menu: Control) -> void:
 		_chat_edit.clear())
 	column.add_child(_chat_edit)
 
-	var buttons := HBoxContainer.new()
-	column.add_child(buttons)
-	_start = MENU._button(buttons, "Start round", Game.start_network_round)
-	_ready_button = MENU._button(buttons, "I'm ready", func(): Net.set_ready(not _am_ready()))
-	for button in [_start, _ready_button]:
-		button.theme_type_variation = &"Go"
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	MENU._button(buttons, "Leave", func(): leave_pressed.emit())
 	first_control = _ready_button
 
 	Net.roster_changed.connect(_refresh)
@@ -128,6 +136,8 @@ func enter() -> void:
 	var hosting := Net.is_host()
 	_host_options.visible = hosting
 	_next_up.visible = not hosting
+	_field.visible = hosting
+	_guest_bots.visible = not hosting
 	_address_panel.visible = hosting
 	_start.visible = hosting
 	_ready_button.visible = not hosting
@@ -150,6 +160,7 @@ func _process(delta: float) -> void:
 		return
 	var info: Dictionary = Game.picks()
 	info.bots = Game.bot_count
+	info.field = BotField.describe(Game.next_bots())
 	Net.share_lobby_info(info)
 	# A VPN can come up after hosting starts.
 	_address_timer -= delta
@@ -219,6 +230,17 @@ static func describe(info: Dictionary) -> String:
 		+ (", monster trucks allowed" if derby and picks.trucks == MENU.HILL_ROUND.TRUCK_RULES[1] else "")
 
 
+## The bots one by one, in the host's words (checked likewise).
+static func describe_bots(info: Dictionary) -> String:
+	var bots := BotField.read(info.get("field"))
+	var level: String = BotPersonality.LEVEL_NAMES[MENU.HILL_ROUND.clean_choice(info.get("level", BotPersonality.Level.NORMAL), BotPersonality.LEVEL_NAMES)]
+	if bots.is_empty():
+		return ""
+	# In freestyle they're nobody in particular, and the level is for those who are.
+	var anybody := bots.all(func(bot): return bot[2] == BotField.ANYBODY)
+	return ("Bots: " if anybody else "Bots (%s): " % level.to_lower()) + BotField.tell(bots)
+
+
 func _am_ready() -> bool:
 	return Net.roster.has(Net.local_id()) and Net.roster[Net.local_id()].ready
 
@@ -236,6 +258,7 @@ func _refresh() -> void:
 	var hosting := Net.is_host()
 	_heading.text = "%s  %d/%d" % ["Your lobby" if hosting else "In the lobby", Net.roster.size(), Net.MAX_PLAYERS]
 	_next_up.text = describe(Net.lobby_info)
+	_guest_bots.text = describe_bots(Net.lobby_info)
 	_menu.refresh_tires()
 	_ready_button.text = "Not ready" if _am_ready() else "I'm ready"
 	var guests := Net.roster.size() - 1
@@ -244,6 +267,7 @@ func _refresh() -> void:
 		child.free()
 	var ids := Net.roster.keys()
 	ids.sort()
+	_field.start_over()  # somebody in, one bot fewer
 	for id in ids:
 		_players.add_child(_player_row(id, Net.roster[id], hosting))
 

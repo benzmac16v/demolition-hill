@@ -32,7 +32,7 @@ func _physics_process(tick: float) -> void:
 		state = "spun out"
 		_car.set_driver_input(0.0, 0.0, 0.0, false)
 		return
-	if _unstick(delta):
+	if _unstick(delta) or (not finished and _picks_a_fight()):
 		return
 	var here := track.where(_car).x
 	# Where the line will be by the time the car can get to it.
@@ -43,6 +43,8 @@ func _physics_process(tick: float) -> void:
 		line = arcade.bot_lane(id, here, line)
 		if arcade.has(id, ArcadeRace.Effect.NITRO):
 			top = NITRO_SPEED
+	if mood != null:
+		line = mood.covers(line, _traffic, track)
 	var lane := _traffic.pick_lane(line)
 	var desired := minf(_corner_limit(here, lane, _open_line(here, lane)) * skill, top)
 	state = "race"
@@ -51,7 +53,7 @@ func _physics_process(tick: float) -> void:
 		desired = minf(desired, COOL_DOWN_SPEED)
 	elif _barging_left <= 0.0 and _traffic.limit_speed(desired) < desired - 3.0 and _car.get_forward_speed() > 4.0:
 		_held_up_for += delta
-		if _held_up_for > lerpf(7.0, 2.0, aggression):
+		if _held_up_for > lerpf(7.0, 2.0, aggression) * (mood.who.patience if mood != null else 1.0):
 			_held_up_for = 0.0
 			_barging_left = 1.5
 	else:

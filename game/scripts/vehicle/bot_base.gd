@@ -53,6 +53,10 @@ const U_TURN_BANK := 0.05  # about 3 degrees
 var _since_thought := 0.0
 var _think_turn := -1
 var track: RaceTrack
+## Whose hands it's in (see take_on); null drives like anybody.
+var mood: BotMood
+## Share of the usual cornering speed it goes for.
+var pace := 1.0
 ## The line round the track this bot likes, metres from the centreline.
 var favourite_lane := 0.0
 ## Current decision, for debugging and tests.
@@ -110,6 +114,16 @@ func _time_to_think(delta: float) -> float:
 	return step
 
 
+## Drives like `who` from now on, the same way every time for the same seed.
+func take_on(who: BotPersonality, seed_value: int) -> void:
+	mood = BotMood.new(_car, who, seed_value)
+
+
+## For the horn: whether this driver would be leaning on it just now.
+func wants_horn() -> bool:
+	return mood != null and mood.wants_horn()
+
+
 ## Call first every tick. False when there's nothing to drive: wrecked, or
 ## stuck and waiting to be put back on the track.
 func _fit_to_drive(delta: float) -> bool:
@@ -131,6 +145,10 @@ func _fit_to_drive(delta: float) -> bool:
 	if _traffic == null and track != null:
 		_traffic = Traffic.new(_car, track, _trailer())
 		_groove = (track.groove().x - 0.5) * track.track_width
+		if mood != null:
+			_traffic.room = mood.who.room
+	if mood != null:
+		mood.update(delta)
 	_barging_left = maxf(_barging_left - delta, 0.0)
 	return true
 
@@ -162,11 +180,14 @@ func _drive_to(target: Vector3, desired: float) -> void:
 	if _traffic != null and _barging_left <= 0.0:
 		desired = _traffic.limit_speed(desired)
 		steer = _traffic.guard_steer(steer)
+	if mood != null:
+		desired = mood.dares(desired)
+		steer = mood.turns_wheel(steer)
 	var pedals := DrivingUtil.speed_control(_car.get_forward_speed(), desired)
 	var throttle := minf(pedals[0], DrivingUtil.heading_throttle_cap(_car, target))
 	# Feather both pedals like a driver who can feel the tyres let go.
 	var delta := get_physics_process_delta_time()
-	if _rocks_free(delta):
+	if _rocks_free(delta) or (mood != null and mood.acts_up()):
 		return
 	_throttle_limit = DrivingUtil.ease_throttle(_car, _throttle_limit, delta)
 	_brake_limit = DrivingUtil.ease_brake(_car, _brake_limit, delta)
@@ -201,11 +222,12 @@ func _feel_for_grip() -> void:
 	var delta := get_physics_process_delta_time() * 2.0  # they think every other tick
 	var slip := maxf(absf(_car.get_wheel_slip(0).y), absf(_car.get_wheel_slip(1).y))
 	var ploughing := slip > _best_slip * 1.15
+	var loose := mood.who.slide if mood != null else 1.0
 	_steer_limit = clampf(absf(_car.get_driver_input()[2]) - 2.5 * delta if ploughing else _steer_limit + 2.0 * delta, 0.12, 1.0)
 	var sideways := absf(atan2(_car.linear_velocity.dot(_car.global_basis.x), speed))
 	# Steering for the inside and still running out of good track.
 	var wide := track != null and slip > _best_slip * 0.6 and _good_track_left(-signf(_car.get_driver_input()[2])) < 0.0
-	if slip > _best_slip * 1.25 or sideways > LOSING_IT or wide:
+	if slip > _best_slip * 1.25 * loose or sideways > LOSING_IT * loose or wide:
 		var loss := minf(TRUST_LOSS * delta, SLIDE_COST - _slide_cost)
 		_slide_cost += loss
 		trust -= loss
@@ -307,7 +329,8 @@ func _corner_limit(here: float, lane: float, curve := NAN) -> float:
 	if _tire_gain == 0.0:
 		_tire_gain = Tires.gain(_car.tires, track.paving, track.weather)
 	_grip_asked = grip * _tire_gain * trust
-	return track.corner_speed_limit(here, lane if is_nan(curve) else curve, _grip_asked, 3.8 * _tire_gain * minf(trust, 1.15))
+	var braking := 3.8 * _tire_gain * minf(trust, 1.15) * (mood.who.braking if mood != null else 1.0)
+	return track.corner_speed_limit(here, lane if is_nan(curve) else curve, _grip_asked, braking) * pace
 
 
 ## The fast way round, metres from the centreline: on dirt within the packed
@@ -323,6 +346,9 @@ func racing_line(here: float) -> float:
 	var metre := int(at)
 	var line := lerpf(_line[metre % _line.size()], _line[(metre + 1) % _line.size()], at - metre)
 	var most := track.track_width * 0.5 - EDGE_ROOM
+	if mood != null:
+		line *= mood.who.line
+		middle += mood.strays()
 	return clampf(middle + line * _swing() + (favourite_lane - middle) * 0.3, -most, most)
 
 
@@ -371,6 +397,21 @@ func _wanted_line(here: float) -> float:
 			line += turn[2] * left * left
 			weight += left * left
 	return line / maxf(weight, 1.0)
+
+
+## In the mood for it, and somebody's in reach: goes and runs into them.
+func _picks_a_fight() -> bool:
+	var prey := mood.quarry(_traffic) if mood != null and track != null else null
+	if prey == null:
+		return false
+	state = "lean on"
+	_barging_left = 0.1  # no minding the traffic
+	var here := track.where(_car).x
+	# The back corner nearest to us, where they'll be in a moment.
+	var side := signf(_car.to_local(prey.global_position).x)
+	var aim := prey.global_position + prey.linear_velocity * 0.35 + prey.global_basis.z * 1.2 - _car.global_basis.x * side * 0.4
+	_drive_to(aim, minf(prey.linear_velocity.length() + 6.0, _corner_limit(here, track.where(_car).y) * 1.08))
+	return true
 
 
 func _groove_middle() -> float:

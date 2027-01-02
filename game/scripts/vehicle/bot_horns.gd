@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Who of the bots leans on the horn, and when: one that's trying to get going
-# behind a car that stands in its way. One at a time, and then a good while
-# nobody, or fifteen of them would never stop. On the host (or offline) only;
-# others hear of it with the snapshots.
+# behind a car that stands in its way, or one in the mood for it (BotMood: a
+# showman in a slide, a hothead that's been hit). One at a time, and then a good
+# while nobody, or fifteen of them would never stop. On the host (or offline)
+# only; others hear of it with the snapshots.
 class_name BotHorns
 extends Node
 
@@ -51,10 +52,14 @@ func _physics_process(delta: float) -> void:
 		_wait = _rng.randf_range(TOOT[0], TOOT[1])
 
 
-## Whether this one has reason to honk. The place for a driver with a temper
-## to have more of them.
+## Whether this one has reason to honk: its driver feels like it, or there's
+## somebody in the way.
 static func wants_to(car: Car, others: Array) -> bool:
-	if not car.is_alive() or car.linear_velocity.length() > STANDING or car.get_driver_input()[0] < 0.3:
+	if not car.is_alive():
+		return false
+	if car.get_children().any(func(child): return child.has_method(&"wants_horn") and child.wants_horn()):
+		return true
+	if car.linear_velocity.length() > STANDING or car.get_driver_input()[0] < 0.3:
 		return false
 	return others.any(func(other: Car) -> bool:
 		var off := other.global_position - car.global_position

@@ -102,6 +102,8 @@ var career_event := {}
 var _settled := false
 ## How good the rivals are, 0-1; below 0 they're a mixed bunch.
 var _rival_skill := -1.0
+## The host's pick for how good all the bots are (BotPersonality.Level).
+var _level := BotPersonality.Level.NORMAL
 ## What the player's car was like when the officials stopped its engine.
 var _stopped_with := PackedByteArray()
 var _rays: RayLighting
@@ -321,6 +323,7 @@ func _apply_config(config: Dictionary) -> void:
 	phase = Phase.COUNTDOWN if mode == Mode.OFFLINE else Phase.WAITING
 	scores_before = config.get("scores", {})
 	round_id = int(config.get("round", 0)) & 0xFF
+	_level = clean_choice(config.get("level", BotPersonality.Level.NORMAL), BotPersonality.LEVEL_NAMES)
 	if mode == Mode.OFFLINE:
 		career_event = config.get("career_event", {})
 		_rival_skill = config.get("skill", -1.0)
@@ -701,6 +704,13 @@ func car_name(id: int) -> String:
 	return "You" if id == player_id else str(car_specs[id].name)
 
 
+## The name, and for a bot what sort of driver it is and what it came in.
+func car_title(id: int) -> String:
+	var spec: Dictionary = car_specs[id]
+	var who := BotPersonality.name_of(BotPersonality.clean(spec.get("driver")))
+	return car_name(id) if who.is_empty() else "%s (%s, %s)" % [car_name(id), who.to_lower(), CarBodyBuilder.style_name(int(spec.get("style", 0)))]
+
+
 func personality_name() -> String:
 	return PERSONALITY_NAMES[personality]
 
@@ -851,8 +861,26 @@ func _attach_driver(car: Car, spec: Dictionary, id: int) -> void:
 				bot.skill = _bot_rng.randf_range(0.88, 1.02) if _rival_skill < 0.0 else lerpf(0.84, 1.0, _rival_skill) + _bot_rng.randf_range(0.0, 0.04)
 			Contest.DERBY:
 				bot.rng.seed = _bot_rng.randi()
+				bot.rules = derby
+				bot.id = id
 			Contest.MONSTER:
 				bot.rng.seed = _bot_rng.randi()
+		_take_on(bot, BotPersonality.clean(spec.get("driver")))
+
+
+## Puts somebody in particular at the wheel, if the field says who.
+func _take_on(bot: Node, driver: int) -> void:
+	if driver < 0:
+		return
+	var who := BotPersonality.of_skill(driver, _rival_skill) if _rival_skill >= 0.0 else BotPersonality.of(driver, _level)
+	bot.aggression = clampf(who.aggression + _bot_rng.randf_range(-0.08, 0.08), 0.0, 1.0)
+	# Not two alike, either.
+	var pace := who.pace + _bot_rng.randf_range(-0.015, 0.015)
+	if contest == Contest.RACE or contest == Contest.ARCADE:
+		bot.skill = pace
+	else:
+		bot.pace = pace / BotPersonality.TYPICAL_PACE
+	bot.take_on(who, _bot_rng.randi())
 
 
 func _attach_bot(car: Car) -> Node:
