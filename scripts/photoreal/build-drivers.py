@@ -48,7 +48,9 @@ crowd.RECTS.update({HAIR: (0.5, 0.5, 0.25, 0.25), SHELL: (0.5, 0.75, 0.25, 0.25)
                     FRAME: (0.75, 0.9375, 0.125, 0.0625), WEBBING: (0.875, 0.875, 0.0625, 0.125), BUCKLE: (0.9375, 0.875, 0.0625, 0.0625)})
 # What the shader (photoreal/racer.gdshader) tells apart.
 KINDS = {HEAD: 0, BODY: 0, HANDS: 0, CLOTHES: 1, LOWER: 1, SHOES: 2, HAIR: 3, EYES: 4, SHELL: 5, LINING: 6, TRIM: 6, FRAME: 6, LENS: 7, WEBBING: 8, BUCKLE: 9, GLASSES: 10}
-# Triangles for each part near, a little way off and far away.
+# Triangles for each part near, a little way off and far away. The harness is
+# made at each level as it is to be (driver_gear.band); WEBBING here is the
+# goggles' elastic.
 DETAIL = {HEAD: (1700, 420, 60), BODY: (300, 80, 0), CLOTHES: (2500, 720, 190), LOWER: (900, 260, 90), SHOES: (240, 90, 30), EYES: (110, 30, 0), HANDS: (1300, 340, 70), GLASSES: (160, 50, 0),
           SHELL: (1300, 420, 130), LINING: (260, 90, 0), TRIM: (420, 130, 0), FRAME: (330, 130, 0), LENS: (400, 60, 20), WEBBING: (380, 150, 40), BUCKLE: (160, 20, 0)}
 BEARD = (150, 60, 20)  # locks
@@ -84,6 +86,16 @@ def nearest_weights(points, source, weights, many=3):
         for _, k, d in tree.find_n(Vector(p), many):
             out[i] += weights[k] / (d + 1e-5)
     return out / out.sum(axis=1, keepdims=True)
+
+
+def ready(part):
+    """A part that's as it's to be, as crowd.joined wants one."""
+    p = part["points"]
+    normals = np.zeros_like(p)
+    for f, _ in part["triangles"]:
+        normals[list(f)] += np.cross(p[f[1]] - p[f[0]], p[f[2]] - p[f[0]])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
+    return {**crowd.finished(part), "normals": normals}
 
 
 def dress(wearer, figure, own, one, size, number, out, pictures):
@@ -252,14 +264,31 @@ def build(root, out, number, one):
     torso = [t for t, _ in cloth["triangles"] if all(arms[c] < 0.6 for c in t)]
     at = lambda n: built[BONES.index(n)][:3, :3] @ joints[BONES.index(n)] + built[BONES.index(n)][:3, 3]
     straps = driver_gear.harness(cloth["points"], torso, float(at("upperarm_l")[1]) + 0.045, 0.05)
-    for rect, made in ((WEBBING, straps["webbing"]), (BUCKLE, straps["buckle"])):
-        w = nearest_weights(made["points"], cloth["points"][arms < 0.5], cloth_weights[arms < 0.5])
-        w = np.concatenate([w * (1 - made["fixed"][:, None]), made["fixed"][:, None]], axis=1)
-        if rect == WEBBING:
-            made["triangles"] = [(f, [(u, 0.34 + (v * 0.5) % 0.6) for u, v in uv]) for f, uv in made["triangles"]]
-        else:
-            w[:] = w.mean(axis=0)
-        parts.append({"points": made["points"], "triangles": made["triangles"], "weights": w, "rect": rect})
+    firm, firm_weights = cloth["points"][arms < 0.5], cloth_weights[arms < 0.5]
+
+    def strapped(points, fixed):
+        """Weights for the harness: off the cloth under it, by no more than
+        three bones, so there's room for the fourth that stays with the car."""
+        w = nearest_weights(points, firm, firm_weights)
+        # Straps don't turn with the head.
+        for bone in ("neck_01", "head"):
+            w[:, BONES.index("spine_03")] += w[:, BONES.index(bone)]
+            w[:, BONES.index(bone)] = 0.0
+        np.put_along_axis(w, np.argsort(-w, axis=1)[:, 3:], 0.0, axis=1)
+        w /= w.sum(axis=1, keepdims=True)
+        return np.concatenate([w * (1 - fixed[:, None]), fixed[:, None]], axis=1)
+
+    # The webbing is made for every level as it is: thinned, its ends came to
+    # points.
+    levels_of = []
+    for made in straps["webbing"]:
+        levels_of.append(ready({"points": made["points"], "weights": strapped(made["root"], made["fixed"]), "rect": WEBBING,
+                                "triangles": [(f, [(u, 0.34 + (v * 0.5) % 0.6) for u, v in uv]) for f, uv in made["triangles"]]}))
+    parts.append({"rect": WEBBING, "levels": levels_of, "triangles": levels_of[0]["triangles"], "points": levels_of[0]["points"], "weights": levels_of[0]["weights"]})
+    made = straps["buckle"]
+    w = strapped(made["points"], made["fixed"])
+    w[:] = w.mean(axis=0)
+    parts.append({"points": made["points"], "triangles": made["triangles"], "weights": w, "rect": BUCKLE})
     for part in parts:
         if part["weights"].shape[1] == len(BONES):
             part["weights"] = np.pad(part["weights"], ((0, 0), (0, 1)))
@@ -302,7 +331,9 @@ def build(root, out, number, one):
     for level in range(3):
         pile = []
         for part in parts:
-            if DETAIL[part["rect"]][level] and part["triangles"]:
+            if "levels" in part:
+                pile.append(part["levels"][level])
+            elif DETAIL[part["rect"]][level] and part["triangles"]:
                 made = crowd.thinned({k: v for k, v in part.items() if k in ("points", "weights", "triangles", "rect", "placed", "collar")}, DETAIL[part["rect"]][level])
                 pile.append({**made, "rect": part["rect"]})
         pile += [crowd.finished(h) for h in hair[level]]

@@ -11,6 +11,11 @@ const STEERS := 33
 const HAND_L := 9
 const HAND_R := 13
 const SHELL := 5
+const WEBBING := 8
+const HEAD := 5
+const STAYS := 20
+## driver_gear.py's, from the hips.
+const LAP_END := Vector3(0.225, -0.12, 0.1)
 
 
 func cleanup() -> void:
@@ -35,7 +40,18 @@ func _cab(car: Car) -> CabInterior:
 	return car.get_node("Details/Cab") as CabInterior
 
 
-## Every corner of one's mesh as the shader poses it: [{"at", "kind", "bone"}].
+## A corner by the rows of one pose.
+func _moved(motions: Image, row: int, at: Vector3, bones: Array, shares: Color) -> Vector3:
+	var moved := Vector3.ZERO
+	for k in 4:
+		if shares[k] > 0.001:
+			var x: Array[Color] = [motions.get_pixel(bones[k] * 3, row), motions.get_pixel(bones[k] * 3 + 1, row), motions.get_pixel(bones[k] * 3 + 2, row)]
+			moved += Vector3(x[0].r * at.x + x[0].g * at.y + x[0].b * at.z + x[0].a, x[1].r * at.x + x[1].g * at.y + x[1].b * at.z + x[1].a, x[2].r * at.x + x[2].g * at.y + x[2].b * at.z + x[2].a) * shares[k]
+	return moved / (shares.r + shares.g + shares.b + shares.a)
+
+
+## Every corner of one's mesh as the shader poses it: [{"at", "kind", "bone",
+## "share"}].
 func _posed(who: int, row: int, level := 0) -> Array[Dictionary]:
 	var one := PhotorealRacer.people()[who]
 	var motions: Image = (one.material.get_shader_parameter("motions") as Texture2D).get_image()
@@ -47,13 +63,8 @@ func _posed(who: int, row: int, level := 0) -> Array[Dictionary]:
 		var packed: Vector2 = (arrays[Mesh.ARRAY_TEX_UV2][i] * 1024.0).floor()
 		var bones := [int(packed.x) % 32, int(packed.x) / 32, int(packed.y) % 32, int(packed.y) / 32]
 		var shares: Color = arrays[Mesh.ARRAY_COLOR][i]
-		var at: Vector3 = arrays[Mesh.ARRAY_VERTEX][i]
-		var moved := Vector3.ZERO
-		for k in 4:
-			if shares[k] > 0.001:
-				var x: Array[Color] = [motions.get_pixel(bones[k] * 3, row), motions.get_pixel(bones[k] * 3 + 1, row), motions.get_pixel(bones[k] * 3 + 2, row)]
-				moved += Vector3(x[0].r * at.x + x[0].g * at.y + x[0].b * at.z + x[0].a, x[1].r * at.x + x[1].g * at.y + x[1].b * at.z + x[1].a, x[2].r * at.x + x[2].g * at.y + x[2].b * at.z + x[2].a) * shares[k]
-		out.append({"at": moved / (shares.r + shares.g + shares.b + shares.a), "kind": roundi(what[i * stride + 1]), "bone": bones[0] if shares.r > 0.6 else -1})
+		var moved := _moved(motions, row, arrays[Mesh.ARRAY_VERTEX][i], bones, shares)
+		out.append({"at": moved, "kind": roundi(what[i * stride + 1]), "bone": bones[0] if shares.r > 0.6 else -1, "share": shares.r})
 	return out
 
 
@@ -141,3 +152,49 @@ func test_racer_rays_know_the_far_one_only() -> void:
 	var figures := _cab(_car(0, 1)).driver.figures
 	assert_true(figures[0].has_meta(RayScene.FINER) and figures[1].has_meta(RayScene.FINER) and not figures[2].has_meta(RayScene.FINER), "rays meet the wrong ones")
 	assert_true(RayScene.look_of(figures[2], figures[2].material_override, Callable()).color != Color.WHITE, "rays see a white driver")
+
+
+func test_racer_strap_ends_stay_where_they_are_made_fast_however_thrown() -> void:
+	var anchors: Array[Vector3] = []
+	for side: float in [-1.0, 1.0]:
+		anchors.append(PhotorealRacer.SLOT * Vector3(side, 1, 1))
+		anchors.append(LAP_END * Vector3(side, 1, 1))
+	for who in PhotorealRacer.people().size():
+		for level in 3:
+			for lean in 5:
+				for step: int in [0, 16, 32]:
+					var found := [false, false, false, false]
+					var astray := 0.0
+					var behind := -INF
+					for corner in _posed(who, lean * STEERS + step, level):
+						if corner.kind != WEBBING or corner.bone == HEAD:
+							continue
+						behind = maxf(behind, corner.at.z)
+						if corner.bone != STAYS or corner.share < 0.99:
+							continue
+						var nearest := INF
+						for k in anchors.size():
+							var off: float = corner.at.distance_to(anchors[k])
+							nearest = minf(nearest, off)
+							found[k] = found[k] or off < 0.03
+						astray = maxf(astray, nearest)
+					var told := "driver %d, level %d, pose %d, step %d" % [who, level, lean, step]
+					assert_true(not false in found, "%s: a strap isn't made fast: %s" % [told, found])
+					assert_true(astray < 0.03, "%s: a strap end is %.0f mm from its anchor" % [told, astray * 1000.0])
+					assert_true(behind < PhotorealRacer.SLOT.z + 0.02, "%s: webbing %.2f m behind the hips, out of the seat" % [told, behind])
+
+
+func test_racer_every_style_takes_the_straps_on_from_the_seat_to_the_bar() -> void:
+	for style in CarBodyBuilder.STYLE_NAMES.size():
+		var cab := _cab(_car(style, style + 1))
+		var points: PackedVector3Array = (cab.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var hip: Vector3 = cab.layout.hip
+		var back: float = cab.layout.hoop - hip.z
+		for side: float in [-1.0, 1.0]:
+			var slot := hip + PhotorealRacer.SLOT * Vector3(side, 1, 1)
+			var end := Vector3(slot.x, cab.layout.harness, cab.layout.hoop + 0.027) if back > CabInterior.SEAT_BACK + 0.02 else Vector3(slot.x, hip.y + 0.13, hip.z + CabInterior.SEAT_BACK)
+			for place: Vector3 in [slot, end]:
+				var nearest := INF
+				for point in points:
+					nearest = minf(nearest, point.distance_to(place))
+				assert_true(nearest < 0.03, "%s: no strap within %.0f mm of %s" % [CarBodyBuilder.STYLE_NAMES[style], nearest * 1000.0, place - hip])

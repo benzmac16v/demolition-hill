@@ -12,6 +12,10 @@ const RACER_SHADER := preload("res://shaders/photoreal/racer.gdshader")
 const WEAVE := preload("res://assets/photoreal/weave.png")
 ## The simpler ones take over this far off.
 const RANGES := [11.0, 28.0]
+## Where the shoulder straps end in the seat back, from the hips, right of the
+## middle (driver_gear.py's SLOT), and how wide they are.
+const SLOT := Vector3(0.075, 0.535, 0.25)
+const STRAP_WIDTH := 0.047
 ## Colours reflect as much as this, linear. So many that two cars with the same
 ## driver don't share one; no two lists are as long, nor as long as the cast.
 const HELMETS: Array[Color] = [Color(0.56, 0.54, 0.49), Color(0.4, 0.022, 0.016), Color(0.018, 0.018, 0.02), Color(0.5, 0.24, 0.015), Color(0.025, 0.07, 0.27), Color(0.5, 0.11, 0.015), Color(0.035, 0.16, 0.06), Color(0.3, 0.3, 0.31)]

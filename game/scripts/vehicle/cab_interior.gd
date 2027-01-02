@@ -22,6 +22,11 @@ const COLUMN := Vector3(0.0, 0.42, 0.9075)  # as in the shader
 const STEERING_RATIO := 4.0
 ## Metres the head moves per g.
 const SWAY := 0.075
+## How far behind the hips the back of either seat is, a little way under the
+## shoulders, clear of it.
+const SEAT_BACK := 0.33
+## And its face there.
+const SEAT_FACE := 0.205
 ## Inside this many metres of the driver nothing gives, by the outer one all
 ## of it does: the seat and belts hold while the dash and doors come in.
 const CELL := Vector2(0.26, 0.6)
@@ -76,8 +81,10 @@ static func seat_driver(details: Node3D, hip: Vector3, p: Dictionary, rng: Rando
 	cab._start(rng)
 	cab._build_seat()
 	cab._build_wheel()
+	var person := Driver.cast(rng)
+	cab._build_harness_tails(true, person)
 	cab._finish()
-	cab._seat(true, rng)
+	cab._seat(true, person)
 	details.add_child(cab)
 	return cab
 
@@ -216,8 +223,10 @@ func _build(truck: bool, rng: RandomNumberGenerator) -> void:
 	else:
 		_build_seat()
 	_build_wheel()
+	var person := Driver.cast(rng)
+	_build_harness_tails(not truck, person)
 	_finish()
-	_seat(not truck, rng)
+	_seat(not truck, person)
 
 
 func _start(rng: RandomNumberGenerator) -> void:
@@ -253,12 +262,56 @@ func _finish() -> void:
 	set_instance_shader_parameter("wheel_pivot", _wheel_centre())
 
 
+## In a helmet and a full harness (PhotorealRacer)? The truck driver isn't.
+func _raced(belted: bool) -> bool:
+	return belted and PhotorealRacer.wanted() and Photoreal.on("car")
+
+
+## A model somebody made may not say which number it is.
+func _number(person: Dictionary) -> int:
+	return layout.get("profile", {}).get("number", person.hat_colors)
+
+
+## Where a racer's shoulder straps go on to from the slots in the seat back:
+## out behind it and over the harness bar of the cage, or, where the cage stands
+## too close for that, down to the back of the seat. The driver's own straps end
+## inside the seat, so however far they're thrown these are what stays put.
+func _build_harness_tails(belted: bool, person: Dictionary) -> void:
+	if not _raced(belted):
+		return
+	var hip: Vector3 = layout.hip
+	var belts: Color = PhotorealRacer.look_of(_number(person)).belts
+	var color := Color(belts, 0.05)
+	var bar := Vector3(0.0, layout.harness, layout.hoop)
+	_stuff = Stuff.CLOTH
+	for side: float in [-1.0, 1.0]:
+		var slot := hip + PhotorealRacer.SLOT * Vector3(side, 1.0, 1.0)
+		var out := Vector3(slot.x, slot.y, hip.z + SEAT_BACK)
+		# The slot it goes into, on the face of the seat.
+		_stuff = Stuff.PLAIN
+		_plate(Vector3(slot.x, slot.y, hip.z + SEAT_FACE), Vector3(PhotorealRacer.STRAP_WIDTH * 0.5 + 0.009, 0, 0), Vector3(0, 0.015, 0.002), Vector3.FORWARD, Color(0.012, 0.012, 0.012, 0.0))
+		_stuff = Stuff.CLOTH
+		var path := [slot, out]
+		if bar.z > out.z + 0.02:
+			var at := Vector3(slot.x, bar.y, bar.z)
+			path.append_array([at + Vector3(0, 0.025, -0.008), at + Vector3(0, 0.002, 0.027), at + Vector3(0, -0.025, 0.004)])
+		else:
+			path.append(Vector3(slot.x, hip.y + 0.13, out.z))
+		for i in path.size() - 1:
+			var from: Vector3 = path[i]
+			var to: Vector3 = path[i + 1]
+			var n := (to - from).normalized().cross(Vector3.RIGHT).normalized()
+			if n.y < 0.0:
+				n = -n
+			for face: float in [-1.0, 1.0]:
+				_plate((from + to) * 0.5 + n * 0.002 * face, Vector3(PhotorealRacer.STRAP_WIDTH * 0.5, 0, 0), (to - from) * 0.5, n * face, color)
+	_stuff = Stuff.PLAIN
+
+
 ## Puts someone behind the wheel. `belted` is for racing; the truck driver isn't.
-func _seat(belted: bool, rng: RandomNumberGenerator) -> void:
-	var person := Driver.cast(rng)
-	if belted and PhotorealRacer.wanted() and Photoreal.on("car"):
-		# A model somebody made may not say which number it is.
-		driver = PhotorealRacer.strap_in(layout, person, layout.get("profile", {}).get("number", person.hat_colors))
+func _seat(belted: bool, person: Dictionary) -> void:
+	if _raced(belted):
+		driver = PhotorealRacer.strap_in(layout, person, _number(person))
 	elif _photoreal():
 		driver = PhotorealDriver.take_seat(layout, _wheel_centre(), person)
 	else:
