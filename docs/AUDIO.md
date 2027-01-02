@@ -122,6 +122,8 @@ the seam is smaller than others inside it. None clips.
 `CarHorn` plays it behind the grille, on the `Effects` bus and so under the
 slider for crashes and tyres. Below 60% health at the front it goes flat (down to
 0.8 of its pitch), weak (11 dB) and unsteady. A wreck's is as dead as its engine.
+Bots honk one at a time, at a car that stands in their way, with 7 to 16 seconds
+of peace after each (`BotHorns`).
 
 ## Crowd
 

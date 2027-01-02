@@ -163,6 +163,8 @@ func _ready() -> void:
 		_attach_driver(_spawn_car(_start_place(slots[i]), spec), spec, i)
 	if rig != null and mode != Mode.CLIENT:
 		rig.truck.get_node("TruckDriver").riders = cars
+	if mode != Mode.CLIENT:
+		BotHorns.install(self)
 	PhotorealCar.prepared()
 	_start_laps()
 	derby.setup(cars.size())

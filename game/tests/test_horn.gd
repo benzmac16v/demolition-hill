@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The horn: pressing it, which one sounds, mods' sounds and telling others.
+# The horn: pressing it, which one sounds, mods' sounds, telling others, and
+# bots who do it.
 extends "res://tests/test_base.gd"
 
 const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
@@ -274,3 +275,36 @@ func test_horn_in_a_snapshot_reaches_the_others_and_leaves_the_rest() -> void:
 	assert_true(there.is_honking(), "silent over there")
 	ROUND_NET.hear_horn(there, bits & ~ROUND_NET.HORN_BIT)
 	assert_true(not there.is_honking(), "goes on over there")
+
+
+# --- Bots -----------------------------------------------------------------------
+
+func test_horn_bot_honks_only_at_who_stands_in_its_way() -> void:
+	var bot := _car()
+	bot.set_driver_input(1.0, 0.0, 0.0, false)
+	var ahead := _car(Vector3(0, 0, -5.5))
+	var behind := _car(Vector3(0, 0, 5.5))
+	assert_true(BotHorns.wants_to(bot, [bot, ahead]), "puts up with it")
+	assert_true(not BotHorns.wants_to(bot, [bot, behind]), "honks at who's behind")
+	bot.set_driver_input(0.0, 0.0, 0.0, false)
+	assert_true(not BotHorns.wants_to(bot, [bot, ahead]), "honks without wanting to go")
+
+
+func test_horn_bots_honk_one_at_a_time_and_then_rest() -> void:
+	var horns := BotHorns.new()
+	for i in 4:
+		var bot := _car(Vector3(i * 20.0, 0, 0))
+		bot.set_driver_input(1.0, 0.0, 0.0, false)
+		horns._bots.append(bot)
+		horns.cars.append_array([bot, _car(Vector3(i * 20.0, 0, -5.5))])
+	spawn(horns)
+	horns.set_physics_process(false)
+	var most := 0
+	var ticks := 0
+	for i in 60 * 60:
+		horns._physics_process(1.0 / 60.0)
+		var now := horns._bots.filter(func(bot): return bot.horn).size()
+		most = maxi(most, now)
+		ticks += now
+	assert_true(most == 1, "%d at once" % most)
+	assert_true(ticks / 60.0 < 9.0, "%.1f s of a minute" % (ticks / 60.0))
