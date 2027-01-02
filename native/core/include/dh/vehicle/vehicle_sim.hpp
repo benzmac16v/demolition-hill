@@ -28,6 +28,9 @@ struct VehicleParams {
     double wheel_radius = 0.36;  // m
     double wheel_inertia = 1.6;  // kg*m^2
     SuspensionParams suspension;
+    TireSpring tire_spring;
+    // Both axles are solid beams: their tires stand flat however the body leans.
+    bool solid_axles = false;
     // Share of the weight on the front axle: its springs and dampers are that
     // much stronger than the rear's, so a nose-heavy car still sits level.
     double front_weight = 0.5;
@@ -64,7 +67,9 @@ struct VehicleParams {
     EngineParams engine;
     GearboxParams gearbox;
     SteeringParams steering;
+    RearSteerParams rear_steering;
     Differential differential = Differential::Open;
+    bool front_locked = false;  // the front wheels turn together, too
     // Share of the engine's torque that goes to the front wheels: 0 rear-wheel
     // drive, 1 front-wheel drive, between them all four through a centre
     // differential.
@@ -104,6 +109,11 @@ struct WheelContact {
     double ground_vy = 0.0;             // m/s along the wheel's lateral axis
     double falls_right = 0.0;           // m per m the ground under it drops toward its right (the side of a rut)
     SurfaceGrip ground = surface_grip(static_cast<int>(Surface::PackedDirt));
+    // Only with a tire_spring, in place of the two compressions: what the tire
+    // stands on, and the one other thing it may be pressed against (a car's
+    // nose, a wall). `in_contact` is about the first.
+    TireTouch touch;
+    TireTouch other;
 };
 
 struct WheelOutput {
@@ -117,6 +127,9 @@ struct WheelOutput {
     double slip_ratio = 0.0;
     double slip_angle = 0.0;
     double slide = 0.0;             // slip against where the tire holds most: past 1 it's letting go
+    // With a tire_spring: suspension_force is along the ground's normal, and
+    double shock = 0.0;             // m the shock is squashed, the rest being the tire's
+    double other_force = 0.0;       // N against the other thing it touches
 };
 
 // Runtime changes to handling (from damage). Neutral by default.
@@ -164,6 +177,9 @@ public:
     // Whether a manual driver could put it in `gear` at this speed.
     bool can_engage(int gear, double forward_speed) const;
 
+    bool has_soft_tires() const { return params_.tire_spring.rate > 0.0; }
+    double rear_steer_angle() const { return rear_steering_.angle(); }
+
     // How far the front of the body leans right of the rear, rad.
     double body_twist() const { return body_twist_; }
 
@@ -189,12 +205,18 @@ private:
     double wheelspin_factor(double pedal, double steer, double driven_omega,
                             const std::array<WheelContact, kWheelCount>& contacts) const;
 
+    // Shocks on soft tires: fills in `load` and the shocks' new places.
+    void settle_soft_corners(double dt, const std::array<WheelContact, kWheelCount>& contacts,
+                             std::array<double, kWheelCount>& load);
+
     double relax_side_slip(std::size_t i, const WheelContact& contact, double dt);
 
     VehicleParams params_;
     HandlingModifiers modifiers_;
     Gearbox gearbox_;
     Steering steering_;
+    RearSteering rear_steering_;
+    std::array<double, kWheelCount> shock_{};                // m, with soft tires
     std::array<double, kWheelCount> omega_{};
     std::array<double, kWheelCount> lateral_deflection_{};  // m, bristle state
     std::array<double, kWheelCount> lengthwise_deflection_{};

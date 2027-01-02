@@ -51,6 +51,20 @@ double Steering::update(double dt, double input, double speed, double slide, dou
     return angle_;
 }
 
+double RearSteering::update(double dt, double input, bool automatic, double front, double speed) {
+    if (params_.max_angle <= 0.0) {
+        return 0.0;
+    }
+    constexpr double kLetGo = 0.05;
+    double target = -std::clamp(input, -1.0, 1.0) * params_.max_angle;
+    if (automatic && std::fabs(input) < kLetGo) {
+        const double share = std::clamp((params_.auto_gone - std::fabs(speed)) / (params_.auto_gone - params_.auto_full), 0.0, 1.0);
+        target = std::clamp(-front * params_.auto_share * share, -params_.max_angle, params_.max_angle);
+    }
+    angle_ += std::clamp(target - angle_, -params_.rate * dt, params_.rate * dt);
+    return angle_;
+}
+
 WheelAngles ackermann_angles(double centre_angle, double wheelbase, double track_width, double ackermann) {
     if (std::fabs(centre_angle) < 1e-6) {
         return {centre_angle, centre_angle};

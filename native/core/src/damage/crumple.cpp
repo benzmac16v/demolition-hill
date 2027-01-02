@@ -98,6 +98,26 @@ double Crumple::press(int node, double crush, double closing, bool yields) {
     return node_force(node, furthest) * flex * (1.0 - (1.0 - params_.rebound_share) * parting);
 }
 
+double Crumple::yield_to(int node, double force, double strips, double most) {
+    if (!std::isfinite(force) || !(most > 0.0)) {
+        return 0.0;
+    }
+    double& furthest = furthest_[static_cast<std::size_t>(node)];
+    const double each = force / std::max(strips, 1.0);
+    const double end = std::min(furthest + most, depth(node));
+    if (node_force(node, furthest) >= each || end <= furthest) {
+        return 0.0;
+    }
+    double holds = end, gives = furthest;
+    for (int i = 0; i < 12; ++i) {
+        const double half = 0.5 * (holds + gives);
+        (node_force(node, half) >= each ? holds : gives) = half;
+    }
+    const double gave = holds - furthest;
+    furthest = holds;
+    return gave;
+}
+
 void Crumple::ensure_crushed(int face, double share) {
     if (face < 0 || face >= kFaceCount || !std::isfinite(share)) {
         return;

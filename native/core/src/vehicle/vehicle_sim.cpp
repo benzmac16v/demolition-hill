@@ -64,7 +64,7 @@ double wedge_force(const WheelLoad& w, double slip_ratio) {
 }  // namespace
 
 VehicleSim::VehicleSim(const VehicleParams& params)
-    : params_(params), gearbox_(params.gearbox), steering_(params.steering) {
+    : params_(params), gearbox_(params.gearbox), steering_(params.steering), rear_steering_(params.rear_steering) {
     params_.substeps = std::max(1, params_.substeps);
 }
 
@@ -131,6 +131,8 @@ void VehicleSim::reset() {
     tug_ = 0.0;
     gearbox_ = Gearbox(params_.gearbox);
     steering_ = Steering(params_.steering);
+    rear_steering_ = RearSteering(params_.rear_steering);
+    shock_.fill(0.0);
     omega_.fill(0.0);
     lateral_deflection_.fill(0.0);
     lengthwise_deflection_.fill(0.0);
@@ -197,6 +199,31 @@ double VehicleSim::drag_force(double speed) const {
     return 0.5 * kAirDensity * params_.drag_area * speed * speed;
 }
 
+void VehicleSim::settle_soft_corners(double dt, const std::array<WheelContact, kWheelCount>& contacts,
+                                     std::array<double, kWheelCount>& load) {
+    const std::array<double, kWheelCount> before = shock_;
+    for (std::size_t i = 0; i < kWheelCount; ++i) {
+        const bool front = i < kRearLeft;
+        SuspensionParams corner = params_.suspension;
+        const double share = 2.0 * (front ? params_.front_weight : 1.0 - params_.front_weight);
+        const double left = share * (modifiers_.broken[i] ? kBrokenSpring : std::clamp(modifiers_.structure[i], 0.1, 1.0));
+        corner.spring_rate *= left;
+        corner.bump_damping *= left;
+        corner.rebound_damping *= left;
+        // The bar winds up with how the axle stands to the body. It can't pull a
+        // shock out further than its own spring holds.
+        const std::size_t across = i ^ 1U;
+        const double bar = (front ? params_.front_anti_roll : params_.rear_anti_roll) * (before[i] - before[across]);
+        const WheelContact& c = contacts[i];
+        TireTouch ground = c.in_contact ? c.touch : TireTouch{0.0, 0.0, 1.0};
+        ground.squash -= kFlatDrop * modifiers_.flat[i];
+        const SoftCorner now = settle_soft_corner(corner, params_.tire_spring, before[i], ground, c.other, bar, dt);
+        shock_[i] = std::min(now.shock, params_.suspension.rest_length);
+        load[i] = now.ground;
+        wheels_[i].other_force = now.other;
+    }
+}
+
 void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_speed,
                       const std::array<WheelContact, kWheelCount>& touching, bool on_moving_ground) {
     if (!(dt > 0.0)) {
@@ -216,6 +243,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     }
 
     // Steering.
+    const bool soft = has_soft_tires();
     const double centre = steering_.update(dt, input.steer, forward_speed, rear_slide(contacts), front_heading(contacts));
     WheelAngles angles =
         ackermann_angles(centre, params_.wheelbase, params_.track_width, params_.steering.ackermann);
@@ -231,7 +259,8 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     const double front_load = wheels_[kFrontLeft].ground_load + wheels_[kFrontRight].ground_load;
     const double pushed = front_load > 100.0 ? (wheels_[kFrontLeft].fy + wheels_[kFrontRight].fy) / front_load : 0.0;
     const double give = params_.front_give * std::clamp(pushed, -1.5, 1.5);
-    const double rear_turn = -params_.rear_roll_steer * lean(kRearLeft, kRearRight);
+    const double rear_turn = -params_.rear_roll_steer * lean(kRearLeft, kRearRight) +
+                             rear_steering_.update(dt, input.rear_steer, input.auto_rear_steer, centre, forward_speed);
     const double falls = 0.5 * (contacts[kFrontLeft].falls_right + contacts[kFrontRight].falls_right);
     const double led = std::clamp(params_.rut_tug * falls, -params_.rut_tug_most, params_.rut_tug_most) *
                        std::clamp(std::fabs(forward_speed) / kSlideMinSpeed, 0.0, 1.0);
@@ -241,7 +270,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
 
     // Suspension loads, with anti-roll transfer per axle.
     std::array<double, kWheelCount> load{};
-    for (int i = 0; i < kWheelCount; ++i) {
+    for (int i = 0; i < kWheelCount && !soft; ++i) {
         const WheelContact& c = contacts[static_cast<std::size_t>(i)];
         SuspensionParams corner = params_.suspension;
         const double share = 2.0 * (i < kRearLeft ? params_.front_weight : 1.0 - params_.front_weight);
@@ -275,8 +304,12 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         load[l] = std::max(0.0, load[l] + transfer);
         load[r] = std::max(0.0, load[r] - transfer);
     };
-    apply_anti_roll(kFrontLeft, kFrontRight, params_.front_anti_roll, 2.0 * params_.front_weight);
-    apply_anti_roll(kRearLeft, kRearRight, params_.rear_anti_roll, 2.0 * (1.0 - params_.front_weight));
+    if (soft) {
+        settle_soft_corners(dt, contacts, load);
+    } else {
+        apply_anti_roll(kFrontLeft, kFrontRight, params_.front_anti_roll, 2.0 * params_.front_weight);
+        apply_anti_roll(kRearLeft, kRearRight, params_.rear_anti_roll, 2.0 * (1.0 - params_.front_weight));
+    }
     const std::array<double, kWheelCount> spring = load;
     // Left springs push harder: that end is turned to the right.
     if (params_.body_twist_rate > 0.0) {
@@ -372,7 +405,9 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     }
 
     // How far each axle leans on the ground, past what's normal.
-    const auto over = [&](int left, int right) { return std::max(0.0, std::fabs(lean(left, right)) - params_.lean_free); };
+    const auto over = [&](int left, int right) {
+        return params_.solid_axles ? 0.0 : std::max(0.0, std::fabs(lean(left, right)) - params_.lean_free);
+    };
     const std::array<double, 2> tipped{over(kFrontLeft, kFrontRight), over(kRearLeft, kRearRight)};
 
     // The engine has to be spun up along with the wheels, once the converter
@@ -427,10 +462,17 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     std::array<WheelResult, kWheelCount> results{};
     std::array<WheelOutput, kWheelCount> accum{};
     for (int s = 0; s < params_.substeps; ++s) {
-        step_wheel_group(params_.tire, &loads[kFrontLeft], 1, omega_[kFrontLeft], front_torque, sub_dt,
-                         &results[kFrontLeft]);
-        step_wheel_group(params_.tire, &loads[kFrontRight], 1, omega_[kFrontRight], front_torque, sub_dt,
-                         &results[kFrontRight]);
+        if (params_.front_locked) {
+            double shared = 0.5 * (omega_[kFrontLeft] + omega_[kFrontRight]);
+            step_wheel_group(params_.tire, &loads[kFrontLeft], 2, shared, 2.0 * front_torque, sub_dt, &results[kFrontLeft]);
+            omega_[kFrontLeft] = shared;
+            omega_[kFrontRight] = shared;
+        } else {
+            step_wheel_group(params_.tire, &loads[kFrontLeft], 1, omega_[kFrontLeft], front_torque, sub_dt,
+                             &results[kFrontLeft]);
+            step_wheel_group(params_.tire, &loads[kFrontRight], 1, omega_[kFrontRight], front_torque, sub_dt,
+                             &results[kFrontRight]);
+        }
         if (params_.differential == Differential::Locked) {
             double shared = 0.5 * (omega_[kRearLeft] + omega_[kRearRight]);
             step_wheel_group(params_.tire, &loads[kRearLeft], 2, shared, 2.0 * rear_torque, sub_dt, &results[kRearLeft]);
@@ -468,6 +510,7 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
         WheelOutput& out = wheels_[i];
         out.suspension_force = spring[i];
         out.ground_load = load[i];
+        out.shock = shock_[i];
         out.side_force_height = (i < kRearLeft ? params_.front_roll_center : params_.rear_roll_center) * linked_[i / 2];
         out.fx = accum[i].fx / params_.substeps + wedge_force(loads[i], results[i].slip_ratio);
         out.fy = accum[i].fy / params_.substeps;
