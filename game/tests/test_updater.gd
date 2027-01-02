@@ -90,6 +90,32 @@ func test_install_leaves_the_game_alone_when_the_download_is_bad() -> void:
 	assert_true(FileAccess.get_file_as_string(FOLDER.path_join("game.bin")) == "old", "game was changed")
 
 
+## What happens after an install with this outcome: "installed", "restarted" or
+## what went wrong.
+func _after_install(from_steam: bool, problem := "") -> Array[String]:
+	var updater := Updater.new()
+	var said: Array[String] = []
+	updater.from_steam = from_steam
+	updater.start_again = func(): said.append("restarted")
+	updater.installed.connect(func(): said.append("installed"))
+	updater.failed.connect(func(reason): said.append(reason))
+	updater._on_installed(problem)
+	updater.free()
+	return said
+
+
+func test_installed_update_from_steam_leaves_the_start_to_steam() -> void:
+	assert_true(_after_install(true) == ["installed"], "a copy Steam can't follow: %s" % [_after_install(true)])
+
+
+func test_installed_update_without_steam_starts_the_new_version() -> void:
+	assert_true(_after_install(false) == ["restarted"], "got %s" % [_after_install(false)])
+
+
+func test_failed_install_from_steam_says_what_went_wrong() -> void:
+	assert_true(_after_install(true, "disk full") == ["disk full"], "got %s" % [_after_install(true, "disk full")])
+
+
 func _listed(version: String, changes := {}) -> Dictionary:
 	var name := "demo-hill-%s-linux.zip" % version
 	var release := {"tag_name": "v" + version, "prerelease": version.contains("-"), "draft": false, "assets": [

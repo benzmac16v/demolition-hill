@@ -90,6 +90,23 @@ func test_choosing_a_channel_changes_what_is_offered() -> void:
 	updater.free()
 
 
+func test_installed_update_from_steam_leaves_only_quit_to_press() -> void:
+	# Arrange
+	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()
+	spawn(menu)
+	await tree.process_frame
+
+	# Act
+	menu._show_installed()
+	await tree.process_frame
+
+	# Assert
+	var focused := menu.get_viewport().gui_get_focus_owner()
+	assert_true(focused is Button and focused.text == "Quit" and menu.get_node("Installed").is_ancestor_of(focused), "focus on %s" % focused)
+	assert_true(not menu.get_node("Scroll").is_visible_in_tree(), "the old menu can still be used")
+	assert_true(menu.get_node("Installed").find_children("*", "Label", true, false)[0].text.contains("from Steam"), "not told what to do")
+
+
 func test_long_tracks_are_on_offer_for_races_and_the_hill() -> void:
 	var before := [Game.contest, Game.layout]
 	var menu: Control = load("res://scenes/menu/main_menu.tscn").instantiate()

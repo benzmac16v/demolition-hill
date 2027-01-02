@@ -88,7 +88,9 @@ Change any of these, the camera speed, shake, vibration and stick feel under
 **Updating:** the menu says when a new version is out; press **Update and
 restart**. **Settings → Version** picks between the latest stable and the
 latest beta version, and you can switch back and forth. Everyone in a game
-needs the same version.
+needs the same version. If you started the game from Steam it asks you to quit
+after the update and start it from Steam again: Steam can't stream a copy that
+the game starts itself, or give it your controller layout.
 
 ## Building
 
