@@ -142,20 +142,21 @@ func test_people_are_person_sized_and_get_simpler_with_distance() -> void:
 		assert_true(triangles[0] < 9000 and triangles[1] < 3000 and triangles[2] < 800, "too detailed: %s" % [triangles])
 
 
-func test_motions_first_frame_comes_again_after_the_last() -> void:
+func test_motions_loops_first_frame_comes_again_after_the_last() -> void:
 	# The card blends from row to row; without it the loop would jump.
 	for which in PhotorealCrowd.CASTS.size():
 		var crowd := PhotorealCrowd.told(which)
-		var image := PhotorealCrowd.motions_of(crowd).get_image()
-		var rows := int(crowd.frames) + 1
+		var image := load(PhotorealCrowd.FOLDER + "moves_%s.res" % PhotorealCrowd.CASTS[which]) as Image
+		var rows := PhotorealCrowd.rows_of(crowd)
 		var banks := ceili(crowd.people.size() / float(PhotorealCrowd.ABREAST))
-		assert_true(image.get_height() == rows * crowd.clips.size() * banks, "rows missing")
+		assert_true(image.get_height() == rows * banks, "rows missing")
 		assert_true(image.get_width() == int(crowd.bones) * 3 * PhotorealCrowd.ABREAST, "columns missing")
 		for person in crowd.people.size():
 			var x: int = person % PhotorealCrowd.ABREAST * int(crowd.bones) * 3 + 3
-			var top: int = person / PhotorealCrowd.ABREAST * crowd.clips.size() * rows
-			for clip in crowd.clips.size():
-				assert_true(image.get_pixel(x, top + clip * rows) == image.get_pixel(x, top + (clip + 1) * rows - 1), "%s jumps" % crowd.clips[clip])
+			var top: int = person / PhotorealCrowd.ABREAST * rows
+			for move: Dictionary in crowd.moves:
+				if move.kind == "loop":
+					assert_true(image.get_pixel(x, top + int(move.first)) == image.get_pixel(x, top + int(move.first + move.rows) - 1), "%s jumps" % move.name)
 
 
 func test_people_every_corner_knows_its_light_in_every_motion() -> void:
@@ -197,19 +198,19 @@ func _rows_of_seats() -> Array:
 
 
 func test_seated_crowd_swaps_detail_without_gaps() -> void:
-	# Near and middle distance are people, far off they're flat pictures.
-	var levels := [0, 0, 0]
+	# People as far as anyone could tell, then flat pictures.
+	var levels := [0, 0, 0, 0]
 	var root := Node3D.new()
 	spawn(root)
 	PhotorealCrowd.seat.callv([root] + _rows_of_seats())
-	for node: MultiMeshInstance3D in root.get_children():
+	for node: MultiMeshInstance3D in root.find_children("*", "MultiMeshInstance3D", true, false):
 		if node.name.begins_with("Contact"):
 			continue
-		var level := 2 if node.name.begins_with("Far") else int(String(node.name).get_slice("_", 2))
+		var level := 3 if node.name.begins_with("Far") else int(String(node.name).get_slice("_", 2))
 		levels[level] += node.multimesh.instance_count
 		var begins: float = 0.0 if level == 0 else PhotorealCrowd.RANGES[level - 1]
 		assert_true(node.visibility_range_begin == begins, "%s starts at %s" % [node.name, node.visibility_range_begin])
-	assert_true(levels[0] > 40 and levels[0] == levels[1] and levels[1] == levels[2], "people come and go with distance: %s" % [levels])
+	assert_true(levels[0] > 40 and levels[0] == levels[1] and levels[1] == levels[2] and levels[2] == levels[3], "people come and go with distance: %s" % [levels])
 
 
 func test_seat_leaves_room_between_parties() -> void:
@@ -473,3 +474,16 @@ func test_stand_leaves_rays_the_boards_but_not_the_rails() -> void:
 		var passed: Array = tiers.get_meta(RayScene.TOO_THIN, [])
 		assert_true(not passed.is_empty() and passed.all(func(stuff: String) -> bool: return stuff in made_of), "%s: rays are told to pass by %s, it's made of %s" % [title, passed, made_of])
 		assert_true("treads" in made_of and not "treads" in passed, "%s: nothing left for a ray to meet" % title)
+
+
+func test_people_have_no_holes_in_their_clothes() -> void:
+	# CUSTOM0 says how far cloth is from there on someone's feet. Nothing over
+	# nothing in it takes the corner, and the cloth round it, off the screen.
+	for which in PhotorealCrowd.CASTS.size():
+		for one in PhotorealCrowd.cast(which):
+			for level in 3:
+				var told: PackedFloat32Array = (one.meshes[level] as Mesh).surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+				var lost := 0
+				for number in told:
+					lost += int(not is_finite(number))
+				assert_true(lost == 0, "person %d of cast %d, level %d: %d numbers missing" % [one.number, which, level, lost])

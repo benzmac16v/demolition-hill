@@ -50,8 +50,16 @@ static func set_excitement(amount: float) -> void:
 	PhotorealCrowd.set_excitement(amount)
 
 
+## Something happened at `where`, `strength` 0-1. Who sees it, and how long it
+## takes them, is up to them.
+static func react(strength: float, where: Vector3) -> void:
+	PhotorealCrowd.react(strength, where)
+
+
 ## Turns every head to `at`; `rush`, 0-1, is how fast things are going there.
-static func watch(at: Vector3, rush: float) -> void:
+## `late`: where things were a moment ago, for those who are slow to follow.
+static func watch(at: Vector3, rush: float, late := at) -> void:
+	RenderingServer.global_shader_parameter_set("dh_watched_late", Vector4(late.x, late.y, late.z, 1.0 + rush))
 	RenderingServer.global_shader_parameter_set("dh_watched", Vector4(at.x, at.y, at.z, 1.0 + rush))
 
 

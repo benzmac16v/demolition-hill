@@ -22,18 +22,15 @@ const COATS_IN_THE_RAIN := 0.4
 ## The stand is seated in stretches this long, and each swaps to simpler
 ## people as it gets further off than these.
 const SECTION := 7.0
-const RANGES := [15.0, 34.0]
+const RANGES := [15.0, 34.0, 62.0]
 ## Metres of the picture of one person; it reaches from under their feet to
 ## their hands in the air.
 const FAR_CARD := Vector2(1.48, 2.4)
 ## Dots of one picture.
 const FAR_CELL := Vector2i(96, 156)
 const FAR_SIDES := 5
-## Which clip, and how far through it: one picture of each, and another of
-## what goes up and down.
-const FAR_POSES := [[0, 0.1], [1, 0.2], [2, 0.2], [3, 0.3], [4, 0.35], [5, 0.3], [6, 0.2], [7, 0.3], [8, 0.3], [9, 0.3], [10, 0.12], [11, 0.06],
-	[12, 0.3], [13, 0.3], [14, 0.3], [15, 0.4], [16, 0.3], [17, 0.1], [18, 0.06], [19, 0.12], [20, 0.1], [21, 0.2],
-	[10, 0.0], [11, 0.19], [17, 0.6], [18, 0.19], [19, 0.0]]
+## How far through each clip (crowd_poses.py) its picture is taken.
+const FAR_POSES := [0.1, 0.2, 0.2, 0.3, 0.35, 0.3, 0.2, 0.3, 0.3, 0.3, 0.0, 0.06, 0.3, 0.3, 0.3, 0.4, 0.3, 0.1, 0.06, 0.0, 0.1, 0.2]
 ## The seat a person is built on is this far above the step.
 const SEAT := 0.46
 ## As in the shaders: people side by side in the motions.
@@ -52,6 +49,9 @@ static var season := Season.SUMMER
 static var _casts := {}
 static var _far := {}
 static var _still_person: Shader
+static var _moves := {}
+## Who's in the stand, to be told what happens.
+static var _stand: CrowdMind
 
 
 ## Everyone who comes this season: [{"meshes": near to far, "material",
@@ -68,7 +68,7 @@ static func cast(which: int) -> Array[Dictionary]:
 	if _casts.has(which):
 		return _casts[which]
 	var crowd := told(which)
-	var motions := motions_of(crowd)
+	var motions := ImageTexture.create_from_image(load(FOLDER + "moves_%s.res" % CASTS[which]))
 	var made: Array[Dictionary] = []
 	for i in crowd.people.size():
 		var one: Dictionary = crowd.people[i]
@@ -79,6 +79,8 @@ static func cast(which: int) -> Array[Dictionary]:
 		material.set_shader_parameter("detail_tex", load(file + "_detail.webp"))
 		material.set_shader_parameter("shade_tex", load(file + "_shade.png"))
 		material.set_shader_parameter("motions", motions)
+		material.set_shader_parameter("moves", float(rows_of(crowd)))
+		material.set_shader_parameter("minds", CrowdMind.texture())
 		material.set_shader_parameter("weave", WEAVE)
 		material.set_shader_parameter("person", float(i))
 		material.set_shader_parameter("macro_noise", SurfaceMaterials.macro_noise())
@@ -98,35 +100,46 @@ static func told(which: int) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "crowd_%s.json" % CASTS[which]))
 
 
-## Every bone in every frame of every motion, for the shader: three texels a
-## bone, a row a frame, with each motion's first frame again after its last so
-## the card can blend from one to the next. Six people lie side by side.
-static func motions_of(crowd: Dictionary) -> ImageTexture:
-	var row := int(crowd.bones) * 24
-	var frames := int(crowd.frames)
-	var clips: int = crowd.clips.size()
-	var whole: Array[PackedByteArray] = []
-	for person: Dictionary in crowd.people:
-		whole.append(Marshalls.base64_to_raw(person.matrices).decompress(clips * frames * row, FileAccess.COMPRESSION_GZIP))
-	var blank := PackedByteArray()
-	blank.resize(row)
-	var bytes := PackedByteArray()
-	for first in range(0, whole.size(), ABREAST):
-		for clip in clips:
-			for frame in frames + 1:
-				var from: int = (clip * frames + frame % frames) * row
-				for i in range(first, first + ABREAST):
-					bytes.append_array(whole[i].slice(from, from + row) if i < whole.size() else blank)
-	return ImageTexture.create_from_image(Image.create_from_data(int(crowd.bones) * 3 * ABREAST, bytes.size() / (row * ABREAST), false, Image.FORMAT_RGBAH, bytes))
+## Everything they can do: {name: {"first": its row in the motions, "rows",
+## "seconds", "kind": loop, take or gesture, "lit": whose light it has}}.
+static func moves() -> Dictionary:
+	if _moves.is_empty():
+		for move: Dictionary in told(0).moves:
+			_moves[move.name] = move
+	return _moves
 
 
-## 0-1, as Spectators.set_excitement.
+## How many rows one person's moves take.
+static func rows_of(crowd: Dictionary) -> int:
+	var last: Dictionary = crowd.moves.back()
+	return int(last.first + last.rows)
+
+
+## 0-1: how much there is to shout about, by how the race stands.
 static func set_excitement(amount: float) -> void:
-	for which: int in _casts:
-		for one: Dictionary in _casts[which]:
-			(one.material as ShaderMaterial).set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
-	for which: int in _far:
-		(_far[which] as ShaderMaterial).set_shader_parameter("excitement", clampf(amount, 0.0, 1.0))
+	if is_instance_valid(_stand):
+		_stand.tension = clampf(amount, 0.0, 1.0)
+
+
+## Something happened at `where`, `strength` 0-1: the stand takes it in.
+static func react(strength: float, where: Vector3) -> void:
+	if is_instance_valid(_stand):
+		_stand.react(clampf(strength, 0.0, 1.0), where, ShaderClock.now())
+
+
+## Gives everybody in `places` (as _draw wants them) a mind of their own.
+static func _wake(root: Node3D, places: Dictionary) -> CrowdMind:
+	var mind := CrowdMind.new(moves(), places.size())
+	var now := ShaderClock.now()
+	for key: Vector2i in places:
+		for one: Array in places[key]:
+			var who: Color = one[1]
+			var at: Transform3D = one[0]
+			# In the whole part of their red, which is under 1 (person.gdshader).
+			who.r = minf(who.r, 0.99) + mind.add(at.origin, who.a > 1.0 or who.a < 0.07, now)
+			one[1] = who
+	root.add_child(mind)
+	return mind
 
 
 # --- Who sits where -----------------------------------------------------------
@@ -157,6 +170,7 @@ static func by_odds(rng: RandomNumberGenerator, from: Array) -> int:
 ## down the stand each is, metres, row by row.
 static func seat(root: Node3D, seats: Array[Transform3D], along: PackedFloat32Array) -> void:
 	var sat := seating(seats, along)
+	_stand = _wake(root, sat.places)
 	_draw(root, "Crowd", sat.places)
 	_draw_far(root, sat.places)
 	if not sat.contacts.is_empty():
@@ -299,20 +313,34 @@ static func _contact_shade(contacts: Array) -> MultiMeshInstance3D:
 static func _draw(root: Node3D, prefix: String, places: Dictionary) -> void:
 	var here := people()
 	for key: Vector2i in places:
-		# The stand has pictures for the last; people about the stalls don't.
-		for level in (2 if prefix == "Crowd" else 3):
+		for level in 3:
 			var node := _many(here[key.y].meshes[level], places[key])
 			node.name = "%s%d_%d_%d" % [prefix, key.x, key.y, level]
 			node.material_override = here[key.y].material
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_begin = RANGES[level - 1] if level > 0 else 0.0
-			node.visibility_range_end = RANGES[level] if level < 2 else 0.0
+			# The stand has pictures past the last; people about the stalls don't.
+			node.visibility_range_end = RANGES[level] if level < 2 or prefix == "Crowd" else 0.0
 			root.add_child(node)
 
 
 ## Past the last range the stand is flat pictures of the same people, a draw
 ## for each stretch and cast (scripts/photoreal/bake-crowd-views.gd).
 static func _draw_far(root: Node3D, places: Dictionary) -> void:
+	var stretches := _far_places(places)
+	var card := QuadMesh.new()
+	card.size = FAR_CARD
+	for stretch: Vector2i in stretches:
+		var node := _many(card, stretches[stretch])
+		node.name = "Far%d_%d_3" % [stretch.x, stretch.y]
+		node.material_override = far_material(stretch.y)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_begin = RANGES[2]
+		root.add_child(node)
+
+
+## The same people by Vector2i(stretch, cast), told which picture is theirs.
+static func _far_places(places: Dictionary) -> Dictionary:
 	var here := people()
 	var stretches := {}
 	for key: Vector2i in places:
@@ -321,15 +349,7 @@ static func _draw_far(root: Node3D, places: Dictionary) -> void:
 			var who: Color = one[1]
 			who.a += here[key.y].number
 			stretches.get_or_add(Vector2i(key.x, here[key.y].cast), []).append([one[0], who])
-	var card := QuadMesh.new()
-	card.size = FAR_CARD
-	for stretch: Vector2i in stretches:
-		var node := _many(card, stretches[stretch])
-		node.name = "Far%d_%d_3" % [stretch.x, stretch.y]
-		node.material_override = far_material(stretch.y)
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_begin = RANGES[1]
-		root.add_child(node)
+	return stretches
 
 
 static func far_material(which: int) -> ShaderMaterial:
@@ -339,6 +359,7 @@ static func far_material(which: int) -> ShaderMaterial:
 		var file := FOLDER + "far_%s" % CASTS[which]
 		material.set_shader_parameter("views", load(file + ".webp"))
 		material.set_shader_parameter("leans", load(file + "_detail.webp"))
+		material.set_shader_parameter("minds", CrowdMind.texture())
 		material.set_shader_parameter("cells", Vector2(far_cells(cast(which).size())))
 		_far[which] = material
 	return _far[which]
@@ -365,9 +386,11 @@ static func stand_about(root: Node3D, spots: Array[Transform3D]) -> void:
 		var who := somebody(rng, rng.randf() < 0.07, mirrored)
 		places.get_or_add(Vector2i(int(spots[i].origin.x / 20.0) * 100 + int(spots[i].origin.z / 20.0), person), []).append(
 			[at, Color(DYES[by_odds(rng, DYES)][0], 1.0 + who)])
-	_draw(root, "Folk", places)
+	# The shadows are of people without a mind, who just stand.
 	for key: Vector2i in places:
 		root.add_child(_still_shadows(key.y, places[key]))
+	_wake(root, places)
+	_draw(root, "Folk", places)
 
 
 ## What people on their feet throw on the ground. They stand still in it: a

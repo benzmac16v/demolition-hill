@@ -84,6 +84,7 @@ var _hdr_told := false
 
 func _ready() -> void:
 	ThemeDB.fallback_font = FairTheme.BOLD  # everything outside the menu too
+	ShaderClock.start()
 	_build_buses()
 	_load()
 	_restarted = not OS.get_environment(RESTARTED).is_empty()

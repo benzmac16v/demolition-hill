@@ -579,22 +579,25 @@ animation/import=false
 def main():
     work, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    numbers = [int(n) for n in sys.argv[3:]]
+    told_only = "--told" in sys.argv
+    numbers = [int(n) for n in sys.argv[3:] if n != "--told"]
     found = sorted(int(p.stem.split("_")[1]) for p in work.glob("person_*.json"))
     infos = {n: json.loads((work / f"person_{n}.json").read_text()) for n in found}
-    with multiprocessing.Pool(4) as pool:
-        pool.starmap(paint, [(infos[n], out / f"person_{n}.webp", work, n) for n in numbers or found])
+    if not told_only:
+        with multiprocessing.Pool(4) as pool:
+            pool.starmap(paint, [(infos[n], out / f"person_{n}.webp", work, n) for n in numbers or found])
     crowds = {}
     for number, info in infos.items():
-        for name, settings in ((f"person_{number}.webp", IMPORT), (f"person_{number}_detail.webp", IMPORT), (f"person_{number}_shade.png", importing(0, False))):
+        for name, settings in () if told_only else ((f"person_{number}.webp", IMPORT), (f"person_{number}_detail.webp", IMPORT), (f"person_{number}_shade.png", importing(0, False))):
             if not (out / (name + ".import")).exists():
                 (out / (name + ".import")).write_text(settings)
-        shutil.copy(work / f"person_{number}.glb", out)
+        if not told_only:
+            shutil.copy(work / f"person_{number}.glb", out)
         if not (out / f"person_{number}.glb.import").exists():
             (out / f"person_{number}.glb.import").write_text(MESH_IMPORT)
         crowd = crowds.setdefault(info.get("season") or "summer", {"people": []})
-        crowd.update({k: info[k] for k in ("bones", "frames", "clips")})
-        crowd["people"].append({**{k: info[k] for k in ("neck", "woman", "matrices")}, "number": number, "cloth": info["cloth"]["kind"], "lettered": info["cloth"].get("print") in LETTERED, "hat": info["pictures"].get(str(HAT), {}).get("hat") or ""})
+        crowd.update({k: info[k] for k in ("bones", "moves", "clips")})
+        crowd["people"].append({**{k: info[k] for k in ("neck", "woman", "joints")}, "number": number, "cloth": info["cloth"]["kind"], "lettered": info["cloth"].get("print") in LETTERED, "hat": info["pictures"].get(str(HAT), {}).get("hat") or ""})
     for season, crowd in crowds.items():
         (out / f"crowd_{season}.json").write_text(json.dumps(crowd))
 

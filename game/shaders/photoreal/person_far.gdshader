@@ -15,10 +15,9 @@ uniform sampler2D views : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D leans : filter_linear_mipmap_anisotropic, repeat_disable;
 // Pictures across and down.
 uniform vec2 cells = vec2(60.0, 63.0);
-uniform float excitement : hint_range(0.0, 1.0) = 0.0;
 
 // As PhotorealCrowd.FAR_POSES and scripts/photoreal/bake-crowd-views.gd.
-const float POSES = 27.0;
+const float POSES = 22.0;
 const float SIDES = 5.0;
 const float APART = 0.6981317;
 const vec3 PIVOT = vec3(0.0, 0.69, -0.2);
@@ -37,34 +36,25 @@ vec2 cell_of(float number, float pose, float view) {
 	return vec2(mod(index, cells.x), floor(index / cells.x));
 }
 
-// The other end of what goes up and down; 0 for what doesn't.
-float other_half(float clip) {
-	return clip == SIT_CLAP ? 22.0 : (clip == SIT_FIST ? 23.0 : (clip == CHEER_ARMS ? 24.0 : (clip == CHEER_FIST ? 25.0 : (clip == CHEER_CLAP ? 26.0 : 0.0))));
-}
-
 void vertex() {
 	float number = floor(INSTANCE_CUSTOM.a);
 	float seed = fract(INSTANCE_CUSTOM.a);
-	who = vec4(INSTANCE_CUSTOM.rgb, seed);
-	Habits h = habits_of(seed, false, excitement, person_rush(MODEL_MATRIX), TIME);
-	float before = h.before;
-	float after = h.idle;
-	// Two pictures at once look like two people, so it's over quickly.
-	now = smoothstep(0.35, 0.65, h.settled);
-	float beat = TIME * mix(0.42, 0.6, pick(seed, 4.0)) + seed * 13.0;
-	if (h.up > 0.5) {
-		before = h.cheer;
-		after = other_half(h.cheer);
-		float quick = h.cheer == CHEER_ARMS ? 1.0 : 4.0;
-		now = after > 0.0 ? smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(beat * quick * TAU)) : 0.0;
-	}
+	who = vec4(who_of(INSTANCE_CUSTOM).rgb, seed);
+	bool mirrored = is_mirrored(seed);
+	Doing d = doing_of(number_of(INSTANCE_CUSTOM), TIME);
+	// From one picture to another half way through a move. Two at once look
+	// like two people, so it's over quickly.
+	vec3 moving = d.over < 0.5 ? vec3(d.lit.xy, d.far_on.x) : vec3(d.lit.zw, d.far_on.y);
+	float before = moving.x;
+	float after = moving.y;
+	now = smoothstep(0.4, 0.6, moving.z);
 	vec3 middle = (MODEL_MATRIX * vec4(PIVOT, 1.0)).xyz;
 	toward = CAMERA_POSITION_WORLD - middle;
 	toward = normalize(vec3(toward.x, 0.0, toward.z));
 	rightward = normalize(cross(vec3(0.0, 1.0, 0.0), toward));
 	vec3 seen = normalize(transpose(mat3(MODEL_MATRIX)) * toward);
-	flipped = h.mirrored ? 1.0 : 0.0;
-	float side = atan(h.mirrored ? -seen.x : seen.x, -seen.z);
+	flipped = mirrored ? 1.0 : 0.0;
+	float side = atan(mirrored ? -seen.x : seen.x, -seen.z);
 	float view = clamp(round(side / APART) + 2.0, 0.0, SIDES - 1.0);
 	cell = vec4(cell_of(number, before, view), cell_of(number, after, view));
 	float size = length(MODEL_MATRIX[1].xyz);

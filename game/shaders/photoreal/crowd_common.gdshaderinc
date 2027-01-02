@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Who does what in the photoreal trial's crowd: the same seed gives the same
-// person near (person.gdshader) and as a flat picture far off
-// (person_far.gdshader), so nobody changes as you drive past.
+// Who does what in the photoreal trial's crowd. CrowdMind decides it and keeps
+// it in a texture, a row for everybody, so the same person does the same near
+// (person.gdshader) and as a flat picture far off (person_far.gdshader).
 #include "res://shaders/include/person.gdshaderinc"
 
 // The clips, in scripts/photoreal/crowd_poses.py's order.
@@ -29,21 +29,25 @@ const float CHEER_YELL = 20.0;
 const float CHEER_POINT = 21.0;
 const float CLIPS = 22.0;
 
-// Seconds somebody sits one way before they shift, on average.
-const float FIDGET = 26.0;
+// Three dots for each person: the move they're at, the one after it, and when
+// that begins. A move is (the row it goes from, the row it goes to, when it
+// began, how much of it goes by in a second), and one that goes round and
+// round has that last number below zero.
+uniform sampler2D minds : filter_nearest, repeat_disable;
+// TIME starts again after this long; the texture's times do with it.
+const float ROLLOVER = 3600.0;
 
-struct Habits {
-	bool stands;
-	// The other way round: folds the other arm, turns the other way.
-	bool mirrored;
-	// What they did before, what they do now, and how far they've got from
-	// one to the other, 0-1.
-	float before;
-	float idle;
-	float settled;
-	float cheer;
-	// 0-1: how far they have gone to cheering.
-	float up;
+// Where the cars were a moment ago, for those who are slow to follow.
+global uniform vec4 dh_watched_late;
+
+struct Doing {
+	// Rows of the motions for the move they're at and for the next.
+	vec2 rows;
+	// 0-1: how far they've got from the one to the other.
+	float over;
+	// Whose light, as the numbers of two clips each, and how much of the second.
+	vec4 lit;
+	vec2 far_on;
 };
 
 float pick(float seed, float n) {
@@ -60,48 +64,61 @@ bool is_mirrored(float seed) {
 	return fract(seed * 50.0) < 0.5;
 }
 
-float sits_how(float at) {
-	return at < 0.17 ? SIT_KNEES : (at < 0.32 ? SIT_LAP : (at < 0.48 ? SIT_DRINK : (at < 0.62 ? SIT_FOLDED : (at < 0.74 ? SIT_TALK
-		: (at < 0.79 ? SIT_PHONE : (at < 0.86 ? SIT_CHIN : (at < 0.91 ? SIT_BACK : (at < 0.97 ? SIT_ANKLE : SIT_FILM))))))));
-}
-
-float stands_how(float at) {
-	return at < 0.28 ? STAND : (at < 0.5 ? STAND_FOLDED : (at < 0.72 ? STAND_DRINK : (at < 0.93 ? STAND_HIPS : STAND_FILM)));
-}
-
 bool is_on_feet(float clip) {
 	return clip >= STAND;
 }
 
-// `about`: on their feet away from the stand.
-Habits habits_of(float seed, bool about, float excitement, float rush, float time) {
-	Habits h;
-	h.stands = about || is_up(seed);
-	h.mirrored = is_mirrored(seed);
-	// The keen ones are up first; at full pelt nearly everyone is, and it runs
-	// along the stand as the cars go by. A few never are.
-	float stirred = about ? 0.0 : max(excitement, excitement * 0.4 + 0.65 * rush);
-	float keen = 0.14 + pick(seed, 2.0) * 0.92;
-	h.up = smoothstep(keen, keen + 0.16, stirred);
-	float way = pick(seed, 11.0);
-	// Plenty clap or shake a fist where they sit.
-	h.cheer = way < 0.24 && !h.stands ? SIT_CLAP : (way < 0.36 && !h.stands ? SIT_FIST : (way < 0.52 ? CHEER_CLAP : (way < 0.7 ? CHEER_ARMS
-		: (way < 0.84 ? CHEER_FIST : (way < 0.92 ? CHEER_YELL : CHEER_POINT)))));
-	// Everyone has a way they mostly sit, and shifts now and then.
-	float span = FIDGET * mix(0.6, 1.5, pick(seed, 22.0));
-	float turn = time / span + pick(seed, 23.0) * 40.0;
-	float count = floor(turn);
-	float now = pick(seed, 24.0 + mod(count, 61.0)) < 0.45 ? pick(seed, 21.0) : pick(seed, 100.0 + mod(count, 53.0));
-	float then = pick(seed, 24.0 + mod(count - 1.0, 61.0)) < 0.45 ? pick(seed, 21.0) : pick(seed, 100.0 + mod(count - 1.0, 53.0));
-	h.idle = h.stands ? stands_how(now) : sits_how(now);
-	h.before = h.stands ? stands_how(then) : sits_how(then);
-	h.settled = smoothstep(0.0, 1.0, fract(turn) * span / 1.3);
-	return h;
+float since(float time, float then) {
+	return mod(time - then + ROLLOVER * 0.5, ROLLOVER) - ROLLOVER * 0.5;
+}
+
+float through(vec4 move, float time) {
+	float gone = since(time, move.z) * abs(move.w);
+	return move.w < 0.0 ? fract(gone) : clamp(gone, 0.0, 1.0);
+}
+
+// `number`: which row of the texture is theirs.
+Doing doing_of(float number, float time) {
+	int row = int(number + 0.5);
+	vec4 now = texelFetch(minds, ivec2(0, row), 0);
+	vec4 next = texelFetch(minds, ivec2(1, row), 0);
+	vec4 change = texelFetch(minds, ivec2(2, row), 0);
+	Doing d;
+	d.far_on = vec2(through(now, time), through(next, time));
+	d.rows = vec2(mix(now.x, now.y, d.far_on.x), mix(next.x, next.y, d.far_on.y));
+	d.over = smoothstep(0.0, max(change.y, 0.0001), since(time, change.x));
+	d.lit = vec4(mod(change.z, 32.0), floor(change.z / 32.0), mod(change.w, 32.0), floor(change.w / 32.0));
+	return d;
+}
+
+// The number of somebody's row is in the whole part of their red.
+float number_of(vec4 custom) {
+	return floor(custom.r);
+}
+
+vec4 who_of(vec4 custom) {
+	return vec4(fract(custom.r), custom.gba);
 }
 
 // How far someone turns their head after the cars: less if they're busy.
 float watches(float clip) {
 	return clip == SIT_PHONE ? 0.05 : (clip == SIT_TALK || clip == SIT_CHIN ? 0.35 : 0.8);
+}
+
+float watching(Doing d) {
+	vec2 each = vec2(mix(watches(d.lit.x), watches(d.lit.y), d.far_on.x), mix(watches(d.lit.z), watches(d.lit.w), d.far_on.y));
+	return mix(each.x, each.y, d.over);
+}
+
+// Which way someone looks, radians off straight ahead: after the cars, some
+// quick and some late, some all the way round and some hardly.
+float crowd_gaze(float time, float seed, mat4 model) {
+	vec3 at = mix(dh_watched.xyz, dh_watched_late.xyz, pick(seed, 15.0));
+	vec3 toward = transpose(mat3(model)) * (at - model[3].xyz);
+	float cars = clamp(atan(toward.x, -toward.z), -1.3, 1.3) * mix(0.45, 0.95, pick(seed, 16.0));
+	float idle = 0.26 * sin(time * 0.31 + seed * 41.0) + 0.2 * sin(time * mix(0.13, 0.37, pick(seed, 17.0)) + seed * 70.0);
+	// One in five is busy with something else.
+	return mix(idle, cars + idle * 0.3, min(dh_watched.w, 1.0) * step(0.2, pick(seed, 14.0)));
 }
 
 // How much light gets in to a row: it comes from the open front, so it goes
