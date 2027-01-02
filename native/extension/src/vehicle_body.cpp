@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <thread>
 
 #include <godot_cpp/classes/collision_object3d.hpp>
 #include <godot_cpp/classes/engine.hpp>
@@ -114,6 +116,7 @@ double closing_speed(const Vector3& over_ground, const Vector3& normal, const Ve
 }  // namespace
 
 int64_t DHVehicle::sim_time_usec_ = 0;
+std::vector<DHVehicle*> DHVehicle::in_tree_;
 
 DHVehicle::DHVehicle() : sim_(params_) {
     wheel_shape_.instantiate();
@@ -135,11 +138,13 @@ void DHVehicle::_notification(int what) {
             join_crumple_cars(crumple_zones_ && !Engine::get_singleton()->is_editor_hint());
             tops_changed_ += top_.built() ? 1 : 0;
             join_soft_trucks(is_soft() && !Engine::get_singleton()->is_editor_hint());
+            in_tree_.push_back(this);
             break;
         case NOTIFICATION_EXIT_TREE:
             join_crumple_cars(false);
             tops_changed_ += top_.built() ? 1 : 0;
             join_soft_trucks(false);
+            in_tree_.erase(std::remove(in_tree_.begin(), in_tree_.end(), this), in_tree_.end());
             break;
         default:
             break;
@@ -400,7 +405,6 @@ DHVehicle::WheelHit DHVehicle::ray_under_wheel(PhysicsDirectSpaceState3D* space,
     hit.rid = info["rid"];
     hit.shape = info["shape"];
     hit.collider_id = info["collider_id"];
-    hit.collider = ObjectDB::get_instance(static_cast<uint64_t>(hit.collider_id));
     hit.compression = std::clamp(reach - static_cast<double>((from - hit.point).dot(up)), 0.0, rest);
     return hit;
 }
@@ -436,20 +440,20 @@ DHVehicle::WheelHit DHVehicle::sweep_wheel(PhysicsDirectSpaceState3D* space, con
     hit.rid = info["rid"];
     hit.shape = info["shape"];
     hit.collider_id = info["collider_id"];
-    hit.collider = ObjectDB::get_instance(static_cast<uint64_t>(hit.collider_id));
     hit.compression = length * (1.0 - static_cast<double>(fractions[0]));
     return hit;
 }
 
 DHVehicle::Footing DHVehicle::footing_under(const WheelHit& hit, const Vector3& point) const {
     Footing out;
-    out.ground = ground_under(hit.collider, hit.shape, hit.point, tires_);
-    out.map = ground_map_of(hit.collider, hit.shape);
+    Object* collider = ObjectDB::get_instance(static_cast<uint64_t>(hit.collider_id));
+    out.ground = ground_under(collider, hit.shape, hit.point, tires_);
+    out.map = ground_map_of(collider, hit.shape);
     if (out.map.is_valid() && !out.map->ruts().any()) {
         out.map.unref();
     }
     if (out.map.is_valid()) {
-        out.map_place = Object::cast_to<Node3D>(hit.collider)->get_global_transform();
+        out.map_place = Object::cast_to<Node3D>(collider)->get_global_transform();
         const Vector3 local = out.map_place.affine_inverse().xform(point);
         out.at = out.map->ruts().place(local.x, local.z);
     }
@@ -510,6 +514,68 @@ void DHVehicle::press_ruts(int wheel, const Footing& footing, const Vector3& ove
                 vehicle::dig_share(out.slip_ratio, out.slip_angle, speed));
 }
 
+namespace {
+constexpr int kHelpers = 3;  // more than this wait for each other more than they help
+std::unique_ptr<Crew> crew;
+}  // namespace
+
+void DHVehicle::dismiss_crew() {
+    crew.reset();
+}
+
+void DHVehicle::survey_all() {
+    struct Lookout {
+        DHVehicle* car;
+        PhysicsDirectSpaceState3D* space;
+        Transform3D from;
+        bool metal;
+    };
+    const uint64_t frame = Engine::get_singleton()->get_physics_frames();
+    std::vector<Lookout> lookouts;
+    for (DHVehicle* car : in_tree_) {
+        if (!car->is_physics_processing() || !car->can_process()) {
+            continue;
+        }
+        if (car->is_soft()) {
+            car->keep_off_tops();
+        }
+        PhysicsDirectSpaceState3D* space = car->get_world_3d()->get_direct_space_state();
+        PhysicsDirectBodyState3D* body = PhysicsServer3D::get_singleton()->body_get_direct_state(car->get_rid());
+        if (space != nullptr && body != nullptr) {
+            lookouts.push_back({car, space, body->get_transform(), car->feels_metal()});
+        }
+    }
+    if (!crew) {
+        crew = std::make_unique<Crew>(std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 1, 0, kHelpers));
+    }
+    crew->run(static_cast<int>(lookouts.size()), [&](int i) {
+        const Lookout& lookout = lookouts[static_cast<std::size_t>(i)];
+        lookout.car->look_around(lookout.space, lookout.from, lookout.metal, frame);
+    });
+}
+
+// Runs on any thread, several cars at a time: the physics takes questions from
+// all of them, but anything to do with the bodies found has to wait for the
+// main thread (even looking one up by its id writes to it).
+void DHVehicle::look_around(PhysicsDirectSpaceState3D* space, const Transform3D& xf, bool metal, uint64_t frame) {
+    const Vector3 up = xf.basis.get_column(1).normalized();
+    for (int i = 0; i < vehicle::kWheelCount; ++i) {
+        survey_.wheels[static_cast<std::size_t>(i)] = probe_wheel(space, xf, up, i);
+    }
+    survey_.near_metal.clear();
+    if (metal && crumple_query_.is_valid()) {
+        crumple_query_->set_transform(xf);
+        const TypedArray<Dictionary> near_by = space->intersect_shape(crumple_query_, 8);
+        for (int i = 0; i < near_by.size(); ++i) {
+            const Dictionary found = near_by[i];
+            survey_.near_metal.push_back(found["collider_id"]);
+        }
+    }
+    survey_.from = xf;
+    survey_.tops = tops_changed_;
+    survey_.frame = frame;
+}
+
 void DHVehicle::physics_tick(double delta) {
     const int64_t start = static_cast<int64_t>(Time::get_singleton()->get_ticks_usec());
 
@@ -530,12 +596,20 @@ void DHVehicle::physics_tick(double delta) {
     if (is_soft()) {
         keep_off_tops();
     }
+    const uint64_t frame = Engine::get_singleton()->get_physics_frames();
+    if (survey_.frame != frame) {
+        survey_all();
+    }
+    if (survey_.frame != frame || survey_.from != xf || (is_soft() && survey_.tops != tops_changed_)) {
+        look_around(space, xf, feels_metal(), frame);  // put down somewhere else since
+    }
+
     if (is_freeze_enabled()) {
         // Moved by something else (a network client's view of a remote car):
         // keep the wheels on the ground and rolling, apply no forces.
         for (int i = 0; i < vehicle::kWheelCount; ++i) {
             WheelState& ws = wheels_[static_cast<std::size_t>(i)];
-            const WheelHit hit = probe_wheel(space, xf, up, i);
+            const WheelHit& hit = survey_.wheels[static_cast<std::size_t>(i)];
             ws.in_contact = hit.hit;
             ws.compression = hit.hit ? hit.compression : 0.0;
             if (hit.hit) {
@@ -577,7 +651,7 @@ void DHVehicle::physics_tick(double delta) {
     for (int i = 0; i < vehicle::kWheelCount; ++i) {
         const auto idx = static_cast<std::size_t>(i);
         WheelState& ws = wheels_[idx];
-        WheelHit hit = probe_wheel(space, xf, up, i);
+        WheelHit hit = survey_.wheels[idx];
         // Which of two things a soft tire stands on: the one it's pressed into more.
         const SoftTouch thing = soft ? touch_things(space, self, xf, up, i) : SoftTouch{};
         const double into_ground = hit.hit ? (hit.compression - ws.shock) * static_cast<double>(hit.normal.dot(up)) : 0.0;
@@ -592,7 +666,6 @@ void DHVehicle::physics_tick(double delta) {
             hit.hit = true;
             hit.point = thing.point;
             hit.normal = thing.normal;
-            hit.collider = thing.car;
             hit.rid = thing.car->get_rid();
             hit.shape = 0;
             hit.collider_id = static_cast<int64_t>(thing.car->get_instance_id());
@@ -613,7 +686,7 @@ void DHVehicle::physics_tick(double delta) {
         }
         const Vector3 point = hit.point;
         const Vector3 normal = hit.normal;
-        Object* collider = hit.collider;
+        Object* collider = ObjectDB::get_instance(static_cast<uint64_t>(hit.collider_id));
         ground[idx] = collider;
 
         ws.compression = hit.compression;
