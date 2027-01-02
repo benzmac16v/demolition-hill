@@ -59,6 +59,9 @@ func _ready() -> void:
 			_pieces.append(_make_piece(child as Node3D))
 	_car.impacted.connect(_on_impacted)
 	_last_velocity = _car.linear_velocity
+	# A whole field mustn't look on the same tick. By name, so that in a seeded
+	# round the same parts fall at the same time.
+	_since_look = fposmod(hash(_car.name) * 0.618034, 1.0) * IDLE_LOOK_SECONDS
 
 
 ## The pieces this car has, by name (for tests and tools).

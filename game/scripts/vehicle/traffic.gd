@@ -33,8 +33,9 @@ func _init(car: DHVehicle, track: RaceTrack, trailer: Trailer) -> void:
 	_car = car
 	_track = track
 	_trailer = trailer
-	# Spread the bots' thinking over different ticks.
-	_scan_left = fposmod(car.get_instance_id() * 0.618034, 1.0) * SCAN_SECONDS
+	# Spread the bots' thinking over different ticks, by name so that a seeded
+	# round replays.
+	_scan_left = fposmod(hash(car.name) * 0.618034, 1.0) * SCAN_SECONDS
 
 
 ## Looks around. Call every physics tick.
