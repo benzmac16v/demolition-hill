@@ -16,7 +16,8 @@ pose, and writes to the work folder:
   person_N_shade.png  that light: a block of rows a clip, a dot a corner.
   person_N.json       which pictures go where, for paint-crowd.py, and what
                       moves there are.
-  person_N_moves.bin  every bone in every row of them, 3x4 half floats, for
+  person_N_moves.bin  every bone in every row of them, a quaternion and a place
+                      (crowd_poses.Body.packed), half floats, for
                       pack-crowd-moves.gd.
 Everything is in the game's axes: Y up, facing -Z, the seat at the origin.
 """
@@ -37,9 +38,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import crowd_hair  # noqa: E402
 import crowd_moves  # noqa: E402
 import crowd_poses  # noqa: E402
+import crowd_twist  # noqa: E402
 import glb  # noqa: E402
 import tailor  # noqa: E402
-from crowd_poses import ALL_BONES, BONES, CLIPS  # noqa: E402
+from crowd_poses import ALL_BONES, BONES, CLIPS, SKIN_BONES  # noqa: E402
 from crowd_cast import CAST  # noqa: E402
 
 addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
@@ -389,7 +391,9 @@ def build(root, out, number, one, moves_only=False):
     figure = crowd_poses.Body(joints, ends, palms)
     own = crowd_poses.habits(ways, one["macro"]["weight"])
     (out / f"person_{number}_moves.bin").write_bytes(crowd_moves.all_rows(figure, own).astype("<f2").tobytes())
-    moving = {"bones": len(ALL_BONES), "moves": crowd_moves.table(), "clips": CLIPS, "joints": [[round(float(x), 5) for x in j] for j in joints]}
+    moving = {"bones": len(SKIN_BONES), "moves": crowd_moves.table(), "clips": CLIPS,
+              # Where every bone begins, and after those where the two hands end.
+              "joints": [[round(float(x), 5) for x in j] for j in joints + [ends[BONES.index("hand_l")], ends[BONES.index("hand_r")]]]}
     if moves_only:
         info = out / f"person_{number}.json"
         known = {k: v for k, v in json.loads(info.read_text()).items() if k not in ("matrices", "frames")}
@@ -517,7 +521,7 @@ def build(root, out, number, one, moves_only=False):
             if locks is not None:
                 break
         pile += [finished(part) for part in (locks if locks is not None else hair[level][-1])]
-        levels.append(joined(pile))
+        levels.append(joined(pile, joints))
     write(out / f"person_{number}.glb", levels)
     shade = shades(levels, crowd_moves.stills(figure, own))
     save_grey(out / f"person_{number}_shade.png", shade)
@@ -850,8 +854,10 @@ def finished(part):
     return {**part, "triangles": [(t, [(x + u * w, 1.0 - (y + (1.0 - v) * h)) for u, v in uv]) for t, uv in part["triangles"]]}
 
 
-def joined(pile):
-    """One mesh: a corner for every point and place in the picture."""
+def joined(pile, joints=None):
+    """One mesh: a corner for every point and place in the picture. With
+    `joints` the four bones of each corner are out of SKIN_BONES, the upper
+    arms, forearms and thighs shared with their twist bones."""
     points, normals, uvs, weights, triangles, rises = [], [], [], [], [], []
     for part in pile:
         known = {}
@@ -869,9 +875,8 @@ def joined(pile):
                 three.append(known[key])
             triangles.append(three)
     weights = np.array(weights)
-    most = np.argsort(-weights, axis=1)[:, :4]
-    share = np.take_along_axis(weights, most, axis=1)
-    share /= np.maximum(share.sum(axis=1, keepdims=True), 1e-6)
+    skin = weights if joints is None else crowd_twist.shared(np.array(points), weights, joints, BONES, len(ALL_BONES))
+    most, share = crowd_twist.four(skin)
     return [np.array(points), np.array(normals), np.array(uvs), weights, most, share, np.array(triangles), np.array(rises)]
 
 

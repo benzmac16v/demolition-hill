@@ -150,9 +150,10 @@ func test_motions_loops_first_frame_comes_again_after_the_last() -> void:
 		var rows := PhotorealCrowd.rows_of(crowd)
 		var banks := ceili(crowd.people.size() / float(PhotorealCrowd.ABREAST))
 		assert_true(image.get_height() == rows * banks, "rows missing")
-		assert_true(image.get_width() == int(crowd.bones) * 3 * PhotorealCrowd.ABREAST, "columns missing")
+		assert_true(image.get_width() == int(crowd.bones) * 2 * PhotorealCrowd.ABREAST, "columns missing")
 		for person in crowd.people.size():
-			var x: int = person % PhotorealCrowd.ABREAST * int(crowd.bones) * 3 + 3
+			# Where the first spine bone is: a turn may be written either way round, a place can't.
+			var x: int = person % PhotorealCrowd.ABREAST * int(crowd.bones) * 2 + 3
 			var top: int = person / PhotorealCrowd.ABREAST * rows
 			for move: Dictionary in crowd.moves:
 				if move.kind == "loop":

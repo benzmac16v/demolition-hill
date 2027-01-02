@@ -174,12 +174,18 @@ def table():
 
 
 def all_rows(body, own):
-    """[row, bone, 3, 4], in the order of table()."""
+    """[row, bone, 2, 4], in the order of table(): Body.packed for every row.
+    A quaternion and its opposite are the same turn; each is written on the
+    side of the row before, so the game can mix neighbouring rows."""
     out = []
     for name, kind, rows, *_ in listed():
-        made = [body.skins(world, held) for world, held in frames_of(body, own, name, kind, rows)]
+        made = [body.packed(world, held) for world, held in frames_of(body, own, name, kind, rows)]
         out += made + (made[:1] if kind == "loop" else [])
-    return np.array(out, dtype=np.float32)
+    out = np.array(out, dtype=np.float32)
+    for row in range(1, len(out)):
+        against = np.einsum("bk,bk->b", out[row, :, 0], out[row - 1, :, 0]) < 0.0
+        out[row, against, 0] *= -1.0
+    return out
 
 
 def stills(body, own):

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The photoreal trial's crowd: whole people in one MultiMesh, moved by bones
 // kept in a texture (scripts/photoreal/build-crowd.py). UV2 packs four bone
-// numbers and COLOR their weights. INSTANCE_CUSTOM: rgb = the dye of a shirt
+// numbers and COLOR their weights. The bones are mixed as dual quaternions:
+// mixed as matrices, a shoulder, an elbow or a hip that turns far caves in. INSTANCE_CUSTOM: rgb = the dye of a shirt
 // or cap, with their row of the crowd's minds as red's whole part, a = who this
 // is (0-1).
 shader_type spatial;
@@ -13,7 +14,9 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_disabled, alpha_to_covera
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // rg = lean of the cloth, b = takes the dye, a = roughness.
 uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
-// Three texels a bone; a row a frame, move after move (crowd_moves.py).
+// Two texels a bone, its turn as a quaternion and then where that puts the
+// origin, with the size of its skin; a row a frame, move after move
+// (crowd_moves.py).
 uniform sampler2D motions : filter_linear, repeat_disable;
 // How much light gets to each corner in each clip: rows of 1024, clip by clip.
 uniform sampler2D shade_tex : filter_nearest, repeat_disable;
@@ -26,7 +29,7 @@ uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 // How many rows one person's moves take.
 uniform float moves = 1.0;
 
-const float BONES = 22.0;
+const float BONES = 28.0;
 // How many people lie side by side in the motions.
 const float ABREAST = 6.0;
 const int NECK = 4;
@@ -52,22 +55,61 @@ float row_of(float row) {
 	return floor(person / ABREAST) * moves + row + 0.5;
 }
 
-mat4 bone_at(int bone, float row, vec2 texel) {
-	float x = (mod(person, ABREAST) * BONES + float(bone)) * 3.0 + 0.5;
-	vec4 a = textureLod(motions, vec2(x, row) * texel, 0.0);
-	vec4 b = textureLod(motions, vec2(x + 1.0, row) * texel, 0.0);
-	vec4 c = textureLod(motions, vec2(x + 2.0, row) * texel, 0.0);
-	return transpose(mat4(a, b, c, vec4(0.0, 0.0, 0.0, 1.0)));
+struct Bone {
+	vec4 turn;
+	// xyz, and w = how big its skin is: a cup nobody holds is nothing.
+	vec4 place;
+};
+
+vec3 spun(vec4 q, vec3 v) {
+	return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }
 
-// `over`: how far from the first row's move to the second's. They're alike
-// wherever both count (CrowdMind), or limbs would shrink on the way.
-mat4 pose_of(int bone, vec2 rows, float over, vec2 texel) {
+vec4 times(vec4 a, vec4 b) {
+	return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
+}
+
+Bone bone_at(int bone, float row, vec2 texel) {
+	float x = (mod(person, ABREAST) * BONES + float(bone)) * 2.0 + 0.5;
+	Bone made;
+	made.turn = textureLod(motions, vec2(x, row) * texel, 0.0);
+	made.place = textureLod(motions, vec2(x + 1.0, row) * texel, 0.0);
+	return made;
+}
+
+// `over`: how far from the first row's move to the second's. Quaternions mix
+// without a limb getting shorter on the way, as matrices did.
+Bone pose_of(int bone, vec2 rows, float over, vec2 texel) {
+	Bone made;
 	if (over <= 0.0) {
-		return bone_at(bone, rows.x, texel);
+		made = bone_at(bone, rows.x, texel);
+	} else {
+		made = bone_at(bone, rows.y, texel);
+		if (over < 1.0) {
+			Bone was = bone_at(bone, rows.x, texel);
+			// The same turn, written the other way round.
+			made.turn *= dot(was.turn, made.turn) < 0.0 ? -1.0 : 1.0;
+			made.turn = mix(was.turn, made.turn, over);
+			made.place = mix(was.place, made.place, over);
+		}
 	}
-	mat4 next = bone_at(bone, rows.y, texel);
-	return over >= 1.0 ? next : bone_at(bone, rows.x, texel) * (1.0 - over) + next * over;
+	made.turn = normalize(made.turn);
+	return made;
+}
+
+// Where a bone takes a point of the body as it was modelled.
+vec3 put(Bone bone, vec3 point) {
+	return spun(bone.turn, point) + bone.place.xyz;
+}
+
+// One bone's share of a corner, as a dual quaternion: `real` the turn, `dual`
+// half the place times it. `real` starts at nothing and the first share
+// decides which way round the rest are written.
+void take(Bone bone, float share, inout vec4 real, inout vec4 dual, inout float size) {
+	vec4 turn = dot(bone.turn, real) < 0.0 ? -bone.turn : bone.turn;
+	real += turn * share;
+	dual += times(vec4(bone.place.xyz, 0.0), turn) * (0.5 * share);
+	size += bone.place.w * share;
 }
 
 float shade_of(int corner, float clip) {
@@ -106,37 +148,45 @@ void vertex() {
 		face_at *= vec3(1.0 + (pick(seed, 51.0) - 0.5) * 0.11 + jaw, 1.0 + (pick(seed, 53.0) - 0.5) * 0.09, 1.0 + (pick(seed, 54.0) - 0.5) * 0.1);
 		VERTEX = mix(VERTEX, neck + face_at, on_head);
 	}
-	mat4 skin = pose_of(bones.x, rows, over, texel) * weights.x;
+	vec4 real = vec4(0.0);
+	vec4 dual = vec4(0.0);
+	float size = 0.0;
+	take(pose_of(bones.x, rows, over, texel), weights.x, real, dual, size);
 	float head = bones.x == HEAD ? weights.x : (bones.x == NECK ? weights.x * 0.4 : 0.0);
 	if (weights.y > 0.01) {
-		skin += pose_of(bones.y, rows, over, texel) * weights.y;
+		take(pose_of(bones.y, rows, over, texel), weights.y, real, dual, size);
 		head += bones.y == HEAD ? weights.y : (bones.y == NECK ? weights.y * 0.4 : 0.0);
 	}
 	if (weights.z > 0.01) {
-		skin += pose_of(bones.z, rows, over, texel) * weights.z;
+		take(pose_of(bones.z, rows, over, texel), weights.z, real, dual, size);
 	}
 	if (weights.w > 0.01) {
-		skin += pose_of(bones.w, rows, over, texel) * weights.w;
+		take(pose_of(bones.w, rows, over, texel), weights.w, real, dual, size);
 	}
-	VERTEX = (skin * vec4(VERTEX, 1.0)).xyz;
-	NORMAL = normalize(mat3(skin) * NORMAL);
-	TANGENT = normalize(mat3(skin) * TANGENT);
-	BINORMAL = normalize(mat3(skin) * BINORMAL);
+	float whole = max(length(real), 0.0001);
+	real /= whole;
+	dual /= whole;
+	VERTEX = spun(real, VERTEX) * size + 2.0 * times(dual, vec4(-real.xyz, real.w)).xyz;
+	NORMAL = spun(real, NORMAL);
+	TANGENT = spun(real, TANGENT);
+	BINORMAL = spun(real, BINORMAL);
 	float yaw = crowd_gaze(TIME, seed, MODEL_MATRIX) * watching(d) * (about ? 0.4 : 1.0);
 	yaw = mirrored ? -yaw : yaw;
+	float nod = crowd_nod(TIME, seed) * watching(d);
 	if (head > 0.01) {
 		// Most heads follow the cars, and nobody holds theirs quite straight.
-		vec3 angles = vec3((pick(seed, 61.0) - 0.5) * 0.16, yaw * 0.72, (pick(seed, 62.0) - 0.5) * 0.2) * head;
-		vec3 pivot = (pose_of(NECK, rows, over, texel) * vec4(neck, 1.0)).xyz;
+		// A head that turns tips a little the same way.
+		vec3 angles = vec3((pick(seed, 61.0) - 0.5) * 0.16 + nod, yaw * 0.72, (pick(seed, 62.0) - 0.5) * 0.2 + yaw * 0.1) * head;
+		vec3 pivot = put(pose_of(NECK, rows, over, texel), neck);
 		mat3 turned = turned_by(angles);
 		VERTEX = turned * (VERTEX - pivot) + pivot;
 		NORMAL = turned * NORMAL;
 		TANGENT = turned * TANGENT;
 		BINORMAL = turned * BINORMAL;
 	}
-	// Shoulders go some of the way with the head, hands and hips stay.
-	vec3 hips = (pose_of(0, rows, over, texel) * vec4(neck - vec3(0.0, 0.55, 0.0), 1.0)).xyz;
-	mat3 twisted = turned_by(vec3(0.0, yaw * 0.28 * smoothstep(0.05, 0.45, VERTEX.y - hips.y), 0.0));
+	// Shoulders go some of the way with a head that turns far, hands and hips stay.
+	vec3 hips = put(pose_of(0, rows, over, texel), neck - vec3(0.0, 0.55, 0.0));
+	mat3 twisted = turned_by(vec3(0.0, yaw * 0.28 * smoothstep(0.15, 0.7, abs(yaw)) * smoothstep(0.05, 0.45, VERTEX.y - hips.y), 0.0));
 	VERTEX = twisted * (VERTEX - hips) + hips;
 	NORMAL = twisted * NORMAL;
 	TANGENT = twisted * TANGENT;

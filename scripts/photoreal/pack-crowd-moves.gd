@@ -3,7 +3,7 @@
 # for each cast, for the card to read. After build-crowd.py (--moves) and
 # paint-crowd.py (--told):
 #   godot --headless --path game --script <this file> -- --from=<work folder>
-# Three dots a bone, a row a frame, PhotorealCrowd.ABREAST people side by side.
+# Two dots a bone (a quaternion, then a place and a size), a row a frame, PhotorealCrowd.ABREAST people side by side.
 extends SceneTree
 
 
@@ -20,7 +20,7 @@ func _run() -> void:
 	var abreast: int = crowds.ABREAST
 	for which: int in crowds.CASTS.size():
 		var crowd: Dictionary = crowds.told(which)
-		var wide := int(crowd.bones) * 24
+		var wide := int(crowd.bones) * 16
 		var rows: int = crowds.rows_of(crowd)
 		var whole: Array[PackedByteArray] = []
 		for person: Dictionary in crowd.people:
@@ -37,7 +37,7 @@ func _run() -> void:
 			for row in rows:
 				for i in range(first, first + abreast):
 					all.append_array(whole[i].slice(row * wide, (row + 1) * wide) if i < whole.size() else blank)
-		var image := Image.create_from_data(int(crowd.bones) * 3 * abreast, all.size() / (wide * abreast), false, Image.FORMAT_RGBAH, all)
+		var image := Image.create_from_data(int(crowd.bones) * 2 * abreast, all.size() / (wide * abreast), false, Image.FORMAT_RGBAH, all)
 		var path: String = crowds.FOLDER + "moves_%s.res" % crowds.CASTS[which]
 		print("PACKED ", path, " ", image.get_size(), " ", error_string(ResourceSaver.save(image, path, ResourceSaver.FLAG_COMPRESS)))
 	quit()
