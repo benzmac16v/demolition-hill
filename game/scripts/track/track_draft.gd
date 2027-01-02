@@ -293,6 +293,13 @@ func check() -> Dictionary:
 		found = spot_name.search(problem)
 		if found != null:
 			out.spots.append(Vector2(float(found.get_string(1)), float(found.get_string(2))))
+	# Not a problem, but marked on the map all the same.
+	if not recipe.is_empty() and not recipe.sags.is_empty():
+		var path := DHTrackPath.new()
+		path.set_path(recipe.start, recipe.heading, recipe.segments, recipe.width, 0.0)
+		for along: float in recipe.sags:
+			var at := path.point(along, 0.0)
+			out.spots.append(Vector2(at.x, at.z))
 	return out
 
 

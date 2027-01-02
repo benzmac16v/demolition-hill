@@ -3,6 +3,7 @@
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
@@ -12,6 +13,7 @@ namespace dh {
 
 // The shape of a circuit (see dh::track::TrackPath), in the track's space.
 // Spots on it are Vector2(metres along the lap, metres right of the centreline).
+// Sags are Vector3(metres along the lap, rad the slope turned, m raised).
 class DHTrackPath : public godot::RefCounted {
     GDCLASS(DHTrackPath, godot::RefCounted)
 
@@ -25,6 +27,8 @@ public:
     godot::Vector3 normal(double along, double lateral) const;
     double curvature(double along) const { return path_.curvature(along); }
     double bank(double along) const { return path_.bank(along); }
+    double lift(double along) const { return path_.lift(along); }
+    godot::PackedVector3Array get_sags() const;
     godot::Vector2 locate(const godot::Vector3& position, double hint) const;
     double clearance(const godot::Vector3& position, double along) const;
     bool encloses(const godot::Vector3& position) const { return path_.encloses(position.x, position.z); }

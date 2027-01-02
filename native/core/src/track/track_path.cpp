@@ -17,6 +17,11 @@ constexpr double kBankEase = 20.0;         // m over which banking builds up, tw
 constexpr double kWallShelf = 1.4;         // m of level ground outside the track for the wall
 constexpr double kEmbankment = 0.6;        // slope of the grass bank behind it
 constexpr double kLookAhead = 250.0;       // m; anything can stop in this
+// Slope change at the bottom of a banking V that cars take unharmed at racing
+// speed; anything sharper is rounded to a curve of this radius.
+constexpr double kSharpSag = 0.17;         // rad
+constexpr double kSagRadius = 40.0;        // m
+constexpr double kMaxLift = 1.5;           // m; a wilder V than this can fill stays sharper
 constexpr double kBankTrust = 0.7;         // share of the banking drivers count on
 
 double dot(const Point& a, const Point& b) {
@@ -68,6 +73,7 @@ bool TrackPath::set(Point start, double heading, const std::vector<PathSegment>&
     lap_ = begin;
     half_width_ = 0.5 * width;
     build_banking(bank);
+    build_sags();
     build_outline();
     return true;
 }
@@ -222,19 +228,56 @@ double TrackPath::bank(double along) const {
     return bank_[i] + (bank_[(i + 1) % bank_.size()] - bank_[i]) * t;
 }
 
+void TrackPath::build_sags() {
+    sags_.clear();
+    const std::size_t count = bank_.size();
+    const double spacing = lap_ / static_cast<double>(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const double a = bank_[i];
+        const double b = bank_[(i + 1) % count];
+        if (!((a > 0.0 && b <= 0.0) || (a < 0.0 && b >= 0.0))) {
+            continue;
+        }
+        const double along = wrap((static_cast<double>(i) + a / (a - b)) * spacing);
+        // The centreline is at nothing here and climbs both ways.
+        const double angle = half_width_ * (std::tan(std::fabs(bank(along - 1.0))) + std::tan(std::fabs(bank(along + 1.0))));
+        if (angle > kSharpSag) {
+            const double length = std::min(angle * kSagRadius, 8.0 * kMaxLift / angle);
+            sags_.push_back({along, angle, angle * length / 8.0, 0.5 * length});
+        }
+    }
+}
+
+// A parabola on each side of the bottom, meeting the V's faces without a kink.
+double TrackPath::lift(double along) const {
+    double lift = 0.0;
+    for (const Sag& s : sags_) {
+        const double after = wrap(along - s.along);
+        const double short_of = s.reach - std::min(after, lap_ - after);
+        if (short_of > 0.0) {
+            lift = std::max(lift, s.lift * (short_of / s.reach) * (short_of / s.reach));
+        }
+    }
+    return lift;
+}
+
 double TrackPath::height(double along, double lateral) const {
     const double lean = bank(along);
-    if (std::fabs(lean) < 1e-6) {
+    const double raised = sags_.empty() ? 0.0 : lift(along);  // called very often
+    if (std::fabs(lean) < 1e-6 && raised == 0.0) {
         return 0.0;
     }
     const double rise = std::tan(std::fabs(lean));
     const double across = half_width_ + (lean > 0.0 ? lateral : -lateral);  // from the low edge
     const double width = 2.0 * half_width_;
-    if (across <= width) {
-        return rise * std::max(across, 0.0);
+    if (across >= 0.0 && across <= width) {
+        return rise * across + raised;
     }
-    const double beyond = std::max(0.0, across - width - kWallShelf);
-    return std::max(0.0, rise * width - beyond * kEmbankment);
+    // Past an edge: a shelf for the wall, then the grass bank. Only a rounded
+    // dip puts the low side above the ground.
+    const double edge = across < 0.0 ? raised : rise * width + raised;
+    const double beyond = std::max(0.0, (across < 0.0 ? -across : across - width) - kWallShelf);
+    return std::max(0.0, edge - beyond * kEmbankment);
 }
 
 double TrackPath::distance_to_turn(double along) const {
