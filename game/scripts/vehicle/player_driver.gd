@@ -39,6 +39,7 @@ func _exit_tree() -> void:
 ## Not only while driving: the engine is running on the grid as well.
 func _process(delta: float) -> void:
 	_pad.update(_car.get_engine_rpm() if _car.is_alive() else 0.0, last_throttle, delta, _car.get_redline_rpm())
+	_car.set(&"horn", Input.is_action_pressed("horn"))
 
 
 ## The tires and the ground, through the gamepad. The front ones tell most: the

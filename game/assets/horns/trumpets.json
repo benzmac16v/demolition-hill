@@ -1,0 +1,12 @@
+{
+	"name": "Five trumpets",
+	"about": "Plays the same little tune for as long as you let it.",
+	"file": "trumpets.wav",
+	"loop": [
+		0,
+		1.5749
+	],
+	"release": 0.08,
+	"sag": 0.0,
+	"suits": []
+}

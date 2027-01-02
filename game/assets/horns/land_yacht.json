@@ -1,0 +1,15 @@
+{
+	"name": "Land yacht",
+	"about": "Three notes. Somebody paid extra for that.",
+	"file": "land_yacht.wav",
+	"loop": [
+		0.25,
+		1.25
+	],
+	"release": 0.07,
+	"sag": 0.03,
+	"suits": [
+		"cruiser",
+		"fleet"
+	]
+}

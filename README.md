@@ -59,6 +59,7 @@ classic last-car-running demo derby too.
 | Throttle / brake (reverse when stopped) | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Handbrake | Space | A |
+| Horn (hold) | H | Click the right stick |
 | Use item (arcade) | F (hold Ctrl to throw it back) | B (hold the left stick down to throw it back) |
 | Shift up / down (manual gearbox) | E / Q | RB / LB |
 | Switch between automatic and manual | G | D-pad up |

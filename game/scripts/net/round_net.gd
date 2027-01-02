@@ -26,6 +26,9 @@ const VERSION := 9
 const PHASE_WAITING := 255
 const NO_PLACE := 255
 const NET_INPUT_DRIVER := preload("res://scripts/net/net_input_driver.gd")
+## On the horn: the same bit of the flags in an input and of each car's in a
+## snapshot. Older versions leave it alone.
+const HORN_BIT := 64
 const SNAPSHOT_INTERVAL := 4        # physics ticks -> 30 Hz at 120 Hz
 const DAMAGE_EVERY := 10            # snapshots
 const INPUT_INTERVAL := 2           # physics ticks -> 60 Hz
@@ -208,6 +211,16 @@ func _physics_process(_delta: float) -> void:
 		_apply_client_view()
 
 
+# --- The horn ---------------------------------------------------------------
+
+static func horn_bit(car: Car) -> int:
+	return HORN_BIT if car.is_honking() else 0
+
+
+static func hear_horn(car: Car, bits: int) -> void:
+	car.horn = (bits & HORN_BIT) != 0
+
+
 # --- Host -------------------------------------------------------------------
 
 func _send_snapshots() -> void:
@@ -251,6 +264,7 @@ func _common_state(with_damage: bool) -> PackedByteArray:
 		bits |= 8 if round_node.rig != null and round_node.rig.trailer.carries(cars[i]) else 0
 		bits |= 16 if round_node.is_done(i) else 0
 		bits |= 32 if CarLights.is_braking(cars[i]) else 0
+		bits |= horn_bit(cars[i])
 		common.put_u8(bits)
 		var place := order.find(i)
 		common.put_u8(place if place >= 0 else NO_PLACE)
@@ -386,7 +400,7 @@ func _host_receive_input(from_peer: int, data: PackedByteArray) -> void:
 		if reset:
 			_last_reset[i] = Time.get_ticks_msec()
 		inputs_received += 1
-		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear, (flags & 4) == 0, (flags >> 3) & 3, (flags & 32) != 0)
+		driver.receive(seq, throttle, brake, steer, (flags & 1) != 0, reset, gear, (flags & 4) == 0, (flags >> 3) & 3, (flags & 32) != 0, (flags & HORN_BIT) != 0)
 		return
 
 
@@ -401,6 +415,7 @@ func _send_input() -> void:
 	flags |= _uses << 3
 	if _use_back:
 		flags |= 32
+	flags |= horn_bit(round_node.player)
 	if _reset_pending > 0:
 		flags |= 2
 		_reset_pending -= 1
@@ -440,6 +455,7 @@ func _client_receive_snapshot(data: PackedByteArray) -> void:
 	for i in round_node.cars.size():
 		if i != me:  # its own pedals are right here
 			round_node.cars[i].remote_braking = (snap.bits[i] & 32) != 0
+			hear_horn(round_node.cars[i], snap.bits[i])
 	_hear_engine(snap.extras.slice((me + _first) * EXTRAS), round_node.player)
 	_unreconciled = snap
 

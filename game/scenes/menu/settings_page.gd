@@ -67,7 +67,7 @@ func _init() -> void:
 		Settings.render_scale = value
 		_apply())
 	for entry in [["Volume", &"master_volume"], ["Your engine", &"engine_volume"], ["Other engines", &"pack_volume"],
-			["Crashes and tyres", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
+			["Crashes, tyres and horns", &"effects_volume"], ["Crowd", &"crowd_volume"]]:
 		var volume := HSlider.new()
 		volume.max_value = 1.0
 		volume.step = 0.05

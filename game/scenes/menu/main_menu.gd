@@ -13,6 +13,8 @@
 extends Control
 
 const DISCOVERY_PORT := 27016
+## How long a horn sounds when it's picked.
+const HORN_SAMPLE_SECONDS := 1.4
 const DISCOVERY_MAGIC := "DEMOHILL1"
 const MAX_LAN_ENTRIES := 16
 
@@ -53,6 +55,9 @@ var _lobby: LobbyPanel
 var _settings_panel: SettingsPage
 var _career_page: CareerPage
 var _accessories: AccessoriesPage
+var _horn_option: OptionButton
+var _horn_sample: AudioStreamPlayer
+var _horn_timer: Timer
 var _job_option: OptionButton
 var _library: LibraryPage
 var _stage: MenuStage
@@ -513,6 +518,7 @@ func _build_garage(column: VBoxContainer) -> void:
 	list_cars(_style_option)
 	_style_option.item_selected.connect(func(_i):
 		_save_look()
+		list_horns()
 		_show_car_facts())
 	_labeled(page, "Body", _style_option)
 	_paint_button = ColorPickerButton.new()
@@ -525,6 +531,12 @@ func _build_garage(column: VBoxContainer) -> void:
 	list_jobs()
 	_job_option.item_selected.connect(func(_i): _save_look())
 	_labeled(page, "Paint job", _job_option)
+	_horn_option = OptionButton.new()
+	list_horns()
+	_horn_option.item_selected.connect(func(_i):
+		_save_look()
+		_try_horn())
+	_labeled(page, "Horn", _horn_option)
 	_number_spin = _labeled(page, "Number", _spin(0, 99, Net.local_look.number))
 	_number_spin.value_changed.connect(func(_v): _save_look())
 	_labeled(page, "Gearbox", ControlsPage.gearbox_option())
@@ -565,6 +577,7 @@ func mods_changed() -> void:
 	list_cars(_style_option)
 	_accessories.show_choices()
 	list_jobs()
+	list_horns()
 	_show_car_facts()
 	refresh_round_options()
 	if _stage != null:
@@ -584,6 +597,7 @@ func _keep_up_with_mods() -> void:
 		kept.append(AccessoryCatalog.find(AccessoryCatalog.recipe(number).id))
 	Net.local_look.accessories = AccessoryCatalog.clean(kept)
 	Net.local_look.job = PaintCatalog.find(PaintCatalog.recipe(Net.local_look.job).get("id", ""))
+	Net.local_look.horn = HornCatalog.find(HornCatalog.recipe(Net.local_look.horn).get("id", ""))
 	if not Game.layout in _tracks():
 		Game.layout = maxi(TrackCatalog.find(TrackCatalog.id_of(Game.layout)), 0)
 
@@ -605,9 +619,37 @@ func list_jobs() -> void:
 	_job_option.select(maxi(_job_option.get_item_index(Net.local_look.job + 1), 0))
 
 
+## The horns there are, after the one this car came with.
+func list_horns() -> void:
+	_horn_option.clear()
+	_horn_option.add_item("Its own (%s)" % HornCatalog.name_of(HornCatalog.default_for(Net.local_look.style)), 0)
+	for number in HornCatalog.choices():
+		_horn_option.add_item(HornCatalog.name_of(number), number + 1)
+		_horn_option.set_item_tooltip(_horn_option.item_count - 1, HornCatalog.recipe(number).about)
+	_horn_option.select(maxi(_horn_option.get_item_index(Net.local_look.horn + 1), 0))
+
+
+## Lets the player hear what they picked.
+func _try_horn() -> void:
+	if _horn_sample == null:
+		_horn_sample = AudioStreamPlayer.new()
+		_horn_sample.bus = CarHorn.BUS
+		add_child(_horn_sample)
+		_horn_timer = Timer.new()
+		_horn_timer.one_shot = true
+		_horn_timer.timeout.connect(_horn_sample.stop)
+		add_child(_horn_timer)
+	var number := HornCatalog.heard(Net.local_look.horn, Net.local_look.style)
+	_horn_sample.stream = HornCatalog.stream(number)
+	_horn_sample.volume_db = CarHorn.SAMPLE_DB + CarHorn.trim_of(number)
+	_horn_sample.play()
+	_horn_timer.start(HORN_SAMPLE_SECONDS)
+
+
 func pick_car(style: int) -> void:
 	Net.local_look.style = style
 	list_cars(_style_option)
+	list_horns()
 	_show_car_facts()
 	_save_look()
 
@@ -705,7 +747,7 @@ func _show_car_facts() -> void:
 func _save_look() -> void:
 	Net.local_name = Net.sanitize_name(_name_edit.text)
 	Net.local_look = {"paint": _paint_button.color, "style": _style_option.get_selected_id(), "number": int(_number_spin.value), "tires": Net.local_look.tires, "accessories": Net.local_look.accessories,
-		"job": _job_option.get_selected_id() - 1}
+		"job": _job_option.get_selected_id() - 1, "horn": _horn_option.get_selected_id() - 1}
 	if DisplayServer.get_name() != "headless":
 		Net.save_settings()
 	_refresh_stage()

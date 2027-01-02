@@ -1,0 +1,15 @@
+{
+	"name": "Air horn",
+	"about": "Off a cattle truck, tank and all.",
+	"file": "air_horn.wav",
+	"loop": [
+		0.4,
+		1.4
+	],
+	"release": 0.22,
+	"sag": 0.06,
+	"suits": [
+		"van",
+		"suv"
+	]
+}

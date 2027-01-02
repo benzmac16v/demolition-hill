@@ -456,6 +456,7 @@ func _set_controls_locked(locked: bool) -> void:
 		if locked:
 			# Handbrake only: holding the foot brake at a stop selects reverse.
 			body.set_driver_input(0.0, 0.0, 0.0, true)
+			body.set(&"horn", false)
 
 
 ## Everyone turns their key as the countdown begins, not quite together.
@@ -684,6 +685,7 @@ func _spawn_car(xform: Transform3D, spec: Dictionary) -> Car:
 	car.tires = clampi(int(spec.get("tires", 0)), 0, Tires.NAMES.size() - 1)
 	car.accessories = AccessoryCatalog.clean(spec.get("accessories"))
 	car.job = PaintCatalog.clean(spec.get("job"))
+	car.horn_sound = HornCatalog.clean(spec.get("horn"))
 	car.transform = xform.translated(Vector3.UP * (0.8 + maxf(CarCatalog.stands_higher(car.body_style), 0.0)))
 	if mode == Mode.CLIENT:
 		car.damage_enabled = false  # the host owns damage

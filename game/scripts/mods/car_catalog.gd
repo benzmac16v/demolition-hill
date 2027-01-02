@@ -133,6 +133,8 @@ static func pack(look: Dictionary) -> Dictionary:
 		out.accessories = AccessoryCatalog.pack(look.accessories)
 	if look.has("job"):
 		out.job = PaintCatalog.pack(look.job)
+	if look.has("horn"):
+		out.horn = HornCatalog.pack(look.horn)
 	return out
 
 
@@ -155,6 +157,8 @@ static func unpack(from: Dictionary) -> Dictionary:
 		out.accessories = AccessoryCatalog.unpack(from.accessories)
 	if from.has("job"):
 		out.job = PaintCatalog.unpack(from.job)
+	if from.has("horn"):
+		out.horn = HornCatalog.unpack(from.horn)
 	return out
 
 
