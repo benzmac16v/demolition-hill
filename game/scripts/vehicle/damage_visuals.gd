@@ -45,6 +45,9 @@ const BEND_SCALE := 0.6
 const FOLDED_AFTER := 0.3
 const FIT_SLACK := 0.05
 const STRIPS := 5
+## Furthest any point of a car may be drawn from its undamaged place, as a share
+## of the car's length: further than the deepest dent goes.
+const FURTHEST := 0.25
 ## Set on a mesh that debris on the track is using too.
 const LENT := &"lent"
 const MASK_FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
@@ -55,6 +58,7 @@ static var _worked_frame := -1
 
 var _car: DHVehicle
 var _meshes: Array[Dictionary] = []  # see _make_crushable
+var _reported := false
 var _next_mesh := 0  # round-robin start, so no mesh starves
 var _smoke: GPUParticles3D
 ## New hits since the last frame.
@@ -141,6 +145,9 @@ func set_base_paint(color: Color) -> void:
 
 
 func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, damage: float) -> void:
+	if not is_hit(local_point, local_normal, impulse, damage):
+		_report("a hit at %s along %s, impulse %s, damage %s" % [local_point, local_normal, impulse, damage])
+		return
 	# The contact normal points into this car; crush along it.
 	var push := local_normal.normalized() if local_normal.length_squared() > 0.01 else -local_point.normalized()
 	if damage <= 0.0:
@@ -169,6 +176,21 @@ func _on_impacted(local_point: Vector3, local_normal: Vector3, impulse: float, d
 	_fit_in = FOLDED_AFTER
 
 
+## Whether these can be a hit on a car at all: real numbers, somewhere on it and no
+## harder than things hit each other here.
+static func is_hit(point: Vector3, normal: Vector3, impulse: float, damage: float) -> bool:
+	return point.is_finite() and normal.is_finite() and is_finite(impulse) and is_finite(damage) \
+		and point.length() < 10.0 and normal.length() < 2.0 and impulse >= 0.0 and impulse < 1e7 and damage >= 0.0 and damage < 1000.0
+
+
+## One line in the log for a shape or hit that can't be, the first time for a car.
+func _report(what: String) -> void:
+	if _reported:
+		return
+	_reported = true
+	push_warning("Damage on %s (%s): turned down %s" % [_car.name, "following the host" if not _car.damage_enabled else "simulated here", what])
+
+
 ## Has every part follow the metal as the physics crushed it, so that cars touch
 ## where they look like touching. False if the body still has hits to show.
 func _fit() -> bool:
@@ -184,10 +206,13 @@ func _fit() -> bool:
 			var along := (strip * 2.0 / (STRIPS - 1) - 1.0) * 0.95 * (half.x if face < 2 else half.y)
 			dents.append(_car.get_dent(face, along))
 	var fit := DHCrush.fit_outline(body[0].current, body[0].original, body[0].to_car, dents, half, FIT_SLACK)
+	var depths := PackedFloat32Array()
+	for dent in dents:
+		depths.append(maxf(dent, 0.0) + FIT_SLACK)
 	for share in fit:
 		if absf(share - 1.0) > 0.05:
 			for entry in _meshes:
-				(entry.hits as Array).append({"fit": fit, "half": half})
+				(entry.hits as Array).append({"fit": fit, "depths": depths, "half": half})
 			_hit = true
 			break
 	return true
@@ -260,9 +285,9 @@ func _apply_next() -> bool:
 			if hit.has("fit"):
 				var beam: Dictionary = entry.beam
 				if beam.is_empty():
-					current = DHCrush.apply_fit(current, entry.original, entry.to_car, hit.fit, hit.half)
+					current = DHCrush.apply_fit(current, entry.original, entry.to_car, hit.fit, hit.depths, hit.half)
 				else:
-					var line := DHCrush.apply_fit(beam.line, beam.straight, entry.to_car, hit.fit, hit.half)
+					var line := DHCrush.apply_fit(beam.line, beam.straight, entry.to_car, hit.fit, hit.depths, hit.half)
 					current = BumperBeam.moved(current, beam.line, line)
 					beam.line = line
 				bent = true
@@ -301,6 +326,11 @@ func _apply_next() -> bool:
 		if moved:
 			if bent:
 				current = NumberPlate.stiffen(current, entry.original, entry.plate)
+				# Whatever went wrong above, no part may fan out across the track.
+				var held := DHCrush.hold_near(current, entry.original, FURTHEST * 2.0 * half_length)
+				if not held.is_empty():
+					current = held
+					_report("the shape of %s" % entry.instance.name)
 			entry.current = current
 			entry.colors = colors
 			entry.wear = wear

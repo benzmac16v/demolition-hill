@@ -511,8 +511,11 @@ and the same physics as a player.
 - **What you see** is drawn at first touch by a rule of thumb (`DHCrush.crush`,
   or `DHCrush.fold` for the modelled cars: long, rounded folds that never part),
   then fitted to the metal's real dents 0.3 s later (`DHCrush.fit_outline`), so
-  cars touch where they look like touching, within 5 cm. An online client only
-  knows how damaged each side is, so its dents are approximate.
+  cars touch where they look like touching, within 5 cm. The fit deepens metal
+  drawn too shallow up to the real dent and no further, however often it runs.
+  No point is ever drawn further than a quarter of the car's length from its
+  undamaged place; the log says so if one had to be held back. An online client
+  only knows how damaged each side is, so its dents are approximate.
 - **Input:** a crash is reported at first touch, sized by the momentum it is
   about to stop, so sound and damage don't wait for the metal to fold. More
   is reported later if it turns out harder. Rigid contacts (roof, core) are

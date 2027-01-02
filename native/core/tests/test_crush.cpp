@@ -58,6 +58,12 @@ CrushHit door_hit(double depth) {
     return hit;
 }
 
+// How deep a fit may draw metal dented like this, with the game's slack.
+dh::damage::OutlineFit depths_of(dh::damage::OutlineFit dents) {
+    for (double& dent : dents) dent += 0.05;
+    return dents;
+}
+
 }  // namespace
 
 TEST_SUITE("Crush") {
@@ -419,7 +425,7 @@ TEST_SUITE("Crush") {
         for (std::size_t i = 0; i < 5; ++i) dents[i] = 0.15;
 
         const auto fit = dh::damage::fit_outline(v.data(), original.data(), v.size(), dents, 2.7, 1.0, 0.05);
-        dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, 2.7, 1.0);
+        dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, depths_of(dents), 2.7, 1.0);
 
         float furthest = 0.0f;
         for (const auto& p : v) furthest = std::min(furthest, p.z);
@@ -436,9 +442,71 @@ TEST_SUITE("Crush") {
         dents.fill(0.3);
 
         const auto fit = dh::damage::fit_outline(v.data(), original.data(), v.size(), dents, 2.7, 1.0, 0.05);
-        dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, 2.7, 1.0);
+        dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, depths_of(dents), 2.7, 1.0);
 
         for (const double share : fit) CHECK(share == doctest::Approx(1.0));
         CHECK(v[0].x == original[0].x);
+    }
+
+    TEST_CASE("a side whose edge stays out isn't pushed deeper by every fit") {
+        // Arrange: a door drawn 0.2 m in, with one outer point that only gave 0.03
+        // and so says every time that the whole strip is drawn too shallow.
+        std::vector<Float3> original{{-1.0f, 0.0f, 0.0f}, {-0.95f, 0.1f, 0.0f}, {-0.95f, 0.2f, 0.1f}};
+        auto v = original;
+        v[0].x += 0.03f;
+        v[1].x += 0.2f;
+        v[2].x += 0.2f;
+        dh::damage::OutlineFit dents{};
+        for (std::size_t i = 10; i < 15; ++i) dents[i] = 0.3;
+
+        // Act
+        for (int again = 0; again < 40; ++again) {
+            v[0] = {-0.97f, 0.0f, 0.0f};
+            const auto fit = dh::damage::fit_outline(v.data(), original.data(), v.size(), dents, 2.7, 1.0, 0.05);
+            REQUIRE(fit[12] > 1.5);
+            dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, depths_of(dents), 2.7, 1.0);
+        }
+
+        // Assert: as deep as the metal and the slack, no deeper.
+        CHECK(v[1].x - original[1].x > 0.3f);
+        CHECK(v[1].x - original[1].x < 0.3501f);
+        CHECK(v[2].x - original[2].x < 0.3501f);
+    }
+
+    TEST_CASE("a nose bulging forward isn't pulled further out by a fit") {
+        // Arrange
+        std::vector<Float3> original{{0.0f, 0.0f, -2.5f}};
+        auto v = original;
+        v[0].z -= 0.1f;
+        dh::damage::OutlineFit fit, dents{};
+        fit.fill(1.6);
+        dents.fill(0.5);
+
+        // Act
+        dh::damage::apply_fit(v.data(), original.data(), v.size(), fit, depths_of(dents), 2.7, 1.0);
+
+        // Assert
+        CHECK(v[0].z == doctest::Approx(-2.6));
+    }
+
+    TEST_CASE("hold_near brings back strays and broken numbers and leaves the rest") {
+        // Arrange
+        const std::vector<Float3> original(5, Float3{1.0f, 0.0f, 2.0f});
+        auto v = original;
+        v[1].x += 0.5f;
+        v[2].x += 900.0f;
+        v[3].y = std::nanf("");
+        v[4].z = INFINITY;
+
+        // Act
+        const auto strays = dh::damage::hold_near(v.data(), original.data(), v.size(), 1.3);
+
+        // Assert
+        CHECK(strays == 3);
+        CHECK(v[1].x == doctest::Approx(1.5));
+        CHECK(v[2].x == doctest::Approx(2.3).epsilon(0.01));
+        CHECK(v[3].y == 0.0f);
+        CHECK(v[4].z == 2.0f);
+        CHECK(dh::damage::hold_near(v.data(), original.data(), v.size(), 1.3) == 0);
     }
 }

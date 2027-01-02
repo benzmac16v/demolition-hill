@@ -64,9 +64,16 @@ OutlineFit fit_outline(const Float3* vertices, const Float3* original, std::size
                        double half_length, double half_width, double slack);
 
 // Scales the displacements of any part of the car by that. The middle of the car
-// belongs to its sides, the ends to the nose and tail.
-void apply_fit(Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& fit, double half_length,
-               double half_width);
+// belongs to its sides, the ends to the nose and tail. `depths` is how far in
+// each strip may be drawn (its dent and the slack): metal drawn too shallow is
+// deepened up to there, however often it is fitted.
+void apply_fit(Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& fit,
+               const OutlineFit& depths, double half_length, double half_width);
+
+// The last word on a car's shape: puts any vertex further than `most` metres
+// from its undamaged place back at that distance, and one that isn't a number
+// back in its place. Returns how many there were; there should be none.
+std::size_t hold_near(Float3* vertices, const Float3* original, std::size_t count, double most);
 
 // Weight in [0, 1] of how hard the hit pressed at `position` (1 at the
 // contact, 0 outside its reach). Used to break lamps and similar effects.

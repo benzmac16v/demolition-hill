@@ -135,12 +135,13 @@ PackedFloat32Array DHCrush::fit_outline(const PackedVector3Array& current, const
 }
 
 PackedVector3Array DHCrush::apply_fit(const PackedVector3Array& current, const PackedVector3Array& original,
-                                      const Transform3D& to_car, const PackedFloat32Array& fit, const Vector2& half) {
-    ERR_FAIL_COND_V(!usable(current, original, fit, half), current);
+                                      const Transform3D& to_car, const PackedFloat32Array& fit,
+                                      const PackedFloat32Array& depths, const Vector2& half) {
+    ERR_FAIL_COND_V(!usable(current, original, fit, half) || depths.size() != fit.size(), current);
     auto now = in_car(current, to_car);
     const auto before = in_car(original, to_car);
-    damage::apply_fit(now.data(), before.data(), now.size(), strips_of(fit), static_cast<double>(half.y),
-                      static_cast<double>(half.x));
+    damage::apply_fit(now.data(), before.data(), now.size(), strips_of(fit), strips_of(depths),
+                      static_cast<double>(half.y), static_cast<double>(half.x));
     const Transform3D back = to_car.affine_inverse();
     PackedVector3Array out = current;
     Vector3* v = out.ptrw();
@@ -148,6 +149,15 @@ PackedVector3Array DHCrush::apply_fit(const PackedVector3Array& current, const P
         v[i] = back.xform(Vector3(now[i].x, now[i].y, now[i].z));
     }
     return out;
+}
+
+PackedVector3Array DHCrush::hold_near(const PackedVector3Array& current, const PackedVector3Array& original, double most) {
+    ERR_FAIL_COND_V(current.size() != original.size(), original);
+    PackedVector3Array out = current;
+    const std::size_t strays =
+        damage::hold_near(reinterpret_cast<damage::Float3*>(out.ptrw()),
+                          reinterpret_cast<const damage::Float3*>(original.ptr()), static_cast<std::size_t>(out.size()), most);
+    return strays > 0 ? out : PackedVector3Array();
 }
 
 PackedVector3Array DHCrush::normals(const PackedVector3Array& vertices, const PackedInt32Array& indices) {
@@ -258,8 +268,9 @@ void DHCrush::_bind_methods() {
     ClassDB::bind_static_method("DHCrush", D_METHOD("give", "before", "crushed", "weights"), &DHCrush::give);
     ClassDB::bind_static_method(
         "DHCrush", D_METHOD("fit_outline", "current", "original", "to_car", "dents", "half", "slack"), &DHCrush::fit_outline);
-    ClassDB::bind_static_method("DHCrush", D_METHOD("apply_fit", "current", "original", "to_car", "fit", "half"),
+    ClassDB::bind_static_method("DHCrush", D_METHOD("apply_fit", "current", "original", "to_car", "fit", "depths", "half"),
                                 &DHCrush::apply_fit);
+    ClassDB::bind_static_method("DHCrush", D_METHOD("hold_near", "current", "original", "most"), &DHCrush::hold_near);
     ClassDB::bind_static_method("DHCrush", D_METHOD("normals", "vertices", "indices"), &DHCrush::normals);
     ClassDB::bind_static_method("DHCrush",
                                 D_METHOD("scrape", "wear", "vertices", "normals", "point", "direction", "length",

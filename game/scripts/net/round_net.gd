@@ -70,6 +70,7 @@ var _present := 0.0              # host tick the local car (and the view) is at
 var _ease_pos := PackedVector3Array()  # per body: shown minus predicted
 var _ease_rot: Array[Quaternion] = []
 var _heard_ms := 0.0
+var _bad_hit_told := false      # one line in the log is enough
 var _unreconciled := {}          # snapshot the local car hasn't been checked against
 var _input_seq := 0
 var _sent := {}                  # input seq -> when it left, for the round trip
@@ -741,6 +742,9 @@ func _client_receive_event(data: PackedByteArray) -> void:
 	var normal := Vector3(buf.get_float(), buf.get_float(), buf.get_float())
 	var impulse := buf.get_float()
 	var damage := buf.get_float()
-	if not (is_finite(impulse) and is_finite(damage) and point.is_finite() and normal.is_finite()):
+	if not DamageVisuals.is_hit(point, normal, impulse, damage):
+		if not _bad_hit_told:
+			_bad_hit_told = true
+			push_warning("Host sent an impossible hit for car %d: at %s along %s, impulse %s, damage %s" % [car_id, point, normal, impulse, damage])
 		return
 	round_node.cars[car_id].impacted.emit(point.limit_length(5.0), normal, impulse, damage)
