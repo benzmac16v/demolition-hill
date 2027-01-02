@@ -51,11 +51,13 @@ mkdir -p dist
 for target in linux windows; do
     cp -f "$WORK/src/dist/demo-hill-$VERSION-$target.zip" dist/
 done
-# The updater of versions up to 0.8.0-beta.9 turns down anything bigger, which
-# would leave their players stuck.
+# The updater of every version since 0.8.0-beta.10 takes downloads up to this
+# size (its HTTP client counts in 32 bits), and GitHub takes files up to 2 GiB.
+# Players still on 0.8.0-beta.9 or older stop at 1 GiB and have to download
+# a bigger version by hand, once.
 for zip in "dist/demo-hill-$VERSION-"{linux,windows}.zip; do
-    if (( $(stat -c %s "$zip") > 1 << 30 )); then
-        echo "$zip is over 1 GiB: players couldn't update to it" >&2; exit 1
+    if (( $(stat -c %s "$zip") > 2000000000 )); then
+        echo "$zip is over 2 GB: players couldn't update to it" >&2; exit 1
     fi
 done
 if [[ ${BUILD_ONLY:-} == 1 ]]; then
