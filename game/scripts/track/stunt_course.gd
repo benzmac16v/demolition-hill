@@ -57,7 +57,8 @@ static func build(track: RaceTrack) -> StuntCourse:
 	var course := StuntCourse.new()
 	course.name = "StuntCourse"
 	track.add_child(course)
-	var clay := SurfaceMaterials.pbr("ground037", 0.0, 0.45, Color(0.44, 0.33, 0.27))
+	var clay := SurfaceMaterials.pbr("ground037", 0.0, 0.45, Color(0.36, 0.31, 0.29))
+	clay.metallic_specular = 0.2  # dry, not wet
 	if track.paving == RaceTrack.Paving.SNOW:
 		clay = SurfaceMaterials.fresh_snow()
 	for lane in 2:

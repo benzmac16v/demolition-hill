@@ -88,6 +88,7 @@ func test_freestyle_round_has_trucks_round_the_edge_and_junk_in_the_middle() -> 
 	for i in round_node.cars.size():
 		var car: Car = round_node.cars[i]
 		assert_true(CarCatalog.is_monster(car.body_style) == (i < 4), "car %d is a %s" % [i, CarCatalog.id_of(car.body_style)])
+		assert_true((car.get_node(^"Details/Cab") as CabInterior).driver.visible == (i < 4), "car %d has somebody in it: %s" % [i, i >= 4])
 		assert_true(car.is_alive() == (i < 4), "car %d runs: %s" % [i, car.is_alive()])
 	round_node.free()
 

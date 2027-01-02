@@ -798,6 +798,9 @@ func _spawn_junk(id: int, spec: Dictionary) -> void:
 	var car := _spawn_car(place, spec)
 	car.name = "Junk%d" % id
 	(car.get_node(^"DamageVisuals") as DamageVisuals).cold = true
+	var cab := car.get_node_or_null(^"Details/Cab") as CabInterior
+	if cab != null and cab.driver != null:
+		cab.driver.visible = false  # nobody's in it
 	var state := car.get_damage_state()
 	state[Car.Zone.ENGINE] = 0
 	state[Car.Zone.RADIATOR] = 0
