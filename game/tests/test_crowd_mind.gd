@@ -198,6 +198,30 @@ func test_react_spreads_and_dies_down_and_not_everyone_joins() -> void:
 	assert_true(most > 12 and busy < 6, "%d at the height of it, %d half a minute on" % [most, busy])
 
 
+func test_react_wreck_rouses_those_who_just_cheered_at_a_knock_and_a_knock_does_not() -> void:
+	# Arrange
+	var roused := {}
+
+	for strength: float in [0.5, 1.0]:
+		var mind := _mind_of(200)
+		mind.react(0.5, Vector3(60.0, 0.0, -6.0), 1.0)
+		for tick in 120:
+			mind.step(1.0 + tick * TICK)
+		var busy := mind.people.filter(func(one: CrowdMind.Someone) -> bool: return one.calm_until > 3.0)
+		var until := busy.map(func(one: CrowdMind.Someone) -> float: return one.calm_until)
+
+		# Act
+		mind.react(strength, Vector3(60.0, 0.0, -6.0), 3.0)
+		for tick in 30:
+			mind.step(3.0 + tick * TICK)
+		roused[strength] = range(busy.size()).filter(func(i: int) -> bool: return busy[i].calm_until != until[i]).size()
+		assert_true(busy.size() > 20, "only %d cheered at the knock" % busy.size())
+
+	# Assert
+	assert_true(roused[0.5] == 0, "%d got up twice for the same kind of knock" % roused[0.5])
+	assert_true(roused[1.0] > 10, "only %d had eyes for the wreck" % roused[1.0])
+
+
 func test_step_calm_crowd_is_mostly_still_and_out_of_step() -> void:
 	# Arrange
 	var mind := _mind_of(200)

@@ -41,6 +41,8 @@ const SPREADS := 45.0
 const SEES := [0.1, 1.1]
 ## Nobody is this easily roused again for so many seconds.
 const HAS_SEEN := [4.0, 11.0]
+## Unless this is so many times as big.
+const WORSE := 1.35
 ## Rows of the texture; row 0 is for those who have no mind, who just stand.
 const ROOM := 2048
 
@@ -77,6 +79,8 @@ class Someone:
 	var now: Step
 	var next: Step
 	var later: Array[Step] = []
+	## How big the last thing was that roused them.
+	var stirred := 0.0
 	var calm_until := 0.0
 
 
@@ -181,7 +185,8 @@ func _spread(time: float) -> void:
 		# The far end of the stand is less taken with it.
 		var away: float = one.at.distance_to(news[1])
 		var moved: float = news[0] * lerpf(1.0, 0.55, smoothstep(15.0, 60.0, away))
-		if time < one.calm_until or _rng.randf() > moved * lerpf(0.35, 1.15, one.keen):
+		# Someone who has just cheered at a knock still gets up for a wreck.
+		if (time < one.calm_until and moved < one.stirred * WORSE) or _rng.randf() > moved * lerpf(0.35, 1.15, one.keen):
 			continue
 		_rouse(one, moved, news[2] + away / SPREADS + lerpf(SEES[0], SEES[1], _rng.randf() * _rng.randf()), time)
 	news[3] = heard + HEAR_AT_ONCE
@@ -213,6 +218,7 @@ func _rouse(one: Someone, strength: float, when: float, time: float) -> void:
 	var back := _way(one.stands) if _rng.randf() < 0.3 else one.usual
 	_go(one, to, back)
 	one.later.append(_loop(one, back, _stays()))
+	one.stirred = strength
 	one.calm_until = from.end() + lerpf(HAS_SEEN[0], HAS_SEEN[1], _rng.randf())
 	for step_: Step in one.later.slice(0, -1):
 		one.calm_until += step_.seconds
