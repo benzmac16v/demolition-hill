@@ -275,10 +275,13 @@ static func _build_buses() -> void:
 	for bus_name: StringName in [&"Impacts", &"Effects", &"Mechanical", &"Engines", &"Pack", &"Crowd"]:
 		if AudioServer.get_bus_index(bus_name) >= 0:
 			continue
-		AudioServer.add_bus()
-		var index := AudioServer.bus_count - 1
+		# Not add_bus() or set_bus_send(): those change the list without stopping
+		# the audio thread, which is mixing already and now and then reads a bus
+		# that isn't there yet (#105). This one waits for it, and sends the new
+		# bus to Master by itself.
+		var index := AudioServer.bus_count
+		AudioServer.bus_count = index + 1
 		AudioServer.set_bus_name(index, bus_name)
-		AudioServer.set_bus_send(index, &"Master")
 		if bus_name == &"Pack":
 			# Other cars lose their rasp, which is what piles up into a buzz,
 			# and leave the lowest octave to the followed car.
