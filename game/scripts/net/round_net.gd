@@ -209,6 +209,26 @@ func _physics_process(_delta: float) -> void:
 
 func _send_snapshots() -> void:
 	_snapshot_count += 1
+	var common := _common_state(_snapshot_count % DAMAGE_EVERY == 0)
+	for peer in _round_peers():
+		Net.send_packet(peer, Net.Kind.SNAPSHOT, _snapshot_for(peer, common))
+
+
+## A snapshot's start, which is each client's own, and the rest.
+func _snapshot_for(peer: int, common: PackedByteArray) -> PackedByteArray:
+	var header := StreamPeerBuffer.new()
+	header.put_u8(VERSION)
+	header.put_u8(round_node.round_id)
+	header.put_u32(tick)
+	header.put_u16(_last_seq_for(peer) & 0xFFFF)
+	var packet := header.data_array
+	packet.append_array(common)
+	return packet
+
+
+## What every client is told alike: the round, each car's health now and then,
+## and where everything is.
+func _common_state(with_damage: bool) -> PackedByteArray:
 	var bodies := _encode_bodies()
 	var cars: Array = round_node.cars
 	var common := StreamPeerBuffer.new()
@@ -231,23 +251,12 @@ func _send_snapshots() -> void:
 		common.put_u8(bits)
 		var place := order.find(i)
 		common.put_u8(place if place >= 0 else NO_PLACE)
-	var with_damage := _snapshot_count % DAMAGE_EVERY == 0
 	common.put_u8(1 if with_damage else 0)
 	if with_damage:
 		for car in cars:
 			common.put_data(car.get_damage_state())
 	common.put_data(bodies)
-	var tail := common.data_array
-
-	for peer in _round_peers():
-		var header := StreamPeerBuffer.new()
-		header.put_u8(VERSION)
-		header.put_u8(round_node.round_id)
-		header.put_u32(tick)
-		header.put_u16(_last_seq_for(peer) & 0xFFFF)
-		var packet := header.data_array
-		packet.append_array(tail)
-		Net.send_packet(peer, Net.Kind.SNAPSHOT, packet)
+	return common.data_array
 
 
 func _send_ruts() -> void:

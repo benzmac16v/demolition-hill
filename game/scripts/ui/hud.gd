@@ -61,6 +61,16 @@ func _ready() -> void:
 	add_child(_damage_panel)
 
 
+## Whether there's damage to show: worked out here, or told by the host.
+static func shows_damage(vehicle: DHVehicle) -> bool:
+	return vehicle.damage_enabled or (vehicle is Car and (vehicle as Car).show_damage)
+
+
+## What the bars say, in DAMAGE_ROWS' order; empty when there are none to see.
+func health_shown() -> Array:
+	return _damage_bars.map(func(bar): return roundi(bar.value)) if _damage_panel.is_visible_in_tree() else []
+
+
 func set_laps(laps: int) -> void:
 	_laps = laps
 	_lap_label.visible = laps >= 0
@@ -93,7 +103,7 @@ func _process(_delta: float) -> void:
 		_lap_label.text = "Lap %d / %d" % [clampi(_lap.get_completed_laps() + 1, 1, _laps), _laps]
 	else:
 		_lap_label.text = "Lap %d  (%d%%)" % [maxi(_lap.get_completed_laps(), 0) + 1, roundi(fposmod(_lap.get_total(), 1.0) * 100.0)]
-	_damage_panel.visible = car.damage_enabled
+	_damage_panel.visible = shows_damage(car)
 	for i in _damage_bars.size():
 		var health := car.get_zone_health(DAMAGE_ROWS[i][1])
 		_damage_bars[i].value = health

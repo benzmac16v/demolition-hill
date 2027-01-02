@@ -75,6 +75,10 @@ checks = {
     "host got >= 3000 inputs": host["inputs"] >= 3000,
     "both play the same event": host["contest"] == client["contest"],
     "other cars shown within 0.5 m": client["view_error_m"] <= 0.5,
+    "client sees its car's health": len(client["health_shown"]) == 6,
+    # The host reports a few seconds later, and nobody gets repaired.
+    "and no worse than the host has it": all(
+        theirs >= ours - 1 for theirs, ours in zip(client["health"][client["player_id"]], host["health"][client["player_id"]])),
     f"mean prediction error <= {max_error} m": client["mean_correction_m"] <= max_error,
 }
 if host["contest"] == "King of the hill":
