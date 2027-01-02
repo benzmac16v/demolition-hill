@@ -112,6 +112,14 @@ static func is_steam_deck() -> bool:
 	return os_release.contains("ID=steamos")
 
 
+## The preset for a first launch. Macs share their memory with the graphics, and
+## most have no fan to speak of: the photorealistic look is for the player to try.
+static func first_quality(os_name: String, steam_deck: bool) -> Quality:
+	if steam_deck:
+		return Quality.DECK
+	return Quality.MEDIUM if os_name == "macOS" else Quality.HIGH
+
+
 ## Sets quality and the values that come with it (scale, fps cap).
 func set_quality(value: Quality) -> void:
 	quality = value
@@ -448,7 +456,7 @@ static func saved_scale(preset: Quality, saved: float) -> float:
 func _load() -> void:
 	var config := ConfigFile.new()
 	if config.load(PATH) != OK or not config.has_section("graphics"):
-		set_quality(Quality.DECK if is_steam_deck() else Quality.HIGH)
+		set_quality(first_quality(OS.get_name(), is_steam_deck()))
 		fullscreen = is_steam_deck()
 		return
 	var q = config.get_value("graphics", "quality", Quality.HIGH)
