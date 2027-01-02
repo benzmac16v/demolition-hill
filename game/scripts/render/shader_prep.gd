@@ -267,7 +267,7 @@ static func _like_a_round() -> Environment:
 static func signature() -> String:
 	return "|".join([ProjectSettings.get_setting("application/config/version", "0"), Engine.get_version_info().hash,
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(), RenderingServer.get_current_rendering_driver_name(),
-		Settings.quality, Settings.motion_blurred(), Settings.ray_traced(), Settings.hdr])
+		Settings.quality, Settings.motion_blurred(), Settings.ray_traced(), Settings.hdr_this_run()])
 
 
 ## Effects that do nothing but ask for the same: with motion blur on, every
