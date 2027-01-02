@@ -255,6 +255,38 @@ func test_loading_news_is_checked_and_never_counts_as_ready() -> void:
 	round_node.free()
 
 
+func _hit_packet(point: Vector3, normal: Vector3, impulse: float, damage: float) -> PackedByteArray:
+	var data := StreamPeerBuffer.new()
+	data.data_array = PackedByteArray([ROUND_NET.EVENT_IMPACT, 5, 0])
+	data.seek(3)
+	for value: float in [point.x, point.y, point.z, normal.x, normal.y, normal.z, impulse, damage]:
+		data.put_float(value)
+	return data.data_array
+
+
+func test_hit_from_the_host_is_passed_on_only_if_a_car_can_take_one_like_it() -> void:
+	# Arrange
+	var car: DHVehicle = SEDAN.instantiate()
+	spawn(car)
+	var net: Node = ROUND_NET.new()
+	var round_node := FakeRound.new([car], 5)
+	net.round_node = round_node
+	var felt: Array = []
+	car.impacted.connect(func(point: Vector3, _normal: Vector3, _impulse: float, damage: float) -> void: felt.append([point, damage]))
+	var nose := Vector3(0.0, 0.0, -2.7)
+
+	# Act
+	net._client_receive_event(_hit_packet(nose, Vector3.BACK, 9000.0, 20.0))
+	for bad: Array in [[nose * 1e6, Vector3.BACK, 9000.0, 20.0], [Vector3(NAN, 0.0, 0.0), Vector3.BACK, 9000.0, 20.0],
+		[nose, Vector3.BACK * 1e20, 9000.0, 20.0], [nose, Vector3.BACK, INF, 20.0], [nose, Vector3.BACK, 9000.0, 1e9], [nose, Vector3.BACK, -5.0, 20.0]]:
+		net._client_receive_event(_hit_packet(bad[0], bad[1], bad[2], bad[3]))
+
+	# Assert
+	assert_true(felt.size() == 1 and felt[0][0].is_equal_approx(nose) and felt[0][1] == 20.0, "the car felt %s" % [felt])
+	net.free()
+	round_node.free()
+
+
 func test_duplicate_names_are_numbered() -> void:
 	# Arrange
 	var session: Node = NET_SESSION.new()
@@ -271,6 +303,7 @@ func test_duplicate_names_are_numbered() -> void:
 class FakeRound:
 	extends Node
 	var cars: Array
+	var arcade: Node
 	var round_id: int
 
 	func _init(cars_: Array, id: int) -> void:

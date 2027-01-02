@@ -7,9 +7,9 @@ const SEDAN := preload("res://scenes/vehicles/sedan.tscn")
 const FRONT_HIT_POINT := Vector3(0.0, -0.05, -2.72)
 
 
-func _damaged_car() -> Car:
+func _damaged_car(style := CarBodyBuilder.Style.SEDAN) -> Car:
 	var car: Car = SEDAN.instantiate()
-	car.body_style = CarBodyBuilder.Style.SEDAN
+	car.body_style = style
 	car.number = 5
 	car.audio_enabled = false
 	car.show_damage = true
@@ -316,3 +316,98 @@ func test_engine_smoke_thins_out_round_the_camera() -> void:
 	for plume: GPUParticles3D in plumes:
 		var look := (plume.draw_pass_1 as QuadMesh).material as BaseMaterial3D
 		assert_true(look.distance_fade_mode != BaseMaterial3D.DISTANCE_FADE_DISABLED and look.distance_fade_max_distance > 4.0, "smoke hides the track from the driver")
+
+
+## Everything that reshapes a car in an online arcade race, in an order that only
+## depends on `order`: hits of all sizes from every side, the host's word on the
+## damage, patching up and the tow truck.
+func _wreck_at_random(car: Car, order: int, hits: int) -> void:
+	var visuals: DamageVisuals = car.get_node("DamageVisuals")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = order
+	for n in hits:
+		var along := rng.randf_range(-0.9, 0.9)
+		var end := rng.randf() < 0.5
+		var out := (Vector3.FORWARD if end else Vector3.LEFT) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var point := Vector3(along, 0.0, out.z * 2.7) if end else Vector3(out.x * 0.98, 0.0, along * 2.7)
+		var push := (-out + Vector3(rng.randf_range(-0.4, 0.4), 0.0, rng.randf_range(-0.4, 0.4))).normalized()
+		var impulse := rng.randf_range(3000.0, 15000.0) if rng.randf() < 0.9 else 90000.0
+		car.impacted.emit(point, push, impulse, maxf(car.apply_impact(point, impulse), 1.0))
+		while visuals._apply_next():
+			pass
+		var state := car.get_damage_state()
+		var least := 35 if not car.is_alive() else 0
+		for zone in state.size():
+			state[zone] = clampi(state[zone] + (30 if n % 9 == 8 else 0), least, 100)
+		car.set_damage_state(state)
+		visuals._fit()
+		while visuals._apply_next():
+			pass
+
+
+func test_wrecked_car_hit_again_and_again_keeps_every_point_near_its_place() -> void:
+	# Regression (#166): the fit to the metal deepened the same dents by up to 1.6
+	# times after every hit, and a wreck threw its bodywork across the track.
+	for photoreal: bool in [true, false]:
+		for style: int in [CarBodyBuilder.Style.SEDAN, CarBodyBuilder.Style.MUSCLE, CarBodyBuilder.Style.VAN]:
+			# Arrange
+			PhotorealCar.forced = photoreal
+			var car := _damaged_car(style)
+			PhotorealCar.forced = false
+			var visuals: DamageVisuals = car.get_node("DamageVisuals")
+
+			# Act
+			_wreck_at_random(car, 1 + style, 60)
+
+			# Assert: and the last resort had nothing to do.
+			var title := "%s%s" % [CarBodyBuilder.style_name(style), ", modelled" if photoreal else ""]
+			assert_true(not visuals._reported, "%s: only the last resort held it together" % title)
+			for entry in visuals._meshes:
+				assert_true(DHCrush.hold_near(entry.current, entry.original, 1.2).is_empty(), "%s: %s is out of shape" % [title, entry.instance.name])
+				var box := (entry.instance as MeshInstance3D).mesh.get_aabb()
+				assert_true(box.is_finite() and box.size.length() < 8.0, "%s: %s is %s across" % [title, entry.instance.name, box.size])
+			car.free()
+
+
+func test_impossible_hits_leave_the_car_as_it_was() -> void:
+	# Arrange
+	var car := _damaged_car()
+	var visuals: DamageVisuals = car.get_node("DamageVisuals")
+	var before := _vertices(car, "Body")
+
+	# Act
+	for hit: Array in [
+		[Vector3(NAN, 0.0, 0.0), Vector3.BACK, 9000.0, 20.0],
+		[FRONT_HIT_POINT, Vector3(0.0, INF, 0.0), 9000.0, 20.0],
+		[FRONT_HIT_POINT, Vector3.BACK, NAN, 20.0],
+		[FRONT_HIT_POINT, Vector3.BACK, 9000.0, INF],
+		[FRONT_HIT_POINT * 1000.0, Vector3.BACK, 9000.0, 20.0],
+		[FRONT_HIT_POINT, Vector3.BACK, 9000.0, 1e30]]:
+		visuals._on_impacted(hit[0], hit[1], hit[2], hit[3])
+	while visuals._apply_next():
+		pass
+
+	# Assert
+	assert_true(_vertices(car, "Body") == before, "an impossible hit dented it")
+	assert_true(visuals._reported, "nothing in the log says so")
+
+
+func test_shape_gone_wrong_is_brought_back_before_it_is_drawn() -> void:
+	# Arrange: as if something had thrown two points off the body.
+	var car := _damaged_car()
+	var visuals: DamageVisuals = car.get_node("DamageVisuals")
+	var body: Dictionary = visuals._meshes[0]
+	var thrown: PackedVector3Array = body.current
+	thrown[0] += Vector3(500.0, 0.0, 0.0)
+	thrown[1] = Vector3(NAN, 0.0, 0.0)
+	body.current = thrown
+
+	# Act
+	car.impacted.emit(Vector3(0.0, 0.0, 2.7), Vector3.FORWARD, 9000.0, 20.0)
+	while visuals._apply_next():
+		pass
+
+	# Assert
+	var box := (car.get_node("Body") as MeshInstance3D).mesh.get_aabb()
+	assert_true(box.is_finite() and box.size.length() < 8.0, "the body is %s across" % box.size)
+	assert_true(visuals._reported, "nothing in the log says so")

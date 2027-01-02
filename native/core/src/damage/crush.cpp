@@ -247,6 +247,20 @@ double fit_at(const OutlineFit& fit, std::size_t face, double strip) {
 constexpr double kLeastDrawn = 0.02;  // m; less than this isn't worth fitting
 constexpr double kMostGrown = 1.6;    // times a dent that's drawn too shallow is deepened
 
+// A displacement along one axis times its strip's share. Only metal pushed in is
+// deepened, and only as deep as the strip goes: a strip's outermost point can stay
+// too shallow fit after fit, and the rest would grow by the same factor each time.
+double fitted(double moved, double undamaged, double share, double depth) {
+    if (share <= 1.0) {
+        return moved * share;
+    }
+    if (moved * undamaged >= 0.0) {
+        return moved;
+    }
+    const double far = std::fabs(moved);
+    return std::copysign(std::max(far, std::min(far * share, depth)), moved);
+}
+
 }  // namespace
 
 OutlineFit fit_outline(const Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& dents,
@@ -279,8 +293,8 @@ OutlineFit fit_outline(const Float3* vertices, const Float3* original, std::size
     return fit;
 }
 
-void apply_fit(Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& fit, double half_length,
-               double half_width) {
+void apply_fit(Float3* vertices, const Float3* original, std::size_t count, const OutlineFit& fit,
+               const OutlineFit& depths, double half_length, double half_width) {
     for (std::size_t i = 0; i < count; ++i) {
         const V o = to_v(original[i]);
         V moved = to_v(vertices[i]) - o;
@@ -290,14 +304,32 @@ void apply_fit(Float3* vertices, const Float3* original, std::size_t count, cons
         const double t = std::clamp((std::fabs(o.z) / half_length - 0.3) / 0.4, 0.0, 1.0);
         const double ends = t * t * (3.0 - 2.0 * t);
         const double sides = std::clamp(std::fabs(o.x) / half_width, 0.0, 1.0);
-        const double end = 1.0 + (fit_at(fit, o.z < 0.0 ? 0 : 1, strip_at(o.x, half_width)) - 1.0) * ends;
-        const double side = 1.0 + (fit_at(fit, o.x < 0.0 ? 2 : 3, strip_at(o.z, half_length)) - 1.0) * sides;
-        moved.z *= end;
+        const std::size_t end_face = o.z < 0.0 ? 0 : 1, side_face = o.x < 0.0 ? 2 : 3;
+        const double across = strip_at(o.x, half_width), along = strip_at(o.z, half_length);
+        const double end = 1.0 + (fit_at(fit, end_face, across) - 1.0) * ends;
+        const double side = 1.0 + (fit_at(fit, side_face, along) - 1.0) * sides;
+        moved.z = fitted(moved.z, o.z, end, fit_at(depths, end_face, across));
         // Metal that bulges out does so because the end was pushed in.
-        moved.x *= moved.x * o.x < 0.0 ? side : std::min(end, 1.0);
+        moved.x = moved.x * o.x < 0.0 ? fitted(moved.x, o.x, side, fit_at(depths, side_face, along))
+                                      : moved.x * std::min(end, 1.0);
         moved.y *= std::min({end, side, 1.0});
         vertices[i] = to_f(o + moved);
     }
+}
+
+std::size_t hold_near(Float3* vertices, const Float3* original, std::size_t count, double most) {
+    std::size_t strays = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const V o = to_v(original[i]);
+        const V moved = to_v(vertices[i]) - o;
+        const double far2 = dot(moved, moved);
+        if (far2 <= most * most) {  // false for what isn't a number, too
+            continue;
+        }
+        vertices[i] = std::isfinite(far2) ? to_f(o + moved * (0.999 * most / std::sqrt(far2))) : original[i];
+        ++strays;
+    }
+    return strays;
 }
 
 void compute_normals(const Float3* vertices, std::size_t vertex_count, const int* indices,
