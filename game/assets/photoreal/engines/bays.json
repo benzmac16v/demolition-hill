@@ -1,0 +1,166 @@
+{
+ "compact_twin_cam_four": {
+  "gap": 0.107,
+  "hub": [],
+  "room": 0.116
+ },
+ "coupe_inline_six": {
+  "gap": 0.236,
+  "hub": [
+   0.0,
+   -0.0234,
+   -1.868
+  ],
+  "room": 0.376
+ },
+ "coupe_small_block": {
+  "gap": 0.236,
+  "hub": [
+   0.0,
+   -0.0243,
+   -1.8593
+  ],
+  "room": 0.509
+ },
+ "cruiser_late_v8": {
+  "gap": 0.141,
+  "hub": [
+   0.0,
+   0.031,
+   -2.0705
+  ],
+  "room": 0.21
+ },
+ "econobox_cross_four": {
+  "gap": 0.161,
+  "hub": [],
+  "room": 0.17
+ },
+ "fleet_small_block": {
+  "gap": 0.185,
+  "hub": [
+   0.0,
+   -0.0346,
+   -2.02
+  ],
+  "room": 0.251
+ },
+ "hatch_inline_four": {
+  "gap": 0.052,
+  "hub": [
+   0.0,
+   -0.0238,
+   -1.5404
+  ],
+  "room": 0.126
+ },
+ "midsize_twin_cam_four": {
+  "gap": 0.139,
+  "hub": [],
+  "room": 0.148
+ },
+ "minivan_cross_v6": {
+  "gap": 0.066,
+  "hub": [],
+  "room": 0.075
+ },
+ "muscle_big_block": {
+  "gap": 0.236,
+  "hub": [
+   0.0,
+   -0.0654,
+   -1.7836
+  ],
+  "room": 0.514
+ },
+ "sedan_inline_six": {
+  "gap": 0.15,
+  "hub": [
+   0.0,
+   -0.03,
+   -2.09
+  ],
+  "room": 0.219
+ },
+ "sedan_small_block": {
+  "gap": 0.207,
+  "hub": [
+   0.0,
+   -0.0302,
+   -2.002
+  ],
+  "room": 0.273
+ },
+ "suv_late_v8": {
+  "gap": 0.111,
+  "hub": [
+   0.0,
+   0.04,
+   -1.8928
+  ],
+  "room": 0.181
+ },
+ "van_inline_four": {
+  "gap": 0.036,
+  "hub": [
+   0.0,
+   0.0328,
+   -2.1984
+  ],
+  "room": 0.03
+ },
+ "van_inline_six": {
+  "gap": 0.036,
+  "hub": [
+   0.0,
+   0.032,
+   -2.1984
+  ],
+  "room": 0.03
+ },
+ "van_small_block": {
+  "gap": 0.036,
+  "hub": [
+   0.0,
+   0.0238,
+   -2.1984
+  ],
+  "room": 0.03
+ },
+ "wagon_big_wagon": {
+  "gap": 0.194,
+  "hub": [
+   0.0,
+   -0.0854,
+   -2.0824
+  ],
+  "room": 0.261
+ },
+ "wagon_inline_six": {
+  "gap": 0.154,
+  "hub": [
+   0.0,
+   -0.0449,
+   -2.1444
+  ],
+  "room": 0.223
+ },
+ "wedge_port_v8": {
+  "gap": 0.126,
+  "hub": [
+   0.0,
+   0.0056,
+   -1.7185
+  ],
+  "room": 0.196
+ },
+ "wedge_v6": {
+  "gap": 0.17,
+  "hub": [
+   0.0,
+   -0.0085,
+   -1.6503
+  ],
+  "room": 0.238
+ }
+}

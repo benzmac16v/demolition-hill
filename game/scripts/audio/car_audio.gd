@@ -131,6 +131,19 @@ static func voices_for_style(style: int) -> Array:
 	return ["stock_v8", "glasspack_v8", "holed_six", "straight_six", "cammed_v8"]
 
 
+## How many cylinders voice_for() gives a car. What's under its hood goes by this.
+static func cylinders_for(style: int, seed_value: int) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	rng.randi()  # the voice's own seed comes first
+	return _choose(style, rng).cylinders
+
+
+static func _choose(style: int, rng: RandomNumberGenerator) -> Dictionary:
+	var choices := voices_for_style(style)
+	return VOICES[choices[rng.randi() % choices.size()]]
+
+
 ## An engine for a body style. The same seed always gives the same engine.
 static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound:
 	var rng := RandomNumberGenerator.new()
@@ -149,8 +162,7 @@ static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound
 		sound.clatter = 1.0
 		sound.gearing = 0.8
 		return sound
-	var choices := voices_for_style(style)
-	var voice: Dictionary = VOICES[choices[rng.randi() % choices.size()]]
+	var voice := _choose(style, rng)
 	sound.cylinders = voice.cylinders
 	sound.header_length = _pick(rng, voice.header)
 	sound.pipe_length = _pick(rng, voice.pipe)

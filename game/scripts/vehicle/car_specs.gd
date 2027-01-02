@@ -19,6 +19,8 @@ extends RefCounted
 ## much air it pushes, drag coefficient times frontal area, m^2. give: how far
 ## side force bends the front wheels straight, rad per g. lock: degrees the
 ## front wheels turn. rear_brakes: share of what the back brakes would get.
+## engines: what's under the hood, by how many cylinders the car sounds like it
+## has (CarAudio.voices_for_style); EngineBay.KINDS says what each one is.
 ## Weight, balance and drag are typical for each kind of car, and power is set
 ## to match its road tests (docs/VEHICLE_PHYSICS.md, "Road tests").
 const SPECS := {
@@ -27,6 +29,7 @@ const SPECS := {
 		"height": 0.0, "balance": -0.15, "tires": 10.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.98, "give": 0.045, "lock": 38.0,
 		"idle": 700.0, "redline": 5000.0, "curve": "lazy", "ratios": [2.48, 1.48, 1.0],
+		"engines": {8: "small_block", 6: "inline_six"},
 		"about": "Soft and steady. No vices, no surprises.",
 	},
 	CarBodyBuilder.Style.COUPE: {
@@ -34,6 +37,7 @@ const SPECS := {
 		"height": -0.02, "balance": -0.18, "tires": 11.0, "slip": 0.35,
 		"front_drive": 0.0, "final": 2.73, "locked": 0, "drag": 0.92, "give": 0.04,
 		"idle": 720.0, "redline": 5200.0, "curve": "lazy", "ratios": [2.52, 1.52, 1.0],
+		"engines": {8: "small_block", 6: "inline_six"},
 		"about": "A lighter sedan: tidier in turns, less metal round you.",
 	},
 	CarBodyBuilder.Style.WAGON: {
@@ -41,6 +45,7 @@ const SPECS := {
 		"height": 0.02, "balance": -0.03, "tires": 9.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 2.73, "locked": 0.5, "drag": 1.02, "give": 0.055,
 		"idle": 650.0, "redline": 4600.0, "curve": "lazy", "ratios": [2.4, 1.47, 1.0],
+		"engines": {8: "big_wagon", 6: "inline_six"},
 		"about": "Heavy at the back: the tail swings wide and hits hard.",
 	},
 	CarBodyBuilder.Style.HATCH: {
@@ -48,6 +53,7 @@ const SPECS := {
 		"height": 0.04, "balance": -0.1, "tires": 12.5, "slip": 0.3,
 		"front_drive": 0.0, "final": 3.2, "locked": 0, "drag": 0.8, "give": 0.03,
 		"idle": 850.0, "redline": 5700.0, "curve": "four", "ratios": [3.65, 1.97, 1.37, 1.0],
+		"engines": {4: "inline_four"},
 		"about": "Small engine, quick hands. Dodge, because hits hurt.",
 	},
 	CarBodyBuilder.Style.VAN: {
@@ -55,6 +61,7 @@ const SPECS := {
 		"height": 0.14, "balance": -0.13, "tires": 8.0, "slip": 0.2,
 		"front_drive": 0.0, "final": 3.5, "locked": 0, "drag": 1.45, "give": 0.045,
 		"idle": 620.0, "redline": 4400.0, "curve": "six", "ratios": [2.46, 1.46, 1.0],
+		"engines": {6: "inline_six", 4: "inline_four", 8: "small_block"},
 		"about": "Tall, slow and hard to stop. So is what it hits.",
 	},
 	CarBodyBuilder.Style.MUSCLE: {
@@ -62,6 +69,7 @@ const SPECS := {
 		"height": -0.02, "balance": -0.195, "tires": 11.0, "slip": 0.25,
 		"front_drive": 0.0, "final": 3.23, "locked": 0.5, "drag": 0.92, "give": 0.035,
 		"idle": 900.0, "redline": 6000.0, "curve": "cam", "ratios": [2.42, 1.47, 1.0],
+		"engines": {8: "big_block"},
 		"about": "The most power, and two back tires that can't hold it.",
 	},
 	CarBodyBuilder.Style.FLEET: {
@@ -69,6 +77,7 @@ const SPECS := {
 		"height": 0.01, "balance": -0.145, "tires": 10.2, "slip": 0.22,
 		"front_drive": 0.0, "final": 2.93, "locked": 0.5, "drag": 0.95, "give": 0.035,
 		"idle": 680.0, "redline": 5100.0, "curve": "lazy", "ratios": [2.45, 1.45, 1.0],
+		"engines": {8: "small_block"},
 		"about": "Two hundred thousand miles as a taxi. One more won't hurt.",
 	},
 	CarBodyBuilder.Style.WEDGE: {
@@ -76,6 +85,7 @@ const SPECS := {
 		"height": -0.01, "balance": -0.075, "tires": 11.8, "slip": 0.22,
 		"front_drive": 0.0, "final": 3.08, "locked": 0.5, "drag": 0.68, "give": 0.022,
 		"idle": 750.0, "redline": 5800.0, "curve": "cam", "ratios": [2.95, 1.94, 1.34, 1.0, 0.63],
+		"engines": {8: "port_v8", 6: "v6"},
 		"about": "Low, sharp and sideways. The nose is mostly plastic.",
 	},
 	CarBodyBuilder.Style.ECONOBOX: {
@@ -83,6 +93,7 @@ const SPECS := {
 		"height": 0.05, "balance": -0.3, "tires": 11.9, "slip": 0.16,
 		"front_drive": 1.0, "final": 3.37, "locked": 0, "drag": 0.76, "give": 0.03,
 		"idle": 820.0, "redline": 5500.0, "curve": "four", "ratios": [2.84, 1.6, 1.0],
+		"engines": {4: "cross_four"},
 		"about": "Slow, simple and cheap to replace. The front wheels do it all.",
 	},
 	CarBodyBuilder.Style.CRUISER: {
@@ -90,6 +101,7 @@ const SPECS := {
 		"height": 0.0, "balance": -0.145, "tires": 10.5, "slip": 0.22,
 		"front_drive": 0.0, "final": 3.08, "locked": 0.5, "drag": 0.92, "give": 0.04,
 		"idle": 650.0, "redline": 5400.0, "curve": "smooth", "ratios": [2.84, 1.55, 1.0, 0.7],
+		"engines": {8: "late_v8"},
 		"about": "The derby regular: a frame under it and a V8 in it.",
 	},
 	CarBodyBuilder.Style.COMPACT: {
@@ -97,6 +109,7 @@ const SPECS := {
 		"height": 0.03, "balance": -0.315, "tires": 12.3, "slip": 0.18,
 		"front_drive": 1.0, "final": 4.06, "locked": 0, "drag": 0.68, "give": 0.022,
 		"idle": 800.0, "redline": 6800.0, "curve": "twin_cam", "ratios": [3.25, 1.9, 1.25, 0.91, 0.75],
+		"engines": {4: "twin_cam_four"},
 		"about": "The lightest thing out there. Quick to turn, quick to fold.",
 	},
 	CarBodyBuilder.Style.MINIVAN: {
@@ -104,6 +117,7 @@ const SPECS := {
 		"height": 0.1, "balance": -0.24, "tires": 9.5, "slip": 0.15,
 		"front_drive": 1.0, "final": 3.4, "locked": 0, "drag": 0.98, "give": 0.035,
 		"idle": 700.0, "redline": 5600.0, "curve": "smooth", "ratios": [2.84, 1.57, 1.0, 0.69],
+		"engines": {6: "cross_v6"},
 		"about": "Seats seven, scares nobody. Soaks up more than you'd think.",
 	},
 	CarBodyBuilder.Style.MIDSIZE: {
@@ -111,6 +125,7 @@ const SPECS := {
 		"height": 0.01, "balance": -0.35, "tires": 12.0, "slip": 0.18,
 		"front_drive": 1.0, "final": 3.6, "locked": 0, "drag": 0.7, "give": 0.024,
 		"idle": 750.0, "redline": 6300.0, "curve": "twin_cam", "ratios": [2.77, 1.54, 1.0, 0.69],
+		"engines": {4: "twin_cam_four"},
 		"about": "Pulls itself round by the front wheels. Built to crumple, so it does.",
 	},
 	CarBodyBuilder.Style.SUV: {
@@ -118,6 +133,7 @@ const SPECS := {
 		"height": 0.115, "balance": -0.055, "tires": 8.6, "slip": 0.18,
 		"front_drive": 0.5, "final": 3.55, "locked": 0, "drag": 1.12, "give": 0.04,
 		"idle": 640.0, "redline": 5250.0, "curve": "smooth", "ratios": [3.06, 1.63, 1.0, 0.7],
+		"engines": {8: "late_v8"},
 		"about": "A truck in a suit: four driven wheels, heavy and easy to tip.",
 	},
 }

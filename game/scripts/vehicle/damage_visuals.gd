@@ -70,6 +70,7 @@ var _shown_health := Vector4(-1.0, -1.0, -1.0, -1.0)
 var _steam: GPUParticles3D
 var _smoke_material: ParticleProcessMaterial
 var _base_paint := Color.WHITE
+var _nose: Array[PackedInt32Array] = []  # see _find_nose
 ## The modelled cars' metal folds like sheet; the plain ones' creases.
 var _modelled := Photoreal.on("car")
 
@@ -84,7 +85,7 @@ func _ready() -> void:
 	if details != null:
 		for node in details.find_children("*", "MeshInstance3D", true, false):
 			var instance := node as MeshInstance3D
-			if not instance.mesh is ArrayMesh or instance is RunningGear or instance.get_parent() is Driver:  # solid
+			if not instance.mesh is ArrayMesh or instance is RunningGear or instance.get_parent() is Driver or instance.get_parent() is EngineBay:  # solid
 				continue
 			var entry := _make_crushable(instance, instance.name == "Lamps")
 			if instance is CabInterior:
@@ -216,6 +217,37 @@ func _fit() -> bool:
 			_hit = true
 			break
 	return true
+
+
+## How far the nose has been pushed in on the left, in the middle and on the
+## right, metres: as drawn, so it's right for a car that somebody else simulates.
+func nose_push() -> Vector3:
+	for entry in _meshes:
+		if entry.instance.name != "Body":
+			continue
+		if _nose.is_empty():
+			_nose = _find_nose(entry.original)
+		var push := Vector3.ZERO
+		for third in 3:
+			for i: int in _nose[third]:
+				push[third] += (entry.current[i].z - entry.original[i].z) / (_nose[third] as PackedInt32Array).size()
+		return push.max(Vector3.ZERO)
+	return Vector3.ZERO
+
+
+## The corners of the bodywork round the grille: left, middle and right.
+static func _find_nose(points: PackedVector3Array) -> Array[PackedInt32Array]:
+	const DEEP := 0.35
+	const HIGH := 0.25
+	const MIDDLE := 0.25
+	var thirds: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	var front := INF
+	for point in points:
+		front = minf(front, point.z)
+	for i in points.size():
+		if points[i].z < front + DEEP and absf(points[i].y) < HIGH:
+			thirds[0 if points[i].x < -MIDDLE else 2 if points[i].x > MIDDLE else 1].append(i)
+	return thirds
 
 
 ## Old damage: dents for the health each side has lost, the same ones every

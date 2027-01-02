@@ -74,6 +74,46 @@ floor above the rear wheels; the rest have a parcel shelf.
 The interior crushes with the body: the dash is pushed back, doors come in and
 the cage bends, but the cell round the driver holds (`CabInterior.give`).
 
+## Engines
+
+Each style has the engine such a car would have. `engines` in `CarSpecs` names
+it, once for every number of cylinders the style can sound like
+(`CarAudio.voices_for_style`), so what you see and what you hear agree:
+
+| Engine (`EngineBay.KINDS`) | What it is | Styles |
+| --- | --- | --- |
+| `small_block` | Lengthwise V8, iron, carburettor, distributor at the back | Sedan, Coupe, Van, Fleet |
+| `big_block` | Bigger V8 with tubular headers and an open air cleaner | Muscle |
+| `big_wagon` | Big V8, iron manifolds, distributor in front | Wagon |
+| `port_v8` | V8 with long injection runners and an alloy plenum | Wedge |
+| `late_v8` | Bare overhead-cam V8 with coils, black plastic and an airbox | Cruiser, SUV |
+| `inline_six` | Lengthwise six with a log manifold and one carburettor | Sedan, Coupe, Wagon, Van |
+| `v6` | Lengthwise injected V6 | Wedge |
+| `inline_four` | Lengthwise four, carburettor | Hatch, Van |
+| `cross_four` | Four across the car, belt-driven cam, injected | Econobox |
+| `twin_cam_four` | 16-valve four across the car | Compact, Midsize |
+| `cross_v6` | V6 across the car | Minivan |
+
+The plain cars get boxes and pipes in the right layout (`RunningGear`). The
+modelled ones have a mesh for every style and engine (`EngineBay`), with the
+radiator, battery, brake servo, inner wings, hoses and wires that belong there,
+fitted to that car's own hood and firewall. It is drawn only when the hood is up
+or gone, a front wing is gone or the car lies on its side, and in a coarser
+version from 12 m.
+
+To rebuild them, after any change to a car's hood, nose or firewall (the last is
+in `CARS` at the top of the script):
+
+```sh
+python3 scripts/photoreal/paint-engines.py game/assets/photoreal/engines/stuff.png
+blender -b -P scripts/photoreal/build-engines.py -- game/assets/photoreal [STYLE ...]
+```
+
+`engines.py` has the engines and `engine_kit.py` the shapes they're made of and
+what each corner of the mesh tells `engine_photo.gdshader`: the material, the
+shade it lies in, and whether it goes with the nose, goes with the engine or
+comes loose in a crash.
+
 ## Where models go
 
 | Folder | Use |

@@ -20,6 +20,7 @@ var _car: Car
 ## [node, property, what it was, what it is meanwhile]
 var _changed: Array[Array] = []
 var _gear: RunningGear
+var _bay: EngineBay
 ## Every particle effect on the car, and how full each was.
 var _bits := {}
 var _frames := FRAMES
@@ -48,6 +49,10 @@ func _ready() -> void:
 	_gear = _car.get_node_or_null(^"Details/RunningGear") as RunningGear
 	if _gear != null:
 		_gear.visible = true  # inside the body, where it can't be seen
+	_bay = _car.get_node_or_null(^"Details/EngineBay") as EngineBay
+	if _bay != null:
+		_bay.set_process(false)  # it would hide itself again
+		_bay.visible = true
 	for bits: GPUParticles3D in _car.find_children("*", "GPUParticles3D", true, false):
 		_bits[bits] = bits.amount_ratio
 	_draw_bits()
@@ -88,6 +93,8 @@ func _finish() -> void:
 			change[0].set(change[1], change[2])
 	if _gear != null:
 		_gear.visible = RunningGear.exposed(_car)
+	if _bay != null:
+		_bay.set_process(true)
 	for bits: GPUParticles3D in _bits:
 		bits.emitting = false
 		bits.amount_ratio = _bits[bits]

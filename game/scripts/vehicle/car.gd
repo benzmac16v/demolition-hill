@@ -235,6 +235,9 @@ func _apply_paint() -> void:
 	if cab != null:
 		# Stripped to the metal, a cab is the colour of the car.
 		cab.set_instance_shader_parameter("paint", paint)
+	for under_hood: NodePath in [^"Details/EngineBay/Near", ^"Details/EngineBay/Far"]:
+		if has_node(under_hood):
+			(get_node(under_hood) as MeshInstance3D).set_instance_shader_parameter("paint", paint)
 	for bright in find_children("Chrome", "MeshInstance3D", true, false):
 		(bright as MeshInstance3D).set_instance_shader_parameter("seed", float(hash(name) % 97) * 0.1)
 	for panel in find_children("BedPanel*", "MeshInstance3D", true, false):
