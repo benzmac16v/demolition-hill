@@ -5,7 +5,8 @@
 class_name FieldOptions
 extends VBoxContainer
 
-const LIST_HEIGHT := 190.0
+const LIST_HEIGHT := 150.0
+const FREESTYLE := "In freestyle every bot brings a monster truck, and they all drive alike. What you picked for them is kept for the other events."
 const SET_HEIGHT := 150.0
 ## "Random" in a list of cars; the cars' own numbers start from 0.
 const ANY_ID := 100000
@@ -109,19 +110,23 @@ func refresh() -> void:
 		return
 	_stale = false
 	var field := Game.field
+	# Nothing to pick where it makes no difference.
+	var freestyle: bool = Game.contest == Game.HILL_ROUND.Contest.MONSTER
+	for list: OptionButton in [_level, _cars, _drivers]:
+		(list.get_parent() as Control).visible = not freestyle
 	_level.select(field.level)
 	_cars.select(field.cars)
 	_same_car.visible = field.cars == BotField.Cars.SAME
 	if _same_car.visible:
 		_list_cars(_same_car, field.same_car)
-	_set_scroll.visible = field.cars == BotField.Cars.SOME
+	_set_scroll.visible = field.cars == BotField.Cars.SOME and not freestyle
 	if _set_scroll.visible:
 		_show_set()
 	_drivers.select(field.drivers)
 	_same_driver.visible = field.drivers == BotField.Drivers.SAME
 	_same_driver.select(field.same_driver)
-	_about.visible = _same_driver.visible
-	_about.text = BotPersonality.ABOUT[field.same_driver]
+	_about.visible = _same_driver.visible or freestyle
+	_about.text = FREESTYLE if freestyle else BotPersonality.ABOUT[field.same_driver]
 	var bots := Game.next_bots()
 	for seat in _rows.size():
 		var row: Array = _rows[seat]
@@ -140,8 +145,8 @@ func refresh() -> void:
 		row[4].visible = each_driver
 		row[4].select(field.each_driver[seat] + 1)
 		row[4].set_item_text(0, "Random" if field.each_driver[seat] >= 0 else "Random: %s" % BotPersonality.name_of(bots[seat].driver))
-		row[4].tooltip_text = BotPersonality.ABOUT[bots[seat].driver]
-	var one_by_one := field.cars == BotField.Cars.EACH or field.drivers == BotField.Drivers.EACH
+		row[4].tooltip_text = "" if freestyle else BotPersonality.ABOUT[bots[seat].driver]
+	var one_by_one := not freestyle and (field.cars == BotField.Cars.EACH or field.drivers == BotField.Drivers.EACH)
 	_told.visible = not one_by_one and not bots.is_empty()
 	_told.text = BotField.tell(BotField.describe(bots))
 	_list_scroll.visible = one_by_one and not bots.is_empty()

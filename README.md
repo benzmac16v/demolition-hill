@@ -30,10 +30,12 @@ classic last-car-running demo derby too.
 - The host (or you, offline) also picks the **AI cars**: random, all the same
   (one model, or the same as yours), one for each bot, or random from a set you
   tick. Cars from mods count too. The list under it shows who comes in what.
+  With random cars, some bring a monster truck to a derby that allows them.
 - **AI drivers** have personalities, picked the same three ways: a mixed field,
   all the same, or one for each bot. They drive the same cars as you with the
   same pedals; only their habits differ. **AI skill** makes them all better or
-  worse.
+  worse. None of this counts in freestyle: there every bot brings a monster
+  truck and they all drive alike.
 
   | | In a race and on the hill | In a derby |
   | --- | --- | --- |

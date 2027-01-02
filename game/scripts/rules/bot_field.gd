@@ -51,7 +51,13 @@ func draw_again(seed_value := 0) -> void:
 	_seed = seed_value if seed_value != 0 else randi()
 
 
-## The bots of the next round: [{"name", "style", "driver"}], `mine` being the host's car.
+## A number below `count` for a seat, the same until the next draw_again().
+## `what` it's for keeps one draw from following another.
+func draw(what: String, seat: int, count: int) -> int:
+	return posmod(hash([_seed, what, seat]), count)
+
+
+## The bots of the next round, as picked: [{"name", "style", "driver"}], `mine` being the host's car.
 func lineup(count: int, mine := 0) -> Array[Dictionary]:
 	var styles := CarCatalog.choices()
 	var hat := styles
@@ -63,7 +69,7 @@ func lineup(count: int, mine := 0) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for seat in clampi(count, 0, MOST):
 		# A draw for each seat: changing one leaves the others be.
-		var drawn: int = hat[posmod(hash([_seed, "car", seat]), hat.size())]
+		var drawn: int = hat[draw("car", seat, hat.size())]
 		var wanted := same_car if cars == Cars.SAME else (each_car[seat] if cars == Cars.EACH else ANY)
 		var style := mine if wanted == MINE else CarCatalog.find(wanted)
 		var driver := same_driver if drivers == Drivers.SAME else (each_driver[seat] if drivers == Drivers.EACH else ANYBODY)

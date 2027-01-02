@@ -56,6 +56,9 @@ rivals bring their own.
 **AI skill** makes all of them better or worse. They drive the same cars as you
 do, and nobody gets a helping hand for being behind.
 
+In monster truck freestyle every bot brings a truck and they all drive alike, so
+there's nothing to pick. Your choices are kept for the other events.
+
 **Accessories:** under **Your car > Accessories**, bolt something on the roof,
 hood, trunk, front, rear and sides. Some add power, strength or weight. They can be
 knocked off, and then their effect goes too. In career

@@ -12,6 +12,7 @@ What makes the bots differ, and how much. How to pick them is in the
 A personality only changes what a bot does with its wheel and pedals. The cars
 and the physics are the same for all, and nothing depends on where the player
 is. A bot without one (`mood` is null) drives as bots did before there were any.
+Monster truck freestyle has none: `freestyle_driver.gd` never asks for a mood.
 
 ## Side by side
 

@@ -882,6 +882,7 @@ func refresh_round_options() -> void:
 			list.disabled = Game.contest in [HILL_ROUND.Contest.DERBY, HILL_ROUND.Contest.MONSTER]
 		if entry[1] == "trucks":
 			list.disabled = Game.contest != HILL_ROUND.Contest.DERBY
+	Game.field.changed.emit()  # the event has a say in what the bots drive
 	refresh_tires()
 
 

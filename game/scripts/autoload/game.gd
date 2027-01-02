@@ -230,9 +230,22 @@ func start_network_round() -> void:
 	Net.start_round(config)
 
 
-## The bots there will be, in the seats the players leave.
-func next_bots() -> Array[Dictionary]:
-	return field.lineup(mini(bot_count, HILL_ROUND.MAX_CARS - maxi(Net.roster.size(), 1)), Net.local_look.style)
+## The bots there will be, in the seats `players` leave, in what the event
+## makes of the cars picked for them: what the lobby shows is what they drive.
+func next_bots(bots := bot_count, players := maxi(Net.roster.size(), 1)) -> Array[Dictionary]:
+	var found := field.lineup(mini(bots, HILL_ROUND.MAX_CARS - players), Net.local_look.style)
+	var only := contest == HILL_ROUND.Contest.MONSTER
+	var too := contest == HILL_ROUND.Contest.DERBY and trucks == 1
+	for seat in found.size():
+		var bot := found[seat]
+		if only:
+			# Nobody's picks count there: see FreestyleDriver, which drives them all.
+			bot.style = 0
+			bot.driver = BotField.ANYBODY
+		elif too and field.cars == BotField.Cars.RANDOM and field.draw("truck", seat, 100) < BOTS_IN_TRUCKS * 100.0:
+			bot.style = MonsterTruck.ours()[field.draw("which truck", seat, MonsterTruck.ours().size())]
+		bot.style = CarCatalog.allowed(bot.style, only, too, seat)
+	return found
 
 
 ## Keeps the choices about the bots for the next session.
@@ -341,7 +354,7 @@ func _cars_for(players: Dictionary, bots: int) -> Array:
 		rng.seed = seed_override
 	else:
 		rng.randomize()
-	for bot in field.lineup(mini(bots, HILL_ROUND.MAX_CARS - cars.size()), Net.local_look.style):
+	for bot in next_bots(bots, cars.size()):
 		var number := rng.randi_range(1, 99)
 		while taken.has(number):
 			number = rng.randi_range(1, 99)

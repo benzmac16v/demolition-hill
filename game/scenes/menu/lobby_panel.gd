@@ -234,7 +234,11 @@ static func describe(info: Dictionary) -> String:
 static func describe_bots(info: Dictionary) -> String:
 	var bots := BotField.read(info.get("field"))
 	var level: String = BotPersonality.LEVEL_NAMES[MENU.HILL_ROUND.clean_choice(info.get("level", BotPersonality.Level.NORMAL), BotPersonality.LEVEL_NAMES)]
-	return "" if bots.is_empty() else "Bots (%s): " % level.to_lower() + BotField.tell(bots)
+	if bots.is_empty():
+		return ""
+	# In freestyle they're nobody in particular, and the level is for those who are.
+	var anybody := bots.all(func(bot): return bot[2] == BotField.ANYBODY)
+	return ("Bots: " if anybody else "Bots (%s): " % level.to_lower()) + BotField.tell(bots)
 
 
 func _am_ready() -> bool:

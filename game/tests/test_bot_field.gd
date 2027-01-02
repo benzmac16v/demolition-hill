@@ -6,6 +6,7 @@ extends "res://tests/test_base.gd"
 const SEDAN := CarBodyBuilder.Style.SEDAN
 const WAGON := CarBodyBuilder.Style.WAGON
 const VAN := CarBodyBuilder.Style.VAN
+const HILL := preload("res://scenes/hill/hill_round.gd")
 const HEARSE := "{\"name\": \"Hearse\", \"base\": \"wagon\"}"
 
 
@@ -24,6 +25,9 @@ func _saved(values: Dictionary) -> BotField:
 
 func cleanup() -> void:
 	super()
+	Game.contest = HILL.Contest.HILL
+	Game.trucks = 0
+	Net.local_look.style = SEDAN
 	Game.field = BotField.new()
 	Game.bot_count = 3
 	CarCatalog.unlist()
@@ -185,6 +189,108 @@ func test_every_event_starts_with_the_cars_that_were_picked() -> void:
 		# Assert
 		assert_true(round_node.cars.slice(1).map(func(car): return car.body_style) == [VAN, WAGON], "event %d" % contest)
 		round_node.free()
+
+
+## The cars the lobby shows, and those of the round that starts with them.
+func _shown_and_driven(contest: int, trucks: int) -> Array:
+	Game.contest = contest
+	Game.trucks = trucks
+	Game.bot_count = 15
+	var shown := Game.next_bots().map(func(bot): return bot.style)
+	Game.round_config = {"seed": 3, "cars": Game._cars_for({1: Net._entry("You", Net.local_look)}, 15)}.merged(Game.picks())
+	var round_node: Node = load("res://scenes/hill/hill_round.tscn").instantiate()
+	spawn(round_node)
+	Game.round_config = {}
+	var driven := []
+	for i in round_node.cars.size():
+		if round_node.car_specs[i].kind == "bot":
+			driven.append(round_node.cars[i].body_style)
+	round_node.free()
+	return [shown, driven]
+
+
+func test_same_as_mine_with_a_truck_shows_the_car_it_becomes_in_a_race() -> void:
+	# Arrange
+	Net.local_look.style = MonsterTruck.ours()[0]
+	Game.field.cars = BotField.Cars.SAME
+
+	# Act
+	var race := _shown_and_driven(HILL.Contest.RACE, 1)
+	var derby := _shown_and_driven(HILL.Contest.DERBY, 1)
+
+	# Assert
+	assert_true(race[0] == race[1] and race[0].all(func(style): return style == CarBodyBuilder.Style.SUV), "shows %s, drives %s" % race)
+	assert_true(derby[0] == derby[1] and derby[0].all(func(style): return style == MonsterTruck.ours()[0]), "in the derby, shows %s, drives %s" % derby)
+
+
+func test_freestyle_shows_the_trucks_the_bots_bring_and_nobody_in_particular() -> void:
+	# Arrange
+	Game.field.cars = BotField.Cars.SAME
+	Game.field.same_car = "van"
+	Game.field.drivers = BotField.Drivers.SAME
+
+	# Act
+	var cars := _shown_and_driven(HILL.Contest.MONSTER, 0)
+
+	# Assert
+	assert_true(cars[0] == cars[1] and cars[0].all(CarCatalog.is_monster), "shows %s, drives %s" % cars)
+	assert_true(Game.next_bots().all(func(bot): return bot.driver == BotField.ANYBODY), "claims a personality")
+	var told := LobbyPanel.describe_bots({"field": BotField.describe(Game.next_bots()), "level": BotPersonality.Level.HARD})
+	assert_true(told.begins_with("Bots: Rusty (") and not "Clean" in told, "guests read '%s'" % told)
+
+
+func test_derby_shows_who_rolled_a_truck_and_leaves_picked_cars_alone() -> void:
+	# Arrange
+	Game.field.draw_again(5)
+
+	# Act
+	var random := _shown_and_driven(HILL.Contest.DERBY, 1)
+	var without := _shown_and_driven(HILL.Contest.DERBY, 0)
+	Game.field.cars = BotField.Cars.SAME
+	Game.field.same_car = "van"
+	var picked := _shown_and_driven(HILL.Contest.DERBY, 1)
+
+	# Assert
+	var trucks: int = random[0].filter(CarCatalog.is_monster).size()
+	assert_true(random[0] == random[1] and trucks > 0 and trucks < 15, "%d trucks; shows %s, drives %s" % [trucks, random[0], random[1]])
+	assert_true(without[0] == without[1] and not without[0].any(CarCatalog.is_monster), "trucks where they aren't allowed")
+	assert_true(picked[0] == picked[1] and picked[0].all(func(style): return style == VAN), "a pick was overruled: %s" % [picked[1]])
+
+
+func test_every_style_of_ours_is_on_offer_and_no_truck() -> void:
+	# Arrange
+	Game.field.cars = BotField.Cars.SAME
+	var menu := _menu()
+
+	# Act
+	menu._open("play")
+
+	# Assert
+	var list: OptionButton = menu._fields[0]._same_car
+	for style in CarCatalog.OURS:
+		assert_true(list.get_item_index(style) >= 0, "no %s" % CarBodyBuilder.style_name(style))
+	for truck in MonsterTruck.ours():
+		assert_true(list.get_item_index(truck) < 0, "offers %s" % CarBodyBuilder.style_name(truck))
+
+
+func test_page_hides_the_choosers_in_freestyle_and_brings_them_back() -> void:
+	# Arrange
+	Game.field.cars = BotField.Cars.EACH
+	var menu := _menu()
+	menu._open("play")
+	var options: FieldOptions = menu._fields[0]
+
+	# Act
+	Game.contest = HILL.Contest.MONSTER
+	menu.refresh_round_options()
+	var hidden := [options._cars, options._drivers, options._level, options._list_scroll].all(func(control): return not control.is_visible_in_tree())
+	var said := options._about.visible and options._told.visible
+	Game.contest = HILL.Contest.DERBY
+	menu.refresh_round_options()
+
+	# Assert
+	assert_true(hidden and said, "hidden %s, says why %s" % [hidden, said])
+	assert_true(options._cars.is_visible_in_tree() and options._list_scroll.visible and not options._about.visible, "still hidden for the derby")
 
 
 func _menu(size := Vector2i(1280, 720)) -> Control:
