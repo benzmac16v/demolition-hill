@@ -23,7 +23,7 @@ const SPREAD := 30.0
 const TOED_OUT := deg_to_rad(3.0)
 ## Ultra's sealed beams: yellower, and brighter.
 const ULTRA_COLOR := Color(1.0, 0.8, 0.55)
-const ULTRA_BOOST := 8.0
+const ULTRA_BOOST := 5.5
 ## A real lamp is so much brighter than anything else that the road shows it
 ## even at a grazing angle. Ours isn't, so Ultra's light comes from this far
 ## above the lens and looks further down; without shadows nobody can tell.
