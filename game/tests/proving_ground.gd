@@ -2,7 +2,7 @@
 # Road tests for every body style, printed as a table to hold against figures
 # for real cars (docs/VEHICLE_PHYSICS.md, "Road tests"). Not a test suite:
 # godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground.gd
-#     [-- --surface=7 --tests=stand,accel,brake,skid,corner,step,coast,stop,gears --styles=0,1]
+#     [-- --surface=7 --tests=stand,accel,brake,skid,corner,step,coast,stop,gears,swerve,trip,climb,humps --styles=0,1]
 # --help-driver turns driving help on; --sets compares tires, not cars.
 extends SceneTree
 
@@ -283,6 +283,135 @@ func _step(cars: Array) -> void:
 				at = t
 		_put(i, "yaw 90% s", at / float(TPS))
 		_put(i, "overshoot %", (peak / settled - 1.0) * 100.0)
+
+
+## Two sudden lane changes, there and back, at 45 mph: the wheel thrown over,
+## back past the middle and straight again, half lock and then all of it. "up":
+## the most wheels off the ground at once; a car that ends on its side has a
+## lean past 60.
+func _swerve(cars: Array) -> void:
+	for lock in [0.5, 1.0]:
+		for car in cars:
+			car.global_transform = Transform3D(Basis.IDENTITY, Vector3(car.global_position.x, 0.75, 0.0))
+			car.linear_velocity = Vector3.ZERO
+			car.angular_velocity = Vector3.ZERO
+		await _launch(cars, 45.0 * MPH)
+		var title := "half" if lock < 1.0 else "full"
+		var lean: Array = cars.map(func(_car): return 0.0)
+		var up: Array = cars.map(func(_car): return 0)
+		for t in 6 * TPS:
+			var beat := int(t / (0.7 * TPS))
+			var turn: float = [1.0, -1.0, -1.0, 1.0][beat] * lock if beat < 4 else 0.0
+			for i in cars.size():
+				cars[i].set_driver_input(0.2, 0.0, turn, false)
+			await physics_frame
+			for i in cars.size():
+				lean[i] = maxf(lean[i], rad_to_deg(cars[i].global_basis.y.angle_to(Vector3.UP)))
+				up[i] = maxi(up[i], range(4).filter(func(w): return cars[i].get_wheel_load(w) <= 0.0).size())
+		for i in cars.size():
+			_put(i, "%s lock lean" % title, lean[i])
+			_put(i, "up, %s" % title, up[i])
+
+
+## Sliding sideways into a 15 cm kerb: the speed that puts it over.
+func _trip(cars: Array) -> void:
+	var kerb := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(0.4, 0.3, 12.0)
+	collider.shape = slab
+	for i in cars.size():
+		var one := collider.duplicate()
+		one.position.x = (i - cars.size() * 0.5) * LANE + 4.0
+		kerb.add_child(one)
+	collider.free()
+	root.add_child(kerb)
+	for mph in range(10, 61, 5):
+		for i in cars.size():
+			cars[i].global_transform = Transform3D(Basis.IDENTITY, Vector3((i - cars.size() * 0.5) * LANE, 0.75, 0.0))
+			cars[i].linear_velocity = Vector3(mph * MPH, 0.0, 0.0)
+			cars[i].angular_velocity = Vector3.ZERO
+		for t in 4 * TPS:
+			for car in cars:
+				car.set_driver_input(0.0, 0.0, 0.0, false)
+			await physics_frame
+		for i in cars.size():
+			if cars[i].global_basis.y.y < 0.5 and not _results[_styles[i]].has("trips mph"):
+				_put(i, "trips mph", mph)
+	kerb.free()
+
+
+## The steepest hill it gets up from walking pace, in first, in percent.
+func _climb(cars: Array) -> void:
+	for car in cars:
+		_put(cars.find(car), "climbs %", 0.0)
+	for grade in range(20, 101, 10):
+		var slope := atan(grade / 100.0)
+		var hill := StaticBody3D.new()
+		hill.set_meta("dh_surface", _surface)
+		var collider := CollisionShape3D.new()
+		var slab := BoxShape3D.new()
+		slab.size = Vector3(4000.0, 2.0, 200.0)
+		collider.shape = slab
+		hill.add_child(collider)
+		hill.transform = Transform3D(Basis(Vector3.RIGHT, slope), Vector3(0, 300, 0))
+		root.add_child(hill)
+		var along := -hill.global_basis.z
+		for i in cars.size():
+			cars[i].global_transform = Transform3D(hill.global_basis, hill.global_position + hill.global_basis.y * 1.75 + Vector3.RIGHT * (i - cars.size() * 0.5) * 20.0)
+			cars[i].linear_velocity = along * 2.0
+			cars[i].angular_velocity = Vector3.ZERO
+			cars[i].set_gear_request(1)
+		var from: Array = cars.map(func(car): return car.global_position)
+		for t in 6 * TPS:
+			for car in cars:
+				car.set_driver_input(0.8, 0.0, 0.0, false)
+			await physics_frame
+		for i in cars.size():
+			if (cars[i].global_position - from[i]).dot(along) > 4.0 and cars[i].linear_velocity.dot(along) > 0.5:
+				_put(i, "climbs %", grade)
+		hill.free()
+
+
+## Humps under one side and then the other, so that the body is twisted from
+## corner to corner: how high they can be for it to get over them in 12 s from a
+## standstill, and the most it leans and the most wheels hang on the last of these.
+func _humps(cars: Array) -> void:
+	for height: float in [0.1, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45]:
+		var ground := StaticBody3D.new()
+		ground.set_meta("dh_surface", _surface)
+		for i in cars.size():
+			for k in 6:
+				var collider := CollisionShape3D.new()
+				var log_ := CylinderShape3D.new()
+				log_.radius = (0.75 * 0.75 + height * height) / (2.0 * height)  # a round back a metre and a half long
+				log_.height = 1.2
+				collider.shape = log_
+				collider.transform = Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3((i - cars.size() * 0.5) * LANE + (0.75 if k % 2 else -0.75), height - log_.radius, -6.0 - k * 1.9))
+				ground.add_child(collider)
+		root.add_child(ground)
+		var lean: Array = cars.map(func(_car): return 0.0)
+		var up: Array = cars.map(func(_car): return 0)
+		for i in cars.size():
+			cars[i].global_transform = Transform3D(Basis.IDENTITY, Vector3((i - cars.size() * 0.5) * LANE, 0.75, 0.0))
+			cars[i].linear_velocity = Vector3.ZERO
+			cars[i].angular_velocity = Vector3.ZERO
+			cars[i].set_gear_request(1)
+		for t in 12 * TPS:
+			for i in cars.size():
+				var behind: float = 2.0 - cars[i].get_forward_speed()
+				cars[i].set_driver_input(clampf(behind * 0.5 + 0.1, 0.0, 0.9), 0.0, clampf(cars[i].rotation.y * 2.0, -1.0, 1.0), false)
+			await physics_frame
+			for i in cars.size():
+				lean[i] = maxf(lean[i], _lean(cars[i]))
+				if t > TPS:
+					up[i] = maxi(up[i], range(4).filter(func(w): return cars[i].get_wheel_load(w) <= 0.0).size())
+		for i in cars.size():
+			if cars[i].global_position.z < -19.0 and cars[i].global_basis.y.y > 0.5:
+				_put(i, "humps m", height)
+				_put(i, "humps lean", lean[i])
+				_put(i, "humps up", up[i])
+		ground.free()
 
 
 ## Out of gear from 60 mph.

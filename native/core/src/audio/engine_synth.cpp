@@ -38,6 +38,9 @@ constexpr double kFarSideSeconds = 0.0016;
 
 constexpr double kJet = 0.12;
 constexpr double kBlock = 0.045;
+// A diesel's knock against a petrol engine's, and how much more at idle.
+constexpr double kDieselKnock = 3.0;
+constexpr double kDieselIdleKnock = 4.0;
 // Real engines get some 25 dB louder from idle to a full-throttle pull. The
 // slow leveller halves that, so idle can be heard and redline doesn't deafen.
 constexpr double kLevelReference = 0.004;
@@ -138,10 +141,11 @@ EngineSynth::EngineSynth(const EngineVoice& voice, double sample_rate)
     if (rng_ == 0) {
         rng_ = 1;
     }
-    if (voice_.cylinders != 4 && voice_.cylinders != 6) {
+    if (voice_.cylinders < 4 || voice_.cylinders > 6) {
         voice_.cylinders = 8;
     }
     voice_.muffler_ratio = std::max(1.0, voice_.muffler_ratio);
+    voice_.diesel = std::clamp(voice_.diesel, 0.0, 1.0);
     bank_count_ = voice_.cylinders == 8 ? 2 : 1;
     cylinders_.resize(static_cast<std::size_t>(voice_.cylinders));
     for (std::size_t i = 0; i < cylinders_.size(); ++i) {
@@ -218,7 +222,11 @@ void EngineSynth::fire(Cylinder& c, std::size_t index, double idle) {
         charge *= 0.12;
     }
     c.charge = charge;
-    knock_ += (0.25 + 0.75 * charge) * (0.35 + 1.6 * voice_.clatter);
+    const double spark = (0.25 + 0.75 * charge) * (0.35 + 1.6 * voice_.clatter);
+    // Fuel sprayed into hot air goes off all at once, and hardest when the
+    // engine is cool and idling: the knock hardly follows the pedal.
+    const double spray = (kDieselKnock + kDieselIdleKnock * idle) * (0.8 + 0.2 * charge) * (1.0 + 0.25 * gauss());
+    knock_ += spark + (spray - spark) * voice_.diesel;
     const bool overrun = throttle_ < 0.05 && rpm_ > voice_.idle_rpm * 2.2;
     if (overrun && noise() * 0.5 + 0.5 < 0.006 * (0.3 + 4.0 * voice_.leak)) {
         banks_[static_cast<std::size_t>(c.bank)].pop = 1.0;
@@ -231,7 +239,8 @@ double EngineSynth::exhaust_valve(Cylinder& c, int degree, double degrees_per_se
     const auto d = static_cast<std::size_t>(degree);
     if (!c.opened && degree >= kExhaustOpens) {
         c.opened = true;
-        c.pressure = c.charge * 5.2 - 0.85;
+        // Nothing throttles a diesel's air, so it never sucks back.
+        c.pressure = c.charge * 5.2 - 0.85 * (1.0 - 0.9 * voice_.diesel);
     }
     const double lift = t.exhaust[d];
     if (lift <= 0.0) {
@@ -351,7 +360,8 @@ double EngineSynth::step() {
     // Induction: the gulps, coloured by plenum and runners, and their hiss.
     const double hiss = air_noise_.process(noise());
     const double rev_share = rpm_ / voice_.redline_rpm;
-    const double gulp = suction * (0.15 + 0.85 * throttle_) * rev_share;
+    const double open = throttle_ + (1.0 - throttle_) * voice_.diesel;
+    const double gulp = suction * (0.15 + 0.85 * open) * rev_share;
     y += voice_.intake * (0.7 * plenum_.process(gulp) + 0.6 * runner_.process(gulp * (0.6 + 0.8 * hiss)) +
                           0.04 * hiss * gulp * throttle_);
 

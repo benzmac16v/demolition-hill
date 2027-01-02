@@ -33,6 +33,8 @@ var _engine := {}  # of EngineBay.KINDS
 ## The engine, and what hangs on the firewall, is a model of its own.
 var _modelled := false
 var _front_driven := false
+## "coil" or "leaf" for a car with a live axle in front too (CarSpecs.SPECS).
+var _solid := ""
 
 
 static func install(details: Node3D, p: Dictionary, arch: Vector4, wheel_x: float, rng: RandomNumberGenerator) -> RunningGear:
@@ -40,6 +42,7 @@ static func install(details: Node3D, p: Dictionary, arch: Vector4, wheel_x: floa
 	gear.name = "RunningGear"
 	var car := details.get_parent() as Car
 	gear._front_driven = car != null and float(CarSpecs.of(car.body_style).front_drive) >= 1.0
+	gear._solid = CarSpecs.of(car.body_style).get("solid", "") if car != null else ""
 	gear._modelled = car != null and PhotorealCar.wanted(car.body_style)
 	gear._engine = EngineBay.KINDS[EngineBay.kind_of(car) if car != null else "small_block"]
 	gear._build(p, arch, wheel_x, rng)
@@ -92,8 +95,11 @@ func _build(p: Dictionary, arch: Vector4, wheel_x: float, rng: RandomNumberGener
 	_build_engine(p, arch, cowl, rng)
 	_build_firewall(p, arch, cowl)
 	var springs: Color = [Color(0.4, 0.05, 0.03, 0.3), Color(0.35, 0.28, 0.04, 0.3), Color(0.08, 0.08, 0.085, 0.4)][rng.randi_range(0, 2)]
-	for side in [-1.0, 1.0]:
-		_build_front_corner(side, arch, wheel_x, springs)
+	if _solid != "":
+		_build_front_axle(arch, wheel_x, cowl, springs)
+	else:
+		for side in [-1.0, 1.0]:
+			_build_front_corner(side, arch, wheel_x, springs)
 	_build_steering(arch, wheel_x, cowl)
 	_build_rear(arch, wheel_x, cowl, springs)
 	_st.index()
@@ -286,6 +292,48 @@ func _build_front_corner(side: float, arch: Vector4, wheel_x: float, spring: Col
 	_box(Vector3(0.12, 0.03, 0.17), Vector3(side * 0.43, y + 0.38, z), FRAME)
 
 
+## An axle right across, with its differential off to the right so the shaft to
+## it clears the engine, on coils and two radius arms.
+func _build_front_axle(arch: Vector4, wheel_x: float, cowl: float, spring: Color) -> void:
+	var y := arch.z
+	var z := arch.x
+	var joint := wheel_x - 0.17
+	_axle = 2
+	var across := func(v: Vector3) -> Vector2:
+		var right := clampf(v.x / wheel_x * 0.5 + 0.5, 0.0, 1.0)
+		return Vector2(1.0 - right, right)
+	_follow = across
+	for k in 4:
+		_cylinder(Vector3(lerpf(-joint, joint, k / 4.0), y, z), Vector3(lerpf(-joint, joint, (k + 1) / 4.0), y, z), 0.04, ARM)
+	_ball(Vector3(0.24, y, z), 0.13, ARM)
+	for side: float in [-1.0, 1.0]:
+		_ball(Vector3(side * joint, y, z), 0.075, STEEL)
+		_follow = func(v: Vector3) -> Vector2: return _one_side(side, clampf(1.0 - (v.z - z) / 0.75, 0.0, 1.0))
+		_cylinder(Vector3(side * 0.42, y - 0.03, z), Vector3(side * 0.37, y + 0.02, z + 0.75), 0.026, ARM)
+		_coil(side, Vector3(side * 0.43, y + 0.05, z), Vector3(side * 0.4, y + 0.38, z), spring)
+		_axle = 1
+		_follow = func(_v: Vector3) -> Vector2: return _one_side(side, 1.0)
+		_turns = true
+		_brake(side, joint, wheel_x, y, z)
+		_turns = false
+		_axle = 2
+	# The rod that keeps it under the car, and the shaft that turns it.
+	_follow = func(v: Vector3) -> Vector2: return Vector2(0.0, clampf(v.x / 0.5 + 0.5, 0.0, 1.0))
+	_cylinder(Vector3(-0.38, y + 0.12, z - 0.12), Vector3(0.46, y + 0.06, z - 0.12), 0.016, ARM)
+	_follow = func(v: Vector3) -> Vector2: return Vector2.ONE * 0.5 * clampf((cowl + 0.2 - v.z) / (cowl + 0.2 - z), 0.0, 1.0)
+	_cylinder(Vector3(0.24, y, z + 0.1), Vector3(0.2, y + 0.05, cowl + 0.2), 0.028, STEEL)
+	_still()
+
+
+## A coil on the axle, with a damper beside it.
+func _coil(side: float, foot: Vector3, head: Vector3, spring: Color) -> void:
+	_follow = func(v: Vector3) -> Vector2: return _one_side(side, 0.85 * clampf((head.y - v.y) / (head.y - foot.y), 0.0, 1.0))
+	_spring(foot, head, 0.062, 6.0, spring)
+	var beside := Vector3(side * 0.1, -0.02, 0.1)
+	_cylinder(foot + beside, (foot + beside).lerp(head + beside, 0.55), 0.027, Color(0.5, 0.48, 0.44, 0.5))
+	_cylinder(foot + beside, head + beside, 0.012, STEEL)
+
+
 func _brake(side: float, joint: float, wheel_x: float, y: float, z: float) -> void:
 	var inboard := wheel_x - 0.145
 	_cylinder(Vector3(side * joint, y, z), Vector3(side * wheel_x, y, z), 0.045, STEEL, 12)
@@ -326,7 +374,12 @@ func _build_rear(arch: Vector4, wheel_x: float, cowl: float, paint: Color) -> vo
 	for side in [-1.0, 1.0]:
 		_brake(side, wheel_x - 0.2, wheel_x, y, z)
 		_box(Vector3(0.09, 0.05, 0.14), Vector3(side * spring_x, y - 0.06, z), FRAME)
-	for side in [-1.0, 1.0]:
+	for side in ([-1.0, 1.0] if _solid == "coil" else []):
+		# Coils, and an arm from the frame to push the car along by.
+		_coil(side, Vector3(side * 0.45, y + 0.05, z), Vector3(side * 0.42, y + 0.36, z), paint)
+		_follow = func(v: Vector3) -> Vector2: return _one_side(side, clampf(1.0 - (z - v.z) / 0.8, 0.0, 1.0))
+		_cylinder(Vector3(side * 0.44, y - 0.04, z), Vector3(side * 0.37, y + 0.02, z - 0.8), 0.026, ARM)
+	for side in ([-1.0, 1.0] if _solid != "coil" else []):
 		# Leaf springs: pinned at both ends, moving with the axle in the middle.
 		_follow = func(v: Vector3) -> Vector2: return _one_side(side, 0.85 * (1.0 - pow(clampf(absf(v.z - z) / 0.62, 0.0, 1.0), 2.0)))
 		for leaf in 3:

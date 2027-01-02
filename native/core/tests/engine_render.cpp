@@ -77,6 +77,7 @@ int main(int argc, char** argv) {
     voice.lope = value("lope", voice.lope);
     voice.clatter = value("clatter", voice.clatter);
     voice.intake = value("intake", voice.intake);
+    voice.diesel = value("diesel", voice.diesel);
     const double gearing = value("gearing", 1.0);
     voice.redline_rpm = value("redline_rpm", voice.redline_rpm * gearing);
     const int rate = 44100;

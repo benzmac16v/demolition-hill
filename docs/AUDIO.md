@@ -45,6 +45,15 @@ through one pipe. The new one (`engine_synth.cpp`) follows the gas:
    lets the V8's rumble out.
 5. **The rest.** Induction, knock, valve gear, gear whine, pops on the overrun.
 
+A diesel (`EngineVoice::diesel`) has no throttle to close, so its cylinders are
+always full, and every firing knocks, hardest at idle: the fuel that gathered
+while it waited to catch light goes off at once. A five fires every 144°, at 2.5
+times the crank's speed, which falls between a four's note and a six's.
+
+With the same pipes at 750 rpm, the knock adds 4 to 7 dB from 250 Hz to 2 kHz
+over a petrol engine (`test_engine_synth.cpp`). No recording of a real diesel has
+been compared with it.
+
 Damage raises misfires, then kills up to three cylinders and holes the
 exhaust. A dead engine winds down over a second.
 

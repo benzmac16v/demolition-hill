@@ -155,7 +155,7 @@ HORNS = {
     "two_tone": (two_tone, 0.2, 1, 0.06, 0.03, 0, ["sedan", "coupe", "wagon", "muscle", "wedge"], "Two-tone", "Two notes a third apart, like most things built in the 70s."),
     "land_yacht": (land_yacht, 0.25, 1, 0.07, 0.03, 1, ["cruiser", "fleet"], "Land yacht", "Three notes. Somebody paid extra for that."),
     "import_beep": (import_beep, 0.15, 1, 0.03, 0.0, -5, ["hatch", "econobox", "compact", "midsize", "minivan"], "Import beep", "One thin note. Excuse me. Excuse me."),
-    "air_horn": (air_horn, 0.4, 1, 0.22, 0.06, 3, ["van", "suv"], "Air horn", "Off a cattle truck, tank and all."),
+    "air_horn": (air_horn, 0.4, 1, 0.22, 0.06, 3, ["van", "suv", "offroader", "backwoods"], "Air horn", "Off a cattle truck, tank and all."),
     "ahooga": (ahooga, 0.4, 1, 0.34, 0.46, 0, [], "Ahooga", "Older than the track."),
     "dying": (dying, 0.3, 2, 0.3, 0.2, -7, [], "Dying", "There's water in it, and not much battery."),
     "trumpets": (trumpets, 0.0, None, 0.08, 0.0, 0, [], "Five trumpets", "Plays the same little tune for as long as you let it."),

@@ -339,8 +339,9 @@ void fragment() {
 		bright = smoothstep(0.013, 0.017, d) * (1.0 - smoothstep(0.026, 0.03, d)) * max(step(0.5, panel.z) * step(panel.z, 1.5), panel.w * (1.0 - side_face));
 		// The openings' dark vertex colour isn't for the metal round them, and a
 		// roof rack keeps its own.
-		tint.rgb = local_pos.y > cabin_dims.y * 0.5 ? COLOR.rgb : vec3(1.0);
-		code = local_pos.y > cabin_dims.y * 0.5 + 0.045 && COLOR.a < 0.9 ? 0.66 : mix(1.0, 0.0, window);
+		float shell = step(abs(COLOR.a - 0.66), 0.02);  // a bolted-on top, all in its own colour
+		tint.rgb = local_pos.y > cabin_dims.y * 0.5 || shell > 0.5 ? COLOR.rgb : vec3(1.0);
+		code = local_pos.y > cabin_dims.y * 0.5 + 0.045 && COLOR.a < 0.9 ? 0.66 : mix(mix(1.0, 0.66, shell), 0.0, window);
 		vinyl = step(0.5, finish) * step(finish, 2.5) * step(0.5, code) * max(step(0.55, along), step(0.91, top));
 #ifdef PANEL
 		// No glass on a derby car: see straight into the cab and out again.

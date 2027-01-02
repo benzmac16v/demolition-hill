@@ -67,7 +67,8 @@ const RANK_SECONDS := 0.2
 
 ## Engines and exhausts, as [low, high] ranges: pipe lengths in metres, the
 ## muffler's width over the pipe's (1 = none), the treble its packing passes
-## in Hz, and 0 to 1 for rust holes, cam and clatter.
+## in Hz, and 0 to 1 for rust holes, cam and clatter. `diesel` burns fuel sprayed
+## into hot air: it knocks, most of all at idle, and has no throttle.
 const VOICES := {
 	"stock_v8": {"cylinders": 8, "header": [0.5, 0.6], "pipe": [1.5, 1.9], "muffler": [4, 6], "packing": [500, 700], "tail": [1.0, 1.4], "leak": [0.02, 0.06], "lope": [0.1, 0.25], "clatter": [0.1, 0.3], "gearing": [0.9, 1.0]},
 	"open_header_v8": {"cylinders": 8, "header": [0.6, 0.85], "pipe": [0.7, 1.1], "muffler": [1, 1.2], "packing": [5000, 7000], "tail": [0.25, 0.4], "leak": [0.1, 0.2], "lope": [0.5, 0.8], "clatter": [0.1, 0.3], "gearing": [0.95, 1.08]},
@@ -77,6 +78,8 @@ const VOICES := {
 	"holed_six": {"cylinders": 6, "header": [0.5, 0.7], "pipe": [1.3, 1.7], "muffler": [2, 3], "packing": [1300, 1800], "tail": [0.5, 0.8], "leak": [0.4, 0.6], "lope": [0.3, 0.5], "clatter": [0.3, 0.5], "gearing": [0.88, 1.0]},
 	"buzzy_four": {"cylinders": 4, "header": [0.4, 0.5], "pipe": [1.1, 1.5], "muffler": [1.5, 2.1], "packing": [1900, 2500], "tail": [0.4, 0.7], "leak": [0.1, 0.2], "lope": [0.05, 0.25], "clatter": [0.2, 0.4], "gearing": [1.18, 1.32]},
 	"worn_four": {"cylinders": 4, "header": [0.4, 0.55], "pipe": [1.5, 1.9], "muffler": [3.5, 4.5], "packing": [800, 1100], "tail": [0.9, 1.3], "leak": [0.15, 0.3], "lope": [0.4, 0.6], "clatter": [0.7, 0.9], "gearing": [1.0, 1.12]},
+	"diesel_five": {"cylinders": 5, "diesel": 1.0, "header": [0.4, 0.5], "pipe": [2.0, 2.4], "muffler": [4.5, 6], "packing": [450, 650], "tail": [1.2, 1.6], "leak": [0.02, 0.08], "lope": [0.0, 0.1], "clatter": [0.8, 1.0], "gearing": [0.97, 1.03]},
+	"diesel_six": {"cylinders": 6, "diesel": 1.0, "header": [0.45, 0.6], "pipe": [2.1, 2.6], "muffler": [4, 5.5], "packing": [400, 580], "tail": [1.3, 1.7], "leak": [0.02, 0.08], "lope": [0.0, 0.08], "clatter": [0.7, 0.9], "gearing": [0.97, 1.03]},
 }
 
 ## Volume trim in dB.
@@ -131,6 +134,10 @@ static func voices_for_style(style: int) -> Array:
 			return ["open_header_v8", "cammed_v8"]
 		CarBodyBuilder.Style.VAN:
 			return ["straight_six", "worn_four", "stock_v8"]
+		CarBodyBuilder.Style.OFFROADER:
+			return ["diesel_five"]
+		CarBodyBuilder.Style.BACKWOODS:
+			return ["diesel_six"]
 	return ["stock_v8", "glasspack_v8", "holed_six", "straight_six", "cammed_v8"]
 
 
@@ -178,6 +185,7 @@ static func voice_for(style: int, truck: bool, seed_value: int) -> DHEngineSound
 	sound.intake = rng.randf_range(0.2, 0.5)
 	sound.lope = _pick(rng, voice.lope)
 	sound.clatter = _pick(rng, voice.clatter)
+	sound.diesel = voice.get("diesel", 0.0)
 	# The revs are the car's own; this only sets two of a kind apart.
 	sound.gearing = _pick(rng, voice.gearing) * 2.0 / (voice.gearing[0] + voice.gearing[1])
 	var spec := CarSpecs.of(style)

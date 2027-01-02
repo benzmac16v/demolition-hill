@@ -19,6 +19,8 @@ extends RefCounted
 ## much air it pushes, drag coefficient times frontal area, m^2. give: how far
 ## side force bends the front wheels straight, rad per g. lock: degrees the
 ## front wheels turn. rear_brakes: share of what the back brakes would get.
+## solid: a live axle in front too, as under an off-roader, and what the back
+## one is sprung on, "coil" or "leaf" (RunningGear shows it).
 ## engines: what's under the hood, by how many cylinders the car sounds like it
 ## has (CarAudio.voices_for_style); EngineBay.KINDS says what each one is.
 ## Weight, balance and drag are typical for each kind of car, and power is set
@@ -136,13 +138,31 @@ const SPECS := {
 		"engines": {8: "late_v8"},
 		"about": "A truck in a suit: four driven wheels, heavy and easy to tip.",
 	},
+	CarBodyBuilder.Style.OFFROADER: {
+		"mass": 2000.0, "power": 0.407, "brakes": 1.0, "body": 1.32, "firm": 0.85, "lean": 0.4,
+		"height": 0.13, "balance": -0.06, "tires": 7.6, "slip": 0.2,
+		"front_drive": 0.5, "final": 4.88, "locked": 0, "drag": 1.45, "give": 0.05, "lock": 32.0,
+		"idle": 750.0, "redline": 4550.0, "curve": "diesel", "ratios": [3.68, 2.41, 1.44, 1.0],
+		"solid": "coil",
+		"engines": {5: "diesel_five"},
+		"about": "A tall steel box that's never in a hurry. Leans like a boat, folds like an anvil.",
+	},
+	CarBodyBuilder.Style.BACKWOODS: {
+		"mass": 1980.0, "power": 0.673, "brakes": 1.0, "body": 1.28, "firm": 0.95, "lean": 0.55,
+		"height": 0.12, "balance": -0.08, "tires": 8.0, "slip": 0.2,
+		"front_drive": 0.5, "final": 4.11, "locked": 0, "drag": 1.55, "give": 0.045, "lock": 33.0,
+		"idle": 650.0, "redline": 4150.0, "curve": "diesel", "ratios": [4.84, 2.62, 1.52, 1.0, 0.845],
+		"solid": "leaf",
+		"engines": {6: "diesel_six"},
+		"about": "Farm machinery with a back seat. Pulls from nothing, and nothing breaks.",
+	},
 }
 
 
 ## Full-throttle torque as shares of an engine's most, from idle to redline
 ## (vehicle::kCurveAt): a big V8 that's done early, a hot one that wants revs,
-## a truck's six, a small four, a newer fuel-injected one, and four valves a
-## cylinder.
+## a truck's six, a small four, a newer fuel-injected one, four valves a
+## cylinder, and a diesel without a turbo, whose governor ends it.
 const CURVES := {
 	"lazy": [0.6667, 0.8889, 1.0, 0.9333, 0.7556, 0.6222],
 	"cam": [0.52, 0.76, 0.93, 1.0, 0.9, 0.74],
@@ -150,6 +170,7 @@ const CURVES := {
 	"four": [0.6, 0.83, 0.98, 1.0, 0.85, 0.68],
 	"smooth": [0.65, 0.86, 0.98, 1.0, 0.88, 0.72],
 	"twin_cam": [0.5, 0.74, 0.9, 1.0, 0.95, 0.82],
+	"diesel": [0.84, 0.96, 1.0, 0.98, 0.91, 0.77],
 }
 const MOST_TORQUE := 450.0  # N*m, the sedan's
 ## What a mod gets for `gears`: the usual automatics.
@@ -162,6 +183,12 @@ const GEARS := {3: [2.48, 1.48, 1.0], 4: [3.06, 1.63, 1.0, 0.7]}
 ## off at the limit and the nose tucks in. Shares of the sedan's bars, and our
 ## own estimate: no measurements turned up.
 const BEAM_AXLE := {"front_bar": 0.4, "rear_bar": 6.0, "rear_roll_center": 0.15, "rear_roll_steer": 0.0}
+
+## Nor is there a wishbone under an off-roader: the front wheels share an axle
+## too, located by a rod across the car at hub height or a little over. It pivots
+## high, like the one behind, and hardly steers as it leans. Typical values: no
+## measured ones turned up.
+const SOLID_AXLE := {"front_roll_center": 0.3, "front_roll_steer": 0.03}
 
 ## How much being light costs in a crash: 1 would be in proportion to weight.
 const HIT_BY_WEIGHT := 0.2
@@ -202,6 +229,9 @@ static func apply(car: DHVehicle, style: int) -> void:
 		car.rear_anti_roll *= BEAM_AXLE.rear_bar
 		car.rear_roll_center = BEAM_AXLE.rear_roll_center
 		car.rear_roll_steer = BEAM_AXLE.rear_roll_steer
+	if spec.has("solid"):
+		car.front_roll_center = SOLID_AXLE.front_roll_center
+		car.front_roll_steer = SOLID_AXLE.front_roll_steer
 	car.engine_torque_scale *= spec.power
 	car.final_drive = spec.final
 	car.gear_ratios = PackedFloat32Array(spec.ratios)
@@ -243,7 +273,7 @@ static func ratings(style: int) -> Dictionary:
 	var spec := of(style)
 	return {
 		"Weight": inverse_lerp(800.0, 2400.0, spec.mass),
-		"Pull": inverse_lerp(0.4, 1.8, spec.power * spec.redline / 5000.0 * 1900.0 / spec.mass),
+		"Pull": inverse_lerp(0.3, 1.8, spec.power * spec.redline / 5000.0 * 1900.0 / spec.mass),
 		"Turning": inverse_lerp(4.0, 13.0, spec.tires - spec.height * 15.0),
 		"Body": inverse_lerp(0.35, 1.45, spec.body * pow(spec.mass / 1900.0, HIT_BY_WEIGHT)),
 	}

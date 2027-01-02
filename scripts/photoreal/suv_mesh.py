@@ -15,6 +15,9 @@ from late_mesh import *  # noqa: E402,F403
 
 CLADDING = (0.100, 0.100, 0.104, 0.6)
 WAIST = -0.175            # where the grey starts
+# A white lens that is bright enough to see lit (REVERSE is meant not to be), but
+# not so bright that CarLights takes it for a headlamp and moves the beam there.
+FOG = (1.0, 0.94, 0.80, 0.28)
 FLARE = 0.058             # how wide it runs round the wheels
 
 
@@ -37,7 +40,7 @@ def bumpers():
         x = (a + b) / 2
         at = cover.place(np.sign(x) * cover.u_at(abs(x)), cover.v_at(-0.245))
         disc(parts["FrontBumper"], at + [0, 0, 0.032], [0, 0, -1], 0.044, 0.016, DULL, 20, 0.004)
-        parts["Lamps"].add(*plain_lens(at + [0, 0, 0.014], (0.037, 0.032), -1, 0.005), REVERSE, PLAIN_LENS)
+        parts["Lamps"].add(*plain_lens(at + [0, 0, 0.014], (0.037, 0.032), -1, 0.005), FOG, PLAIN_LENS)
     bumper_cover(V.REAR, CLADDING)
     # Ribs to stand on along the top of the rear one.
     for v in np.linspace(V.REAR.height - 0.085, V.REAR.height - 0.030, 4):

@@ -56,10 +56,12 @@ void DHEngineSound::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_lope"), &DHEngineSound::get_lope);
     ClassDB::bind_method(D_METHOD("set_clatter", "value"), &DHEngineSound::set_clatter);
     ClassDB::bind_method(D_METHOD("get_clatter"), &DHEngineSound::get_clatter);
+    ClassDB::bind_method(D_METHOD("set_diesel", "value"), &DHEngineSound::set_diesel);
+    ClassDB::bind_method(D_METHOD("get_diesel"), &DHEngineSound::get_diesel);
     ClassDB::bind_method(D_METHOD("set_gearing", "value"), &DHEngineSound::set_gearing);
     ClassDB::bind_method(D_METHOD("get_gearing"), &DHEngineSound::get_gearing);
 
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "cylinders", PROPERTY_HINT_ENUM, "4:4,6:6,8:8"), "set_cylinders", "get_cylinders");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "cylinders", PROPERTY_HINT_ENUM, "4:4,5:5,6:6,8:8"), "set_cylinders", "get_cylinders");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "voice_seed"), "set_voice_seed", "get_voice_seed");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "header_length", PROPERTY_HINT_RANGE, "0.1,2,0.01,suffix:m"), "set_header_length", "get_header_length");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "pipe_length", PROPERTY_HINT_RANGE, "0.1,5,0.01,suffix:m"), "set_pipe_length", "get_pipe_length");
@@ -73,6 +75,7 @@ void DHEngineSound::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "redline_rpm"), "set_redline_rpm", "get_redline_rpm");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "lope", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_lope", "get_lope");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "clatter", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_clatter", "get_clatter");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "diesel", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_diesel", "get_diesel");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "gearing", PROPERTY_HINT_RANGE, "0.5,2,0.01"), "set_gearing", "get_gearing");
 }
 

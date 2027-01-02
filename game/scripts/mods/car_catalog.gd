@@ -12,7 +12,7 @@
 class_name CarCatalog
 extends RefCounted
 
-const OURS := 14
+const OURS := 16
 ## What one recipe may be, and how many one game will take in.
 const MAX_RECIPE := 32768
 const MAX_CARS := 512

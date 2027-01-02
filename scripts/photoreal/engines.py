@@ -312,10 +312,11 @@ def downpipe(k, points, r=0.028):
 
 # --- Inline engines ------------------------------------------------------------------------
 
-def inline(k, cylinders, pitch=0.105, deck=0.215, head=0.085, half=0.10, alloy_head=False, cams=0, ports=1, cross_flow=False, injected=False, fan_radius=0.19, lengthwise=True, box_length=0.42, cleaner=None, accessories=1, cover_stuff=COVER_PAINT):
+def inline(k, cylinders, pitch=0.105, deck=0.215, head=0.085, half=0.10, alloy_head=False, cams=0, ports=1, cross_flow=False, injected=False, fan_radius=0.19, lengthwise=True, box_length=0.42, cleaner=None, accessories=1, cover_stuff=COVER_PAINT, diesel=False):
     """`cams`: 0 pushrods and a tin cover, 1 a camshaft on top, 2 twin cams.
     `ports`: the side (1 right) the carburettor or injection is on; `cross_flow`
-    puts the exhaust on the other."""
+    puts the exhaust on the other. `diesel`: a pump in line and steel pipes to
+    the injectors, and nothing that makes a spark."""
     k.follow = WITH
     length = cylinders * pitch + 0.035
     s = ports
@@ -442,7 +443,11 @@ def inline(k, cylinders, pitch=0.105, deck=0.215, head=0.085, half=0.10, alloy_h
     # Intake.
     i_face = s * face
     res = {}
-    if injected:
+    if diesel:
+        res.update(spray(k, s, half, deck, head, zs, pitch, length, (hs, ht)))
+        mx, my = res["log"]
+        k.sweep([pcv + [0, 0.026, 0], pcv + [s * 0.03, 0.045, -0.005], (mx - s * 0.03, my + 0.05, length - 0.10), (mx, my + 0.018, length - 0.11)], 0.008, RUBBER, DARK, 10)
+    elif injected:
         plenum_x, plenum_y = s * (face + 0.155), py + (0.055 if cams < 2 else 0.045)
         for z in zs:
             k.box((0.012, 0.045, 0.06), (i_face + s * 0.006, py, z), ALLOY, CAST, bevel=0.004)
@@ -497,9 +502,9 @@ def inline(k, cylinders, pitch=0.105, deck=0.215, head=0.085, half=0.10, alloy_h
         k.sweep([fp + [-s * 0.045, 0.035, 0], fp + [-s * 0.05, 0.08, -0.03], (-s * half * 0.9, top - 0.03, -0.012), (0, top + 0.015, -0.016), (mx - s * 0.05, my + 0.07, zs[0] - 0.02), inlet + [0, 0, -0.04], inlet], 0.004, STEEL, (0.55, 0.52, 0.47), 8)
         res["fuel"] = fp + [-s * 0.04, 0.0, 0.03]
     # Plugs, distributor, leads.
-    plug_side = -s if not cross_flow else e
+    plug_side = s if diesel else -s if not cross_flow else e
     plugs = []
-    for z in zs:
+    for z in zs if not diesel else ():
         if cams == 2:
             at, out = vec(0, top + 0.022, z), vec(0, 1, 0)
             k.lathe([(0.015, 0.0), (0.015, 0.010), (0.012, 0.014), (0.005, 0.022)], at, out, RUBBER, (0.03, 0.03, 0.032), 14)
@@ -508,7 +513,9 @@ def inline(k, cylinders, pitch=0.105, deck=0.215, head=0.085, half=0.10, alloy_h
             out = unit(vec(plug_side, 0.25, 0))
             at = vec(plug_side * half * 0.99, deck + 0.03 if not cross_flow else py + 0.018, z + (0.0 if not cross_flow else pitch * 0.28))
             plugs.append((spark_plug(k, at, out), out))
-    if cams == 2:
+    if diesel:
+        pass
+    elif cams == 2:
         # Coils on one end of the cover, leads to the plugs.
         pack = vec(0, cover_top + 0.002, length - 0.035)
         k.box((0.10, 0.036, 0.055), pack + [0, 0.018, 0], PLASTIC, (0.035, 0.035, 0.037), bevel=0.006)
@@ -535,8 +542,12 @@ def inline(k, cylinders, pitch=0.105, deck=0.215, head=0.085, half=0.10, alloy_h
         out_ = coil(k, c_at, (0, 1, 0.15) if cams == 1 else (plug_side * 0.3, 1, 0))
         k.wire([mid, mid + way * 0.025, (mid + out_) / 2 + [0, 0.05, 0.0], out_ + [0, 0.025, 0], out_], 0.0042)
         res["coil"] = out_ - [0, 0.02, 0]
-    oil_filter(k, (-s * (half + 0.0), 0.02, length * 0.62 if lengthwise else length * 0.35), (-s, -0.25, 0))
-    dipstick(k, (-s * (half + 0.03), 0.0, length * 0.36), (-s * (half + 0.045), top + 0.02, length * 0.30))
+    if diesel:  # behind the pump, away from the exhaust
+        oil_filter(k, (s * half, 0.02, length - 0.13), (s, -0.25, 0), (0.05, 0.05, 0.055))
+        dipstick(k, (s * (half + 0.03), 0.0, length - 0.05), (s * (half + 0.03), top + 0.03, length - 0.02))
+    else:
+        oil_filter(k, (-s * (half + 0.0), 0.02, length * 0.62 if lengthwise else length * 0.35), (-s, -0.25, 0))
+        dipstick(k, (-s * (half + 0.03), 0.0, length * 0.36), (-s * (half + 0.045), top + 0.02, length * 0.30))
     st = starter(k, (-plug_side * (half + 0.045) if lengthwise else e * (half + 0.05), -0.015, length - 0.14), 1)
     if lengthwise:
         gearbox(k, length, 0.165, box_length)
@@ -544,7 +555,7 @@ def inline(k, cylinders, pitch=0.105, deck=0.215, head=0.085, half=0.10, alloy_h
             k.box((0.05, 0.05, 0.08), (side * (half + 0.045), -0.01, length * 0.42), BLACK, DARK, turned(0, 0, side * 25))
             mount(k, (side * (half + 0.085), -0.03, length * 0.42), side)
     res.update(length=length, water_out=water_out, out_way=unit(way) if not isinstance(way, list) else way, water_in=water_in, in_way=unit(low), exhaust=exhaust, alternator=a_stud, starter=st, hub=hub, front=zf - 0.145 if fan_radius else zf - 0.07, steering=ps,
-               heater=[vec(s * half * 0.5, top - 0.03, length + 0.004), pump + [s * 0.05, 0.02, 0.01]], cover_top=cover_top, half=face)
+               heater=[vec((-s if diesel else s) * half * 0.5, top - 0.03, length + 0.004), pump + [s * 0.05, 0.02, 0.01]], cover_top=cover_top, half=face)
     res["out_way"] = unit(stat_way(water_out, stat))
     return res
 
@@ -571,6 +582,102 @@ def transaxle(k, length, side=1):
     k.bolt((0.0, 0.13, length + 0.2), (0, 1, 0), 0.007)
     k.wire([(0.04, 0.132, length + 0.2), (side * 0.12, 0.15, length + 0.17), (side * 0.24, 0.12, length + 0.1)], 0.005, (0.04, 0.04, 0.04))
     return diff
+
+
+# --- Diesels ---------------------------------------------------------------------------------
+
+def injection_pump(k, at, count, s):
+    """In line like the engine: one barrel for each cylinder, the governor's
+    drum behind them. `at`: the middle of its front face; `s`: the side away
+    from the engine. Returns the pipes' unions and the lever."""
+    at = vec(*at)
+    step = 0.032
+    long = count * step + 0.026
+    body = (ALLOY, CAST)
+    k.lathe([(0.0, -0.045), (0.030, -0.045), (0.034, -0.035), (0.034, -0.012), (0.050, -0.010), (0.050, 0.004), (0.0, 0.004)], at, (0, 0, 1), IRON, (0.25, 0.23, 0.21), 24, 0.002)
+    for i in range(3):
+        a = i * math.tau / 3 + 0.5
+        k.bolt(at + [math.cos(a) * 0.041, math.sin(a) * 0.041, -0.010], (0, 0, -1), 0.007)
+    k.prism([(-0.034, -0.050), (0.034, -0.050), (0.036, 0.0), (0.030, 0.046), (-0.030, 0.046), (-0.036, 0.0)], 0.0, long, *body, 0.007, 0.004, 2, at, curve=2)
+    # The side cover, with its screws and the maker's plate left blank.
+    k.box((0.005, 0.040, long - 0.03), at + [s * 0.0365, 0.008, long / 2], *body, bevel=0.002)
+    for z in (0.022, long - 0.022):
+        for y in (-0.006, 0.022):
+            k.bolt(at + [s * 0.039, y, z], (s, 0, 0), 0.005)
+    k.box((0.002, 0.014, 0.036), at + [s * 0.040, 0.010, long / 2], STEEL, (0.5, 0.48, 0.42), bevel=0.0005)
+    tops = []
+    for i in range(count):
+        p = at + [0, 0.044, 0.026 + step * (i + 0.1)]
+        k.lathe([(0.0125, 0.0), (0.0125, 0.010), (0.010, 0.012), (0.010, 0.024), (0.0, 0.024)], p, (0, 1, 0), STEEL, (0.45, 0.43, 0.40), 12, 0.001)
+        k.lathe([(0.0088, 0.020), (0.0088, 0.034), (0.005, 0.037)], p, (0, 1, 0), PLATED, GOLD, 6, 0.0006)
+        tops.append(p + [0, 0.034, 0])
+    back = at + [0, -0.004, long]
+    k.lathe([(0.050, 0.0), (0.055, 0.006), (0.055, 0.040), (0.046, 0.054), (0.020, 0.060), (0.0, 0.060)], back, (0, 0, 1), *body, 28, 0.003)
+    for i in range(6):
+        a = i * math.tau / 6 + 0.3
+        k.bolt(back + [math.cos(a) * 0.047, math.sin(a) * 0.047, 0.046], (0, 0, 1), 0.005)
+    # Lever, its stop screw, and the little lift pump with its knob for priming.
+    pivot = back + [s * 0.052, 0.026, 0.022]
+    k.lathe([(0.0, 0.0), (0.010, 0.0), (0.010, 0.014), (0.0, 0.014)], pivot, (s, 0, 0), STEEL, (0.45, 0.43, 0.40), 14)
+    k.box((0.004, 0.055, 0.013), pivot + [s * 0.016, 0.022, 0], PLATED, GOLD, bevel=0.0015)
+    lever = pivot + [s * 0.019, 0.046, 0]
+    k.bolt(lever, (s, 0, 0), 0.006)
+    lift = at + [s * 0.036, -0.030, long * 0.55]
+    k.lathe([(0.020, 0.0), (0.020, 0.024), (0.015, 0.028), (0.015, 0.040), (0.0, 0.040)], lift, (s, 0, 0), *body, 18, 0.002)
+    k.lathe([(0.008, 0.0), (0.008, 0.030), (0.014, 0.032), (0.015, 0.046), (0.0, 0.049)], lift + [s * 0.016, 0.012, 0.0], (s * 0.35, 1, 0), BLACK, DARK, 14)
+    return tops, lever, lift
+
+
+def spray(k, s, half, deck, head, zs, pitch, length, metal):
+    """What a diesel has on its intake side in place of plugs and carburettor."""
+    top, py = deck + head, deck + head * 0.45
+    face = s * half
+    x, y = s * (half + 0.095), py + 0.045
+    for z in zs:
+        k.box((0.012, 0.045, 0.05), (face + s * 0.006, py, z), *metal, bevel=0.004)
+        oval(k, [(face + s * 0.008, py, z), (face + s * 0.045, py + 0.012, z), (x, y, z)], 0.020, 0.017, ALLOY, CAST)
+        k.bolts([(face + s * 0.012, py + 0.014, z - 0.02), (face + s * 0.012, py - 0.014, z + 0.02)], (s, 0, 0), 0.006)
+    k.sweep([(x, y, zs[0] - 0.03), (x, y, length * 0.5), (x, y, zs[-1] + 0.03)], 0.026, ALLOY, CAST, 16, 4, True)
+    mid = vec(x, y, (zs[1] + zs[2]) / 2)
+    way = unit(vec(s, 0.1, 0))
+    k.lathe([(0.030, 0.0), (0.030, 0.034), (0.033, 0.036), (0.033, 0.042), (0.030, 0.046), (0.026, 0.046), (0.026, 0.02), (0.0, 0.02)], mid, way, ALLOY, CAST, 22, 0.001)
+    # Pump, low on the block, and its pipes: along under the intake, then up
+    # between its branches. All end within a hand's breadth of each other.
+    pump = vec(s * (half + 0.062), 0.105, 0.065)
+    tops, lever, lift = injection_pump(k, pump, len(zs), s)
+    steel = (STEEL, (0.52, 0.50, 0.46))
+    spills = []
+    for i, (z, a) in enumerate(zip(zs, tops)):
+        zi = z + pitch * 0.45
+        out = unit(vec(s * 0.45, 1, 0))
+        nozzle = vec(face - s * 0.004, top - 0.010, zi)
+        k.lathe([(0.013, 0.0), (0.013, 0.014), (0.010, 0.016), (0.010, 0.040), (0.0, 0.040)], nozzle, out, STEEL, (0.42, 0.40, 0.36), 6, 0.0008)
+        k.lathe([(0.0085, 0.036), (0.0085, 0.050), (0.005, 0.053)], nozzle, out, PLATED, GOLD, 6, 0.0006)
+        tip = nozzle + out * 0.052
+        lane = deck - 0.022 + 0.0068 * (i % 3) - (0.007 if i > 2 else 0.0)
+        run = s * (half + 0.040 + 0.008 * (i // 3))
+        k.sweep([a, a + [0, 0.010, 0], (run, lane, a[2] + (zi - a[2]) * 0.25), (run, lane, a[2] + (zi - a[2]) * 0.8), (s * (half + 0.034), deck + 0.030, zi), (s * (half + 0.040), top + 0.030, zi), tip + out * 0.016, tip], 0.0033, *steel, 8, 6)
+        spills.append(nozzle + out * 0.030 - [0, 0, 0.0])
+        # Glow plug under the port.
+        g = vec(face, deck + 0.020, z - pitch * 0.28)
+        k.lathe([(0.008, 0.0), (0.008, 0.010), (0.005, 0.012), (0.005, 0.024), (0.0, 0.024)], g, (s, 0.1, 0), STEEL, (0.5, 0.47, 0.42), 6, 0.0006)
+    for a, b in zip(spills, spills[1:]):  # what leaks past goes back to the tank
+        k.wire([a, (a + b) / 2 + [0, 0.012, 0], b], 0.0028, (0.03, 0.03, 0.03))
+    bar = [vec(face + s * 0.022, deck + 0.022, z - pitch * 0.28) for z in zs]
+    k.sweep([bar[0], bar[-1]], 0.0026, PLATED, COPPER, 6, 1)
+    # Filter: a can on an alloy head, ahead of the intake, and the pipes to it.
+    can = vec(s * (half + 0.068), 0.285, 0.000)
+    k.box((0.075, 0.020, 0.055), can, ALLOY, CAST, bevel=0.006)
+    k.box((0.07, 0.030, 0.006), can + [-s * 0.050, -0.006, 0.006], BLACK, DARK, bevel=0.002)
+    k.lathe([(0.033, 0.0), (0.033, 0.088), (0.027, 0.098), (0.0, 0.100)], can - [0, 0.010, 0], (0, -1, 0), PAINTED, (0.05, 0.13, 0.26), 24, 0.003)
+    k.bolt(can + [0, 0.010, 0], (0, 1, 0), 0.010)
+    k.wire([can + [s * 0.03, 0.004, 0.02], can + [s * 0.055, -0.03, 0.05], pump + [s * 0.058, 0.03, 0.05], pump + [s * 0.036, 0.034, 0.03]], 0.0048, (0.03, 0.03, 0.03))
+    k.wire([can + [s * 0.03, 0.004, -0.02], can + [s * 0.060, -0.07, 0.01], lift + [s * 0.05, 0.02, -0.04], lift + [s * 0.030, 0.0, -0.012]], 0.0048, (0.03, 0.03, 0.03))
+    # No vacuum in a diesel's intake: a pump on the end of the head makes it.
+    vac = vec(s * half * 0.5, top - 0.035, length)
+    k.lathe([(0.036, -0.002), (0.036, 0.012), (0.030, 0.016), (0.030, 0.034), (0.0, 0.036)], vac, (0, 0, 1), ALLOY, CAST, 24, 0.002)
+    k.lathe([(0.008, 0.0), (0.008, 0.028)], vac + [s * 0.026, 0.0, 0.020], (s, 0.5, 0), STEEL, (0.5, 0.47, 0.42), 12)
+    return {"log": (x, y), "breath": (mid + way * 0.040, way, 0.030), "cable": lever, "fuel": lift, "coil": bar[-1], "vacuum": vac + [s * 0.05, 0.012, 0.020], "top": top + 0.06}
 
 
 # --- V engines -----------------------------------------------------------------------------
@@ -909,4 +1016,14 @@ def cross_v6(k):
     return vee(k, 6, 0.110, 30, 0.225, 0.080, feed="plenum", alloy_heads=True, cover=(ALLOY, (0.52, 0.51, 0.49)), ribbed=True, iron_intake=False, fan_radius=None, lengthwise=False, wide=0.084)
 
 
-ENGINES = {f.__name__: f for f in (inline_four, cross_four, twin_cam_four, inline_six, small_block, big_block, big_wagon, late_v8, port_v8, v6, cross_v6)}
+def diesel_five(k):
+    """Cast iron and short of breath: the 80s off-roader's."""
+    return inline(k, 5, 0.104, 0.232, 0.088, 0.100, False, 0, -1, True, True, 0.19, True, 0.42, None, 0, diesel=True)
+
+
+def diesel_six(k):
+    """Longer and taller, and it turns slower still."""
+    return inline(k, 6, 0.110, 0.240, 0.090, 0.106, False, 0, -1, True, True, 0.20, True, 0.42, None, 1, diesel=True)
+
+
+ENGINES = {f.__name__: f for f in (inline_four, cross_four, twin_cam_four, inline_six, small_block, big_block, big_wagon, late_v8, port_v8, v6, cross_v6, diesel_five, diesel_six)}

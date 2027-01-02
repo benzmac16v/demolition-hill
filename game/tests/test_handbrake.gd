@@ -8,7 +8,7 @@ const TICKS_PER_SECOND := 120
 const MPH := 0.44704
 const PACKED_DIRT := 1
 const ASPHALT := 7
-const STYLES := 14
+const STYLES := CarCatalog.OURS
 const LOCKED := -0.95  # slip ratio; -1 is a wheel that stands still
 const ACTIONS := ["throttle", "handbrake"]
 

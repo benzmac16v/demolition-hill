@@ -292,7 +292,7 @@ which holds only the names, the prices and what each track is made of.
 ## Road tests
 
 `car_specs.gd` describes each body style; the bare scene is the sedan.
-`game/tests/proving_ground.gd` puts all fourteen through the tests car magazines
+`game/tests/proving_ground.gd` puts all sixteen through the tests car magazines
 use, on dry asphalt, and prints this table. Run it after any change to the cars
 or the physics:
 
@@ -316,6 +316,8 @@ godot --headless --fixed-fps 120 --path game --script res://tests/proving_ground
 | Minivan | 1800 kg | 2.96 m | 4 × 3.40 | 5,600 | 57% | front | 11.4 s | 18.4 s at 76 mph | 152 ft | 0.76 g | 4.0°/g | 4.8°/g |
 | Midsize | 1500 kg | 2.72 m | 4 × 3.60 | 6,300 | 62% | front | 9.6 s | 17.2 s at 83 mph | 150 ft | 0.80 g | 3.0°/g | 3.6°/g |
 | SUV | 2200 kg | 2.85 m | 4 × 3.55 | 5,250 | 51% | all four | 9.9 s | 17.5 s at 78 mph | 157 ft | 0.71 g | 5.0°/g | 4.9°/g |
+| Offroader | 2000 kg | 2.85 m | 4 × 4.88 | 4,550 | 51% | all four | 23.5 s | 22.6 s at 59 mph | 152 ft | 0.63 g | 4.4°/g | 8.7°/g |
+| Backwoods | 1980 kg | 2.60 m | 5 × 4.11 | 4,150 | 52% | all four | 14.4 s | 19.4 s at 68 mph | 155 ft | 0.66 g | 5.4°/g | 7.4°/g |
 
 Stops are with driving help on, as a good driver would brake; sliding all the
 way takes about 10 ft more. Understeer is how much more the driver has to steer
@@ -333,9 +335,28 @@ for each g, in degrees at the road, and repeats to within about 1°/g.
 | 1977 sports coupes, skidpad | [0.74 and 0.80 g](https://autos.yahoo.com/1977-chevrolet-camaro-z-28-120000576.html) | muscle 0.78 g, wedge 0.82 g |
 | Understeer, 1980s American and European cars | 4.4 and 2.6°/g on average (SAE 840561, quoted second-hand) | 2.6-6.3°/g, most about 4 |
 
+| 80s five-cylinder diesel off-roader, top speed | 79-81 mph (88 hp; [auto-data.net](https://www.auto-data.net)) | Offroader 80 mph |
+| 90s 4.2 l diesel off-roader, gears × axle | 4.84, 2.62, 1.52, 1.00, 0.85 × 4.11 (same) | Backwoods the same |
+
+No 0-60 or skidpad figure was found for either of those two diesels.
 No good source turned up for body lean, centre of mass or drag of these cars;
 those are typical values, not measured ones. The economy cars' and coupes'
 acceleration is set by judgement for the same reason.
+
+**Tall ones.** `--tests=swerve,trip,climb,humps` puts a car through a sudden lane
+change at 45 mph, slides it sideways into a 15 cm kerb, sends it up ever steeper
+slopes in first and over alternating humps, on dry asphalt:
+
+| Car | Centre of mass | Most lean in the lane change | The kerb puts it over from | Climbs | Humps cleared |
+| --- | --- | --- | --- | --- | --- |
+| Sedan | 0.55 m | 3.5° | never (to 60 mph) | 30% | 0.30 m |
+| SUV | 0.67 m | 4.1° | 30 mph | 50% | 0.35 m |
+| Offroader | 0.73 m | 6.1° | 20 mph | 40% | 0.35 m |
+| Backwoods | 0.71 m | 6.1° | 25 mph | 60% | 0.40 m |
+
+The two old off-roaders have a live axle in front too (`CarSpecs.SOLID_AXLE`), so
+they lean half as far again as the SUV, or more; no wheel lifts in the lane change. Low
+range isn't modelled: the real ones climb far steeper with it.
 
 *Body* (`body_strength`) scales both how hard the metal is to fold and how
 little health a hit costs, and is scaled down again for light cars, which the
@@ -381,6 +402,8 @@ the shifts and the cruising:
 | Minivan | 44 / 80 / 125 / 182 | 38 / 69 / 107 | 106 | 980 / 1,550 / 2,180 |
 | Midsize | 48 / 87 / 133 / 193 | 41 / 74 / 114 | 119 | 1,040 / 1,640 / 2,300 |
 | SUV | 42 / 80 / 130 / 186 | 37 / 69 / 111 | 112 | 880 / 1,420 / 1,990 |
+| Offroader | 22 / 34 / 56 / 81 | 19 / 29 / 48 | 80 | 1,690 / 2,820 / 3,930 |
+| Backwoods | 19 / 35 / 60 / 91 / 108 | 16 / 30 / 52 / 78 | 95 | 1,160 / 1,930 / 2,700 |
 
 A real converter slips a few percent at a cruise and more under power; ours
 locks up as soon as the wheels catch the engine, so these revs are a little low.

@@ -40,14 +40,17 @@ CARS = {
     "minivan": (-1.360, 0.308, -0.460, -1.480, -0.363, 0.415, 0.960),
     "midsize": (-1.170, 0.324, -0.462, -1.360, -0.339, 0.415, 0.920),
     "suv": (-1.003, 0.396, -0.413, -1.425, -0.350, 0.465, 0.925),
+    "offroader": (-0.790, 0.398, -0.334, -1.425, -0.357, 0.460, 0.850),
+    "backwoods": (-0.780, 0.388, -0.354, -1.300, -0.328, 0.475, 0.845),
 }
 FITTED = {
     "sedan": ["small_block", "inline_six"], "coupe": ["small_block", "inline_six"], "wagon": ["big_wagon", "inline_six"],
     "hatch": ["inline_four"], "van": ["small_block", "inline_six", "inline_four"], "muscle": ["big_block"], "fleet": ["small_block"],
     "wedge": ["port_v8", "v6"], "econobox": ["cross_four"], "cruiser": ["late_v8"], "compact": ["twin_cam_four"], "minivan": ["cross_v6"],
     "midsize": ["twin_cam_four"], "suv": ["late_v8"],
+    "offroader": ["diesel_five"], "backwoods": ["diesel_six"],
 }
-LATE = ("cruiser", "compact", "minivan", "midsize", "suv")  # plastic tanks, airbox, relays
+LATE = ("cruiser", "compact", "minivan", "midsize", "suv", "backwoods")  # plastic tanks, airbox, relays
 DRUM = 0.56     # the wheel housings' inner faces
 WALL = 0.546    # the inner wings, just inside them
 CLEARANCE = 0.022
@@ -464,6 +467,34 @@ def intake(k, b, res, late_side):
     k.clamp(path[-2], path[-1] - path[-3], r * 1.06, f)
 
 
+def canister(k, b, res, first, last):
+    """A diesel's air cleaner: a steel drum strapped to the inner wing, with room
+    for it between `first` and `last`, and a short hose to the intake."""
+    start, way, r = res["breath"]
+    side = math.copysign(1, way[0])
+    x, big = side * (WALL - 0.118), 0.088
+    long = min(0.32, last - first)
+    zc = min(max(start[2] - 0.03, first + long / 2), last - long / 2)
+    f = b.sits(zc)
+    y = min(b.top(x + side * dx, zc + dz * long / 2) - math.sqrt(big ** 2 - dx ** 2) for dx in (-0.06, 0.0, 0.06) for dz in (-1, 0, 1)) - 0.008
+    y = min(y, start[1] + 0.02)
+    at = vec(x, y, zc - long / 2)
+    k.lathe([(0.0, 0.0), (big - 0.012, 0.0), (big, 0.008), (big, 0.030), (big + 0.003, 0.033), (big + 0.003, 0.039), (big, 0.042), (big, long - 0.046), (big + 0.004, long - 0.043), (big + 0.004, long - 0.034), (big, long - 0.030), (big - 0.004, long - 0.008), (big - 0.018, long), (0.0, long)], at, (0, 0, 1), BLACK, DARK, 40, 0.002, f)
+    k.lathe([(0.008, 0.0), (0.008, 0.008), (0.0, 0.009)], at + [0, 0, long], (0, 0, 1), PLATED, GOLD, 10, follow=f)
+    k.box((0.040, 0.010, 0.006), at + [0, 0, long + 0.007], PLATED, GOLD, bevel=0.002, follow=f)
+    for z in (long * 0.28, long * 0.70):  # straps, and the legs they're bolted to
+        k.lathe([(big + 0.0005, -0.011), (big + 0.0025, -0.010), (big + 0.0025, 0.010), (big + 0.0005, 0.011)], at + [0, 0, z], (0, 0, 1), STEEL, (0.45, 0.43, 0.38), 40, follow=f)
+        k.box((WALL - abs(x) + 0.004, 0.030, 0.005), (side * (WALL + abs(x)) / 2, y - big * 0.72, at[2] + z), BLACK, DARK, follow=f)
+        k.bolt((x - side * 0.02, y + big + 0.003, at[2] + z), (0, 1, 0), 0.006, follow=f)
+    # Breathes from the wing, through a pipe at the front.
+    k.sweep([at + [0, 0, 0.004], at + [0, 0, -0.03], at + [side * 0.035, -0.01, -0.06], (side * (WALL + 0.01), y - 0.02, at[2] - 0.075)], 0.030, RUBBER, DARK, 18, 6, follow=f)
+    mouth = vec(x - side * (big + 0.020), y, min(max(start[2], at[2] + 0.06), at[2] + long - 0.08))
+    k.lathe([(0.031, -0.03), (0.031, 0.02)], mouth, (-side, 0, 0), BLACK, DARK, 20, follow=f)
+    k.sweep([start - way * 0.016, start + way * 0.010, mouth + [-side * 0.008, 0, 0], mouth + [side * 0.014, 0, 0]], r + 0.004, RUBBER, DARK, 20, 6, ends=((0, 1, 0), f, (0, 0, 0.1)))
+    k.clamp(start - way * 0.006, way, r + 0.004, (0, 1, 0))
+    k.clamp(mouth + [side * 0.006, 0, 0], vec(side, 0, 0), r + 0.004, f)
+
+
 def exhausts(k, b, res, cross):
     for i, (p, side) in enumerate(res["exhaust"]):
         if cross:
@@ -567,7 +598,7 @@ def fill(b, name, near, seat=None):
 
     def aimed(d):
         return unit(M[:3, :3] @ np.asarray(d, float))
-    for key in ("water_out", "water_in", "alternator", "starter", "coil", "fuel", "cable"):
+    for key in ("water_out", "water_in", "alternator", "starter", "coil", "fuel", "cable", "vacuum"):
         if res.get(key) is not None:
             res[key] = moved(res[key])
     res["out_way"], res["in_way"] = aimed(res["out_way"]), aimed(res["in_way"])
@@ -576,14 +607,15 @@ def fill(b, name, near, seat=None):
     hub = moved(res["hub"]) if res["hub"] is not None else None
     res["headers"] = name == "big_block"
     res["back"] = float(moved((0, 0, length))[2]) if not cross else float((q[:, 2] + z).max())
-    if "throttle" in res:
-        p, d, r = res["throttle"]
-        res["throttle"] = (moved(p), aimed(d), r * size)
+    for key in ("throttle", "breath"):
+        if key in res:
+            p, d, r = res[key]
+            res[key] = (moved(p), aimed(d), r * size)
     k.follow = (0.0, 0.0, 0.0)
 
     shell(k, b, support)
     upper = math.copysign(1, res["water_out"][0]) if abs(res["water_out"][0]) > 0.03 else 1.0
-    fan_r = {"inline_four": 0.165, "inline_six": 0.20, "big_block": 0.22, "big_wagon": 0.22, "late_v8": 0.20, "port_v8": 0.20, "v6": 0.19}.get(name, 0.21)
+    fan_r = {"inline_four": 0.165, "inline_six": 0.20, "big_block": 0.22, "big_wagon": 0.22, "late_v8": 0.20, "port_v8": 0.20, "v6": 0.19, "diesel_five": 0.19, "diesel_six": 0.20}.get(name, 0.21)
     pipes, spigot, rear, rad_top = radiator(k, b, support, upper, -1.0 if not cross else -upper, hub, "electric" if cross else fan_r)
     nose = b.sits(support)
     for (p, way), end, d in ((pipes[0], res["water_out"], res["out_way"]), (pipes[1], res["water_in"], res["in_way"])):
@@ -631,7 +663,11 @@ def fill(b, name, near, seat=None):
         k.wire([spigot + [0, 0, 0.008], spigot + [0.03, 0.006, 0.02], spigot + [0.10, 0.006, 0.045], ((spigot[0] + ox) / 2 + 0.04, max(otop, rad_top - 0.03) + 0.0, (spigot[2] + oz) / 2), (ox - 0.02, otop + 0.0, oz - 0.02)], 0.0045, (0.03, 0.03, 0.03), follow=b.rides)
     if "throttle" in res:
         intake(k, b, res, -1)
+    if "breath" in res:
+        canister(k, b, res, wz + 0.075, b.face - 0.265)
     vac = vec(0.0, res["water_out"][1] - 0.01, res["back"] - 0.16) if not cross else res["throttle"][0] + [0.10, 0.0, 0.02]
+    if "vacuum" in res:
+        vac = res["vacuum"]
     if b.style != "van":
         brakes(k, b, vac)
         heater(k, b, res["heater"], M)

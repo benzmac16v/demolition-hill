@@ -44,7 +44,7 @@ const WHEEL_ROOM := 0.4
 ## has no side that would stop it.
 const SLIDES_ON := 0.3
 ## Kilograms on a car of FULL_MASS, by the start of the piece's name.
-const MASSES := {"FrontBumper": 22.0, "RearBumper": 22.0, "Hood": 22.0, "Trunk": 15.0, "WingF": 10.0, "WingR": 14.0, "Mirror": 0.8, "Exhaust": 3.0}
+const MASSES := {"FrontBumper": 22.0, "RearBumper": 22.0, "Hood": 22.0, "Trunk": 15.0, "WingF": 10.0, "WingR": 14.0, "Mirror": 0.8, "Exhaust": 3.0, "Spare": 30.0}
 const FULL_MASS := 1900.0
 ## A plastic bumper weighs this share of a steel one.
 const PLASTIC := 0.5
@@ -53,6 +53,8 @@ const PLASTIC := 0.5
 const FLATTENED := 0.5
 const THINNEST := 0.05
 const THICKEST := 0.1
+## Corners round a wheel, enough for it to roll.
+const WHEEL_CORNERS := 20
 ## Share of the places at each end that don't count toward a piece's size: an
 ## aerial or a bit of trim.
 const STRAY := 0.05
@@ -212,6 +214,25 @@ static func extent(points: PackedVector3Array) -> AABB:
 		from[axis] = along[stray]
 		to[axis] = along[along.size() - 1 - stray]
 	return AABB(from, to - from)
+
+
+static func is_wheel(title: String) -> bool:
+	return title.begins_with("Spare")
+
+
+## The shape of a piece called `title` that no tire flattens, or null: a wheel
+## is as round and thick on the ground as it was on the door, its axle along Z.
+static func shape_of(title: String, size: Vector3) -> Shape3D:
+	if not is_wheel(title):
+		return null
+	var rim := PackedVector3Array()
+	for i in WHEEL_CORNERS:
+		var at := Vector2.from_angle(TAU * i / WHEEL_CORNERS) * size.x * 0.5
+		rim.append(Vector3(at.x, at.y, size.z * 0.5))
+		rim.append(Vector3(at.x, at.y, size.z * -0.5))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = rim
+	return shape
 
 
 ## As thin as the piece is once it's been run over.
