@@ -6,6 +6,7 @@
 # by renaming: both Linux and Windows let a running program's file be renamed
 # out of the way, so no helper process is needed. The old files are removed
 # the next time the game starts. Only exported builds update themselves.
+# A Mac app is signed as a whole, so there the player fetches it: see by_hand().
 class_name Updater
 extends Node
 
@@ -23,6 +24,7 @@ signal installed
 
 const RELEASES_URL := "https://api.github.com/repos/benzmac16v/demo-hill/releases?per_page=50"
 const DOWNLOAD_PREFIX := "https://github.com/benzmac16v/demo-hill/releases/download/"
+const VERSION_PAGE := "https://github.com/benzmac16v/demo-hill/releases/tag/v%s"
 const DOWNLOADS_PAGE := "https://github.com/benzmac16v/demo-hill/releases/latest"
 const MAX_DOWNLOAD := 2_000_000_000  # HTTPRequest counts in 32 bits
 const OLD_SUFFIX := ".old"
@@ -50,8 +52,23 @@ static func can_update() -> bool:
 	return OS.has_feature("template") and DisplayServer.get_name() != "headless"
 
 
+## Whether the player has to replace the game on this system: changing files
+## inside a Mac app breaks its signature, and then it doesn't start.
+static func by_hand(os_name: String) -> bool:
+	return os_name == "macOS"
+
+
+## Where a player gets `version` by hand. The downloads page shows no betas.
+static func page_for(version: String) -> String:
+	return DOWNLOADS_PAGE if version.is_empty() else VERSION_PAGE % version.uri_encode()
+
+
+func open_page() -> void:
+	OS.shell_open(page_for(_asset.get("version", "")))
+
+
 func _ready() -> void:
-	if can_update():
+	if can_update() and not by_hand(OS.get_name()):
 		_remove_leftovers(OS.get_executable_path().get_base_dir())
 
 
