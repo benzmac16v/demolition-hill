@@ -7,6 +7,8 @@ extends DHVehicle
 
 signal horn_pressed(down: bool)
 
+## Origin height a sedan is set down from, metres above the ground.
+const DROP_HEIGHT := 0.8
 const WHEEL_NODES := ["Wheels/FL", "Wheels/FR", "Wheels/RL", "Wheels/RR"]
 const DAMAGE_VISUALS := preload("res://scripts/vehicle/damage_visuals.gd")
 ## Steel wheels: primer, black, rusty, white.
@@ -187,10 +189,17 @@ func shown_gear() -> int:
 	return told_gear if freeze else get_gear()
 
 
+## How far above the ground a car of `style` is set down, metres: just over
+## where it comes to rest. From any higher a heavy one on small wheels lands on
+## its belly and is wrecked before it has moved.
+static func drop_height(style: int) -> float:
+	return DROP_HEIGHT + CarCatalog.stands_higher(style)
+
+
 ## Puts the car upright at `xform` (raised slightly) and clears all motion.
 func respawn(xform: Transform3D) -> void:
 	var target := xform
-	target.origin += Vector3.UP * (1.0 + maxf(CarCatalog.stands_higher(body_style), 0.0))
+	target.origin += Vector3.UP * drop_height(body_style)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, target)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)

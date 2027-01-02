@@ -213,6 +213,42 @@ func test_truck_climbs_over_a_parked_sedan_and_presses_its_roof_down() -> void:
 	assert_true(seen.fastest < 7.0 and seen.spinning < 6.0, "something flew off at %.1f m/s, %.1f rad/s" % [seen.fastest, seen.spinning])
 
 
+## How far the corners of the cabin's roof are drawn below where they were, and how
+## far the physics pressed the places under them, metres: means over those that
+## went down at all. Which part of the roof a tire crosses changes with the least
+## difference in how the cars landed, and what it misses stays up.
+func _roof_drawn_and_pressed(sedan: Car) -> Dictionary:
+	const PRESSED := 0.1
+	const ROOF := 0.08  # m below the highest corner
+	var crush := sedan.get_top_crush()
+	var found := {"corners": 0, "drawn": 0.0, "pressed": 0.0}
+	for entry: Dictionary in (sedan.get_node(^"DamageVisuals") as DamageVisuals)._meshes:
+		if entry.instance.name != "Cabin":
+			continue
+		var before: PackedVector3Array = (entry.to_car as Transform3D) * (entry.original as PackedVector3Array)
+		var after: PackedVector3Array = (entry.to_car as Transform3D) * (entry.current as PackedVector3Array)
+		var highest := -INF
+		for point in before:
+			highest = maxf(highest, point.y)
+		for i in before.size():
+			if before[i].y < highest - ROOF:
+				continue
+			var nearest := 0
+			var least := INF
+			for column in crush.size():
+				var away := DHVehicle.top_place(column, sedan.body_size).distance_squared_to(Vector2(before[i].x, before[i].z))
+				if away < least:
+					least = away
+					nearest = column
+			if crush[nearest] > PRESSED:
+				found.corners += 1
+				found.drawn += before[i].y - after[i].y
+				found.pressed += crush[nearest]
+	found.drawn /= maxi(found.corners, 1)
+	found.pressed /= maxi(found.corners, 1)
+	return found
+
+
 func test_flattened_sedan_is_drawn_flat_and_every_vertex_stays_near_the_car() -> void:
 	var seen := await _drive_over(4.0, 6.0)
 	var sedan: Car = seen.sedan
@@ -220,15 +256,33 @@ func test_flattened_sedan_is_drawn_flat_and_every_vertex_stays_near_the_car() ->
 	while (sedan.get_node(^"DamageVisuals") as DamageVisuals)._apply_next():
 		pass
 
-	var top := -INF
 	for entry: Dictionary in (sedan.get_node(^"DamageVisuals") as DamageVisuals)._meshes:
 		for i in entry.current.size():
 			var point: Vector3 = entry.current[i]
 			assert_true(point.is_finite() and point.distance_to(entry.original[i]) < DamageVisuals.FURTHEST * 5.5 + 0.01, "a point of %s is at %s" % [entry.instance.name, point])
-		if entry.instance.name == "Cabin":
-			for point: Vector3 in entry.current:
-				top = maxf(top, (entry.to_car * point).y)
-	assert_true(top < 0.85, "the cabin is still drawn %.2f m up" % top)
+	var roof := _roof_drawn_and_pressed(sedan)
+	assert_true(roof.corners > 100, "only %d corners of the roof were driven over" % roof.corners)
+	assert_true(roof.drawn > 0.15 and roof.drawn > 0.65 * roof.pressed, "the roof is drawn %.2f m down where it was pressed %.2f m" % [roof.drawn, roof.pressed])
+
+
+func test_trucks_and_junk_land_unhurt_where_a_round_sets_them_down() -> void:
+	_ground()
+	var cars: Array[Car] = []
+	for style: int in range(CarCatalog.OURS) + MonsterTruck.ours():
+		var car := _car(style, Vector3(cars.size() * 12.0, 0.8 + CarCatalog.stands_higher(style), 0.0))
+		car.set_driver_input(0.0, 1.0, 0.0, true)
+		if not CarCatalog.is_monster(style):
+			FlatMetal.install(car, false)
+		cars.append(car)
+	await physics_frames(2 * TICKS_PER_SECOND)
+	for car in cars:
+		assert_true(Array(car.get_damage_state()).min() == 100, "%s set down: %s" % [CarCatalog.id_of(car.body_style), car.get_damage_state()])
+		car.respawn(Transform3D(Basis(), car.global_position * Vector3(1.0, 0.0, 1.0)))
+
+	await physics_frames(2 * TICKS_PER_SECOND)
+
+	for car in cars:
+		assert_true(Array(car.get_damage_state()).min() == 100, "%s put back: %s" % [CarCatalog.id_of(car.body_style), car.get_damage_state()])
 
 
 func test_truck_parked_on_a_car_rests_without_jitter() -> void:

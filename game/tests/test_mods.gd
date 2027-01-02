@@ -108,6 +108,29 @@ func test_example_cars_drive_and_dent() -> void:
 
 
 func test_huge_wheels_under_heavy_cars_still_pull() -> void:
+	_set_down_extremes()
+	await physics_frames(200)
+	for car in _spawned.filter(func(n): return n is Car):
+		car.set_driver_input(1.0, 0.0, 0.0, 0.0)
+	await physics_frames(360)
+	for car in _spawned.filter(func(n): return n is Car):
+		assert_true(car.get_forward_speed() > 2.0, "%s: %.1f m/s in three seconds" % [CarBodyBuilder.style_name(car.body_style), car.get_forward_speed()])
+
+
+func test_set_down_and_put_back_heavy_cars_on_small_wheels_take_no_damage() -> void:
+	_set_down_extremes()
+	await physics_frames(200)
+	for car in _spawned.filter(func(n): return n is Car):
+		car.respawn(Transform3D(Basis.IDENTITY, Vector3(car.global_position.x, 0.0, car.global_position.z)))
+	await physics_frames(200)
+	for car in _spawned.filter(func(n): return n is Car):
+		for zone in Car.Zone.values():
+			assert_true(car.get_zone_health(zone) == 100.0, "%s: zone %d at %.0f" % [CarBodyBuilder.style_name(car.body_style), zone, car.get_zone_health(zone)])
+
+
+## Every extreme of wheel size and weight a mod may ask for, set on the ground
+## from as high as a round starts them.
+func _set_down_extremes() -> void:
 	var ground := StaticBody3D.new()
 	ground.set_meta("dh_surface", 1)
 	var shape := CollisionShape3D.new()
@@ -119,14 +142,8 @@ func test_huge_wheels_under_heavy_cars_still_pull() -> void:
 		for mass in [500, 4000, 20000]:
 			var car := _car(CarCatalog.admit("test/w%d" % i, JSON.stringify({"name": "%s m, %d kg" % [radius, mass], "size": {"wheel_radius": radius}, "drive": {"mass": mass, "power": mass / 1900.0 * radius / 0.36}})))
 			car.can_sleep = false
-			car.global_position = Vector3(i * 9.0, 0.9 + radius, 0.0)
+			car.global_position = Vector3(i * 9.0, Car.drop_height(car.body_style), 0.0)
 			i += 1
-	await physics_frames(200)
-	for car in _spawned.filter(func(n): return n is Car):
-		car.set_driver_input(1.0, 0.0, 0.0, 0.0)
-	await physics_frames(360)
-	for car in _spawned.filter(func(n): return n is Car):
-		assert_true(car.get_forward_speed() > 2.0, "%s: %.1f m/s in three seconds" % [CarBodyBuilder.style_name(car.body_style), car.get_forward_speed()])
 
 
 func test_the_driven_wheels_choose_the_back_axle() -> void:
