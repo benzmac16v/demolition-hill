@@ -127,6 +127,23 @@ func test_showman_that_shows_off_goes_sideways_and_not_round() -> void:
 	log.stop()
 
 
+func test_driver_in_the_mood_honks_with_nobody_in_the_way() -> void:
+	# Arrange
+	var log := FieldLog.new()
+	log.start(tree, RACE, [Kind.SHOWMAN, Kind.CLEAN], 1)
+	var car := log.car(0)
+
+	# Act
+	var before := BotHorns.wants_to(car, [car])
+	log.driver(0).mood._toot_left = 1.0
+
+	# Assert
+	assert_true(not before, "honks at nothing")
+	assert_true(BotHorns.wants_to(car, [car]), "keeps quiet")
+	assert_true(not BotHorns.wants_to(log.car(1), [log.car(1)]), "the other one honks for it")
+	log.stop()
+
+
 func test_old_hand_saves_the_radiator_by_backing_into_people() -> void:
 	# Arrange
 	var log := FieldLog.new()
