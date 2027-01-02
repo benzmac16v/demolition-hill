@@ -33,7 +33,7 @@ namespace dh {
 
 // One engine's fixed character. Different values make different cars.
 struct EngineVoice {
-    int cylinders = 8;               // 4, 6 or 8 (8 = cross-plane V8, 6 = inline six)
+    int cylinders = 8;               // 4, 5, 6 or 8 (8 = cross-plane V8, the rest inline)
     std::uint32_t seed = 1;          // per-engine cylinder imbalance and jitter
     double header_length_m = 0.55;   // from valve to collector
     double pipe_length_m = 1.6;      // from collector to muffler
@@ -47,6 +47,7 @@ struct EngineVoice {
     double lope = 0.2;               // 0..1: big-cam idle, uneven and hunting
     double clatter = 0.15;           // 0..1: valve gear and combustion knock
     double intake = 0.3;             // 0..1: how open the induction is
+    double diesel = 0.0;             // 1: no throttle, and fuel that knocks as it lights
 };
 
 class EngineSynth {

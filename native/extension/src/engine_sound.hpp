@@ -77,6 +77,8 @@ public:
     double get_lope() const { return voice_.lope; }
     void set_clatter(double value) { voice_.clatter = value; }
     double get_clatter() const { return voice_.clatter; }
+    void set_diesel(double value) { voice_.diesel = value; }
+    double get_diesel() const { return voice_.diesel; }
     void set_gearing(double value) { gearing_ = value; }
     double get_gearing() const { return gearing_; }
 

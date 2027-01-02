@@ -266,4 +266,42 @@ TEST_SUITE("EngineSynth") {
         // Assert
         CHECK(spread(steady(lopey, 700.0, 0.1, 6.0)) > spread(steady(smooth, 700.0, 0.1, 6.0)) * 1.2);
     }
+
+    TEST_CASE("a five fires five times in two turns") {
+        // Arrange: at 1500 rpm a five fires 62.5 times a second. A V8, which
+        // it used to be taken for, would fire 100 times.
+        dh::EngineVoice five;
+        five.cylinders = 5;
+
+        // Act
+        const auto x = steady(five, 1500.0, 0.6, 3.0);
+
+        // Assert
+        CHECK(band_power(x, 62.5) > band_power(x, 100.0) * 2.0);
+        CHECK(band_power(x, 62.5) > band_power(x, 70.0) * 4.0);
+    }
+
+    TEST_CASE("a diesel clatters at idle where a petrol engine only ticks") {
+        // Arrange: the same quiet five, sparked or sprayed.
+        dh::EngineVoice petrol;
+        petrol.cylinders = 5;
+        petrol.muffler_ratio = 5.0;
+        petrol.muffler_hz = 550.0;
+        petrol.lope = 0.0;
+        petrol.clatter = 0.9;
+        dh::EngineVoice diesel = petrol;
+        diesel.diesel = 1.0;
+
+        // Act: the share of power where metal rings, 300 Hz to 2 kHz.
+        auto clatter = [](const std::vector<float>& x) {
+            double low = 0.0, high = 0.0;
+            for (double hz = 20.0; hz < 2000.0; hz += 2.0) {
+                (hz < 300.0 ? low : high) += power_at(x, hz);
+            }
+            return high / low;
+        };
+
+        // Assert
+        CHECK(clatter(steady(diesel, 750.0, 0.1, 2.0)) > clatter(steady(petrol, 750.0, 0.1, 2.0)) * 2.0);
+    }
 }
