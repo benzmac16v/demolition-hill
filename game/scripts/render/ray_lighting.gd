@@ -18,15 +18,19 @@ const MAX_LIGHTS := 32
 const FRAME_BYTES := (16 + 16 + 4 + 4 + 4 + 4 + 4 + 4 + MAX_LIGHTS * 12) * 4
 const SMOOTH_STEPS := [1, 2, 4]
 const FEWER_SMOOTH_STEPS := [1, 3]
+const FEWEST_SMOOTH_STEPS := [2]
 const LIGHT_USAGE := RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 
 var scene: RayScene
 ## Debugging: 1 what's reflected, 2 bounced light, 3 surface colours, 4 without any of it.
 var show := 0
 
-## Sends about half the rays and borrows the rest from the pixels beside. For
-## Ultra, where everything else costs more too.
-var thrifty := false
+## How few rays are sent, the rest borrowed from the pixels beside: 0 all of them
+## (High), from 1 about half (Ultra, where everything else costs more too), and
+## up to RayPace.FEWEST in busy moments.
+var step := 0
+## Picks the step from how long frames take. Null where it never changes.
+var pace: RayPace
 
 var _device: RenderingDevice
 var _shaders := {}
@@ -44,6 +48,8 @@ var _lamps: Array[SpotLight3D] = []
 var _lamp_data := PackedFloat32Array()
 var _sun_data := PackedFloat32Array([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var _frame := 0
+var _viewport: RID
+var _paced_at := 0  # microseconds
 
 
 ## Whether this computer can do it at all.
@@ -62,7 +68,11 @@ static func attach(root: Node, world: WorldEnvironment) -> RayLighting:
 	if not effect._compile():
 		push_warning("Ray traced lighting did not start; using the normal lighting")
 		return null
-	effect.thrifty = Settings.ultra() and Photoreal.ultra()
+	if Settings.ultra() and Photoreal.ultra():
+		effect.pace = RayPace.new()
+		effect.step = effect.pace.step
+		effect._viewport = root.get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(effect._viewport, true)
 	var rays := RayScene.new()
 	rays.name = "RayScene"
 	root.add_child(rays)
@@ -170,12 +180,21 @@ static func sun_data(sun: DirectionalLight3D) -> PackedFloat32Array:
 
 ## How the rays are sent: groups of 8x8 pixels across and down, and which rays
 ## (as in trace.gdshaderinc). All of them at once, or the fewer in three runs.
-static func parts(size: Vector2i, fewer: bool) -> Array[Vector3i]:
+static func parts(size: Vector2i, fewness: int) -> Array[Vector3i]:
 	var across := (size.x + 7) / 8
 	var down := (size.y + 7) / 8
-	if not fewer:
+	if fewness == 0:
 		return [Vector3i(across, down, 0)]
-	return [Vector3i(across, down, 1), Vector3i((size.x + 15) / 16, down, 2), Vector3i((size.x + 15) / 16, (size.y + 15) / 16, 3)]
+	var half := Vector2i((size.x + 15) / 16, (size.y + 15) / 16)
+	return [Vector3i(across, down, 1), Vector3i(half.x, down if fewness < 2 else half.y, 2),
+		Vector3i(half.x, half.y if fewness < 4 else (size.y + 31) / 32, 3)]
+
+
+## How far apart each smoothing run's samples are.
+static func smoothing(fewness: int) -> Array:
+	if fewness == 0:
+		return SMOOTH_STEPS
+	return FEWER_SMOOTH_STEPS if fewness < 3 else FEWEST_SMOOTH_STEPS
 
 
 # --- Every frame, while it's being drawn ----------------------------------------
@@ -193,6 +212,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	if not normals.is_valid():
 		return
 	_make_textures(buffers, size)
+	_keep_pace()
 	_write_frame(data.get_render_scene_data())
 	_frame += 1
 	var now := _frame % 2
@@ -206,7 +226,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	rays.binding = 1
 	rays.add_id(scene.tlas)
 	var sky := _sky if _sky.is_valid() else color
-	for part: Vector3i in parts(size, thrifty):
+	for part: Vector3i in parts(size, step):
 		_run("trace", Vector2i(part.x, part.y), [rays, _buffer(2, scene.things_buffer), _buffer(3, scene.triangles_buffer),
 			_texture(4, color, _linear), _texture(5, depth, _nearest), _texture(6, normals, _nearest), _texture(7, sky, _wrapped),
 			_image(8, tex.call("mirror_raw")), _image(9, tex.call("bounce_raw")), _image(10, tex.call("surface"))], part.z)
@@ -220,7 +240,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	# There and back between two spare pairs; the averages themselves stay as
 	# they are for the next frame.
 	var from := ["mirror%d" % now, "bounce%d" % now]
-	var steps: Array = FEWER_SMOOTH_STEPS if thrifty else SMOOTH_STEPS
+	var steps: Array = smoothing(step)
 	for i in steps.size():
 		var to := ["mirror_raw", "bounce_raw"] if i % 2 == 0 else ["mirror_spare", "bounce_spare"]
 		_run("smooth", groups, [_texture(1, tex.call(from[0]), _nearest), _texture(2, tex.call(from[1]), _nearest),
@@ -229,6 +249,15 @@ func _render_callback(_type: int, data: RenderData) -> void:
 
 	_run("combine", groups, [_texture(1, tex.call(from[0]), _nearest), _texture(2, tex.call(from[1]), _nearest),
 		_texture(3, tex.call("surface"), _nearest), _texture(4, depth, _nearest), _texture(5, normals, _nearest), _image(6, color)], show)
+
+
+func _keep_pace() -> void:
+	if pace == null:
+		return
+	var now := Time.get_ticks_usec()
+	if _paced_at > 0:
+		step = pace.next(RenderingServer.viewport_get_measured_render_time_gpu(_viewport), (now - _paced_at) / 1e6)
+	_paced_at = now
 
 
 func _make_textures(buffers: RenderSceneBuffersRD, size: Vector2i) -> void:
@@ -258,7 +287,7 @@ func _write_frame(view: RenderSceneData) -> void:
 		data.append_array([at.origin.x, at.origin.y, at.origin.z, 1.0])
 	data.append_array([projection.x.x, projection.y.y, projection.z.x, projection.z.y])
 	data.append_array([projection.z.z, projection.w.z, float(_frame % 65536), float(_lamps.size())])
-	data.append_array([_sky_energy if _sky.is_valid() else 0.0, _ambient, _fog, 1.0 if thrifty else 0.0])
+	data.append_array([_sky_energy if _sky.is_valid() else 0.0, _ambient, _fog, float(step)])
 	data.append_array(_sun_data)
 	data.append_array([_ground.x, _ground.y, _ground.z, _ground.w])
 	data.append_array(_lamp_data)

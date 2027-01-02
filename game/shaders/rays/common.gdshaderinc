@@ -20,7 +20,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Frame {
 	mat4 to_view;
 	vec4 lens;     // projection: x scale, y scale, x shift, y shift
 	vec4 depth;    // projection: z scale, z shift; frame number; light count
-	vec4 sky;      // panorama brightness, ambient multiplier, fog density, 1 to send fewer rays
+	vec4 sky;      // panorama brightness, ambient multiplier, fog density, how few rays to send (the steps below)
 	vec4 sun;      // xyz towards the sun or moon, w how wide it is (tangent)
 	vec4 sunlight; // rgb brightness
 	vec4 ground;   // rgb light off the ground, w how much of it replaces the sky photo's
@@ -55,12 +55,33 @@ float mirror_share(float roughness) {
 	return 1.0 - smoothstep(0.35, 0.6, roughness);
 }
 
+// Steps of sending fewer rays, each on top of the last (RayPace picks): none for
+// High; Ultra's own; dull mirrors and what matt pixels are made of for one pixel
+// in four; one smoothing run; bounced light for one pixel in eight.
+const float FEWER = 0.5;
+const float QUARTER = 1.5;
+const float EIGHTH = 3.5;
+
 // With fewer rays, mirrors duller than this get one for every other pixel.
 const float SHARP_MIRROR = 0.12;
 
 // The one of each two pixels side by side whose turn it is.
 int turn_of_row(int y) {
 	return (y + int(frame.depth.z)) & 1;
+}
+
+// The one of each 2x2 pixels whose turn it is.
+ivec2 turn_of_four(int now) {
+	const ivec2 TURNS[4] = ivec2[](ivec2(0, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
+	return TURNS[now & 3];
+}
+
+// Whether the run for dull mirrors and matt pixels did this one.
+bool had_turn(ivec2 pixel) {
+	if (frame.sky.w > QUARTER) {
+		return (pixel & 1) == turn_of_four(int(frame.depth.z));
+	}
+	return (pixel.x & 1) == turn_of_row(pixel.y);
 }
 
 // One bad value would spread with every pass and never leave the averages.

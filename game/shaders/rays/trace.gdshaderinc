@@ -6,7 +6,7 @@
 //
 // To send fewer, it's run three times: shiny things' surfaces and sharp mirrors
 // for every pixel, matt surfaces and dull mirrors for every other one, bounced
-// light for one in four. The last two are smaller runs rather than full ones that skip pixels: the card
+// light for one in four; fewer still when RayPace asks. The last two are smaller runs rather than full ones that skip pixels: the card
 // does pixels in blocks, and a block takes as long as its slowest.
 layout(set = 0, binding = 1) uniform accelerationStructureEXT scene;
 
@@ -199,10 +199,12 @@ void main() {
 	ivec2 size = imageSize(mirror_out);
 	int now = int(frame.depth.z);
 	if (part.x == HALF) {
-		pixel.x = pixel.x * 2 + turn_of_row(pixel.y);
+		pixel = frame.sky.w > QUARTER ? pixel * 2 + turn_of_four(now) : ivec2(pixel.x * 2 + turn_of_row(pixel.y), pixel.y);
 	} else if (part.x == BOUNCED) {
-		const ivec2 TURNS[4] = ivec2[](ivec2(0, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
-		pixel = pixel * 2 + TURNS[now & 3];
+		if (frame.sky.w > EIGHTH) {
+			pixel.y = pixel.y * 2 + ((pixel.x + (now >> 2)) & 1); // every other 2x2
+		}
+		pixel = pixel * 2 + turn_of_four(now);
 	}
 	if (any(greaterThanEqual(pixel, size))) {
 		return;

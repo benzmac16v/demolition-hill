@@ -241,7 +241,7 @@ func test_is_mobile_car_parts_are_and_walls_are_not() -> void:
 
 func test_parts_all_rays_go_in_one_full_run() -> void:
 	# Act
-	var parts := RayLighting.parts(Vector2i(3440, 1440), false)
+	var parts := RayLighting.parts(Vector2i(3440, 1440), 0)
 
 	# Assert
 	assert_true(parts == [Vector3i(430, 180, 0)], "sent as %s" % [parts])
@@ -252,7 +252,7 @@ func test_parts_fewer_rays_cover_every_pixel_of_an_odd_sized_window() -> void:
 	var size := Vector2i(3441, 1441)
 
 	# Act
-	var parts := RayLighting.parts(size, true)
+	var parts := RayLighting.parts(size, 1)
 
 	# Assert: a pixel each, then one of every two across, then one of every four.
 	assert_true(parts.map(func(part: Vector3i) -> int: return part.z) == [1, 2, 3], "runs are %s" % [parts])
@@ -264,11 +264,53 @@ func test_parts_fewer_rays_cover_every_pixel_of_an_odd_sized_window() -> void:
 func test_parts_fewer_rays_need_less_than_twice_the_work_of_one_run() -> void:
 	# Act
 	var groups := 0
-	for part in RayLighting.parts(Vector2i(3440, 1440), true):
+	for part in RayLighting.parts(Vector2i(3440, 1440), 1):
 		groups += part.x * part.y
 
 	# Assert
 	assert_true(groups < 430 * 180 * 2, "%d groups" % groups)
+
+
+func test_parts_fewest_rays_still_cover_an_odd_sized_window() -> void:
+	# Arrange
+	var size := Vector2i(3441, 1441)
+
+	# Act
+	var parts := RayLighting.parts(size, RayPace.FEWEST)
+
+	# Assert: a pixel each, one of every four, one of every eight.
+	assert_true(parts[0].x * 8 >= size.x and parts[0].y * 8 >= size.y, "first run stops short")
+	assert_true(parts[1].x * 16 >= size.x and parts[1].y * 16 >= size.y, "second run stops short")
+	assert_true(parts[2].x * 16 >= size.x and parts[2].y * 32 >= size.y, "third run stops short")
+
+
+func test_parts_and_smoothing_each_step_does_less_than_the_last() -> void:
+	# Arrange
+	var work := func(step: int) -> int:
+		var groups: int = RayLighting.smoothing(step).size() * 430 * 180
+		for part in RayLighting.parts(Vector2i(3440, 1440), step):
+			groups += part.x * part.y
+		return groups
+
+	# Act
+	var each := range(RayPace.FULL, RayPace.FEWEST + 1).map(work)
+
+	# Assert
+	for i in range(1, each.size()):
+		assert_true(each[i] < each[i - 1], "work by step is %s" % [each])
+
+
+func test_smoothing_all_rays_keep_three_runs() -> void:
+	# Assert: High's picture.
+	assert_true(RayLighting.smoothing(0) == [1, 2, 4], "smoothed as %s" % [RayLighting.smoothing(0)])
+
+
+func test_new_lighting_without_a_pace_sends_every_ray() -> void:
+	# Act: as attach() leaves it on High.
+	var lighting := RayLighting.new()
+
+	# Assert
+	assert_true(lighting.pace == null and lighting.step == 0, "High would send fewer rays")
 
 
 func test_measure_of_bent_mesh_agrees_with_the_engine() -> void:
