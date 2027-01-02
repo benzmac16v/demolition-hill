@@ -55,6 +55,8 @@ const EVENT_RUTS := 3  # ArcadeRace has 2
 const RUTS_EVERY := 12  # physics ticks
 const RUTS_AT_ONCE := 3
 const RUT_BYTES := 300  # that no other piece is added to
+const EXTRAS := 6  # spare bytes a body has in a snapshot
+const RPM_STEP := 40.0
 const RESET_REPEATS := 6
 const RESET_COOLDOWN_MS := 2000
 
@@ -312,7 +314,7 @@ func _encode_bodies() -> PackedByteArray:
 		linear.append(body.linear_velocity)
 		angular.append(body.angular_velocity)
 		var gear := clampi(body.get_gear() + 2, 0, 15)
-		extras.append_array([gear, clampi(int(body.get_engine_rpm() / 40.0), 0, 255), 0, 0, 0, 0])
+		extras.append_array([gear, clampi(roundi(body.get_engine_rpm() / RPM_STEP), 0, 255), 0, 0, 0, 0])
 	return DHSnapshotCodec.encode(positions, rotations, linear, angular, extras)
 
 
@@ -437,7 +439,14 @@ func _client_receive_snapshot(data: PackedByteArray) -> void:
 	for i in round_node.cars.size():
 		if i != me:  # its own pedals are right here
 			round_node.cars[i].remote_braking = (snap.bits[i] & 32) != 0
+	_hear_engine(snap.extras.slice((me + _first) * EXTRAS), round_node.player)
 	_unreconciled = snap
+
+
+## What a body's extra bytes say about its engine (see _encode_bodies).
+static func _hear_engine(extras: PackedByteArray, car: Car) -> void:
+	car.told_gear = clampi(extras[0] - 2, -1, car.gear_ratios.size())
+	car.told_rpm = extras[1] * RPM_STEP
 
 
 func _parse_snapshot(data: PackedByteArray) -> Dictionary:
@@ -483,6 +492,7 @@ func _parse_snapshot(data: PackedByteArray) -> Dictionary:
 	snap.pos = bodies.positions
 	snap.lin = bodies.linear
 	snap.ang = bodies.angular
+	snap.extras = bodies.extras
 	var rot: Array[Quaternion] = []
 	var r: PackedFloat32Array = bodies.rotations
 	for i in cars.size() + _first:

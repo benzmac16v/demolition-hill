@@ -69,6 +69,52 @@ func test_guest_ignores_health_cut_short_on_the_way() -> void:
 	guest.free()
 
 
+## The needle once it has settled.
+func _needle(round_node: Node) -> float:
+	for i in 90:
+		await tree.process_frame
+	return round_node.get_node("Hud")._dial.rpm
+
+
+func test_guest_moved_by_the_host_sees_the_revs_and_gear_it_has_there() -> void:
+	# Arrange
+	var on_host := [0.0]
+	var packet := await _from_host(HEALTH, func(car: Car):
+		for i in 10:
+			car.set_gear_request(2)
+			car.set_driver_input(0.8, 0.0, 0.0, true)
+			await tree.physics_frame
+		on_host[0] = car.get_engine_rpm())
+	var guest := _round(HILL.Mode.CLIENT)
+	await physics_frames(2)
+
+	# Act
+	guest.net._client_receive_snapshot(packet)
+	guest.player.freeze = true
+
+	# Assert
+	assert_true(on_host[0] > 1500.0, "the host's engine only does %.0f" % on_host[0])
+	assert_almost(await _needle(guest), on_host[0], "needle", 60.0)
+	assert_true(guest.get_node("Hud")._dial.gear == 2, "gear %d" % guest.get_node("Hud")._dial.gear)
+	guest.free()
+
+
+func test_wrecked_car_shows_a_standing_engine() -> void:
+	# Arrange
+	var wrecked := HEALTH.duplicate()
+	wrecked[Car.Zone.ENGINE] = 0
+	var packet := await _from_host(wrecked)
+	var guest := _round(HILL.Mode.CLIENT)
+	await physics_frames(60)
+
+	# Act
+	guest.net._client_receive_snapshot(packet)
+
+	# Assert
+	assert_almost(await _needle(guest), 0.0, "needle", Tachometer.NEAR_ENOUGH)
+	guest.free()
+
+
 func test_car_without_damage_shows_no_health_panel() -> void:
 	# Arrange
 	var hud := preload("res://scripts/ui/hud.gd")

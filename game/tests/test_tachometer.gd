@@ -18,6 +18,15 @@ func test_gears_read_as_on_a_lever() -> void:
 	assert_true([-1, 0, 1, 4].map(Tachometer.gear_text) == ["R", "N", "1", "4"], "gears read wrong")
 
 
+func test_needle_gets_as_near_however_fast_the_frames_come() -> void:
+	for rate: float in [60.0, 1000.0]:
+		var dial := Tachometer.new()
+		for i in int(rate):
+			dial.show_engine(3000.0, 2, 30, false, 1.0 / rate)
+		assert_almost(dial.rpm, 3000.0, "at %.0f fps" % rate, Tachometer.NEAR_ENOUGH)
+		dial.free()
+
+
 func test_needle_swings_to_the_revs() -> void:
 	var dial := Tachometer.new()
 	dial.show_engine(3000.0, 2, 30, false, 0.016)

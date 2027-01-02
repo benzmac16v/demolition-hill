@@ -49,6 +49,10 @@ var show_damage := false
 ## Set on a network client from the host's word, which has no pedals to go
 ## by for other cars: this car is braking.
 var remote_braking := false
+## On a network client too: how the host has this car's engine turning. Shown
+## while the car is moved for it (on the trailer, wrecked) and doesn't run here.
+var told_rpm := 0.0
+var told_gear := 1
 
 var _wheels: Array[Node3D] = []
 var _damage_visuals: Node
@@ -131,6 +135,17 @@ func _bend_wheel(xf: Transform3D, index: int) -> Transform3D:
 	var camber := Basis(Vector3.BACK, side * wear * 0.16)
 	var toe := Basis(Vector3.UP, -side * wear * (0.07 if index < 2 else 0.035)) if freeze else Basis.IDENTITY
 	return Transform3D(toe * camber * xf.basis, xf.origin)
+
+
+## For the dials: a dead engine stands still, whatever the gearbox does.
+func shown_rpm() -> float:
+	if not is_alive():
+		return 0.0
+	return told_rpm if freeze else get_engine_rpm()
+
+
+func shown_gear() -> int:
+	return told_gear if freeze else get_gear()
 
 
 ## Puts the car upright at `xform` (raised slightly) and clears all motion.

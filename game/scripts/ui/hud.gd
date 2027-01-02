@@ -8,7 +8,7 @@ const WHEEL_NAMES := ["FL", "FR", "RL", "RR"]
 const SURFACE_NAMES := ["loose dirt", "packed dirt", "mud", "grass", "concrete", "steel", "wood", "asphalt",
 	"packed snow", "loose snow", "ice", "wet asphalt"]
 
-@export var car: DHVehicle
+@export var car: Car
 @export var track: RaceTrack
 
 ## Laps in the race; 0 when they aren't counted down, -1 to show none.
@@ -62,8 +62,8 @@ func _ready() -> void:
 
 
 ## Whether there's damage to show: worked out here, or told by the host.
-static func shows_damage(vehicle: DHVehicle) -> bool:
-	return vehicle.damage_enabled or (vehicle is Car and (vehicle as Car).show_damage)
+static func shows_damage(vehicle: Car) -> bool:
+	return vehicle.damage_enabled or vehicle.show_damage
 
 
 ## What the bars say, in DAMAGE_ROWS' order; empty when there are none to see.
@@ -95,10 +95,12 @@ func _process(_delta: float) -> void:
 		return
 	_show_gearbox(_delta)
 	# Driving a manual: the gear goes red when it's time to shift up.
-	var revs := car.get_engine_rpm()
+	var revs := car.shown_rpm()
 	var shift := car.get_gear_request() != DHVehicle.GEAR_AUTOMATIC and revs > car.get_upshift_rpm()
 	_dial.set_redline(car.get_redline_rpm())
-	_dial.show_engine(revs, car.get_gear(), roundi(absf(car.get_forward_speed()) * MPS_TO_MPH), shift, _delta)
+	# The speed is the car's own over the ground, along its nose: spinning or
+	# locked wheels move the needle, not the number.
+	_dial.show_engine(revs, car.shown_gear(), roundi(absf(car.get_forward_speed()) * MPS_TO_MPH), shift, _delta)
 	if _laps > 0:
 		_lap_label.text = "Lap %d / %d" % [clampi(_lap.get_completed_laps() + 1, 1, _laps), _laps]
 	else:
@@ -141,7 +143,7 @@ func _debug_text() -> String:
 	var lines := PackedStringArray()
 	lines.append("%d fps | frame %.2f ms | vehicle sim %.3f ms/tick" % [
 		Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, _sim_ms])
-	lines.append("rpm %d | gear %d | %.1f m/s" % [car.get_engine_rpm(), car.get_gear(), car.get_forward_speed()])
+	lines.append("rpm %d | gear %d | %.1f m/s" % [car.shown_rpm(), car.shown_gear(), car.get_forward_speed()])
 	var pads := Input.get_connected_joypads()
 	lines.append("controllers: %s | throttle %.2f brake %.2f steer %+.2f" % [
 		", ".join(pads.map(func(id: int) -> String: return Input.get_joy_name(id))) if not pads.is_empty() else "none",

@@ -154,7 +154,8 @@ about 70 kbit/s.
   every time. There's no rollback or replay: our physics isn't
   deterministic, and soft correction looks smoother.
 - **On the trailer** (or wrecked) your own car stops predicting and follows
-  the host like a remote car. This was the top risk in the plan. Riding is
+  the host like a remote car, and the dial shows the revs and gear the host
+  has for it. This was the top risk in the plan. Riding is
   mostly holding still on a moving body, and prediction there fights the
   host, so we don't predict it. It switches back to prediction three
   snapshots after you leave the deck.
