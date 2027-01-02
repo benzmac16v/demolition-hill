@@ -50,6 +50,8 @@ var _entries := 0
 ## The first launch is still busy (see _compile_shaders).
 var compiling := false
 signal compiled
+## The window's been closed: this is the last frame.
+var closing := false
 const SHADERS_READY_PATH := "user://shaders_ready.txt"
 const TELL_MS := 250
 var _told := 0
@@ -65,6 +67,24 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless" and get_tree().get_script() == null:  # not for tools
 		_compile_shaders()
 	Net.lobby_requested.connect(func(): _go_to(MENU_SCENE))
+	get_tree().root.tree_exited.connect(_on_quit)  # only when the game closes
+
+
+## Every scene has left the tree by now, and nothing's been freed yet.
+func _on_quit() -> void:
+	Net.say_goodbye()
+	DHQuit.finish_tasks()
+
+
+## Nobody sees the last picture after the window's been closed, and while
+## shaders are compiled it can take a second or two. So can the rest of the
+## frame, which frees what was drawn before.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		closing = true  # see ShaderPrep
+		RenderingServer.render_loop_enabled = false
+		if is_instance_valid(_loading):
+			_on_quit()
 
 
 ## Compiles most shaders behind the loading screen, unless that's been done
@@ -81,6 +101,8 @@ func _compile_shaders() -> void:
 		screen.show_compiling(done)
 		if _entering:
 			tell_host_loading(done * 0.5))  # the round's own loading is still to come
+	if closing:
+		return  # not finished, so the next start goes on with it
 	var file := FileAccess.open(SHADERS_READY_PATH, FileAccess.WRITE)
 	if file != null:
 		file.store_string(signature)
