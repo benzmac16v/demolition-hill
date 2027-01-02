@@ -162,6 +162,7 @@ func _set_sky() -> void:
 		sky.radiance_size = Sky.RADIANCE_SIZE_256
 		if PhotoSky.wanted() and Photoreal.on("light"):
 			PhotoSky.dress(sky.sky_material, daytime, weather, panorama_direction(_look.sun))
+			add_child(PhotoSky.Drift.new(sky.sky_material))
 		if Photoreal.on("light") and weather == Conditions.Weather.CLEAR:
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("ground", _ground_light())
 			(sky.sky_material as ShaderMaterial).set_shader_parameter("brightest", 65504.0 if daytime == Conditions.Daytime.NIGHT else 8.0)
