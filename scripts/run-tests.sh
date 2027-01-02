@@ -17,11 +17,32 @@ export GODOT LOGS PARTS
 
 bad=0
 # Each part gets its own user folder: tests write and wipe the same files there.
-seq 1 "$PARTS" | xargs -P "$PROCESSES" -I{} bash -c '
-    mkdir "$LOGS/{}"
-    XDG_DATA_HOME="$LOGS/{}" timeout 1200 "$GODOT" --headless --fixed-fps 120 --path game \
-        --script res://tests/run_tests.gd -- "--part={}/$PARTS" > "$LOGS/{}.log" 2>&1 \
-        || { echo "part {} ended with code $?" >> "$LOGS/{}.log"; exit 1; }' || bad=1
+run_part() {
+    local part=$1 log="$LOGS/$1.log" code=0
+    rm -rf "${LOGS:?}/$part"
+    mkdir "$LOGS/$part"
+    XDG_DATA_HOME="$LOGS/$part" timeout 1200 "$GODOT" --headless --fixed-fps 120 --path game \
+        --script res://tests/run_tests.gd -- "--part=$part/$PARTS" > "$log" 2>&1 || code=$?
+    if (( code != 0 )); then
+        echo "part $part ended with code $code" >> "$log"
+    fi
+    return "$code"
+}
+# The engine itself crashes now and then (#105), so a part killed by a memory
+# error or an abort gets one more go, and says so below. Only if nothing in it
+# had failed by then, and our own library isn't in the crash's trace.
+run_part_again_if_crashed() {
+    local part=$1 code=0
+    run_part "$part" || code=$?
+    if (( code == 134 || code == 135 || code == 139 )) && ! grep -qE '^  FAIL|SCRIPT ERROR|libdemohill' "$LOGS/$part.log"; then
+        mv "$LOGS/$part.log" "$LOGS/$part.crash"
+        code=0
+        run_part "$part" || code=$?
+    fi
+    (( code == 0 ))
+}
+export -f run_part run_part_again_if_crashed
+seq 1 "$PARTS" | xargs -P "$PROCESSES" -I{} bash -c 'run_part_again_if_crashed {}' || bad=1
 
 for log in "$LOGS"/*.log; do
     if ! grep -qE '^[0-9]+ tests, 0 failed$' "$log"; then
@@ -32,4 +53,14 @@ for log in "$LOGS"/*.log; do
     fi
 done
 echo "$(cat "$LOGS"/*.log | grep -c '^  PASS' || true) passed, $(cat "$LOGS"/*.log | grep -c '^  FAIL' || true) failed"
+# Tests a crash took with it are in neither number.
+lost=$(grep -LE '^[0-9]+ tests, [0-9]+ failed$' "$LOGS"/*.log | wc -l)
+if (( lost > 0 )); then
+    echo "$lost of $PARTS parts CRASHED or ran out of time: their other tests never ran"
+fi
+for crash in "$LOGS"/*.crash; do
+    [[ -e $crash ]] || continue
+    echo "!!! part $(basename "$crash" .crash) of $PARTS CRASHED and was run a second time. The end of the first run:"
+    tail -n 40 "$crash"
+done
 exit "$bad"
