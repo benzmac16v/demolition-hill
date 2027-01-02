@@ -132,6 +132,13 @@ makes the track slick, worst on pavement and in the puddles.
 **Driving help** (Settings, Controls page) eases spinning wheels and locked
 brakes for you. It adds no grip; turn it off to do your own footwork.
 
+**Sliding:** turn in, lift off, hold the handbrake for about half a second
+(longer on snow and mud) and let it go as the tail comes round. Then steer the
+way the tail is going and get back on the throttle: more of it swings a
+rear-driven car wider, less brings it back. Tap the keys; holding them is too
+much. Cars pulled by their front wheels turn on the handbrake and straighten
+by themselves. Nothing does any of it for you, so expect to spin a few.
+
 Change any of these, the camera speed, shake, vibration and stick feel under
 **Settings → Controls, camera and transmission**.
 

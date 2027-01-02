@@ -855,6 +855,56 @@ TEST_SUITE("vehicle sim") {
         CHECK(sim.wheels()[kRearLeft].omega > 0.9 * sim.wheels()[kFrontLeft].omega);
     }
 
+    TEST_CASE("driving help lets back tires that slide sideways spin as fast again") {
+        // m/s the back tires outrun the road, floored on ice, as they slide sideways at `side` m/s.
+        const auto spin = [&](double side, double front_drive) {
+            VehicleParams p;
+            p.wheelspin_limit = 0.2;
+            p.front_drive = front_drive;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.throttle = 1.0;
+            auto contacts = resting(0.12, 12.0);
+            for (auto& c : contacts) c.ground = surface_grip(static_cast<int>(Surface::Ice));
+            contacts[kRearLeft].ground_vy = contacts[kRearRight].ground_vy = side;
+            for (int i = 0; i < 360; ++i) sim.step(1.0 / 120.0, in, 12.0, contacts);
+            const std::size_t driven = front_drive > 0.5 ? kFrontLeft : kRearLeft;
+            return sim.wheels()[driven].omega * p.wheel_radius - 12.0;
+        };
+
+        const double straight = spin(0.0, 0.0), sliding = spin(6.0, 0.0);
+
+        CHECK(straight < 6.0);
+        CHECK(sliding > straight + 4.0);
+        CHECK(sliding < straight + 8.0);
+        // Front wheels that pull are steered with: theirs get no more.
+        CHECK(spin(6.0, 1.0) == doctest::Approx(spin(0.0, 1.0)).epsilon(0.05));
+    }
+
+    TEST_CASE("the handbrake stops the back wheels without stopping the engine first") {
+        // Ticks for them to lock in first gear at 25 m/s, well above the converter's stall speed.
+        const auto ticks_to_lock = [&](double inertia) {
+            VehicleParams p;
+            p.engine.inertia = inertia;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.gear = 1;
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 25.0, resting(0.12, 25.0));
+            in.handbrake = true;
+            for (int i = 1; i <= 120; ++i) {
+                sim.step(1.0 / 120.0, in, 25.0, resting(0.12, 25.0));
+                if (sim.wheels()[kRearLeft].omega == 0.0) return i;
+            }
+            return 1000;
+        };
+
+        const int light = ticks_to_lock(0.0), heavy = ticks_to_lock(1.0);
+
+        CHECK(light < 40);
+        // While it's being pulled the engine still hangs on: 0.05 s more, not 0.3.
+        CHECK(heavy <= light + 8);
+    }
+
     TEST_CASE("drag grows with the square of speed") {
         VehicleSim sim;
 

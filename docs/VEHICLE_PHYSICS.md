@@ -111,7 +111,12 @@ How cars work in Demo Hill, and which settings to change when tuning.
   in 0.2 to 0.35 s from 20 to 60 mph with the throttle wide open; at half the torque
   a rear-driven car's never did. Only floored in first does a strong engine
   turn them against it. A locked tire slides straight against its travel and
-  holds next to nothing sideways, which is what brings the tail round.
+  holds next to nothing sideways, which is what brings the tail round. The
+  engine doesn't have to be stopped along with them: oil joins it to the
+  gearbox, not a clutch, so it idles on as a stopped wheel's does in a real
+  automatic (with a clutch you'd have to press it). Counting its weight in
+  took 0.3 s longer to lock them from high revs in first. See "Sliding on
+  purpose" for what a pull does to each car.
 - **Limited slip:** clutches hold 100 N·m plus a fifth of the drive between the
   back wheels, and slip in a turn. The wagon, fleet car, cruiser, wedge and
   muscle car have them; see "Which end lets go".
@@ -128,7 +133,11 @@ How cars work in Demo Hill, and which settings to change when tuning.
   wheels outrun the road by at most about `wheelspin_limit` × pedal, plus a
   little. The last part of the pedal sets how far the tail steps out instead
   of how fast the car spins round. Each car has its own `slip`, from 0.15 to
-  0.35; the truck has none.
+  0.35; the truck has none. Back tires that are sliding sideways may spin as
+  fast again as they slide: they've let go already, so the spin costs no grip
+  that's still there, and only what they outrun the slide by pushes the car on.
+  Without that, help shut the engine down in the middle of a slide that a
+  driver was holding on the throttle.
 - **Catching a slide:** steering the way the tail is sliding turns the wheel
   faster and allows enough lock to point the front wheels along the slide,
   plus about 8 degrees, whatever the speed, up to the car's own stops. That
@@ -415,12 +424,12 @@ On dry clay, driving help on, at 85% of what each car can corner at and
 
 | Cars | Floored, the tail swings out to | Lifting off, the line tightens by |
 | --- | --- | --- |
-| Muscle | 106° | – |
-| Wedge, fleet, cruiser | 68-80° (were 25-39°) | nothing |
-| Wagon | 52° (was 20°) | nothing |
-| Coupe, hatch | 45° and 35° (were 30° and 26°) | 23% and 47% |
-| Sedan | 25°, as before | 28% |
-| Van | 14° (was 12°) | 36% |
+| Muscle, wedge, fleet | right round within 3 s (were 106°, 80° and 70°) | – and nothing |
+| Cruiser | 90° (was 68°) | nothing |
+| Wagon | 61° (was 52°) | nothing |
+| Coupe, hatch | 70° and 68° (were 45° and 35°) | 23% and 47% |
+| Sedan | 52° (was 25°) | 28% |
+| Van | 32° (was 14°) | 36% |
 | Econobox, compact, minivan, midsize | stays in line: 23-24% wider | 26-44% |
 | SUV | stays in line: 20% wider | 33% |
 
@@ -431,7 +440,9 @@ On dry clay, driving help on, at 85% of what each car can corner at and
   Derby rules commonly allow a welded or limited-slip axle, and some
   [recommend it](https://www.yamhillcounty.gov/DocumentCenter/View/325/2023-Import-Class-Rules-PDF).
   Which car has one is our choice. A driver who countersteers 0.2 s late still
-  catches all of them.
+  catches all of them, 23° to 52° out. One who keeps the wheel turned and the
+  foot down no longer has driving help saving the car: after 0.8.0 it lets
+  sliding tires spin (see "Wheelspin limit"), as it takes to hold a slide.
 - *Front-driven:* power pushes them wide, on snow very wide, and easing off
   brings them back. That is why they're forgiving, in life as here. Lift off at
   the limit and the nose
@@ -447,6 +458,73 @@ throttle from a standstill turn it round in under 6 s on a circle about 5.5 m ac
 driving help on or off: help lets the back tires go when a rear-driven car is
 floored on full lock below 8 m/s. Cars with an open axle spin one wheel and
 just turn tightly; front-driven ones plough on.
+
+**Sliding on purpose.** Nothing in the game slides a car for its driver or
+holds it there: no yaw or grip is added, and the steering only ever goes where
+the stick or the keys send it (or where caster takes wheels that are let go
+of). What the tires, the handbrake and the axle do is enough, as it is in a
+car:
+
+- *Starting it:* [turn in, pull the handbrake, let go once the car has
+  rotated](https://dirtfish.com/learn/how-to-do-a-handbrake-turn/), foot off
+  meanwhile. The locked back tires hold nothing sideways while the front ones
+  go on turning the car, so how fast the tail comes round is set by the front
+  tires' grip and the car's length: about 100° a second more each second on
+  clay. From 60 km/h, half a turn of the stick and 0.6 s of handbrake put the
+  tail 29° to 48° out on clay (the light hatch goes right round), 44° to 77° on
+  asphalt (the hatch and the off-roader go round), 24° to 41° on packed snow and 17° to 29° in mud, against 5° to 8°
+  with no handbrake. It's 20° out 0.7 to 0.95 s after turning in on clay and
+  asphalt and after 1.0 to 1.3 s on snow and mud, where less grip turns the car
+  more slowly: hold it longer there. 0.3 s is too short anywhere (8° to 14°):
+  the brake takes 0.15 s to lock the wheels. A full second with the wheel kept
+  turned spins any car round from 60 km/h. That costs 17 to 21 km/h in 2 s on
+  clay.
+- *Holding it* takes back wheels that push: a slide is a
+  [balance that doesn't keep itself](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles)
+  (Hindiyeh, Stanford 2013: "an open-loop unstable equilibrium"), with the
+  back tires past their grip, the front wheels turned against the
+  turn and the throttle deciding how much of the back tires' push goes
+  sideways. More throttle widens the angle, less narrows it. Cars with a
+  limited-slip axle do it best, as
+  [in life](https://en.wikipedia.org/wiki/Drifting_(motorsport)); an open one
+  spins its inside wheel and gives less to hold it with. Front-driven cars
+  can't: their back wheels only follow, so they do a handbrake turn and come
+  straight, whatever the throttle. Nor can the four-wheel-drive ones, whose
+  open centre differential sends half the engine to the front.
+- *Ending it:* ease off and unwind the wheel. From 60 or 90 km/h every
+  rear-driven car is straight within 0.3 to 1.4 s and swings at most 11° the
+  other way.
+- *The automatic* changes up when the wheels spin past its shift point and
+  kicks down again, in and out of a long slide at 90 km/h. Hold a gear with
+  the manual gearbox, as you'd hold "2" on a real selector.
+
+Seconds out of 12 that a stand-in driver keeps the tail 15° to 60° out, aiming
+for 30°, after a handbrake turn at 60 km/h. It drives with keys and driving
+help on, sees everything 0.15 s late, taps the steering keys toward where the
+front wheels should point and the throttle key for how far out the tail is
+(`tests/slide_driver.gd`; it isn't part of the game):
+
+| Ground | Muscle | Cruiser | Wagon | Sedan (open axle) | Hatch (open, small engine) | Econobox (front) | SUV (all four) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Packed clay | 11.0 (was 2.0) | 10.5 (0.3) | 10.4 (0.3) | 7.7 (0.3) | 10.9 (1.5) | 0.2 | 0.1 |
+| Asphalt | 10.8 (3.5) | 10.5 (0.2) | 10.4 (0.2) | 6.7 (0.3) | 1.4 (0.3) | 0.1 | 0.1 |
+| Mud | 12.0 (2.2) | 11.6 (0.9) | 10.7 (0.8) | 9.4 (0.9) | 10.7 (1.2) | 0.7 | 0.8 |
+| Packed snow | 12.0 (9.7) | 12.0 (8.5) | 11.7 (6.9) | 10.7 (8.0) | 10.5 (3.6) | 0.9 | 1.4 |
+
+Two things stood in the way up to 0.8.0, neither of them the cars. A throttle
+key let go of shut the throttle at once, so tapping it averaged next to
+nothing (see "Keyboard throttle"). And driving help cut the engine for the
+wheelspin a slide is held with: with a stick and help on, the sedan held 1.6 s
+on clay and the wagon 4.3 s in mud, and now 8.4 and 10.5. With help off they
+always could. Asked for 20°, then 40°, then 20° again, the cars with a
+limited-slip axle follow to 10-20°, 29-38° and 10-19°. A driver who sees
+things 0.25 s late still doesn't spin, but weaves in and out of the slide,
+never more than 2 s at a time in it; at 0.35 s the hatch spins. There is no
+more margin than that.
+
+`godot --headless --fixed-fps 120 --path game --script res://tests/drift_ground.gd`
+prints all of this for any ground, speed and car (`--surface=2 --speeds=40,60,90
+--styles=5 --keys --no-help --monster`).
 
 **Lean, twist and broken springs.** Nothing sets how far a car leans: it follows
 from the springs, the dampers and the metal they stand on.
@@ -500,8 +578,9 @@ One sedan, bashed further and further, on dry asphalt:
   the brake pedal drives backward and the throttle brakes.
 - **Driving help** (settings, on by default; `set_driving_help`): eases off the
   engine when the driven wheels spin and the brakes when a wheel locks, as a
-  practised foot would. It never adds grip. Bots always have it. Off, a floored
-  brake locks the wheels and the car won't steer.
+  practised foot would. It never adds grip and never steers. Bots always have
+  it. Off, a floored brake locks the wheels and the car won't steer. It leaves
+  the handbrake alone, and back tires that are sliding sideways it lets spin.
 - **Gamepad:** the light motor trembles as the tires let go (the front ones most),
   and the heavy one knocks when a wheel drops into a hole. Both follow
   *Vibration* in the settings.
@@ -516,7 +595,10 @@ One sedan, bashed further and further, on dry asphalt:
   The other rear-driven cars get 85%: with the full share, braking lightly at
   0.55 g in a turn brought their tails round by 32° to 54°.
 - **Keyboard throttle:** ramps open over about 0.3 s, so tapping isn't
-  required to avoid wheelspin.
+  required to avoid wheelspin, and shut over 0.17 s, about what lifting a foot
+  takes. It used to shut at once, which left a key with all or nothing: taps
+  now hold the pedal part-way, which is what holding a slide takes. Triggers
+  go through the same two rates.
 
 ## Monster trucks
 
@@ -534,6 +616,12 @@ sets what ordinary cars haven't got:
   rear turns against the front at low speed and straightens as it speeds up.
   Turning circle: 19.5 m on the front alone, 9.6 m automatic, 8.2 m by hand.
 - **Centre of mass 1.55 m up.** Turned hard at 18 m/s it goes over.
+- **The handbrake doesn't turn one.** Turned hard at 40 km/h a truck stands on
+  its outside wheels; the locked back wheel that's still on the ground then
+  drags that side and turns it *out* of the bend (2° of slide after a full
+  second's pull, where a car has 50° or more). Real ones have no brake on the back
+  axle alone either: one transfer case drives both. They're turned with the
+  back wheels' steering and the throttle.
 
 **Crushing** (`TopCrush`): where trucks run, a car carries a 9 x 23 map of how
 high its metal stands, taken from its drawn mesh (`FlatMetal`). A truck's tires

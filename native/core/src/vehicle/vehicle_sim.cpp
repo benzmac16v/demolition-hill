@@ -28,6 +28,7 @@ constexpr double kKeptHeight = 0.8;     // of what a bashed corner's softness wo
 constexpr double kMaxBodyTwist = 0.14;  // rad, 8 degrees: past that something tears
 constexpr double kDoughnutSpin = 14.0;   // m/s the back tires may outrun the road in one
 constexpr double kDoughnutSpeed = 8.0;   // m/s; faster than this it's a corner
+constexpr double kSpinWithSlide = 1.0;   // wheelspin allowed per m/s the back tires slide sideways
 // A locked wheel pushes a wedge of whatever lies loose ahead of it, as one going
 // sideways does beside it (SurfaceGrip::plow). On loose gravel cars whose
 // anti-lock brakes never build one took 27% further to stop in NHTSA's tests
@@ -182,6 +183,12 @@ double VehicleSim::wheelspin_factor(double pedal, double steer, double driven_om
                         (1.0 - params_.front_drive) * 0.5 * (contacts[kRearLeft].ground_vx + contacts[kRearRight].ground_vx);
     const double spin = std::fabs(driven_omega * params_.wheel_radius) - std::fabs(road);
     double allowed = params_.wheelspin_limit * pedal * std::max(std::fabs(road), kSpinReferenceSpeed);
+    // Back tires that slide sideways have let go already: spinning them costs no
+    // grip that's still there, and only what they outrun the slide by pushes the
+    // car on (tire_forces: a sliding tire pushes against the way it slides). So a
+    // foot that's holding a slide lets them spin as fast again as they slide.
+    allowed += kSpinWithSlide * pedal * (1.0 - params_.front_drive) * 0.5 *
+               (std::fabs(contacts[kRearLeft].ground_vy) + std::fabs(contacts[kRearRight].ground_vy));
     // Everything to the floor and the wheel hard over at a crawl can only mean
     // a doughnut. Let the back tires go.
     if (params_.front_drive < 0.5 && pedal > 0.95 && std::fabs(steer) > 0.9) {
@@ -410,14 +417,15 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     };
     const std::array<double, 2> tipped{over(kFrontLeft, kFrontRight), over(kRearLeft, kRearRight)};
 
+    handbrake_ = input.handbrake ? std::min(1.0, handbrake_ + dt / std::max(params_.handbrake_time, 1e-3)) : 0.0;
+
     // The engine has to be spun up along with the wheels, once the converter
-    // holds it to them. Its share is out of the way when braking.
+    // holds it to them. Its share is out of the way when braking, with the foot
+    // or the hand: oil, not a clutch, joins them, and it lets a stopped wheel go.
     const double held_by = std::clamp((std::fabs(coupled_now) / params_.engine.stall_rpm - 1.0) / kClutchedFrom, 0.0, 1.0);
     const double flywheel = params_.powered && power > 0.0
-                                ? 0.5 * params_.engine.inertia * ratio_now * ratio_now * held_by * (1.0 - pedals.brake)
+                                ? 0.5 * params_.engine.inertia * ratio_now * ratio_now * held_by * (1.0 - pedals.brake) * (1.0 - handbrake_)
                                 : 0.0;
-
-    handbrake_ = input.handbrake ? std::min(1.0, handbrake_ + dt / std::max(params_.handbrake_time, 1e-3)) : 0.0;
 
     // Per-wheel contact data that stays fixed across substeps.
     std::array<WheelLoad, kWheelCount> loads{};
