@@ -417,14 +417,15 @@ void VehicleSim::step(double dt, const DriverInput& raw_input, double forward_sp
     };
     const std::array<double, 2> tipped{over(kFrontLeft, kFrontRight), over(kRearLeft, kRearRight)};
 
+    handbrake_ = input.handbrake ? std::min(1.0, handbrake_ + dt / std::max(params_.handbrake_time, 1e-3)) : 0.0;
+
     // The engine has to be spun up along with the wheels, once the converter
-    // holds it to them. Its share is out of the way when braking.
+    // holds it to them. Its share is out of the way when braking, with the foot
+    // or the hand: oil, not a clutch, joins them, and it lets a stopped wheel go.
     const double held_by = std::clamp((std::fabs(coupled_now) / params_.engine.stall_rpm - 1.0) / kClutchedFrom, 0.0, 1.0);
     const double flywheel = params_.powered && power > 0.0
-                                ? 0.5 * params_.engine.inertia * ratio_now * ratio_now * held_by * (1.0 - pedals.brake)
+                                ? 0.5 * params_.engine.inertia * ratio_now * ratio_now * held_by * (1.0 - pedals.brake) * (1.0 - handbrake_)
                                 : 0.0;
-
-    handbrake_ = input.handbrake ? std::min(1.0, handbrake_ + dt / std::max(params_.handbrake_time, 1e-3)) : 0.0;
 
     // Per-wheel contact data that stays fixed across substeps.
     std::array<WheelLoad, kWheelCount> loads{};

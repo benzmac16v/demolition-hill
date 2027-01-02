@@ -881,6 +881,30 @@ TEST_SUITE("vehicle sim") {
         CHECK(spin(6.0, 1.0) == doctest::Approx(spin(0.0, 1.0)).epsilon(0.05));
     }
 
+    TEST_CASE("the handbrake stops the back wheels without stopping the engine first") {
+        // Ticks for them to lock in first gear at 25 m/s, well above the converter's stall speed.
+        const auto ticks_to_lock = [&](double inertia) {
+            VehicleParams p;
+            p.engine.inertia = inertia;
+            VehicleSim sim(p);
+            DriverInput in;
+            in.gear = 1;
+            for (int i = 0; i < 120; ++i) sim.step(1.0 / 120.0, in, 25.0, resting(0.12, 25.0));
+            in.handbrake = true;
+            for (int i = 1; i <= 120; ++i) {
+                sim.step(1.0 / 120.0, in, 25.0, resting(0.12, 25.0));
+                if (sim.wheels()[kRearLeft].omega == 0.0) return i;
+            }
+            return 1000;
+        };
+
+        const int light = ticks_to_lock(0.0), heavy = ticks_to_lock(1.0);
+
+        CHECK(light < 40);
+        // While it's being pulled the engine still hangs on: 0.05 s more, not 0.3.
+        CHECK(heavy <= light + 8);
+    }
+
     TEST_CASE("drag grows with the square of speed") {
         VehicleSim sim;
 
