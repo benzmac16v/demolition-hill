@@ -12,7 +12,8 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, r
 // rg = which way it leans, b = where the first colour goes, a = roughness.
 uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 // Three texels a bone. Rows: STEERS for each of five ways to lean, then FLOORS
-// for the legs.
+// for the legs, then GSTEERS for each of the left arm's ways out of the window:
+// on its way, and out there with the hand turned five ways (driver_poses.py).
 uniform sampler2D motions : filter_linear, repeat_disable;
 uniform sampler2D weave : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
@@ -20,6 +21,9 @@ uniform vec3 pivot;  // the bottom of the neck
 
 instance uniform float steer = 0.0;  // of the wheel, radians
 instance uniform vec2 sway = vec2(0.0);  // metres the head's thrown, aside and back
+// The left arm out of the window: x = how far, 0-1; y = who for, 0 right and
+// ahead, 1 ahead, 2 aside, 3 behind, 4 right and behind.
+instance uniform vec2 gesture = vec2(0.0);
 instance uniform float floor_at = -0.24;  // metres from the hips
 instance uniform vec3 suit = vec3(0.1);
 instance uniform vec3 suit_trim = vec3(0.5);
@@ -37,7 +41,12 @@ const float FLOOR_HIGH = -0.12;
 const vec3 THROWN = vec3(0.1, 0.12, 0.05);
 const int HEAD = 5;
 const int FIRST_LEG = 14;
-const int STAYS = 20;
+const int CLAVICLE_L = 6;
+const int HAND_L = 9;
+const int FINGER = 20;  // the left hand's middle one, its own bone
+const int STAYS = 21;
+const float GSTEERS = 9.0;
+const float GESTURES = 5.0 * STEERS + FLOORS;  // the first row of them
 
 const float CLOTH = 1.0;
 const float SHOES = 2.0;
@@ -77,6 +86,24 @@ mat4 pose_of(int bone, float at_wheel, vec3 much, vec2 blocks, float at_floor, v
 	return all;
 }
 
+// The left arm's bones as `held` has them, `wave` (0-1) of the way to where
+// the gesture has them: out by way of the first of its blocks, past the sill.
+mat4 waved(int bone, mat4 held, float wave, float at_gesture, vec2 texel) {
+	if (wave <= 0.003 || !(bone == FINGER || (bone >= CLAVICLE_L && bone <= HAND_L))) {
+		return held;
+	}
+	float first = GESTURES + at_gesture + 0.5;
+	mat4 passing = bone_at(bone, first, texel);
+	if (wave < 0.5) {
+		return held * (1.0 - wave * 2.0) + passing * (wave * 2.0);
+	}
+	float aim = clamp(gesture.y, 0.0, 4.0);
+	float from = min(floor(aim), 3.0);
+	mat4 out_there = bone_at(bone, first + (from + 1.0) * GSTEERS, texel) * (1.0 - aim + from)
+			+ bone_at(bone, first + (from + 2.0) * GSTEERS, texel) * (aim - from);
+	return passing * (2.0 - wave * 2.0) + out_there * (wave * 2.0 - 1.0);
+}
+
 void vertex() {
 	light_in = CUSTOM0.x;
 	kind = CUSTOM0.y;
@@ -86,24 +113,31 @@ void vertex() {
 	float aside = abs(sway.x) / THROWN.x;
 	float along = sway.y < 0.0 ? -sway.y / THROWN.y : sway.y / THROWN.z;
 	float most = max(aside + along, 1.0);
+	// A crash comes first: thrown, the arm is back in. Short of that they hold
+	// themselves upright while it's out, or the arm would leave its shoulder.
+	float waving = gesture.x * (1.0 - smoothstep(0.6, 0.95, aside + along));
 	vec3 much = vec3(max(1.0 - aside - along, 0.0), aside / most, along / most);
+	much = mix(much, vec3(1.0, 0.0, 0.0), waving);
+	// The harness stays on the body.
+	float wave = kind == WEBBING || kind == METAL ? 0.0 : waving;
 	vec2 blocks = vec2(sway.x < 0.0 ? 1.0 : 2.0, sway.y < 0.0 ? 3.0 : 4.0);
 
 	vec2 packed = floor(UV2 * 1024.0);
 	ivec4 bones = ivec4(int(mod(packed.x, 32.0)), int(packed.x / 32.0), int(mod(packed.y, 32.0)), int(packed.y / 32.0));
 	vec4 weights = COLOR / max(dot(COLOR, vec4(1.0)), 0.001);
-	mat4 skin = pose_of(bones.x, at_wheel, much, blocks, at_floor, texel) * weights.x;
+	float at_gesture = (clamp(steer / LOCK, -1.0, 1.0) * 0.5 + 0.5) * (GSTEERS - 1.0);
+	mat4 skin = waved(bones.x, pose_of(bones.x, at_wheel, much, blocks, at_floor, texel), wave, at_gesture, texel) * weights.x;
 	float head = bones.x == HEAD ? weights.x : 0.0;
 	if (weights.y > 0.01) {
-		skin += pose_of(bones.y, at_wheel, much, blocks, at_floor, texel) * weights.y;
+		skin += waved(bones.y, pose_of(bones.y, at_wheel, much, blocks, at_floor, texel), wave, at_gesture, texel) * weights.y;
 		head += bones.y == HEAD ? weights.y : 0.0;
 	}
 	if (weights.z > 0.01) {
-		skin += pose_of(bones.z, at_wheel, much, blocks, at_floor, texel) * weights.z;
+		skin += waved(bones.z, pose_of(bones.z, at_wheel, much, blocks, at_floor, texel), wave, at_gesture, texel) * weights.z;
 		head += bones.z == HEAD ? weights.z : 0.0;
 	}
 	if (weights.w > 0.01) {
-		skin += pose_of(bones.w, at_wheel, much, blocks, at_floor, texel) * weights.w;
+		skin += waved(bones.w, pose_of(bones.w, at_wheel, much, blocks, at_floor, texel), wave, at_gesture, texel) * weights.w;
 	}
 	VERTEX = (skin * vec4(VERTEX, 1.0)).xyz;
 	NORMAL = normalize(mat3(skin) * NORMAL);
@@ -114,7 +148,10 @@ void vertex() {
 		// quite still.
 		float clock = TIME + dot(helmet, vec3(37.0, 11.0, 23.0));
 		float glance = smoothstep(0.72, 0.9, sin(clock * 0.53)) * sin(clock * 0.21) * 0.4;
-		float yaw = (clamp(steer * 0.2, -0.45, 0.45) + 0.04 * sin(clock * 0.9) + glance) * head;
+		float yaw = clamp(steer * 0.2, -0.45, 0.45) + 0.04 * sin(clock * 0.9) + glance;
+		// And a look at whoever it's meant for.
+		float look = gesture.y < 1.0 ? mix(-0.5, 0.35, gesture.y) : 0.35 + 0.45 * clamp(gesture.y - 1.0, 0.0, 2.0);
+		yaw = mix(yaw, look, gesture.x) * head;
 		mat2 turned = mat2(vec2(cos(yaw), -sin(yaw)), vec2(sin(yaw), cos(yaw)));
 		VERTEX.xz = turned * (VERTEX.xz - pivot.xz) + pivot.xz;
 		NORMAL.xz = turned * NORMAL.xz;

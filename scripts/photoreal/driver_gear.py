@@ -261,10 +261,68 @@ def together(parts):
 
 # --- The harness ----------------------------------------------------------------
 
+# Where the straps are made fast, from the hips; the car's +x and -x alike. The
+# shoulder straps end just inside the seat back, at its slots, and CabInterior
+# takes them on from there to the bar (PhotorealRacer.SLOT is the same point).
+# The lap belt's go into the sides of the seat.
+SLOT = (0.075, 0.535, 0.25)
+LAP_END = (0.225, -0.12, 0.1)
+WIDE, THICK = 0.047, 0.004
+# Every how many'th ring each level keeps, and how its cross-section goes:
+# (so much of the half width, so much of the thickness under).
+SECTIONS = [(1, [(-1, 1), (-1, 0), (0, 0), (1, 0), (1, 1), (0, 1)]), (2, [(-1, 0), (0, 0), (1, 0)]), (4, [(-1, 0), (1, 0)])]
+TAIL = 4  # rings of the free run from the body to where it's fast
+
+
+def band(body, outs, end):
+    """A strap along `body` (places, `outs` which way is out at each), then free
+    to `end`. For each level {"points", "root", "fixed", "triangles"}: "root"
+    is where a point takes its weights from, "fixed" 0-1 how much of it stays
+    with the car. The free run is shared between the two by how far along it a
+    point is, so it pulls straight from wherever the body has got to."""
+    off = body[-1]
+    along = [(k + 1) / TAIL for k in range(TAIL)]
+    path = np.concatenate([body, [off + (end - off) * t for t in along]])
+    roots = np.concatenate([body, np.tile(off, (TAIL, 1))])
+    fixed = np.concatenate([np.zeros(len(body)), along])
+    ways = np.concatenate([outs, [outs[-1] * (1 - t) + np.array([0.0, 1.0, 0.0]) * t for t in along]])
+    ways /= np.linalg.norm(ways, axis=1, keepdims=True)
+    run = np.gradient(path, axis=0)
+    across = np.cross(run, ways)
+    across *= WIDE / 2 / np.linalg.norm(across, axis=1, keepdims=True)
+    # Square to the car where it's made fast.
+    across[-1] = [WIDE / 2 * np.sign(across[-1][0]), 0.0, 0.0]
+    shift = np.where(np.arange(len(path)) < len(body), 0, np.arange(len(path)) - len(body) + 1)
+    base = np.where(shift > 0, len(body) - 1, np.arange(len(path)))
+    far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    levels = []
+    for step, section in SECTIONS:
+        keep = sorted({*range(0, len(path), step), len(body) - 1, len(path) - 1})
+        rows, root, uv = [], [], []
+        around = section + section[:1] if len(section) > 3 else section
+        for side, under in around:
+            rows.append(path[keep] + across[keep] * side - ways[keep] * THICK * under)
+            # A free point takes its weights from the same place across the
+            # strap where it leaves the body.
+            root.append(roots[keep] + across[base[keep]] * side - ways[base[keep]] * THICK * under)
+            uv.append(np.stack([np.full(len(keep), 0.5 + 0.48 * side + 0.02 * under * (1 - abs(side))), far[keep] * 2.0], axis=1))
+        made = part_of(rows, uv, closed=False, flip=True)
+        made["root"], made["fixed"] = np.concatenate(root), np.tile(fixed[keep], len(around))
+        # The same way out as `ways`.
+        q, middle = made["points"], len(keep) // 2
+        top = section.index((-1, 0)) * len(keep) + middle
+        face = next(f for f, _ in made["triangles"] if min(f) == top)
+        if np.cross(q[face[1]] - q[face[0]], q[face[2]] - q[face[0]]) @ ways[keep][middle] < 0:
+            made["triangles"] = [(t[::-1], u[::-1]) for t, u in made["triangles"]]
+        levels.append(made)
+    return levels
+
+
 def harness(points, triangles, shoulder, belly):
     """Straps over whoever sits there, and the buckle: {"webbing", "buckle"}.
-    `shoulder`: how high theirs are, `belly`: where the lap belt goes. Parts
-    have "fixed": 0-1, how far each point stays with the seat."""
+    `shoulder`: how high theirs are, `belly`: where the lap belt goes.
+    "webbing" is one part for each level of detail (see band); "buckle" has
+    "fixed": 0, it goes with the body."""
     body = BVHTree.FromPolygons([Vector(p) for p in points], [tuple(int(c) for c in t) for t in triangles])
 
     def front(x, y, lift=0.006):
@@ -280,35 +338,21 @@ def harness(points, triangles, shoulder, belly):
         return np.array(hit) + np.array(normal) * lift, np.array(normal)
 
     buckle, facing = front(0.0, belly + 0.045, 0.012)
-    webbing = []
+    straps = []
 
-    def band(spots, wide, fixed):
-        """A strap through [(place, which way is out)]: evenly, and slack enough
-        not to follow every fold."""
+    def strap(spots, end):
         p, n = np.array([s[0] for s in spots]), np.array([s[1] for s in spots])
+        # Evenly, and slack enough not to follow every fold.
         for _ in range(3):
             mid = (p[:-2] + p[2:]) / 2
             away = np.einsum("ij,ij->i", mid - p[1:-1], n[1:-1])
             p[1:-1] += n[1:-1] * np.clip(away, 0, 0.02)[:, None]  # over hollows, never in
             n[1:-1] = (n[:-2] + n[1:-1] * 2 + n[2:])
             n /= np.linalg.norm(n, axis=1, keepdims=True)
-        along = np.gradient(p, axis=0)
-        across = np.cross(along, n)
-        across *= wide / 2 / np.linalg.norm(across, axis=1, keepdims=True)
-        far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
-        rows = [p - across - n * 0.003, p - across, p, p + across, p + across - n * 0.003]
-        uv = [np.stack([np.full(len(p), v), far * 2.0], axis=1) for v in (0.0, 0.02, 0.5, 0.98, 1.0)]
-        made = part_of(rows, uv, closed=False, flip=True)
-        # The same way out as `n`.
-        f = made["triangles"][len(made["triangles"]) // 2][0]
-        q = made["points"]
-        if np.cross(q[f[1]] - q[f[0]], q[f[2]] - q[f[0]]) @ n[len(n) // 2] < 0:
-            made["triangles"] = [(t[::-1], u[::-1]) for t, u in made["triangles"]]
-        made["fixed"] = np.tile(np.array(fixed), 5)
-        webbing.append(made)
+        straps.append(band(p, n, end))
 
     for side in (-1, 1):
-        spots, fixed = [(buckle + [side * 0.02, 0.012, 0], facing)], [0.0]
+        spots = [(buckle + [side * 0.02, 0.012, 0], facing)]
         steps = 15
         for k in range(1, steps):
             t = k / (steps - 1)
@@ -317,17 +361,19 @@ def harness(points, triangles, shoulder, belly):
             # The hands and the wheel are in front of some of it.
             if at is not None and at[2] > buckle[2] - 0.05:
                 spots.append((at, n))
-                fixed.append(0.0)
-        last = spots[-1][0][2]
-        for k in range(5):
-            at, n = over(side * 0.092, last + 0.03 + 0.03 * k)
-            if at is not None and abs(at[1] - shoulder) < 0.08:
-                spots.append((at, n))
-                fixed.append(0.15 * k)
-        spots.append((np.array([side * 0.098, 0.465, 0.3]), np.array([0, 1.0, 0.1])))
-        fixed.append(1.0)
-        band(spots, 0.047, fixed)
-        spots, fixed = [(buckle + [side * 0.02, -0.01, 0], facing)], [0.0]
+        # Back over the shoulder as far as where a straight run to the slot
+        # clears everything: the one that looks most steeply down at it.
+        end = np.array([side * SLOT[0], SLOT[1], SLOT[2]])
+        last, crest = spots[-1][0][2], []
+        for k in range(8):
+            at, n = over(side * 0.09, last + 0.02 + 0.02 * k)
+            if at is not None and abs(at[1] - shoulder) < 0.08 and at[2] < end[2] - 0.08:
+                crest.append((at, n))
+        if crest:
+            steep = [(at[1] - end[1]) / (end[2] - at[2]) for at, _ in crest]
+            spots += crest[: int(np.argmax(steep)) + 1]
+        strap(spots, end)
+        spots = [(buckle + [side * 0.02, -0.01, 0], facing)]
         for k in range(1, 9):
             # In the crease between belly and thighs, then round the hip.
             t = k / 8
@@ -337,10 +383,11 @@ def harness(points, triangles, shoulder, belly):
             hit, normal, _, _ = body.ray_cast(Vector(aim - way * 0.3), Vector(way), 0.5)
             if hit is not None and np.linalg.norm(np.array(hit) - aim) < 0.12:
                 spots.append((np.array(hit) + np.array(normal) * 0.008, np.array(normal)))
-                fixed.append(0.0)
-        spots.append((np.array([side * 0.215, -0.05, 0.06]), np.array([side * 1.0, 0.3, 0])))
-        fixed.append(1.0)
-        band(spots, 0.047, fixed)
+        strap(spots, np.array([side * LAP_END[0], LAP_END[1], LAP_END[2]]))
+    webbing = []
+    for level in range(len(SECTIONS)):
+        mine = [s[level] for s in straps]
+        webbing.append({**together(mine), "root": np.concatenate([m["root"] for m in mine]), "fixed": np.concatenate([m["fixed"] for m in mine])})
     # A round one with a lever, as racing harnesses have.
     right = np.cross(facing, [0, 1, 0])
     right /= np.linalg.norm(right)
@@ -354,4 +401,4 @@ def harness(points, triangles, shoulder, belly):
     if np.cross(q[f[1]] - q[f[0]], q[f[2]] - q[f[0]]) @ facing < 0:
         made["triangles"] = [(t[::-1], u[::-1]) for t, u in made["triangles"]]
     made["fixed"] = np.zeros(len(q))
-    return {"webbing": {**together(webbing), "fixed": np.concatenate([w["fixed"] for w in webbing])}, "buckle": made}
+    return {"webbing": webbing, "buckle": made}
