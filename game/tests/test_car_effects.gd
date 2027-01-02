@@ -113,3 +113,21 @@ func test_reversing_throws_mud_forward() -> void:
 		if process.emission_normal_texture.get_image().get_pixel(i, 0).b >= 0.0:
 			fail("point %d throws backward" % i)
 			return
+
+
+func test_a_field_of_cars_takes_turns_at_its_twice_a_second_work() -> void:
+	# Arrange
+	var cars: Array[Car] = []
+	for i in 8:
+		cars.append(load("res://scenes/vehicles/sedan.tscn").instantiate())
+
+	# Act
+	var due := cars.map(func(car: Car) -> float: return snappedf(car._grime_timer, 0.01))
+
+	# Assert
+	var turns := {}
+	for at: float in due:
+		turns[at] = true
+	assert_true(turns.size() >= 6, "due at the same time: %s" % [due])
+	for car in cars:
+		car.free()

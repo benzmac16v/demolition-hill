@@ -18,6 +18,7 @@
 #include <godot_cpp/classes/physics_direct_body_state3d.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include "dh/crew.hpp"
 #include "dh/damage/crumple.hpp"
 #include "dh/damage/damage_model.hpp"
 #include "dh/damage/top_crush.hpp"
@@ -89,6 +90,9 @@ public:
     int64_t get_wheel_collider_id(int wheel) const;
     // Local transform for a visual wheel: suspension travel, steer and spin.
     godot::Transform3D get_wheel_transform(int wheel) const;
+
+    // Ends the threads that help look round the cars. Call before unloading.
+    static void dismiss_crew();
 
     // Total time spent in vehicle code (all cars) since the last call.
     static int64_t consume_sim_time_usec();
@@ -258,7 +262,6 @@ private:
         bool hit = false;
         godot::Vector3 point;
         godot::Vector3 normal;
-        godot::Object* collider = nullptr;
         godot::RID rid;
         int shape = 0;
         int64_t collider_id = 0;
@@ -297,6 +300,20 @@ private:
     bool stand_in_ruts(int wheel, Footing& footing, const WheelHit& hit, double delta);
     // Leaves the wheel's mark. `over_ground`: its velocity there, m/s.
     void press_ruts(int wheel, const Footing& footing, const godot::Vector3& over_ground, double delta);
+    // What the world around a car looks like at the start of a physics tick.
+    struct Survey {
+        uint64_t frame = UINT64_MAX;  // the physics frame it's of
+        godot::Transform3D from;      // and where the car was
+        int tops = -1;                // tops_changed_ then: whom a soft tire's sweep leaves out
+        std::array<WheelHit, vehicle::kWheelCount> wheels{};
+        std::vector<int64_t> near_metal;  // ids of bodies within reach of the crumple zones
+    };
+    // Asking the physics what's under sixteen cars takes longer than all the
+    // rest of their simulation, and nothing moves until the tick is over: the
+    // first car to tick has it looked up for all of them, side by side.
+    static void survey_all();
+    void look_around(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf, bool metal, uint64_t frame);
+    bool feels_metal() const { return crumple_zones_ && !is_freeze_enabled(); }
     WheelHit probe_wheel(godot::PhysicsDirectSpaceState3D* space, const godot::Transform3D& xf,
                          const godot::Vector3& up, int wheel);
     // One sweep down of `length` from `from` above the mount.
@@ -388,6 +405,8 @@ private:
     godot::Ref<godot::PhysicsShapeQueryParameters3D> wheel_query_;
 
     static int64_t sim_time_usec_;
+    static std::vector<DHVehicle*> in_tree_;
+    Survey survey_;
 
     damage::DamageModel damage_;
     bool damage_enabled_ = true;

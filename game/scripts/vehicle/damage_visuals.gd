@@ -30,6 +30,8 @@ const ZONE_RADIATOR := 5
 ## Time all cars together may spend crushing metal in one frame. A pile-up
 ## finishes over the next few frames, car by car, instead of hitching one.
 const BUDGET_USEC := 1200
+## The same in a frame that has moved the cars too, which leaves less room.
+const TIGHT_BUDGET_USEC := 700
 ## Dents shallower than this stay in the bodywork and don't reach the cab.
 const CAB_DEPTH := 0.08
 ## A rub against a wall reports about ten times a second; the paint mask is
@@ -55,6 +57,8 @@ const MASK_FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_
 ## Cars with hits still to show, in the order they get their turn.
 static var _waiting: Array[DamageVisuals] = []
 static var _worked_frame := -1
+static var _last_tick := 0
+static var _last_ticks := 0
 
 ## No engine in it, so nothing to smoke.
 var cold := false
@@ -119,7 +123,11 @@ func _process(delta: float) -> void:
 			_waiting.append(self)
 	if _worked_frame != Engine.get_process_frames():
 		_worked_frame = Engine.get_process_frames()
-		_work()
+		var tick := Engine.get_physics_frames()
+		var ticks := tick - _last_tick
+		_work(budget_for(ticks, _last_ticks))
+		_last_tick = tick
+		_last_ticks = ticks
 
 
 func _exit_tree() -> void:
@@ -134,10 +142,19 @@ func corners_of(instance: MeshInstance3D) -> PackedVector3Array:
 	return PackedVector3Array()
 
 
+## Time for crushing in a frame that ran this many physics ticks, after one that
+## ran `before`. A frame that had to fit in an extra tick is late already and
+## leaves the metal to the next, except on a computer where they're all like that.
+static func budget_for(ticks: int, before: int) -> int:
+	if ticks == 1:
+		return TIGHT_BUDGET_USEC
+	return 0 if ticks > 1 and before < 2 else BUDGET_USEC
+
+
 ## The first car processed each frame does everyone's crushing, one mesh per
 ## car in turn, until the time is up.
-static func _work() -> void:
-	var until := Time.get_ticks_usec() + BUDGET_USEC
+static func _work(budget: int) -> void:
+	var until := Time.get_ticks_usec() + budget
 	for turn in _waiting.size() * 32:
 		if _waiting.is_empty() or Time.get_ticks_usec() >= until:
 			return

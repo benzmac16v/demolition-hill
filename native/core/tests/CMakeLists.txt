@@ -10,6 +10,7 @@ FetchContent_MakeAvailable(doctest)
 
 add_executable(dh_core_tests
     test_main.cpp
+    test_crew.cpp
     test_lap_progress.cpp
     test_track_path.cpp
     test_ground_cover.cpp
